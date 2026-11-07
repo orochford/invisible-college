@@ -24,8 +24,9 @@ from urllib.parse import quote, urljoin, urlparse
 from .tools import ToolContext, ToolError, resolve_in_workspace, tool, truncate
 
 DATA = Path(__file__).parent / "data"
-BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:129.0) Gecko/20100101 Firefox/129.0"
-UA = "Mozilla/5.0 (X11; Linux x86_64) dixie-flatline/0.1"
+# We say who we are; we don't pose as a browser. Sites that refuse non-browser clients are reported as such.
+BROWSER_UA = "dixie-flatline/0.1 (personal research tool)"
+UA = "dixie-flatline/0.1 (personal research tool)"
 
 
 def _client(timeout: float = 20, ua: str = UA, **kw):
@@ -114,7 +115,8 @@ async def check_username(username: str, sites: dict | None = None, concurrency: 
         kinds = [info["errorType"]] if isinstance(info["errorType"], str) else info["errorType"]
         method = info.get("request_method") or ("HEAD" if info["errorType"] == "status_code" else "GET")
         client = client_nofollow if "response_url" in kinds else client_follow
-        headers = {"User-Agent": BROWSER_UA, **(info.get("headers") or {})}
+        headers = {**{k: v for k, v in (info.get("headers") or {}).items() if k.lower() != "user-agent"},
+                   "User-Agent": BROWSER_UA}   # site lists may carry a browser UA; ours stays honest
         payload = _fill(info.get("request_payload"), username) if info.get("request_payload") else None
         async with sem:
             try:

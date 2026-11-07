@@ -151,7 +151,7 @@ class RAG:
         from .importer import SUPPORTED
         from .upload import safe_name, unique_path
         suffix = Path(unquote(urlparse(url).path)).suffix.lower()
-        headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) dixie-flatline/0.1"}
+        headers = {"User-Agent": "dixie-flatline/0.1 (personal research tool)"}
         async with httpx.AsyncClient(timeout=60, follow_redirects=True, headers=headers) as c:
             try:
                 head = await c.head(url)

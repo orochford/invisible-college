@@ -17,7 +17,7 @@ from urllib.parse import unquote, urljoin, urlparse
 
 from .sources import Page, Source, _html_to_text
 
-UA = "Mozilla/5.0 (X11; Linux x86_64) dixie-flatline/0.1 (personal research)"
+UA = "dixie-flatline/0.1 (personal research tool)"
 INDEX_NAMES = ("index.htm", "index.html", "index.shtml", "toc.htm", "toc.html", "contents.htm", "contents.html")
 _HREF = re.compile(r"""<a\b[^>]*?href\s*=\s*["']([^"'#]+)(?:#[^"']*)?["'][^>]*>(.*?)</a>""", re.I | re.S)
 NAV_WORDS = re.compile(r"^\s*(next|previous|prev|index|contents|home|back|up|top|start|search|buy|donate)\b", re.I)

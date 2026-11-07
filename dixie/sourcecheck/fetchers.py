@@ -134,8 +134,7 @@ class StoredFetcher:
 
 # ── direct fetch ──────────────────────────────────────────────────────────
 
-_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-       "Chrome/126.0.0.0 Safari/537.36")
+_UA = "dixie-flatline/0.1 (personal research tool)"
 
 
 async def httpx_transport(url: str, timeout: float, max_bytes: int):

@@ -16,7 +16,7 @@ from urllib.parse import unquote, urljoin, urlparse
 from .importer import SUPPORTED
 from .upload import safe_name, unique_path
 
-UA = "Mozilla/5.0 (X11; Linux x86_64) dixie-flatline/0.1 (personal research)"
+UA = "dixie-flatline/0.1 (personal research tool)"
 from .media import IMAGE, MEDIA
 
 # Documents and media only: web pages are read, not downloaded; scripts and styles are site chrome.

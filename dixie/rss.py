@@ -18,7 +18,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 LOCK_KEY = 0x0D1C5EE6           # pg advisory lock: one RSS refresh at a time per database
-UA = "Mozilla/5.0 (X11; Linux x86_64) dixie-flatline/0.1 (personal research; RSS reader)"
+UA = "dixie-flatline/0.1 (personal research tool; RSS reader)"
 FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/feed+json", "application/rdf+xml",
               "application/xml", "text/xml")
 

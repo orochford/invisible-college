@@ -237,7 +237,7 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2
 .k { font-size: 12px; color: var(--ink-3) }
 </style>
 <main>
-  <div><a href="/?t=__T__">← __TITLE__</a></div>
+  <div><a href="/?t=__T__">← __TITLE__</a> · <a href="/add?t=__T__">Add documents</a> · <a href="/news?t=__T__">News feeds</a></div>
   <h1>Library</h1>
   <form method="get" action="/library"><input type="hidden" name="t" value="__T__">
     <input type="search" name="q" value="__Q__" placeholder="title or author words" autofocus>

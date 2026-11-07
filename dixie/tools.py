@@ -786,7 +786,7 @@ async def web_search(ctx: ToolContext, query: str, max_results: int = 8) -> str:
     import httpx
     from urllib.parse import parse_qs, unquote, urlparse
 
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"}) as client:
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "dixie-flatline/0.1 (personal research tool)"}) as client:
         r = await client.post("https://html.duckduckgo.com/html/", data={"q": query})
     if r.status_code != 200:
         raise ToolError(f"search failed with HTTP {r.status_code}")

@@ -759,8 +759,44 @@ Pages:
 
   `W` in the Graph tab copies the highlighted entity's link.
 - **Chat** (`/chat`): see Web chat below.
+- **Add documents** (`/add`): see below.
+- **News feeds** (`/news`): see below.
 
 `invisible-college atlas --out FILE.html` writes the same page as a file.
+
+#### Add documents (`/add`)
+
+Drop files on the page, or choose them, to put them in the library from the computer you're browsing on. Pick an
+existing collection or type a new name, and add tags if you like.
+- **Takes:** PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON and HTML,
+  up to 200 MB a file (`DIXIE_WEB_UPLOAD_MB` changes the limit).
+- **Checked before it's kept:** a file over the limit is refused before it is read. What a file really is
+  comes from its first bytes, not its name: an `.exe` renamed `.pdf`, a zip that isn't an EPUB or Office file,
+  or a "text" file holding binary data is refused. Names lose any folder parts.
+- **Already there:** the content is hashed as it arrives; a file whose content is already in the library is
+  reported as a duplicate with a link to it (and joins the collection if it had none), and isn't imported again.
+- **Importing:** new files are saved in `<workspace>/uploads/web/` and imported one at a time on the server
+  through the normal importer, with the collection's settings. The page shows each file's progress: uploading,
+  queued, importing, done (with a link to the document), already there, or failed with the reason. Leaving the
+  page doesn't stop the imports.
+- **Process after import** (off by default, needs a collection): once the queue is empty, runs the same chain as
+  `process -c <collection>` (graph, sightings, places, sky checks, incidents). It uses the model and can take a
+  long time; model usage is recorded as usual.
+
+#### News feeds (`/news`)
+
+The RSS reader's subscriptions in the browser:
+- **Subscribe** by pasting a feed address or a site's home page (the feed it advertises is found and shown),
+  with a folder, how often to check it (5 minutes at least) and, optionally, a collection that keeps a copy of
+  every new article.
+- **Edit in place:** folder, interval, on/off and collection save as you change them. **Remove** asks first;
+  articles already saved to the library stay. **Refresh** one feed or all enabled feeds.
+- **OPML:** export the subscriptions, or import a file of them (up to 2 MB).
+- **Latest items** with their relevance score (0–3), filtered by feed and score.
+
+Feed addresses must be `http://` or `https://` and may not point at this machine or a link-local address, since
+the server fetches them. Every request needs the link's token, and every change also has to come from the page
+itself (same origin).
 
 #### Web chat
 
