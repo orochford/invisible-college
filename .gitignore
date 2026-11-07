@@ -1,0 +1,15 @@
+# environments and secrets
+.venv/
+.env
+.env.*
+!.env.example
+# caches and build output
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# data, models and binaries (kept out of the repository)
+models/
+uploads/
+*.zip
+/uxconsole.png

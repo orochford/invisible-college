@@ -1,0 +1,53 @@
+[project]
+name = "dixie"
+version = "0.1.0"
+description = "The Dixie Flatline: a terminal construct for chatting with, managing, and dispatching LLM agents. Textual TUI + LiteLLM + HuggingFace + Postgres/pgvector RAG."
+requires-python = ">=3.11"
+dependencies = [
+    "textual>=1.0",
+    "litellm>=1.50",
+    "huggingface_hub>=0.25",
+    "asyncpg>=0.29",
+    "pgvector>=0.3",
+    "pydantic-settings>=2.4",
+    "python-dotenv>=1.0",
+    "numpy>=1.26",
+    "mcp>=1.0",  # imported by LiteLLM whenever tools= is passed
+    "httpx>=0.27",
+    "dnspython>=2.6",
+    "pandas>=2.2",       # analyst agent
+    "matplotlib>=3.8",   # analyst agent
+    "pymupdf>=1.24",     # PDF reading
+    "ebooklib>=0.18",    # EPUB reading
+    "trafilatura>=1.12", # clean article text from web pages
+    "sqlalchemy[asyncio]>=2.0",  # vendored sourcecheck store
+    "dateparser>=1.2",   # sourcecheck date matching
+    "starlette>=0.37",   # /upload browser page
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "rapidocr-onnxruntime>=1.3",  # local OCR for scanned pages
+    "imageio-ffmpeg>=0.5",        # bundled ffmpeg for video and audio
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "python-pptx>=1.0",
+    "feedparser>=6.0",            # RSS/Atom reader
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
+
+[project.scripts]
+dixie = "dixie.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["dixie*"]
+
+[tool.setuptools.package-data]
+dixie = ["*.tcss"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

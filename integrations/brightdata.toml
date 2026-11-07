@@ -1,0 +1,9 @@
+# Integration template. Install with `/integrate brightdata` in chat or `n` in the Tools tab.
+name = "brightdata"
+description = "Bright Data Web Unlocker / scraping API: fetch pages through Bright Data's unblocking proxy network."
+base_url = "https://api.brightdata.com"
+auth_header = "Authorization"
+auth_template = "Bearer {secret}"
+secret_name = "BRIGHTDATA_API_KEY"
+approval = "always"        # every request costs money, so ask each time (always | writes | never)
+docs = "brightdata.md"

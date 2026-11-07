@@ -1,0 +1,17 @@
+/* Scriptorium skin: layered on top of dixie.tcss and the gruvbox theme. */
+ChatPane {
+    border: double $warning 50%;
+    border-title-color: $warning;
+}
+ChatPane:focus-within {
+    border: double $warning;
+}
+#side {
+    border: double $secondary 50%;
+}
+.msg-assistant {
+    border-left: thick $warning;
+}
+.column-title {
+    color: $warning;
+}

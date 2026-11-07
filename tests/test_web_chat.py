@@ -1,0 +1,140 @@
+"""Web chat: the terminal's agent loop in the browser, with approvals that are never looser than the terminal's."""
+import json
+from types import SimpleNamespace
+
+import httpx
+
+from tests.test_analysis import _setup
+
+PORT = 8797
+BASE = f"http://127.0.0.1:{PORT}"
+ORIGIN = {"Origin": BASE}
+
+
+def test_same_origin():
+    from dixie.web_chat import same_origin
+    req = lambda **h: SimpleNamespace(headers=h)
+    assert same_origin(req(host="127.0.0.1:8766", origin="http://127.0.0.1:8766"))
+    assert not same_origin(req(host="127.0.0.1:8766", origin="http://evil.example"))
+    assert not same_origin(req(host="127.0.0.1:8766"))
+    assert not same_origin(req(host="127.0.0.1:8766", origin="null"))
+
+
+def _fake_model(monkeypatch, calls):
+    """Each model step: first a write_file call, then a plain answer."""
+    import dixie.agent_loop as al
+    import dixie.llm as llm
+    import dixie.runner as runner
+
+    async def fake_resolve(repo, agent, default):
+        return llm.ModelRef("fake/model")
+
+    async def fake_step(model, messages, temperature, tools, meta=None):
+        calls.append([m["role"] for m in messages])
+        if messages[-1]["role"] == "user":
+            last = messages[-1]["content"]
+            name = "first.txt" if "first" in last else "second.txt"
+            yield al.ReasoningDelta("I should write the note.")
+            yield al.TextDelta("Writing it.")
+            tc = SimpleNamespace(id="c1", function=SimpleNamespace(
+                name="write_file", arguments=json.dumps({"path": name, "content": "<b>hi</b>"})))
+            yield SimpleNamespace(content="Writing it.", tool_calls=[tc])
+        else:
+            yield al.TextDelta("Done: **" + messages[-1]["content"][:30] + "**")
+            yield SimpleNamespace(content="Done", tool_calls=None)
+    monkeypatch.setattr(runner, "resolve_model", fake_resolve)
+    monkeypatch.setattr(al, "_stream_step", fake_step)
+
+
+async def _turn(h, cid, text, allow):
+    events = []
+    async with h.stream("POST", "/chat/send", params={"t": "tok"}, headers=ORIGIN,
+                        json={"conversation_id": cid, "text": text}) as r:
+        assert r.status_code == 200
+        async for line in r.aiter_lines():
+            if not line.strip():
+                continue
+            ev = json.loads(line)
+            events.append(ev)
+            if ev["t"] == "approve":
+                busy = await h.post("/chat/send", params={"t": "tok"}, headers=ORIGIN,
+                                    json={"conversation_id": cid, "text": "again"})
+                assert busy.status_code == 409          # one reply at a time per conversation
+                a = await h.post("/chat/approve", params={"t": "tok"}, headers=ORIGIN,
+                                 json={"id": ev["id"], "allow": allow})
+                assert a.status_code == 200
+    return events
+
+
+async def test_chat_turns_and_approvals(dsn, monkeypatch, tmp_path):
+    from dixie.profile import Profile
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    calls: list = []
+    _fake_model(monkeypatch, calls)
+    try:
+        await repo.create_agent("scribe", None, "You write notes.", tools=["write_file", "read_file"])
+        await repo.set_setting("current_agent", "scribe")
+        await repo.set_setting("approval_mode", "auto")     # the terminal approves everything; the web still asks
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                assert (await h.get("/chat")).status_code == 403
+                page = await h.get("/chat", params={"t": "tok"})
+                assert page.status_code == 200 and "scribe" in page.text and "New conversation" in page.text
+                assert "chat" in (await h.get("/", params={"t": "tok"})).text.lower()
+                # POSTs need the token, JSON and this origin
+                assert (await h.post("/chat/new", params={"t": "tok"}, json={})).status_code == 403
+                assert (await h.post("/chat/new", params={"t": "tok"}, json={},
+                                     headers={"Origin": "http://evil.example"})).status_code == 403
+                assert (await h.post("/chat/new", params={"t": "bad"}, json={}, headers=ORIGIN)).status_code == 403
+                cid = (await h.post("/chat/new", params={"t": "tok"}, json={"title": "notes"}, headers=ORIGIN)).json()["id"]
+
+                ev = await _turn(h, cid, "write the first note", allow=True)
+                kinds = [e["t"] for e in ev]
+                assert kinds[0] == "meta" and "approve" in kinds and kinds[-1] == "final"
+                assert kinds.index("think") < kinds.index("call") < kinds.index("approve") < kinds.index("result")
+                res = next(e for e in ev if e["t"] == "result")
+                assert res["ok"] and (tmp_path / "first.txt").read_text() == "<b>hi</b>"
+                assert "".join(e["v"] for e in ev if e["t"] == "text").startswith("Writing it.Done")
+
+                ev = await _turn(h, cid, "write the second note", allow=False)
+                res = next(e for e in ev if e["t"] == "result")
+                assert not res["ok"] and "denied" in res["v"] and not (tmp_path / "second.txt").exists()
+                assert next(e for e in ev if e["t"] == "approved")["ok"] is False
+                # the second turn's model call saw the first turn as history
+                assert calls[2].count("user") >= 2 and "assistant" in calls[2]
+
+                conv = (await h.get(f"/chat/c/{cid}", params={"t": "tok"})).json()
+                roles = [m["role"] for m in conv["messages"]]
+                assert roles.count("user") == 2 and "tool" in roles and "reasoning" in roles
+                assert conv["messages"][0]["content"] == "write the first note" and not conv["running"]
+                assert any(c["id"] == cid and c["n"] >= 6 for c in (await h.get("/chat/list", params={"t": "tok"})).json())
+                assert (await h.post("/chat/approve", params={"t": "tok"}, headers=ORIGIN,
+                                     json={"id": "nope", "allow": True})).status_code == 404
+                assert (await h.get(f"/chat/c/{cid}/live", params={"t": "tok"})).status_code == 404
+        finally:
+            w.stop()
+        # the terminal reads the same conversation
+        stored = await repo.get_conversation(cid)
+        assert [m.role for m in stored.messages][:2] == ["user", "reasoning"]
+    finally:
+        await db.close()
+
+
+async def test_mcp_tools_are_not_offered():
+    from dixie import tools as toolkit
+    from dixie.models import Agent
+    from dixie.web_chat import web_agent
+
+    async def h(ctx, **kw):
+        return ""
+    toolkit.REGISTRY["mcp_x_search"] = toolkit.Tool("mcp_x_search", "d", {"type": "object", "properties": {}}, h,
+                                                    source="mcp:x")
+    try:
+        a, dropped = web_agent(Agent(id=1, name="a", model=None, system_prompt="",
+                                     tools=["read_file", "mcp_x_search"]))
+        assert "read_file" in a.tools and "mcp_x_search" not in a.tools and dropped == ["mcp_x_search"]
+    finally:
+        toolkit.REGISTRY.pop("mcp_x_search", None)

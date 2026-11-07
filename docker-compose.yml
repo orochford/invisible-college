@@ -1,0 +1,46 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: dixie_db
+    environment:
+      POSTGRES_USER: dixie
+      POSTGRES_PASSWORD: dixie
+      POSTGRES_DB: dixie
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dixie_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dixie -d dixie"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Local OpenJev-style decision model (CPU). The 'jev' alias points here until LM Studio is wired in.
+  decider:
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:1fa7f8f0ca663fdcf3203dc125a7e0b5c9e49c9ed054b049599666cd7e300eb0
+    container_name: dixie_decider
+    command: >
+      -m /models/minicpm5-2b.gguf --alias minicpm5-2b
+      --host 0.0.0.0 --port 8080 -c 4096 -t 4 --jinja
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./models:/models:ro
+    restart: unless-stopped
+
+  # Local Phi-4-mini (CPU, tool calling) for the 'admin' agent: local system administration.
+  phi:
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:1fa7f8f0ca663fdcf3203dc125a7e0b5c9e49c9ed054b049599666cd7e300eb0
+    container_name: dixie_phi
+    command: >
+      -m /models/phi-4-mini.gguf --alias phi-4-mini
+      --host 0.0.0.0 --port 8080 -c 8192 -t 4 --jinja
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./models:/models:ro
+    restart: unless-stopped
+
+volumes:
+  dixie_pgdata:

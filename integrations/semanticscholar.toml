@@ -1,0 +1,10 @@
+# Integration template. Install with `/integrate semanticscholar` in chat or `n` in the Tools tab.
+name = "semanticscholar"
+description = "Semantic Scholar Academic Graph: search ~200M scholarly papers, authors, citations, references, open-access PDFs and recommendations."
+base_url = "https://api.semanticscholar.org"
+auth_header = "x-api-key"
+auth_template = "{secret}"
+secret_name = "SEMANTIC_SCHOLAR_API_KEY"
+key_optional = true        # works without a key (shared, rate-limited pool); a free key gives steady access
+approval = "never"         # free, read-only lookups
+docs = "semanticscholar.md"

@@ -1,0 +1,227 @@
+"""The agent loop: stream a completion, execute any tool calls, feed results back, repeat."""
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+
+import json
+
+import litellm
+
+from . import tools as toolkit
+from . import usage
+from .llm import ModelRef
+from .tools import ToolContext
+
+
+@dataclass
+class TextDelta:
+    text: str
+
+
+@dataclass
+class ReasoningDelta:
+    """The model's reasoning ("thinking") text, streamed before or between its answer and tool calls."""
+    text: str
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    args: dict
+    label: str
+
+
+@dataclass
+class ToolResult:
+    id: str
+    name: str
+    ok: bool
+    output: str
+
+
+@dataclass
+class Final:
+    text: str          # text of the last assistant segment
+    full_text: str     # all assistant text across steps
+    steps: int
+    budget_hit: bool = False   # the turn ran out of tool steps before finishing
+
+
+Event = TextDelta | ReasoningDelta | ToolCall | ToolResult | Final
+
+
+def _assistant_message(msg) -> dict:
+    out: dict = {"role": "assistant", "content": msg.content or ""}
+    if msg.tool_calls:
+        out["tool_calls"] = [
+            {"id": tc.id, "type": "function",
+             "function": {"name": tc.function.name, "arguments": tc.function.arguments or "{}"}}
+            for tc in msg.tool_calls
+        ]
+    return out
+
+
+async def _stream_step(model: "str | ModelRef", messages: list[dict], temperature: float,
+                       tools: list[dict] | None, meta: tuple = ("chat", None, None)) -> AsyncIterator[TextDelta | object]:
+    """Yield TextDeltas while streaming, then yield the assembled message object last."""
+    import time
+    ref = model if isinstance(model, ModelRef) else ModelRef(model)
+    started = time.monotonic()
+    kwargs: dict = {**ref.kwargs(), "messages": messages, "temperature": temperature, "stream": True,
+                    "stream_options": {"include_usage": True}}
+    if tools:
+        kwargs["tools"] = tools
+    chunks = []
+    try:
+        response = await litellm.acompletion(**kwargs)
+        async for chunk in response:
+            chunks.append(chunk)
+            delta = chunk.choices[0].delta if chunk.choices else None
+            thought = getattr(delta, "reasoning_content", None) if delta is not None else None
+            if thought:
+                yield ReasoningDelta(thought)
+            text = getattr(delta, "content", None) if delta is not None else None
+            if text:
+                yield TextDelta(text)
+    except Exception:
+        # failed calls still show on the Usage tab (as errors), so a broken model is visible there
+        await usage.record(usage.from_usage(None, ref.model, *meta, started, ok=False))
+        raise
+    built = litellm.stream_chunk_builder(chunks, messages=messages)
+    await usage.record(usage.from_usage(getattr(built, "usage", None), ref.model, *meta, started))
+    yield built.choices[0].message
+
+
+def _json_mode_messages(messages: list[dict], tool_specs: list[dict]) -> list[dict]:
+    """Rewrite an OpenAI-style transcript for a model without native tool calling."""
+    lines = []
+    for t in tool_specs:
+        f = t["function"]
+        props = f["parameters"].get("properties", {})
+        req = set(f["parameters"].get("required", []))
+        args = ", ".join(f"{k}{'' if k in req else '?'}: {v.get('type', 'any')}" for k, v in props.items())
+        lines.append(f"- {f['name']}({args}): {f['description'][:140]}")
+    protocol = (
+        "\n\nYou act by replying with ONE JSON object and nothing else.\n"
+        'To use a tool: {"thought": "<why>", "action": "<tool name>", "args": {...}}\n'
+        'To answer the user: {"thought": "<why>", "action": "final", "answer": "<your answer in Markdown>"}\n'
+        "Use a tool whenever you need facts about the system; never invent command output.\n"
+        "Available tools:\n" + "\n".join(lines))
+    out: list[dict] = []
+    for m in messages:
+        if m["role"] == "system":
+            out.append({"role": "system", "content": m["content"] + protocol})
+        elif m["role"] == "tool":
+            out.append({"role": "user", "content": f"TOOL RESULT:\n{m['content']}"})
+        elif m["role"] == "assistant" and m.get("tool_calls"):
+            tc = m["tool_calls"][0]["function"]
+            out.append({"role": "assistant", "content": json.dumps(
+                {"thought": m.get("content") or "", "action": tc["name"], "args": json.loads(tc["arguments"] or "{}")})})
+        else:
+            out.append({"role": m["role"], "content": m.get("content") or ""})
+    return out
+
+
+async def _json_step(model: "ModelRef", messages: list[dict], temperature: float,
+                     tools: list[dict] | None, meta: tuple = ("chat", None, None)) -> AsyncIterator[TextDelta | object]:
+    """One step for models without native tool calls: schema-constrained JSON action."""
+    from types import SimpleNamespace
+    import time
+    import uuid
+
+    started = time.monotonic()
+
+    names = [t["function"]["name"] for t in tools or []]
+    # One branch per tool so the grammar pins each tool's exact argument names and types.
+    branches = [{"type": "object", "properties": {
+        "thought": {"type": "string"},
+        "action": {"const": t["function"]["name"]},
+        "args": {**t["function"]["parameters"], "additionalProperties": False}},
+        "required": ["thought", "action", "args"], "additionalProperties": False} for t in tools or []]
+    branches.append({"type": "object", "properties": {
+        "thought": {"type": "string"}, "action": {"const": "final"}, "answer": {"type": "string"}},
+        "required": ["thought", "action", "answer"], "additionalProperties": False})
+    schema = {"anyOf": branches}
+    try:
+        response = await litellm.acompletion(
+            **model.kwargs(), messages=_json_mode_messages(messages, tools or []), temperature=temperature,
+            max_tokens=1024,
+            response_format={"type": "json_schema", "json_schema": {"name": "action", "schema": schema}})
+    except Exception:
+        await usage.record(usage.from_usage(None, model.model, *meta, started, ok=False))
+        raise
+    await usage.record(usage.from_usage(response.usage, model.model, *meta, started))
+    raw = response.choices[0].message.content or "{}"
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = {"action": "final", "answer": raw}
+    action = data.get("action", "final")
+    if action == "final" or action not in names:
+        text = data.get("answer") or data.get("thought") or raw
+        yield TextDelta(text)
+        yield SimpleNamespace(content=text, tool_calls=None)
+        return
+    call = SimpleNamespace(id=f"call_{uuid.uuid4().hex[:8]}",
+                           function=SimpleNamespace(name=action, arguments=json.dumps(data.get("args") or {})))
+    yield SimpleNamespace(content=data.get("thought") or "", tool_calls=[call])
+
+
+async def run_agent(model: "str | ModelRef", messages: list[dict], ctx: ToolContext,
+                    temperature: float = 0.7) -> AsyncIterator[Event]:
+    """Run an agent turn to completion. `messages` is extended in place with the transcript."""
+    schemas = toolkit.schemas_for(ctx.agent.tools)
+    segments: list[str] = []
+    for step in range(1, ctx.max_steps + 1):
+        seg: list[str] = []
+        msg = None
+        json_mode = isinstance(model, ModelRef) and model.tool_mode == "json" and bool(schemas)
+        step_fn = _json_step if json_mode else _stream_step
+        meta = (ctx.kind, ctx.agent.name, ctx.task_id)
+        async for item in step_fn(model, messages, temperature, schemas or None, meta):
+            if isinstance(item, TextDelta):
+                seg.append(item.text)
+                yield item
+            elif isinstance(item, ReasoningDelta):
+                yield item
+            else:
+                msg = item
+        text = "".join(seg) or ("" if json_mode else (msg.content or ""))
+        if text:
+            segments.append(text)
+        if not msg.tool_calls:
+            messages.append({"role": "assistant", "content": text})
+            yield Final(text=text, full_text="\n\n".join(segments), steps=step)
+            return
+        messages.append(_assistant_message(msg))
+        for tc in msg.tool_calls:
+            name = tc.function.name
+            raw = tc.function.arguments or "{}"
+            spec = toolkit.REGISTRY.get(name)
+            try:
+                preview_args = json.loads(raw) if raw.strip() else {}
+            except Exception:
+                preview_args = {"raw": raw}
+            label = spec.describe_call(preview_args) if spec else f"{name}(?)"
+            yield ToolCall(id=tc.id, name=name, args=preview_args, label=label)
+            ok, output, _ = await toolkit.execute(ctx, name, raw)
+            yield ToolResult(id=tc.id, name=name, ok=ok, output=output)
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": output})
+
+    # Step budget exhausted: force a final answer without tools.
+    messages.append({"role": "user", "content":
+                     "Tool budget exhausted. Stop calling tools and give your best answer now: what you "
+                     "established, then list plainly what is still to do, so the user can tell you to continue."})
+    seg = []
+    async for item in _stream_step(model, messages, temperature, None, (ctx.kind, ctx.agent.name, ctx.task_id)):
+        if isinstance(item, TextDelta):
+            seg.append(item.text)
+            yield item
+        elif isinstance(item, ReasoningDelta):
+            yield item
+    text = "".join(seg)
+    segments.append(text)
+    messages.append({"role": "assistant", "content": text})
+    yield Final(text=text, full_text="\n\n".join(segments), steps=ctx.max_steps + 1, budget_hit=True)

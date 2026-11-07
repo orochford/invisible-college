@@ -1,0 +1,17 @@
+/* Invisible College skin: layered on top of dixie.tcss and the tokyo-night theme. */
+ChatPane {
+    border: round $accent 50%;
+    border-title-color: $accent;
+}
+ChatPane:focus-within {
+    border: round $accent;
+}
+#side {
+    border: round $secondary 50%;
+}
+.msg-assistant {
+    border-left: thick $accent;
+}
+#chat-suggest {
+    color: $accent 80%;
+}

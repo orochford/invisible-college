@@ -1,0 +1,1631 @@
+"""Trends page for the web UI: patterns in the sightings table (reports) — when they are dated, what they
+describe, and how "unresolved" rates vary — with a deduplicated incident view from the events table.
+
+Everything is counted server-side from the sightings table (plus events and sky checks); the page asks
+/trends/data for a filtered slice and draws plain SVG. Values are normalised into families (disc, sphere,
+light…; visual only, radar, video/IR…) because the extracted fields are free text. Rates come with a 95% Wilson
+interval and their counts, so small groups are visibly uncertain.
+"""
+from __future__ import annotations
+
+import math
+import re
+import time
+
+from .pageview import STYLE, _h
+
+PAGE = ("trends", "Trends", "Patterns in reported UFO sightings: when reports are dated, what they describe, and "
+                            "how unresolved rates vary, with every denominator stated.")
+
+CACHE_SECONDS = 60
+DECADES_FROM = 1940
+
+# ------------------------------------------------------------- normalising
+SHAPES = [   # (family, words) — first match wins
+    ("triangle", ("triang", "delta", "boomerang", "chevron", "v-shape", "v shape", "wedge")),
+    ("cigar / cylinder", ("cigar", "cylind", "tube", "rocket", "torpedo", "pencil")),
+    ("disc", ("disc", "disk", "saucer", "plate", "dome", "hat", "round", "circular", "circle")),
+    ("sphere / orb", ("sphere", "spher", "orb", "ball", "globe")),
+    ("oval / egg", ("oval", "egg", "ellip")),
+    ("light", ("light", "fireball", "star", "flash", "glow", "point")),
+    ("rectangle / box", ("rectang", "square", "box", "cube", "block")),
+]
+SHAPE_ORDER = [f for f, _ in SHAPES] + ["other"]
+
+SENSOR_FAMILIES = [
+    ("radar", ("radar",)),
+    ("video / infrared", ("video", "fmv", "flir", "infrared", "thermal", "night vision", "nods", "ir ")),
+    ("photo", ("photo", "camera", "film")),
+    ("other instrument", ("electronic", "radio", "ground sensor", "satellite", "sonar", "seismic", "magnet",
+                          "spectro", "instrument", "geiger")),
+]
+VISUAL_AIDS = ("visual", "binocular", "telescope", "monocular", "theodolite", "eye")
+EVIDENCE_ORDER = ["visual only", "visual + 1 instrument type", "instrument only", "2+ instrument types"]
+
+OUTCOME_ORDER = ["unresolved", "insufficient data", "resolved", "hoax", "under analysis"]
+
+WITNESS_ORDER = ["one", "two or three", "four or more", "several (not counted)"]
+_NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+              "ten": 10, "eleven": 11, "twelve": 12, "dozen": 12, "a couple": 2, "couple": 2, "both": 2, "pair": 2}
+_MANY = ("hundreds", "thousands", "dozens", "scores of", "crowd", "garrison", "many", "numerous", "entire",
+         "whole town", "multitude", "townspeople", "population")
+_PLURAL = ("witnesses", "people", "persons", "observers", "residents", "crews", "crew", "personnel", "pilots",
+           "students", "fishermen", "children", "operators", "aircrews", "family", "men", "women", "officers",
+           "soldiers", "troops", "sailors", "farmers", "workers", "employees", "passengers", "villagers",
+           "police", "astronauts", "boys", "girls", "guards", "several", "various", "others", "multiple",
+           "group", "members", "couple", "neighbors", "neighbours", "friends", "staff", "team", "scientists",
+           "engineers", "gunners", "airmen", "marines", "citizens", "locals", "inhabitants", "spectators")
+_UNKNOWN = ("unspecified", "not specified", "unknown", "not named", "not stated", "unidentified observer",
+            "unnamed", "none", "n/a")
+
+LIGHT_ORDER = ["day", "civil twilight", "nautical twilight", "astronomical twilight", "night"]
+
+
+def shape_family(v: str | None) -> str | None:
+    s = (v or "").strip().lower()
+    if not s or s in ("unknown", "unspecified", "none", "n/a", "not stated"):
+        return None
+    for fam, words in SHAPES:
+        if any(w in s for w in words):
+            return fam
+    return "other"
+
+
+def sensor_families(sensors) -> tuple[bool, set[str]]:
+    """(visual?, instrument families) from the sensors array."""
+    visual, fams = False, set()
+    for raw in sensors or []:
+        s = f"{raw.lower()} "
+        hit = False
+        for fam, words in SENSOR_FAMILIES:
+            if any(w in s for w in words):
+                fams.add(fam)
+                hit = True
+                break
+        if not hit and any(w in s for w in VISUAL_AIDS):
+            visual = True
+    return visual, fams
+
+
+def evidence_bucket(sensors) -> str | None:
+    visual, fams = sensor_families(sensors)
+    if not fams:
+        return "visual only" if visual else None
+    if len(fams) >= 2:
+        return "2+ instrument types"
+    return "visual + 1 instrument type" if visual else "instrument only"
+
+
+def outcome_norm(v: str | None) -> str | None:
+    s = (v or "").strip().lower().replace("_", " ")
+    if not s:
+        return None
+    for o in OUTCOME_ORDER:
+        if s.startswith(o):
+            return o
+    return s
+
+
+def witness_bucket(text: str | None) -> str | None:
+    """An estimate of how many people saw it, from the free-text witness field."""
+    t = " ".join((text or "").lower().split())
+    if not t or any(t.startswith(u) or t == u for u in _UNKNOWN):
+        return None
+    n = None
+    for m in re.finditer(r"\b(\d{1,4})\s+(?!th\b|st\b|nd\b|rd\b)([a-z][a-z.\-]*)", t):
+        val = int(m.group(1))
+        before = t[max(0, m.start() - 5):m.start()]
+        if re.search(r"(\bno\.?|#|\bnumber)\s*$", before):      # "No. 7", "#3": an identifier, not a count
+            continue
+        if 1 <= val <= 5000 and not (1900 <= val <= 2100) and not m.group(2).startswith(("no", "sq", "group",
+                                                                                          "squadron", "wing")):
+            n = val
+            break
+    if n is None:
+        for w, val in _NUM_WORDS.items():
+            if re.search(rf"\b{w}\b", t):
+                n = val if n is None else max(n, val)
+    if n is None and any(w in t for w in _MANY):
+        n = 100
+    if n is not None:
+        return "one" if n == 1 else "two or three" if n <= 3 else "four or more"
+    if re.search(r"\b(" + "|".join(re.escape(p) for p in _PLURAL) + r")\b", t) or " and " in t or "&" in t:
+        return "several (not counted)"
+    return "one"
+
+
+def decade(year: int | None) -> str | None:
+    if year is None:
+        return None
+    if year < DECADES_FROM:
+        return f"before {DECADES_FROM}"
+    return f"{year // 10 * 10}s"
+
+
+def decade_order(labels: set[str]) -> list[str]:
+    pre = [x for x in labels if x.startswith("before")]
+    rest = sorted(x for x in labels if not x.startswith("before"))
+    return pre + rest
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson score interval for k successes in n."""
+    if n <= 0:
+        return 0.0, 0.0
+    p = k / n
+    den = 1 + z * z / n
+    mid = (p + z * z / (2 * n)) / den
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return max(0.0, mid - half), min(1.0, mid + half)
+
+
+# ------------------------------------------------------------- more normalising (EDA)
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+PART_WORDS = [   # (part of day, words) — first match wins; clock times are bucketed by hour
+    ("night", ("midnight", "late night", "night", "small hours", "pre-dawn", "predawn")),
+    ("evening", ("evening", "dusk", "sunset", "twilight", "nightfall")),
+    ("morning", ("morning", "dawn", "sunrise", "daybreak", "a.m.", "am ")),
+    ("afternoon", ("afternoon", "noon", "midday", "p.m.", "pm ")),
+    ("daytime (no hour)", ("daylight", "daytime", "day")),
+]
+PART_ORDER = ["morning", "afternoon", "evening", "night", "daytime (no hour)"]
+
+EXPLANATIONS = [   # (family, words) — first match wins
+    ("hoax", ("hoax", "fabricat", "con artist", "forgery", "fake", "prank", "nonauthentic")),
+    ("meteor / comet", ("meteor", "fireball", "bolide", "comet")),
+    ("balloon / lantern", ("balloon", "lantern")),
+    ("satellite / rocket / debris", ("satellite", "rocket", "missile", "launch", "re-entry", "reentry", "debris",
+                                     "spacecraft", "starlink", "space station")),
+    ("star / planet / moon", ("star", "planet", "venus", "mars", "jupiter", "moon", "sirius", "astronomical")),
+    ("aircraft / drone", ("aircraft", "airplane", "plane", "jet", "helicopter", "drone", "b-29", "b-52", "blimp",
+                          "airship", "vapor trail", "contrail", "refuel")),
+    ("flares / searchlights", ("flare", "searchlight", "spotlight", "beacon")),
+    ("birds / animals", ("bird", "insect", "spider", "geese", "animal")),
+    ("reflection / optical / sensor", ("reflection", "mirage", "parhelia", "sun dog", "inversion", "optical",
+                                       "artifact", "artefact", "lens", "glare", "sensor")),
+    ("atmospheric / natural light", ("lightning", "aurora", "marsh gas", "atmospheric", "cloud", "plasma",
+                                     "zodiacal", "earthquake light", "st. elmo")),
+]
+EXPLANATION_ORDER = [f for f, _ in EXPLANATIONS] + ["other"]
+
+COUNTRY_ALIASES = {"usa": "United States", "us": "United States", "u.s.": "United States", "u.s.a.": "United States",
+                   "united states of america": "United States", "america": "United States", "uk": "United Kingdom",
+                   "u.k.": "United Kingdom", "great britain": "United Kingdom", "england": "United Kingdom",
+                   "scotland": "United Kingdom", "wales": "United Kingdom", "ussr": "Russia", "soviet union": "Russia"}
+
+SMALL_N = 30          # rates from fewer reports than this are flagged and greyed
+FADE_N = 20           # composition columns with fewer reports are faded
+
+
+def part_of_day(v: str | None) -> tuple[str | None, int | None]:
+    """(part of day, hour or None) from the free-text time of day."""
+    s = f" {(v or '').strip().lower()} "
+    if not s.strip() or any(u in s for u in (" unknown", " unspecified", " not stated", " n/a")):
+        return None, None
+    m = re.search(r"\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b", s) or re.search(r"\b([01]?\d|2[0-3])([0-5]\d)\s*(?:hrs|hours|h)\b", s)
+    hour = None
+    if m:
+        hour = int(m.group(1))
+        if re.search(r"p\.?m\b", s) and hour < 12:
+            hour += 12
+        elif re.search(r"a\.?m\b", s) and hour == 12:
+            hour = 0
+    else:
+        m = re.search(r"\b(1[0-2]|[1-9])\s*(a\.?m|p\.?m)\b", s)
+        if m:
+            hour = int(m.group(1)) % 12 + (12 if m.group(2).startswith("p") else 0)
+    if hour is not None:
+        part = ("night" if hour >= 21 or hour < 5 else "morning" if hour < 12 else
+                "afternoon" if hour < 17 else "evening")
+        return part, hour
+    for part, words in PART_WORDS:
+        if any(re.search(rf"(?<![a-z]){re.escape(w.strip())}(?![a-z])", s) for w in words):
+            return part, None
+    return None, None
+
+
+def month_of(date: str | None) -> int | None:
+    m = re.match(r"\s*\d{3,4}-(\d{2})", date or "")
+    return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 12 else None
+
+
+def explanation_family(v: str | None) -> str | None:
+    s = (v or "").strip().lower()
+    if not s or s in ("none", "unknown", "n/a", "unexplained", "unidentified"):
+        return None
+    for fam, words in EXPLANATIONS:
+        if any(w in s for w in words):
+            return fam
+    return "other"
+
+
+def country_norm(v: str | None) -> str | None:
+    s = " ".join((v or "").split())
+    if not s or s.lower() in ("unknown", "unspecified", "n/a", "none"):
+        return None
+    return COUNTRY_ALIASES.get(s.lower(), s)
+
+
+# ------------------------------------------------------- more normalising
+DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MOON8 = ["new", "waxing crescent", "first quarter", "waxing gibbous", "full", "waning gibbous", "last quarter",
+         "waning crescent"]
+SYNODIC = 29.530588853
+NEW_MOON_2000 = 2451550.1         # Julian day of the new moon of 6 January 2000, 14:24 UTC
+OBJECT_ORDER = ["1", "2", "3", "4–9", "10 or more", "several (not counted)"]
+DURATION_BINS = [(10, "under 10 s"), (60, "10–60 s"), (300, "1–5 min"), (900, "5–15 min"), (3600, "15–60 min"),
+                 (3 * 3600, "1–3 h"), (float("inf"), "over 3 h")]
+DURATION_ORDER = [lab for _, lab in DURATION_BINS]
+_WORDNUM = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+            "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30,
+            "forty": 40, "forty-five": 45, "fifty": 50, "sixty": 60, "ninety": 90, "a few": 3, "few": 3,
+            "several": 4, "a couple of": 2, "couple of": 2}
+_UNIT = [(r"sec(?:ond)?s?|s\b", 1), (r"min(?:ute)?s?|mins?\b", 60), (r"h(?:ou)?rs?|hours?|h\b", 3600),
+         (r"days?", 86400)]
+
+
+def _full_date(v: str | None):
+    import datetime as _dt
+    m = re.fullmatch(r"\s*(\d{4})-(\d{2})-(\d{2})\s*", v or "")
+    if not m:
+        return None
+    try:
+        return _dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def weekday(v: str | None) -> int | None:
+    d = _full_date(v)
+    return d.weekday() if d else None
+
+
+def moon_phase8(v: str | None) -> int | None:
+    """Phase of the Moon on that date (local noon taken as 12:00 UTC), as one of 8 equal parts of the cycle."""
+    d = _full_date(v)
+    if not d:
+        return None
+    jd = d.toordinal() + 1721424.5 + 0.5
+    age = ((jd - NEW_MOON_2000) % SYNODIC) / SYNODIC
+    return int((age * 8 + 0.5) % 8)
+
+
+def objects_bucket(v) -> str | None:
+    s = str(v or "").strip().lower()
+    if not s or s in ("unknown", "unspecified", "n/a", "none"):
+        return None
+    m = re.match(r"(\d+)", s)
+    vague = ("several", "multiple", "many", "numerous", "few", "group", "dozens", "hundreds", "formation", "couple")
+    if not m and any(w in s for w in vague):
+        return "several (not counted)"
+    n = int(m.group(1)) if m else _WORDNUM.get(s.split(" or ")[0].split("-")[0].strip())
+    if n is None:
+        return None
+    if n <= 0:
+        return None
+    return "1" if n == 1 else "2" if n == 2 else "3" if n == 3 else "4–9" if n < 10 else "10 or more"
+
+
+def duration_seconds(v: str | None) -> float | None:
+    """Seconds from free text such as 'about five minutes', 'two or three minutes', '15 min', 'half an hour'.
+    Vague amounts count as a few (3) or several (4); 'brief' or 'some time' give None."""
+    s = " ".join((v or "").lower().replace("–", "-").split())
+    if not s:
+        return None
+    if re.search(r"\bhalf an? hour\b", s):
+        return 1800.0
+    if re.search(r"\b(a|an|one) and a half hours?\b", s):
+        return 5400.0
+    num = r"(\d+(?:\.\d+)?|a few|a couple of|couple of|few|several|forty-five|[a-z]+)"
+    for unit, mult in _UNIT:
+        m = re.search(rf"{num}(?:\s*(?:-|to|or)\s*{num})?\s*(?:{unit})", s)
+        if not m:
+            continue
+        vals = []
+        for g in (m.group(1), m.group(2)):
+            if g is None:
+                continue
+            if re.fullmatch(r"\d+(?:\.\d+)?", g):
+                vals.append(float(g))
+            elif g in _WORDNUM:
+                vals.append(float(_WORDNUM[g]))
+        if vals:
+            return sum(vals) / len(vals) * mult
+    return None
+
+
+def duration_bin(sec: float | None) -> str | None:
+    if sec is None:
+        return None
+    return next(lab for top, lab in DURATION_BINS if sec < top)
+
+
+def _js(v):
+    import json as _json
+    if isinstance(v, str):
+        try:
+            return _json.loads(v)
+        except ValueError:
+            return None
+    return v
+
+
+SKY_FLAGS = ["bright planet up", "Venus up", "Moon up, over half lit", "meteor shower peak (±1 day)",
+             "rocket launch within 1,500 km, 3 h before"]
+
+
+def sky_flags(r: dict) -> dict | None:
+    """What the sky check found, reduced to a few yes/no facts. basis: clock (a stated time), approx (a part of
+    the day taken as a time) or date (no time: checked at 22:00 local)."""
+    g = r.get
+    basis_txt = g("sky_basis")
+    if basis_txt is None:
+        return None
+    basis = ("date" if "date only" in basis_txt or "no sunrise or sunset" in basis_txt
+             else "approx" if basis_txt.startswith("approximate") else "clock")
+    try:
+        sun = float(g("sun_alt")) if g("sun_alt") is not None else None
+    except ValueError:
+        sun = None
+    dim = sun is not None and sun < -3          # dark enough to see a bright planet
+    bodies = _js(g("sky_bodies")) or []
+    planets = [b for b in bodies if isinstance(b, dict) and not b.get("star") and (b.get("alt") or 0) >= 3]
+    moon = _js(g("sky_moon")) or {}
+    showers = _js(g("sky_showers")) or []
+    launches = _js(g("sky_launches")) or []
+    return {"basis": basis, "flags": {
+        "bright planet up": dim and any((b.get("mag") if b.get("mag") is not None else 9) <= -1.5 for b in planets),
+        "Venus up": dim and any(b.get("name") == "Venus" for b in planets),
+        "Moon up, over half lit": (moon.get("alt") or -90) >= 3 and (moon.get("lit") or 0) >= 50,
+        "meteor shower peak (±1 day)": any(abs(sh.get("days_from_peak", 99)) <= 1 and (sh.get("zhr") or 0) >= 20
+                                           for sh in showers if isinstance(sh, dict)),
+        "rocket launch within 1,500 km, 3 h before": any(
+            l.get("km") is not None and l["km"] <= 1500 and 0 <= (l.get("hours_before") or -1) <= 3
+            for l in launches if isinstance(l, dict))}}
+
+
+# Context checks (dixie/skycontext.py): each fact is True/False only where its source was checked for that report
+# (a clock time, inside the source's coverage); otherwise None and the report is left out of that fact's share.
+CTX_FLAGS = ["large fireball within 60 min (CNEOS)", "scheduled weather-balloon launch within 200 km",
+             "mostly cloudy or overcast", "fog or mist likely, or sky obscured", "precipitation"]
+CTX_SOURCES = {CTX_FLAGS[0]: "fireballs", CTX_FLAGS[1]: "radiosondes", CTX_FLAGS[2]: "weather",
+               CTX_FLAGS[3]: "weather", CTX_FLAGS[4]: "weather"}
+
+
+def ctx_flags(r: dict) -> dict | None:
+    fb, rs, wx = (_js(r.get(k)) or {} for k in ("ctx_fb", "ctx_rs", "ctx_wx"))
+    if not (fb or rs or wx):
+        return None
+    ok = lambda d: isinstance(d, dict) and d.get("status") == "checked"
+    fog = None
+    if ok(wx) and (wx.get("fog_likely") is not None or wx.get("obscured") is not None):
+        fog = bool(wx.get("fog_likely") or wx.get("obscured"))
+    chance = None                       # share of the day inside a launch window at the nearest timed station
+    if ok(rs):
+        per = next((s.get("per_day") for s in rs.get("stations") or [] if (s.get("per_day") or 0) >= 1.5), None)
+        if per is not None:
+            chance = (4 if per >= 3 else 2) * 3 / 24
+    return {"flags": {CTX_FLAGS[0]: fb.get("match") if ok(fb) else None,
+                      CTX_FLAGS[1]: rs.get("match") if ok(rs) else None,
+                      CTX_FLAGS[2]: wx.get("cloudy") if ok(wx) else None,
+                      CTX_FLAGS[3]: fog,
+                      CTX_FLAGS[4]: wx.get("precip") if ok(wx) else None},
+            "status": {"fireballs": (fb.get("status") or "").split(":")[0] or None,
+                       "radiosondes": (rs.get("status") or "").split(":")[0] or None,
+                       "weather": (wx.get("status") or "").split(":")[0] or None},
+            "balloon_chance": chance}
+
+
+def context_checks(rows: list[dict]) -> dict:
+    """Share of reports with each context fact, each over the reports its source could check."""
+    have = [r for r in rows if r.get("ctx")]
+    status: dict = {}
+    for r in have:
+        for src, st in r["ctx"]["status"].items():
+            if st:
+                status.setdefault(src, {}).setdefault(st, 0)
+                status[src][st] += 1
+    out = []
+    for f in CTX_FLAGS:
+        pool = [r for r in have if r["ctx"]["flags"][f] is not None]
+        k = sum(1 for r in pool if r["ctx"]["flags"][f])
+        lo, hi = wilson(k, len(pool))
+        by_out = []
+        for lab, keys in SKY_OUTCOMES:
+            sub = [r for r in pool if r["outcome"] in keys]
+            kk = sum(1 for r in sub if r["ctx"]["flags"][f])
+            l2, h2 = wilson(kk, len(sub))
+            by_out.append({"label": lab, "k": kk, "n": len(sub), "rate": kk / len(sub) if sub else 0, "lo": l2,
+                           "hi": h2, "small": len(sub) < SMALL_N})
+        by_dec = []
+        for d in decade_order({r["decade"] for r in pool if r["decade"]}):
+            sub = [r for r in pool if r["decade"] == d]
+            kk = sum(1 for r in sub if r["ctx"]["flags"][f])
+            by_dec.append({"decade": d, "k": kk, "n": len(sub), "small": len(sub) < SMALL_N})
+        item = {"flag": f, "source": CTX_SOURCES[f], "k": k, "n": len(pool), "rate": k / len(pool) if pool else 0,
+                "lo": lo, "hi": hi, "small": len(pool) < SMALL_N, "by_outcome": by_out, "by_decade": by_dec}
+        if f == CTX_FLAGS[1]:
+            ch = [r["ctx"]["balloon_chance"] for r in pool if r["ctx"].get("balloon_chance") is not None]
+            item["chance"] = sum(ch) / len(ch) if ch else None
+        out.append(item)
+    decs = decade_order({x["decade"] for f in out for x in f["by_decade"] if x["n"]})
+    return {"total": len(rows), "with": len(have), "status": status, "flags": out, "decades": decs}
+
+
+# ------------------------------------------------------------- data
+SQL = """
+SELECT s.id, s.year, s.date, coalesce(c.name, '(no collection)') AS coll, s.shape, s.color, s.sensors, s.witnesses,
+       s.witness_kind, s.outcome, s.explanation, s.source_class, s.time_of_day, s.country, s.duration,
+       s.lat IS NOT NULL AS placed, k.data->>'light' AS light, s.object_count, s.quote_located,
+       k.data->>'basis' AS sky_basis, k.data->>'sun_alt' AS sun_alt, k.data->'bodies' AS sky_bodies,
+       k.data->'moon' AS sky_moon, k.data->'showers' AS sky_showers, k.data->'launches' AS sky_launches,
+       k.data->'fireballs' AS ctx_fb, k.data->'radiosondes' AS ctx_rs, k.data->'weather' AS ctx_wx,
+       ev.id AS event_id, ev.n_documents AS ndocs, ev.outcome AS event_outcome, ev.year AS event_year
+FROM sightings s JOIN documents d ON d.id = s.document_id
+LEFT JOIN collections c ON c.id = d.collection_id
+LEFT JOIN sky_checks k ON k.sighting_id = s.id
+LEFT JOIN LATERAL (SELECT e.id, e.n_documents, e.outcome, e.year FROM event_sightings es JOIN events e
+                   ON e.id = es.event_id WHERE es.sighting_id = s.id ORDER BY e.n_documents DESC, e.id LIMIT 1) ev
+       ON true
+WHERE s.review IS DISTINCT FROM 'dropped'
+ORDER BY s.id
+"""
+
+
+def prepare(raw: list[dict]) -> list[dict]:
+    out = []
+    for r in raw:
+        g = r.get
+        part, hour = part_of_day(g("time_of_day"))
+        sens = g("sensors") or []
+        out.append({"id": r["id"], "year": r["year"], "coll": r["coll"], "decade": decade(r["year"]),
+                    "shape": shape_family(r["shape"]), "evidence": evidence_bucket(sens),
+                    "n_instr": len(sensor_families(sens)[1]), "witnesses": witness_bucket(r["witnesses"]),
+                    "kind": (r["witness_kind"] or "").strip().lower() or None,
+                    "outcome": outcome_norm(r["outcome"]), "light": r["light"], "ndocs": r["ndocs"],
+                    "cls": (r["source_class"] or "").strip() or None,
+                    "month": month_of(g("date")), "part": part, "hour": hour,
+                    "country": country_norm(g("country")), "explanation": explanation_family(g("explanation")),
+                    "color": (g("color") or "").strip() or None, "duration": (g("duration") or "").strip() or None,
+                    "placed": bool(g("placed")), "event": g("event_id"),
+                    "dow": weekday(g("date")), "moon8": moon_phase8(g("date")),
+                    "objects": objects_bucket(g("object_count")), "dur_s": duration_seconds(g("duration")),
+                    "sky": sky_flags(r), "ctx": ctx_flags(r), "located": bool(g("quote_located")),
+                    "event_outcome": outcome_norm(g("event_outcome")), "event_year": g("event_year"),
+                    "ids": [r["id"]]})
+    return out
+
+
+def incidents(prepared: list[dict]) -> list[dict]:
+    """One row per incident (the events table groups reports of the same date and place). Each field takes the
+    first report that states it; the year is the event's (else the earliest report's); the outcome is the
+    event's when it has one. Reports in no event count as their own incident. `colls` lists every collection
+    the incident's reports come from, so a collection filter keeps an incident if any of its reports match."""
+    groups: dict = {}
+    for r in prepared:
+        groups.setdefault(r["event"] if r["event"] is not None else ("s", r["id"]), []).append(r)
+    out = []
+    for reps in groups.values():
+        first = dict(reps[0])
+        for f in ("shape", "evidence", "witnesses", "kind", "outcome", "light", "cls", "month", "part", "hour",
+                  "country", "explanation", "color", "duration", "objects", "dur_s", "dow", "moon8", "sky", "ctx"):
+            if first.get(f) is None:
+                first[f] = next((x.get(f) for x in reps if x.get(f) is not None), None)
+        years = [x["year"] for x in reps if x["year"] is not None]
+        first["year"] = reps[0]["event_year"] if reps[0]["event_year"] is not None else (min(years) if years else None)
+        first["decade"] = decade(first["year"])
+        if reps[0]["event_outcome"]:
+            first["outcome"] = reps[0]["event_outcome"]
+        first["placed"] = any(x["placed"] for x in reps)
+        first["n_instr"] = max(x["n_instr"] for x in reps)
+        first["colls"] = sorted({x["coll"] for x in reps})
+        first["ids"] = [x["id"] for x in reps]
+        first["n_reports"] = len(reps)
+        out.append(first)
+    return out
+
+
+def _in_coll(r: dict, coll: str) -> bool:
+    return not coll or coll in r.get("colls", [r["coll"]])
+
+
+def _rate_rows(rows: list[dict], key, order: list[str] | None = None, min_n: int = 1, top: int | None = None):
+    groups: dict[str, list[int]] = {}
+    for r in rows:
+        if r["outcome"] is None:
+            continue
+        g = key(r)
+        if g is None:
+            continue
+        a = groups.setdefault(g, [0, 0])
+        a[1] += 1
+        a[0] += r["outcome"] == "unresolved"
+    labels = [x for x in order if x in groups] if order else sorted(groups, key=lambda x: -groups[x][1])
+    if order:
+        labels += sorted((x for x in groups if x not in order), key=lambda x: -groups[x][1])
+    if top:
+        labels = labels[:top]
+    out = []
+    for g in labels:
+        k, n = groups[g]
+        if n < min_n:
+            continue
+        lo, hi = wilson(k, n)
+        out.append({"label": g, "k": k, "n": n, "rate": k / n, "lo": lo, "hi": hi, "small": n < SMALL_N})
+    return out
+
+
+def _composition(rows: list[dict], field: str, order: list[str], decades: list[str], top: int = 7):
+    """Share of each category per decade, over dated reports that state the field."""
+    totals: dict[str, int] = {}
+    for r in rows:
+        if r["decade"] and r[field]:
+            totals[r[field]] = totals.get(r[field], 0) + 1
+    cats = [c for c in order if c in totals and c != "other"]
+    cats += [c for c in sorted(totals, key=lambda c: -totals[c]) if c not in cats and c != "other"]
+    keep = cats[:top]
+    fold = any(c not in keep for c in totals)
+    out_rows = []
+    for d in decades:
+        by: dict[str, int] = {}
+        n = 0
+        for r in rows:
+            if r["decade"] != d or not r[field]:
+                continue
+            c = r[field] if r[field] in keep else "other"
+            by[c] = by.get(c, 0) + 1
+            n += 1
+        out_rows.append({"decade": d, "n": n, "by": by})
+    stated = sum(totals.values())
+    dated = sum(1 for r in rows if r["decade"])
+    return {"cats": keep + (["other"] if fold else []), "rows": out_rows, "stated": stated,
+            "excluded": {"undated": len(rows) - dated, "not_stated": dated - stated}}
+
+
+def corro(r: dict) -> str:
+    if r["ndocs"] is None:
+        return "not grouped into an incident"
+    return "1 document" if r["ndocs"] <= 1 else "2 documents" if r["ndocs"] == 2 else "3+ documents"
+
+
+# How each "unresolved rate" panel groups a report; the atlas filter uses the same keys.
+RATE_KEYS = {"collection": lambda r: r["coll"], "witnesses": lambda r: r["witnesses"], "kind": lambda r: r["kind"],
+             "evidence": lambda r: r["evidence"], "corroboration": corro, "light": lambda r: r["light"],
+             "class": lambda r: r["cls"], "objects": lambda r: r.get("objects")}
+RATE_TITLES = {"collection": "Collection", "witnesses": "Witnesses", "kind": "Kind of witness",
+               "evidence": "Sensors", "corroboration": "Documents reporting it", "light": "Sky",
+               "class": "Grade", "objects": "Number of objects"}
+
+# Fixed colour order per category list: a category keeps its colour whatever the filter (slot = position here).
+COLOR_ORDER = {"shape": SHAPE_ORDER, "evidence": EVIDENCE_ORDER, "outcome": OUTCOME_ORDER,
+               "part": PART_ORDER, "explanation": EXPLANATION_ORDER}
+
+
+def _counts(rows: list[dict], key, order: list[str] | None = None, top: int | None = None) -> dict:
+    c: dict[str, int] = {}
+    for r in rows:
+        v = key(r)
+        if v is not None:
+            c[v] = c.get(v, 0) + 1
+    labels = ([x for x in order if x in c] + sorted((x for x in c if x not in order), key=lambda x: -c[x])
+              if order else sorted(c, key=lambda x: (-c[x], x)))
+    shown = labels[:top] if top else labels
+    rest = sum(c[x] for x in labels[len(shown):])
+    return {"rows": [{"label": x, "n": c[x]} for x in shown], "rest": rest, "rest_groups": len(labels) - len(shown),
+            "stated": sum(c.values()), "total": len(rows)}
+
+
+def _eda(rows: list[dict], unit: str) -> dict:
+    """The extra exploratory panels, each with its denominator and what it leaves out."""
+    hours = [0] * 24
+    for r in rows:
+        if r["hour"] is not None:
+            hours[r["hour"]] += 1
+    month = _counts(rows, lambda r: MONTHS[r["month"] - 1] if r["month"] else None, MONTHS)
+    m1947 = sum(1 for r in rows if r["month"] == 7 and r["year"] == 1947)
+    jul = next((x["n"] for x in month["rows"] if x["label"] == "Jul"), 0)
+    expl = _counts(rows, lambda r: r["explanation"], EXPLANATION_ORDER)
+    resolved_like = [r for r in rows if r["outcome"] in ("resolved", "hoax")]
+    for x in expl["rows"]:
+        x["resolved"] = sum(1 for r in rows if r["explanation"] == x["label"] and r["outcome"] in ("resolved", "hoax"))
+    fields = [("date (year)", lambda r: r["year"] is not None), ("month", lambda r: r["month"] is not None),
+              ("time of day", lambda r: r["part"] is not None), ("place on the map", lambda r: r["placed"]),
+              ("country", lambda r: r["country"] is not None), ("shape", lambda r: r["shape"] is not None),
+              ("colour", lambda r: r["color"] is not None), ("duration", lambda r: r["duration"] is not None),
+              ("sensors", lambda r: r["evidence"] is not None),
+              ("number of witnesses", lambda r: r["witnesses"] is not None),
+              ("kind of witness", lambda r: r["kind"] is not None), ("outcome", lambda r: r["outcome"] is not None),
+              ("explanation", lambda r: r["explanation"] is not None)]
+    n = len(rows)
+    return {
+        "completeness": {"total": n, "rows": [{"label": f, "n": sum(1 for r in rows if fn(r))} for f, fn in fields]},
+        "hours": {"counts": hours, "stated": sum(hours),
+                  "words": _counts([r for r in rows if r["hour"] is None], lambda r: r["part"], PART_ORDER),
+                  "total": n},
+        "months": {**month, "jul_1947": m1947, "jul": jul},
+        "countries": _counts(rows, lambda r: r["country"], None, top=12),
+        "explanations": {**expl, "resolved_total": len(resolved_like),
+                         "resolved_with": sum(1 for r in resolved_like if r["explanation"])},
+        "unit": unit,
+    }
+
+
+def _median(xs: list[float]) -> float:
+    xs = sorted(xs)
+    n = len(xs)
+    if not n:
+        return 0.0
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+WAVE_HALF = 5          # years either side for the running baseline
+WAVE_SCORE = 3.0       # robust z-score that marks a wave
+WAVE_MIN = 20          # and at least this many in the year, and twice the baseline
+
+
+def _top(counter: dict, k: int = 3) -> list[dict]:
+    return [{"label": a, "n": b} for a, b in sorted(counter.items(), key=lambda x: (-x[1], x[0]))[:k]]
+
+
+def waves(rows: list[dict]) -> dict:
+    """Years far above their neighbours: count minus the median of the 10 years around it (the year itself left
+    out), over a robust spread (1.4826 × median absolute deviation, at least √median and 1)."""
+    import math
+    by: dict[int, list[dict]] = {}
+    for r in rows:
+        if r["year"] is not None and r["year"] >= 1900:
+            by.setdefault(r["year"], []).append(r)
+    if not by:
+        return {"series": [], "waves": [], "dated": 0}
+    ys = range(min(by), max(by) + 1)
+    n = {y: len(by.get(y, [])) for y in ys}
+    series, found = [], []
+    for y in ys:
+        win = [n.get(x, 0) for x in range(y - WAVE_HALF, y + WAVE_HALF + 1) if x != y]
+        med = _median(win)
+        mad = _median([abs(v - med) for v in win])
+        spread = max(1.4826 * mad, math.sqrt(max(med, 1.0)), 1.0)
+        score = (n[y] - med) / spread
+        wave = score >= WAVE_SCORE and n[y] >= WAVE_MIN and n[y] >= 2 * med
+        series.append({"year": y, "n": n[y], "expected": med, "wave": wave})
+        if wave:
+            rs = by[y]
+            countries: dict[str, int] = {}
+            colls: dict[str, int] = {}
+            for r in rs:
+                if r["country"]:
+                    countries[r["country"]] = countries.get(r["country"], 0) + 1
+                for c in r.get("colls", [r["coll"]]):
+                    colls[c] = colls.get(c, 0) + 1
+            incidents_n = len({r["event"] if r["event"] is not None else ("s", r["id"]) for r in rs}) \
+                if "n_reports" not in rs[0] else len(rs)
+            found.append({"year": y, "n": n[y], "expected": med, "score": round(score, 1),
+                          "reports": sum(len(r["ids"]) for r in rs), "incidents": incidents_n,
+                          "countries": _top(countries), "collections": _top(colls),
+                          "with_country": sum(countries.values())})
+    return {"series": series, "waves": found, "dated": sum(n.values())}
+
+
+REPEAT_ORDER = ["1 report", "2", "3", "4–5", "6–10", "11 or more"]
+DOCS_ORDER = ["1 document", "2", "3", "4 or more"]
+
+
+def repeats(reports: list[dict], events: dict | None, top: int = 15) -> dict:
+    """How many reports and documents tell each incident (events table), and the most retold incidents."""
+    groups: dict[int, list[dict]] = {}
+    loose = 0
+    for r in reports:
+        if r["event"] is None:
+            loose += 1
+        else:
+            groups.setdefault(r["event"], []).append(r)
+    def rb(k: int) -> str:
+        return "1 report" if k == 1 else str(k) if k <= 3 else "4–5" if k <= 5 else "6–10" if k <= 10 else "11 or more"
+    def db(k) -> str:
+        k = k or 1
+        return "1 document" if k <= 1 else str(k) if k <= 3 else "4 or more"
+    rep_c: dict[str, int] = {}
+    doc_c: dict[str, int] = {}
+    for eid, rs in groups.items():
+        rep_c[rb(len(rs))] = rep_c.get(rb(len(rs)), 0) + 1
+        nd = rs[0]["ndocs"]
+        doc_c[db(nd)] = doc_c.get(db(nd), 0) + 1
+    ranked = sorted(groups.items(), key=lambda kv: (-len(kv[1]), -(kv[1][0]["ndocs"] or 0), kv[0]))[:top]
+    tops = []
+    for eid, rs in ranked:
+        meta = (events or {}).get(eid, {})
+        tops.append({"event": eid, "reports": len(rs), "documents": rs[0]["ndocs"] or 1,
+                     "collections": sorted({r["coll"] for r in rs}), "date": meta.get("date"),
+                     "place": meta.get("place"), "country": meta.get("country"),
+                     "summary": (meta.get("summary") or "")[:160]})
+    return {"incidents": len(groups), "in_incidents": sum(len(v) for v in groups.values()), "loose": loose,
+            "by_reports": [{"label": k, "n": rep_c.get(k, 0)} for k in REPEAT_ORDER],
+            "by_documents": [{"label": k, "n": doc_c.get(k, 0)} for k in DOCS_ORDER],
+            "multi_doc": sum(1 for rs in groups.values() if (rs[0]["ndocs"] or 1) >= 2), "top": tops}
+
+
+SKY_TIMED = {"bright planet up", "Venus up", "Moon up, over half lit", "rocket launch within 1,500 km, 3 h before"}
+SKY_OUTCOMES = [("unresolved", ("unresolved",)), ("resolved or hoax", ("resolved", "hoax")),
+                ("insufficient data", ("insufficient data",))]
+
+
+def sky(rows: list[dict]) -> dict:
+    """Share of sky-checked reports with each sky fact; time-dependent facts only where a clock time was given."""
+    checked = [r for r in rows if r.get("sky")]
+    basis = {b: sum(1 for r in checked if r["sky"]["basis"] == b) for b in ("clock", "approx", "date")}
+    out = []
+    for f in SKY_FLAGS:
+        pool = [r for r in checked if f not in SKY_TIMED or r["sky"]["basis"] == "clock"]
+        k = sum(1 for r in pool if r["sky"]["flags"][f])
+        lo, hi = wilson(k, len(pool))
+        by_out = []
+        for lab, keys in SKY_OUTCOMES:
+            sub = [r for r in pool if r["outcome"] in keys]
+            kk = sum(1 for r in sub if r["sky"]["flags"][f])
+            l2, h2 = wilson(kk, len(sub))
+            by_out.append({"label": lab, "k": kk, "n": len(sub), "rate": kk / len(sub) if sub else 0, "lo": l2,
+                           "hi": h2, "small": len(sub) < SMALL_N})
+        by_dec = []
+        for d in decade_order({r["decade"] for r in pool if r["decade"]}):
+            sub = [r for r in pool if r["decade"] == d]
+            kk = sum(1 for r in sub if r["sky"]["flags"][f])
+            by_dec.append({"decade": d, "k": kk, "n": len(sub), "small": len(sub) < SMALL_N})
+        out.append({"flag": f, "timed": f in SKY_TIMED, "k": k, "n": len(pool), "rate": k / len(pool) if pool else 0,
+                    "lo": lo, "hi": hi, "by_outcome": by_out, "by_decade": by_dec})
+    return {"total": len(rows), "checked": len(checked), "basis": basis, "flags": out}
+
+
+def _null_check(counts: list[int]) -> dict:
+    tot = sum(counts)
+    exp = tot / len(counts) if counts else 0
+    chi2 = sum((c - exp) ** 2 / exp for c in counts) if exp else 0.0
+    crit = {6: 12.59, 7: 14.07}.get(len(counts) - 1)
+    return {"counts": counts, "total": tot, "expected": exp, "chi2": round(chi2, 1), "df": len(counts) - 1,
+            "crit05": crit}
+
+
+def durations(rows: list[dict]) -> dict:
+    stated = [r for r in rows if r["duration"]]
+    parsed = [r for r in stated if r["dur_s"] is not None]
+    c = {lab: 0 for lab in DURATION_ORDER}
+    for r in parsed:
+        c[duration_bin(r["dur_s"])] += 1
+    secs = sorted(r["dur_s"] for r in parsed)
+    return {"rows": [{"label": k, "n": v} for k, v in c.items()], "stated": len(stated), "parsed": len(parsed),
+            "total": len(rows), "median_s": _median(secs) if secs else None}
+
+
+QUALITY_FIELDS = [("year", lambda r: r["year"] is not None), ("full date", lambda r: r["dow"] is not None),
+                  ("place on map", lambda r: r["placed"]), ("country", lambda r: r["country"] is not None),
+                  ("time of day", lambda r: r["part"] is not None), ("shape", lambda r: r["shape"] is not None),
+                  ("sensors", lambda r: r["evidence"] is not None), ("duration", lambda r: r["duration"] is not None),
+                  ("outcome", lambda r: r["outcome"] is not None)]
+
+
+def quality(prepared: list[dict], review_rows: list[dict] | None) -> dict:
+    """Per collection, over everything (filters don't apply): quote found on its page, hand review, and how often
+    each field is stated (dropped reports left out of the field shares)."""
+    rev = {r["coll"]: r for r in (review_rows or [])}
+    by: dict[str, list[dict]] = {}
+    for r in prepared:
+        by.setdefault(r["coll"], []).append(r)
+    out = []
+    for c in sorted(by, key=lambda c: -len(by[c])):
+        rs = by[c]
+        q = rev.get(c, {})
+        out.append({"coll": c, "reports": len(rs), "located": sum(1 for r in rs if r["located"]),
+                    "ok": q.get("ok", 0), "fixed": q.get("fixed", 0), "dropped": q.get("dropped", 0),
+                    "fields": {f: sum(1 for r in rs if fn(r)) for f, fn in QUALITY_FIELDS}})
+    return {"rows": out, "fields": [f for f, _ in QUALITY_FIELDS]}
+
+
+def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: int | None = None,
+              all_colls: list[str] | None = None, mode: str = "reports", extra: dict | None = None) -> dict:
+    base = incidents(prepared) if mode == "incidents" else prepared
+    rows = [r for r in base if _in_coll(r, coll)]
+    in_coll = len(rows)
+    undated_total = sum(1 for r in rows if r["year"] is None)
+    if y0 is not None or y1 is not None:
+        rows = [r for r in rows if r["year"] is not None and (y0 is None or r["year"] >= y0)
+                and (y1 is None or r["year"] <= y1)]
+    decades = decade_order({r["decade"] for r in rows if r["decade"]})
+    colls = all_colls or sorted({r["coll"] for r in prepared})
+    volume = []
+    for d in decades:
+        by: dict[str, int] = {}
+        for r in rows:
+            if r["decade"] == d:
+                by[r["coll"]] = by.get(r["coll"], 0) + 1
+        volume.append({"decade": d, "n": sum(by.values()), "by": by})
+    dated = sum(v["n"] for v in volume)
+    stated = [r for r in rows if r["outcome"]]
+    unres = sum(1 for r in stated if r["outcome"] == "unresolved")
+    lo, hi = wilson(unres, len(stated))
+
+    panels = [
+        ("collection", "By collection",
+         "Different populations: declassified records, books written about cases, and AARO's own imagery.",
+         lambda r: r["coll"], colls, None),
+        ("witnesses", "Number of witnesses", "Estimated from the free-text witness field: named people, numbers "
+         "and plurals.", lambda r: r["witnesses"], WITNESS_ORDER, None),
+        ("kind", "Kind of witness", "The eight most common kinds.", lambda r: r["kind"], None, 8),
+        ("evidence", "Sensors", "Instrument types: radar, photo, video/infrared, other.", lambda r: r["evidence"],
+         EVIDENCE_ORDER, None),
+        ("corroboration", "Documents reporting the same incident", "From the events table. More documents is not "
+         "more independent witnesses: books often retell the same account.", corro,
+         ["1 document", "2 documents", "3+ documents", "not grouped into an incident"], None),
+        ("light", "Sky at the time", "Only reports with a sky check (a full date and a place precise enough).",
+         lambda r: r["light"], LIGHT_ORDER, None),
+        ("objects", "Number of objects", "As stated in the report; \u201cseveral\u201d and the like are not counted.",
+         lambda r: r.get("objects"), OBJECT_ORDER, None),
+    ]
+    if any(r["cls"] for r in rows):
+        panels.append(("class", "Outside database's grade", "GEIPAN A–D where imported.", lambda r: r["cls"], None,
+                       None))
+    rates = []
+    for key, title, note, fn, order, top in panels:
+        pooled = _rate_rows(rows, fn, order, top=top)
+        with_field = sum(1 for r in stated if fn(r) is not None)
+        within = []
+        if key != "collection":
+            for c in colls:
+                sub = [r for r in rows if r["coll"] == c]
+                rr = _rate_rows(sub, fn, order, top=top)
+                if rr:
+                    within.append({"coll": c, "rows": rr})
+        rates.append({"key": key, "title": title, "note": note, "rows": pooled, "within": within,
+                      "with_field": with_field, "with_outcome": len(stated)})
+
+    kinds: dict[str, int] = {}
+    for r in prepared:                      # fixed order (and colour) for kinds of witness: overall frequency
+        if r["kind"]:
+            kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+    kind_order = sorted(kinds, key=lambda k: (-kinds[k], k))[:7]
+    comps = []
+    for key, title, of, order, top in (("shape", "Shape", "a stated shape", SHAPE_ORDER, 7),
+                                       ("evidence", "Sensors", "a stated sensor", EVIDENCE_ORDER, 7),
+                                       ("outcome", "Outcome", "a stated outcome", OUTCOME_ORDER, 7),
+                                       ("coll", "Collection", "a collection", colls, 8),
+                                       ("kind", "Kind of witness", "a stated kind of witness", kind_order, 7),
+                                       ("explanation", "Explanation given", "a stated explanation",
+                                        EXPLANATION_ORDER, 7)):
+        comps.append({"key": key, "title": title, "of": of, **_composition(rows, key, order, decades, top)})
+    unit = "incidents" if mode == "incidents" else "reports"
+    reports_view = [r for r in prepared if _in_coll(r, coll) and (
+        (y0 is None and y1 is None) or (r["year"] is not None and (y0 is None or r["year"] >= y0)
+                                         and (y1 is None or r["year"] <= y1)))]
+    more = {"waves": waves(rows), "repeats": repeats(reports_view, (extra or {}).get("events")),
+            "sky": sky(reports_view), "context": context_checks(reports_view), "durations": durations(rows),
+            "objects": _counts(rows, lambda r: r.get("objects"), OBJECT_ORDER),
+            "dow": {**_null_check([sum(1 for r in reports_view if r["dow"] == i) for i in range(7)]), "labels": DOW},
+            "moon": {**_null_check([sum(1 for r in reports_view if r["moon8"] == i) for i in range(8)]),
+                     "labels": MOON8},
+            "quality": quality(prepared, (extra or {}).get("review"))}
+    return {
+        "mode": mode, "unit": unit, "n": len(rows), "in_collection": in_coll, "undated": undated_total,
+        "dated": dated, "undated_in_view": len(rows) - dated, "year_filter": y0 is not None or y1 is not None,
+        "collections": colls, "decades": decades, "volume": volume,
+        "unresolved": {"k": unres, "n": len(stated), "rate": unres / len(stated) if stated else 0, "lo": lo,
+                       "hi": hi},
+        "corroborated": sum(1 for r in rows if (r["ndocs"] or 0) >= 2),
+        "reports_total": sum(len(r["ids"]) for r in rows),
+        "compositions": comps, "rates": rates, "small_n": SMALL_N, "fade_n": FADE_N,
+        "colors": {**COLOR_ORDER, "kind": kind_order, "objects": OBJECT_ORDER, "duration": DURATION_ORDER},
+        "eda": _eda(rows, unit), "more": more,
+    }
+
+
+# ------------------------------------------------------------- page
+PAGE_HTML = r"""<title>Patterns in reported UFO sightings · __TITLE__</title>
+<style>__STYLE__
+.viz-root { color-scheme: light; --surface-1: #fbfcfc; --text-1: #14202a; --text-2: #4b5965; --muted: #6f7c86;
+  --grid: #e1e0d9; --axis: #c3c2b7; --other: #b9b8b1; --small: #a7a59c;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948 }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+  --surface-1: #151e25; --text-1: #e6ecef; --text-2: #a9b6bf; --muted: #82909a; --grid: #26323b; --axis: #3a4650;
+  --other: #5d6468; --small: #56606a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 } }
+:root[data-theme="dark"] .viz-root { color-scheme: dark;
+  --surface-1: #151e25; --text-1: #e6ecef; --text-2: #a9b6bf; --muted: #82909a; --grid: #26323b; --axis: #3a4650;
+  --other: #5d6468; --small: #56606a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; display: grid; gap: 16px }
+h1 { margin: 0; font-size: 24px; letter-spacing: .01em }
+h2 { margin: 18px 0 0; font-size: 18px; border-top: 1px solid var(--rule); padding-top: 14px }
+h3 { margin: 0; font-size: 14px }
+p { margin: 0; color: var(--ink-2); max-width: 78ch } .sub { font-size: 13px; color: var(--ink-2) }
+.excl { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums }
+.filters { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; position: sticky; top: 0; z-index: 2;
+  background: var(--paper); padding: 8px 0; border-bottom: 1px solid var(--rule) }
+.filters input { width: 84px } .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden }
+.seg label { padding: 3px 10px; cursor: pointer; font-size: 13px } .seg input { position: absolute; opacity: 0; pointer-events: none }
+.seg label:has(input:checked) { background: var(--accent); color: var(--paper) }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+.tile .l { font-size: 13px; color: var(--ink-2) } .tile .v { font-size: 26px; font-weight: 600; line-height: 1.2 }
+.tile .d { font-size: 12px; color: var(--ink-2) }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px;
+  display: grid; gap: 6px; min-width: 0; align-content: start }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr } }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2) }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px }
+svg { display: block; width: 100%; height: auto; overflow: visible }
+svg text { fill: var(--muted); font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums }
+svg .lab { fill: var(--text-2); font-size: 12px } svg .val { fill: var(--text-1) } svg .smalltxt { fill: var(--muted); font-style: italic }
+.gridl { stroke: var(--grid); stroke-width: 1 } .axis { stroke: var(--axis); stroke-width: 1 }
+.mk { cursor: default; outline: none } .mk.go { cursor: pointer }
+.mk rect.hit { fill: transparent }
+.mk:hover rect.hit { fill: var(--rule); fill-opacity: .35 }
+.mk:focus-visible rect.hit { fill: var(--rule); fill-opacity: .35; stroke: var(--accent); stroke-width: 2 }
+.faded { opacity: .45 }
+details { font-size: 13px } summary { cursor: pointer; color: var(--accent) }
+summary:focus-visible, a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.method { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px }
+.method ul { margin: 6px 0 0; padding-left: 20px } .method li { margin: 4px 0; max-width: 90ch }
+table { border-collapse: collapse; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums }
+th, td { padding: 3px 8px; border-bottom: 1px solid var(--rule); text-align: right } th:first-child, td:first-child { text-align: left }
+td a { color: var(--accent) }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 6px 9px; font-size: 12px; box-shadow: 0 3px 12px rgba(0,0,0,.18); display: none; z-index: 5;
+  max-width: 300px }
+.note { font-size: 13px; color: var(--ink-2); background: var(--surface); border-left: 3px solid var(--accent);
+  padding: 8px 12px; border-radius: 0 4px 4px 0; max-width: none }
+.flag { display: inline-block; font-size: 11px; color: var(--ink-2); border: 1px dashed var(--small); border-radius: 3px; padding: 0 4px }
+#app.loading { opacity: .55; transition: opacity .15s }
+</style>
+<main class="viz-root">
+  <div><a href="/?t=__T__">← __TITLE__</a></div>
+  <h1>Patterns in reported UFO sightings</h1>
+  <p id="scope"></p>
+  <details class="method"><summary>How this page counts (methodology)</summary><ul>
+    <li><b>Reports, not events.</b> A report is one account of a sighting in one document. The same incident is often
+      told in several documents — books retell cases, files copy each other — so more reports of an incident do not
+      mean more independent witnesses. Switch <i>Count</i> to <b>Incidents</b> to count each incident once: reports
+      grouped by date and place in the events table (a report in no group counts as its own incident).</li>
+    <li><b>Different collections, different populations.</b> The government releases are what was kept and
+      declassified, the books are cases authors chose to write about, and AARO's imagery is its own recent caseload.
+      Pooled comparisons mix these; use <i>Within each collection</i> in the last section to compare like with like.</li>
+    <li><b>Normalised from free text.</b> Shape, sensors, witnesses, time of day, country and explanation were extracted
+      from the documents by a model and grouped into families here (disc, sphere…; visual only, radar…). Small
+      differences are within that noise.</li>
+    <li><b>Every chart states its denominator.</b> A chart over time needs a year, so undated reports are left out of it
+      and the count left out is shown beside the chart. Charts of one field leave out reports that don't state it.</li>
+    <li><b>Uncertainty.</b> Unresolved rates come with 95% Wilson intervals. Groups of fewer than __SMALLN__ reports
+      are greyed and marked <span class="flag">small sample</span>; composition columns of fewer than __FADEN__ are faded.</li>
+    <li><b>Waves.</b> A year is marked as a wave when its count is at least three robust deviations above the median
+      of the ten years around it (the year itself left out; deviation = 1.4826 × the median absolute deviation, at
+      least the square root of the median), has at least 20 reports and is at least twice that median. A wave can be
+      a real flap or one well-documented year in the sources: its table shows which collections it comes from.</li>
+    <li><b>Null checks.</b> Day of the week and phase of the Moon should not matter much; the dashed line is what an
+      even spread would give. The χ² figure measures distance from even; with thousands of reports small, unimportant
+      differences pass the 5% threshold, and reports of one wave share their dates, so they are not independent.</li>
+    <li><b>Sky checks</b> were computed for reports with a full date and a place on the map. Facts that depend on the
+      hour (planets, Moon, launches) use only reports that state a clock time; meteor-shower dates use every check.
+      A bright planet in the sky is an opportunity for a mistaken sighting, not evidence that one happened.</li>
+    <li>Rows a reviewer dropped are left out everywhere (the data-quality table counts them).</li></ul></details>
+  <div class="filters" role="group" aria-label="filters">
+    <label>Collection <select id="coll"><option value="">all</option>__COLLS__</select></label>
+    <label>Years <input id="y0" inputmode="numeric" placeholder="from" aria-label="from year"> – <input id="y1" inputmode="numeric" placeholder="to" aria-label="to year"></label>
+    <span>Count <span class="seg" role="radiogroup" aria-label="count reports or incidents">
+      <label><input type="radio" name="mode" value="reports" checked>Reports</label>
+      <label><input type="radio" name="mode" value="incidents">Incidents</label></span></span>
+    <button id="reset">Reset</button><span class="sub" id="status" aria-live="polite"></span>
+  </div>
+  <div id="app">
+    <div class="tiles" id="tiles"></div>
+    <div class="card" style="margin-top:14px"><h3>How complete the data is</h3><div class="excl" id="comp-sub"></div><div id="compl"></div></div>
+
+    <h2>When were reports dated?</h2>
+    <div class="card"><h3 id="vol-h">Reports per decade</h3><div class="excl" id="vol-sub"></div>
+      <div class="legend" id="vol-leg"></div><div id="vol"></div>
+      <details><summary>Table, with links to the atlas</summary><div id="vol-t"></div></details></div>
+    <div class="card"><h3>Waves: years far above their neighbours</h3><div class="excl" id="wave-sub"></div>
+      <div class="legend" id="wave-leg"></div><div id="wave"></div>
+      <details open><summary>The waves, with where their reports come from</summary><div id="wave-t"></div></details></div>
+    <div class="grid2">
+      <div class="card"><h3>Month of the year</h3><div class="excl" id="mon-sub"></div><div id="mon"></div>
+        <details><summary>Table</summary><div id="mon-t"></div></details></div>
+      <div class="card"><h3>Hour of the day</h3><div class="excl" id="hr-sub"></div><div id="hr"></div>
+        <details><summary>Table</summary><div id="hr-t"></div></details></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h3>Day of the week <span class="flag">null check</span></h3><div class="excl" id="dow-sub"></div><div id="dow"></div>
+        <details><summary>Table</summary><div id="dow-t"></div></details></div>
+      <div class="card"><h3>Phase of the Moon <span class="flag">null check</span></h3><div class="excl" id="moon-sub"></div><div id="moon"></div>
+        <details><summary>Table</summary><div id="moon-t"></div></details></div>
+    </div>
+
+    <h2>What was described?</h2>
+    <div class="grid2"><div class="card"><h3>Country</h3><div class="excl" id="cty-sub"></div><div id="cty"></div>
+      <details><summary>Table</summary><div id="cty-t"></div></details></div>
+      <div class="card"><h3>How long it lasted</h3><div class="excl" id="dur-sub"></div><div id="dur"></div>
+      <details><summary>Table</summary><div id="dur-t"></div></details></div>
+      <div class="card"><h3>Number of objects</h3><div class="excl" id="obj-sub"></div><div id="obj"></div>
+      <details><summary>Table</summary><div id="obj-t"></div></details></div></div>
+
+    <h2>What changed over time?</h2>
+    <p class="sub">Share within each decade, so the busy decades don't drown the quiet ones; the n under each column is
+      its denominator, and faded columns have too few reports to read shares from. Click a column, or use the table
+      links, to see those reports on the atlas. A change in what is reported can come from a change in which documents
+      survive and were collected (the first chart), not only from a change in what people saw.</p>
+    <div class="grid2" id="comps-what"></div>
+
+    <h2>How do outcomes vary?</h2>
+    <div class="grid2" id="comps-out"></div>
+    <h3 style="margin-top:8px">How unresolved rates vary</h3>
+    <p class="sub">Share of reports with a stated outcome that are unresolved, with a 95% interval; the vertical line is
+      the rate for everything in view. Witness count, sensors and the number of documents measure different things,
+      and a pooled difference can simply reflect which collection the reports come from — compare within each
+      collection before reading much into a gap.</p>
+    <div class="filters" style="position:static;border:0;padding:0"><span>Compare <span class="seg" role="radiogroup" aria-label="pooled or within each collection">
+      <label><input type="radio" name="within" value="pooled" checked>All pooled</label>
+      <label><input type="radio" name="within" value="within">Within each collection</label></span></span></div>
+    <div class="grid2" id="rates"></div>
+    <div class="card"><h3>What was in the sky at the time</h3><div class="excl" id="sky-sub"></div><div id="sky"></div>
+      <details><summary>By outcome and by decade</summary><div id="sky-t"></div></details></div>
+    <div class="card"><h3>Fireballs, weather balloons and the weather</h3><div class="excl" id="ctx-sub"></div><div id="ctx"></div>
+      <details><summary>By outcome and by decade</summary><div id="ctx-t"></div></details></div>
+
+    <h2>How far can the counts be trusted?</h2>
+    <div class="grid2">
+      <div class="card"><h3>How many times one incident is told</h3><div class="excl" id="rep-sub"></div>
+        <div class="sub">Reports per incident</div><div id="rep"></div><div class="sub">Documents per incident</div><div id="repd"></div></div>
+      <div class="card"><h3>The most retold incidents</h3><div class="excl" id="top-sub"></div><div id="top-t"></div></div>
+    </div>
+    <div class="card"><h3>Data quality by collection</h3><div class="excl" id="q-sub"></div><div id="q-t" style="overflow-x:auto"></div></div>
+  </div>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+const T = __TOKEN__, COLLS = __COLLSJSON__;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => Number(n).toLocaleString("en-US");
+const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
+const share = (k, n, d = 0) => n ? pct(k / n, d) : "–";
+const NS = "http://www.w3.org/2000/svg";
+const slot = i => `var(--s${i + 1})`;
+let D = null;
+// colours never depend on the filter: collections by their overall size, categories by a fixed list per chart
+const collColor = c => { const i = COLLS.indexOf(c); return i >= 0 && i < 8 ? slot(i) : "var(--other)"; };
+const catColor = key => c => { if (c === "other") return "var(--other)"; const i = (D.colors[key] || []).indexOf(c);
+  return i >= 0 && i < 8 ? slot(i) : "var(--other)"; };
+const tip = $("#tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block";
+  const r = (e.currentTarget || e.target).getBoundingClientRect(); const x = e.clientX || (r.left + r.width / 2), y = e.clientY || r.top;
+  tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 12)) + "px"; tip.style.top = Math.max(8, y - tip.offsetHeight - 10) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function el(tag, attrs = {}, parent) { const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (parent) parent.appendChild(n); return n; }
+const unit = () => D.unit, Unit = () => D.unit[0].toUpperCase() + D.unit.slice(1);
+// the atlas, showing only the reports behind one bar (same collection, years and count as this page)
+function atlasHref(extra) { const p = {t: T, c: $("#coll").value, from: $("#y0").value.trim(), to: $("#y1").value.trim(),
+  m: mode() === "incidents" ? "incidents" : "", ...extra};
+  return "/atlas?" + new URLSearchParams(Object.fromEntries(Object.entries(p).filter(([, v]) => v))); }
+// one bar or row: focusable, a tooltip, a spoken label, and a link to the atlas when there is one
+function mark(parent, html, label, href) {
+  const g = el("g", {class: "mk" + (href ? " go" : ""), tabindex: 0, role: href ? "link" : "img", "aria-label": label + (href ? " — view in atlas" : "")}, parent);
+  if (href) { html += `<br><span style="color:var(--muted)">click or Enter: view in atlas</span>`;
+    g.addEventListener("click", () => { location.href = href(); });
+    g.addEventListener("keydown", e => { if (e.key === "Enter") location.href = href(); }); }
+  g.addEventListener("mousemove", e => showTip(e, html)); g.addEventListener("mouseleave", hideTip);
+  g.addEventListener("focus", e => showTip(e, html)); g.addEventListener("blur", hideTip); return g; }
+function colPath(x, y, w, h, r = 3) { r = Math.min(r, w / 2, h); if (h <= 0) return "";
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; }
+// an axis that just fits the data: a round step, and the top at the first step above the largest value
+function axis(max, most = 5) { if (max <= 0) return {top: 1, step: 1};
+  const p = Math.pow(10, Math.floor(Math.log10(max)) - 1);
+  for (const k of [1, 2, 2.5, 5, 10, 20, 25, 50, 100]) { const step = Math.round(k * p * 1e6) / 1e6;
+    if (!Number.isInteger(step)) continue;                        // counts: whole-number ticks only
+    if (Math.ceil(max / step) <= most) return {top: Math.ceil(max / step) * step, step}; }   // finest step, ≤ 5 intervals
+  return {top: max, step: max}; }
+const tickFmt = v => v >= 10000 ? (v / 1000) + "K" : fmt(v);
+function table(head, rows) { return `<table><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+  rows.map(r => `<tr>${r.map(c => `<td>${c && c.html ? c.html : esc(c)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`; }
+function legend(node, items) { node.innerHTML = items.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join(""); }
+const decLab = (d, many) => d.startsWith("before") ? "<" + d.slice(7) : d.replace(/^(\d\d)(\d\d)s$/, (m, a, b) => many ? "'" + b : a + b + "s");
+const atlasLink = (text, extra) => ({html: `<a href="${esc(atlasHref(extra))}">${esc(text)}</a>`});
+
+function stacked(node, decades, rows, cats, colorOf, opts = {}) {
+  node.innerHTML = "";
+  const W = opts.w || 620, H = opts.h || 170, L = opts.share ? 34 : 46, R = 6, TOP = 14, B = opts.share ? 34 : 22;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + B}`, role: "group", "aria-label": opts.label || ""}, node);
+  const pw = W - L - R, band = pw / Math.max(1, decades.length), bw = Math.min(opts.share ? 26 : 40, band * 0.7);
+  const ax = opts.share ? {top: 1, step: .25} : axis(Math.max(1, ...rows.map(r => r.n)));
+  const y = v => TOP + H - v / ax.top * H;
+  for (let t = 0; t <= ax.top + 1e-9; t += ax.step) { el("line", {x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? "gridl" : "axis"}, svg);
+    el("text", {x: L - 6, y: y(t) + 4, "text-anchor": "end"}, svg).textContent = opts.share ? pct(t) : tickFmt(t); }
+  const total = rows.reduce((a, r) => a + r.n, 0);
+  rows.forEach((r, i) => {
+    const x = L + band * i + (band - bw) / 2;
+    const parts = cats.filter(c => r.by[c]).map(c => [c, r.by[c]]);
+    const head = opts.share ? `<b>${esc(r.decade)}</b> · ${fmt(r.n)} dated ${unit()} with ${esc(opts.of)}`
+                            : `<b>${esc(r.decade)}</b> · ${fmt(r.n)} ${unit()} (${share(r.n, total, 1)} of ${fmt(total)} dated)`;
+    const html = head + "<br>" + parts.map(([c, v]) =>
+      `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${colorOf(c)};margin-right:5px"></span>${esc(c)}: ${fmt(v)} (${share(v, r.n)} of ${fmt(r.n)})`).join("<br>") +
+      (opts.share && r.n < D.fade_n ? `<br><i>fewer than ${D.fade_n}: shares are unreliable</i>` : "");
+    const label = `${r.decade}: ${fmt(r.n)} ${unit()}` + (opts.share ? ` with ${opts.of}` : "");
+    const g = mark(svg, html, label, r.n ? () => atlasHref({d: r.decade}) : null);
+    el("rect", {class: "hit", x: L + band * i, y: TOP, width: band, height: H}, g);
+    if (opts.share && r.n < D.fade_n) g.classList.add("faded");
+    let acc = 0;
+    parts.forEach(([c, v], j) => {
+      const val = opts.share ? (r.n ? v / r.n : 0) : v;
+      const y1 = y(acc + val), y0 = y(acc), h = Math.max(0, y0 - y1);
+      const gap = j > 0 ? 1.5 : 0;
+      if (j === parts.length - 1) el("path", {d: colPath(x, y1, bw, Math.max(0, h - gap)), fill: colorOf(c)}, g);
+      else el("rect", {x, y: y1, width: bw, height: Math.max(0, h - gap), fill: colorOf(c)}, g);
+      acc += val;
+    });
+    el("text", {x: x + bw / 2, y: TOP + H + 14, "text-anchor": "middle"}, svg).textContent = decLab(r.decade, decades.length > 9 && !opts.wide);
+    if (opts.share) el("text", {x: x + bw / 2, y: TOP + H + 27, "text-anchor": "middle"}, svg).textContent = r.n >= 1000 ? (r.n / 1000).toFixed(1) + "K" : r.n;
+    else if (r.n) el("text", {x: x + bw / 2, y: y(r.n) - 4, "text-anchor": "middle", class: "val"}, svg).textContent = tickFmt(r.n);
+  });
+  if (opts.share) el("text", {x: L - 6, y: TOP + H + 27, "text-anchor": "end"}, svg).textContent = "n";
+}
+
+// simple vertical bars (months, hours)
+function vbars(node, labels, values, opts) {
+  node.innerHTML = "";
+  const W = 560, H = 120, L = 40, R = 6, TOP = 12, B = 20;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + B}`, role: "group", "aria-label": opts.label}, node);
+  const ax = axis(Math.max(1, ...values)), y = v => TOP + H - v / ax.top * H;
+  for (let t = 0; t <= ax.top + 1e-9; t += ax.step) { el("line", {x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? "gridl" : "axis"}, svg);
+    el("text", {x: L - 6, y: y(t) + 4, "text-anchor": "end"}, svg).textContent = tickFmt(t); }
+  const band = (W - L - R) / labels.length, bw = Math.min(26, band * .72), tot = opts.total;
+  labels.forEach((lab, i) => {
+    const v = values[i], x = L + band * i + (band - bw) / 2;
+    const g = mark(svg, `<b>${esc(opts.long ? opts.long(i) : lab)}</b><br>${fmt(v)} ${unit()} · ${share(v, tot, 1)} of the ${fmt(tot)} ${esc(opts.of)}`,
+                   `${opts.long ? opts.long(i) : lab}: ${fmt(v)} ${unit()}, ${share(v, tot, 1)} of ${fmt(tot)}`, null);
+    el("rect", {class: "hit", x: L + band * i, y: TOP, width: band, height: H}, g);
+    el("path", {d: colPath(x, y(v), bw, TOP + H - y(v)), fill: opts.color || "var(--s1)"}, g);
+    if (!opts.every || i % opts.every === 0) el("text", {x: x + bw / 2, y: TOP + H + 14, "text-anchor": "middle"}, svg).textContent = lab;
+  });
+  if (opts.expect) { const ye = y(opts.expect);
+    el("line", {x1: L, x2: W - R, y1: ye, y2: ye, stroke: "var(--text-2)", "stroke-dasharray": "4 3", "stroke-width": 1}, svg);
+    el("text", {x: W - R, y: ye - 4, "text-anchor": "end"}, svg).textContent = "even spread"; }
+}
+
+// one bar per year, the running baseline as a line, waves highlighted; click a year for the atlas
+function yearBars(node, series, opts) {
+  node.innerHTML = "";
+  if (!series.length) { node.innerHTML = `<div class="sub">No dated ${unit()} in view.</div>`; return; }
+  const W = 1100, H = 130, L = 46, R = 6, TOP = 12, B = 20;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + B}`, role: "group", "aria-label": opts.label}, node);
+  const ax = axis(Math.max(1, ...series.map(r => r.n))), y = v => TOP + H - v / ax.top * H;
+  for (let t = 0; t <= ax.top + 1e-9; t += ax.step) { el("line", {x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? "gridl" : "axis"}, svg);
+    el("text", {x: L - 6, y: y(t) + 4, "text-anchor": "end"}, svg).textContent = tickFmt(t); }
+  const band = (W - L - R) / series.length, bw = Math.max(1, band * .8);
+  series.forEach((r, i) => {
+    const x = L + band * i;
+    const html = `<b>${r.year}</b> · ${fmt(r.n)} ${unit()}<br>baseline (median of the 10 years around) ${fmt(r.expected)}` + (r.wave ? "<br><b>wave</b>" : "");
+    const g = mark(svg, html, `${r.year}: ${fmt(r.n)} ${unit()}${r.wave ? ", a wave" : ""}`, r.n ? () => atlasHref({y: r.year}) : null);
+    if (!r.wave) g.setAttribute("tabindex", "-1");          // keyboard: the waves only, not 120 years
+    el("rect", {class: "hit", x, y: TOP, width: band, height: H}, g);
+    el("rect", {x: x + (band - bw) / 2, y: y(r.n), width: bw, height: TOP + H - y(r.n), fill: r.wave ? "var(--s2)" : "var(--s1)", opacity: r.wave ? 1 : .55}, g);
+    if (r.year % 10 === 0) el("text", {x: x + band / 2, y: TOP + H + 14, "text-anchor": "middle"}, svg).textContent = r.year;
+  });
+  el("path", {d: series.map((r, i) => `${i ? "L" : "M"}${L + band * i + band / 2},${y(r.expected)}`).join(""), fill: "none",
+              stroke: "var(--text-2)", "stroke-width": 1.2}, svg);
+}
+
+function nullCheck(nodeId, data, labels, long, what) {
+  const nc = data, sig = nc.crit05 && nc.chi2 > nc.crit05;
+  $(`#${nodeId}-sub`).textContent = `${fmt(nc.total)} reports with a full date (day, month and year) · the rest excluded. ` +
+    `χ² ${nc.chi2} on ${nc.df} degrees of freedom (5% threshold ${nc.crit05}): ` +
+    (sig ? `the spread is uneven beyond chance, but with this many reports a small difference passes; check its size.`
+         : `consistent with an even spread.`) + ` Counted by report even in Incidents mode.`;
+  vbars($(`#${nodeId}`), labels, nc.counts, {label: what, total: nc.total, of: "reports with a full date", long, color: "var(--s7)", expect: nc.expected});
+  $(`#${nodeId}-t`).innerHTML = table([what, "reports", "share", "vs even"], nc.counts.map((v, i) =>
+    [long(i), fmt(v), share(v, nc.total, 1), (v >= nc.expected ? "+" : "") + pct((v - nc.expected) / (nc.expected || 1))]));
+}
+
+// horizontal bars with labels (countries, explanations, completeness)
+function hbars(node, rows, opts) {
+  node.innerHTML = "";
+  const W = 560, ROW = 22, LW = opts.lw || 170, RW = 92, TOP = 4, H = rows.length * ROW;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 4}`, role: "group", "aria-label": opts.label}, node);
+  const max = opts.max || Math.max(1, ...rows.map(r => r.n)), x = v => LW + v / max * (W - LW - RW);
+  rows.forEach((r, i) => {
+    const cy = TOP + i * ROW + ROW / 2;
+    const g = mark(svg, opts.tip(r), opts.aria(r), null);
+    el("rect", {class: "hit", x: 0, y: cy - ROW / 2, width: W, height: ROW}, g);
+    el("text", {x: 0, y: cy + 4, class: "lab"}, g).textContent = r.label.length > 26 ? r.label.slice(0, 25) + "…" : r.label;
+    el("rect", {x: LW, y: cy - 7, width: Math.max(1, x(r.n) - LW), height: 14, rx: 2, fill: opts.color ? opts.color(r) : "var(--s1)"}, g);
+    el("text", {x: W, y: cy + 4, "text-anchor": "end", class: "val"}, g).textContent = opts.value(r);
+  });
+}
+
+function ratePanel(node, panel, overall, within, collRate) {
+  const card = document.createElement("div"); card.className = "card"; node.appendChild(card);
+  const ex = `${fmt(panel.with_field)} of the ${fmt(panel.with_outcome)} ${unit()} with a stated outcome state this` +
+             (panel.with_outcome > panel.with_field ? ` · ${fmt(panel.with_outcome - panel.with_field)} don't and are left out` : "");
+  card.innerHTML = `<h3>${esc(panel.title)}</h3><div class="sub">${esc(panel.note)}</div><div class="excl">${ex}</div>`;
+  let items = [];
+  if (within && panel.key !== "collection") {
+    if (!panel.within.length) { card.insertAdjacentHTML("beforeend", `<div class="sub">No ${unit()} in view have this.</div>`); return; }
+    for (const w of panel.within) { items.push({head: w.coll, rate: collRate[w.coll]}); items.push(...w.rows.map(r => ({...r, coll: w.coll}))); }
+  } else items = panel.rows.slice();
+  if (!items.length) { card.insertAdjacentHTML("beforeend", `<div class="sub">No ${unit()} in view have this.</div>`); return; }
+  if (within && panel.key === "collection") card.insertAdjacentHTML("beforeend", `<div class="sub">This panel is the comparison between collections.</div>`);
+  const W = 560, ROW = 28, LW = 196, RW = 118, TOP = 18, H = items.length * ROW;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 6}`, role: "group", "aria-label": panel.title + ": unresolved rate"});
+  card.appendChild(svg);
+  const x0 = LW, x1 = W - RW, x = v => x0 + v * (x1 - x0);
+  for (const t of [0, .25, .5, .75, 1]) { el("line", {x1: x(t), x2: x(t), y1: TOP - 4, y2: TOP + H, class: t ? "gridl" : "axis"}, svg);
+    el("text", {x: x(t), y: TOP - 7, "text-anchor": "middle"}, svg).textContent = pct(t); }
+  el("line", {x1: x(overall), x2: x(overall), y1: TOP - 4, y2: TOP + H, stroke: "var(--text-2)", "stroke-width": 1}, svg);
+  items.forEach((r, i) => {
+    const cy = TOP + i * ROW + ROW / 2;
+    if (r.head) { const t = el("text", {x: 0, y: cy + 4, class: "val", "font-weight": 600}, svg);
+      t.textContent = r.head + (r.rate ? ` — ${pct(r.rate.rate)} overall` : "");
+      if (r.rate) el("line", {x1: x(r.rate.rate), x2: x(r.rate.rate), y1: cy - 8, y2: cy + 8, stroke: "var(--text-2)", "stroke-dasharray": "2 2"}, svg);
+      return; }
+    const c = r.small ? "var(--small)" : "var(--s1)";
+    const html = `<b>${esc(r.label)}</b>${r.coll ? ` · ${esc(r.coll)}` : ""}<br>${fmt(r.k)} unresolved of ${fmt(r.n)} with an outcome: ${pct(r.rate, 1)}` +
+      `<br>95% interval ${pct(r.lo, 1)}–${pct(r.hi, 1)}` + (r.small ? `<br><i>small sample (n &lt; ${D.small_n}): read with care</i>` : "");
+    const extra = {k: panel.key, v: r.label}; if (r.coll) extra.c = r.coll;
+    const g = mark(svg, html, `${r.label}${r.coll ? ", " + r.coll : ""}: ${pct(r.rate)} unresolved of ${fmt(r.n)}${r.small ? ", small sample" : ""}`, () => atlasHref(extra));
+    el("rect", {class: "hit", x: 0, y: cy - ROW / 2, width: W, height: ROW}, g);
+    const lab = el("text", {x: within ? 10 : 0, y: cy + 4, class: "lab" + (r.small ? " smalltxt" : "")}, g);
+    lab.textContent = r.label.length > 26 ? r.label.slice(0, 25) + "…" : r.label;
+    el("line", {x1: x(r.lo), x2: x(r.hi), y1: cy, y2: cy, stroke: c, "stroke-width": 2, "stroke-linecap": "round", opacity: .6}, g);
+    el("circle", {cx: x(r.rate), cy, r: 5, fill: r.small ? "var(--surface-1)" : c, stroke: r.small ? c : "var(--surface-1)", "stroke-width": 2}, g);
+    const v = el("text", {x: W, y: cy + 4, "text-anchor": "end", class: r.small ? "smalltxt" : "val"}, g);
+    v.textContent = `${pct(r.rate)} · n ${fmt(r.n)}${r.small ? " · small" : ""}`;
+  });
+  const tr = items.filter(r => !r.head);
+  card.insertAdjacentHTML("beforeend", `<details><summary>Table</summary>${table(
+    [within && panel.key !== "collection" ? "collection · group" : "group", "unresolved", "with outcome", "rate", "95% interval", "note", "atlas"],
+    tr.map(r => { const extra = {k: panel.key, v: r.label}; if (r.coll) extra.c = r.coll;
+      return [(r.coll ? r.coll + " · " : "") + r.label, fmt(r.k), fmt(r.n), pct(r.rate, 1), pct(r.lo, 1) + "–" + pct(r.hi, 1),
+              r.small ? "small sample" : "", atlasLink(`${r.label}: ${fmt(r.n)} ${unit()} — view in atlas`, extra)]; }))}</details>`);
+}
+
+function composition(container, c, decades) {
+  const card = document.createElement("div"); card.className = "card"; container.appendChild(card);
+  const u = D.unresolved, ex = c.excluded;
+  let sub = `${fmt(c.stated)} dated ${unit()} with ${esc(c.of)} shown · ${fmt(ex.not_stated)} dated without it · ${fmt(ex.undated)} undated excluded.`;
+  if (c.key === "outcome") sub += ` The “Unresolved” figure at the top counts all ${fmt(u.n)} ${unit()} with an outcome, dated or not; this chart needs a year, so it uses ${fmt(c.stated)}.`;
+  card.innerHTML = `<h3>${esc(c.title)}</h3><div class="excl">${sub}</div><div class="legend"></div><div class="ch"></div>`;
+  const col = c.key === "coll" ? collColor : catColor(c.key);
+  legend(card.querySelector(".legend"), c.cats.map(k => [col(k), k]));
+  stacked(card.querySelector(".ch"), decades, c.rows, c.cats, col, {share: true, of: c.of, label: c.title + " share by decade", h: 150});
+  card.insertAdjacentHTML("beforeend", `<details><summary>Table</summary>${table(["decade", ...c.cats, "n", "atlas"],
+    c.rows.map(r => [r.decade, ...c.cats.map(k => r.n ? pct((r.by[k] || 0) / r.n) : "–"), fmt(r.n),
+                     r.n ? atlasLink(`${r.decade}: ${fmt(r.n)} ${unit()} — view in atlas`, {d: r.decade}) : ""]))}</details>`);
+}
+
+function render(d) {
+  D = d;
+  const u = d.unresolved, e = d.eda, inc = d.mode === "incidents";
+  $("#scope").innerHTML = `UFO sighting reports extracted from the documents in ${COLLS.length} collection(s) (${COLLS.map(esc).join(", ")}). ` +
+    (inc ? `Each incident is counted once: ${fmt(d.reports_total)} reports grouped by date and place into ${fmt(d.n)} incidents.`
+         : `A report is one account in one document; one incident can be reported several times.`) +
+    ` Charts show when reports are dated, what they describe, and how outcomes vary.`;
+  const undatedOut = d.year_filter ? d.undated : d.undated_in_view;
+  $("#tiles").innerHTML = [
+    [`${Unit()} in view`, fmt(d.n), d.year_filter ? `${fmt(d.undated)} undated left out by the year filter`
+       : `${fmt(d.dated)} dated · ${fmt(d.undated_in_view)} undated (${share(d.undated_in_view, d.n)})`],
+    ["Unresolved", u.n ? pct(u.rate) : "–", `${fmt(u.k)} of ${fmt(u.n)} ${unit()} with a stated outcome (dated or not)`],
+    [inc ? "Incidents in 2+ documents" : "Reports of multi-document incidents", fmt(d.corroborated),
+     "repeats of one account, not independent witnesses"],
+    ["Decades covered", d.decades.length ? `${decLab(d.decades[0])} – ${d.decades.at(-1)}` : "–", `dated ${unit()} only`],
+  ].map(([l, v, s]) => `<div class="tile"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="d">${esc(s)}</div></div>`).join("");
+
+  const cp = e.completeness;
+  $("#comp-sub").textContent = `Share of the ${fmt(cp.total)} ${unit()} in view that state each field. Charts of a field can only use these.`;
+  hbars($("#compl"), cp.rows, {label: "share of " + unit() + " stating each field", max: cp.total || 1, lw: 150,
+    tip: r => `<b>${esc(r.label)}</b><br>stated in ${fmt(r.n)} of ${fmt(cp.total)} ${unit()} (${share(r.n, cp.total, 1)})<br>missing in ${fmt(cp.total - r.n)}`,
+    aria: r => `${r.label}: stated in ${share(r.n, cp.total)} of ${fmt(cp.total)}`, value: r => `${share(r.n, cp.total)} · ${fmt(r.n)}`,
+    color: r => r.n / (cp.total || 1) < .5 ? "var(--other)" : "var(--s3)"});
+
+  // when
+  const colls = d.collections.filter(c => d.volume.some(r => r.by[c]));
+  $("#vol-h").textContent = `${Unit()} per decade`;
+  legend($("#vol-leg"), colls.map(c => [collColor(c), c]));
+  $("#vol-sub").textContent = `${fmt(d.dated)} dated ${unit()} shown · ${fmt(undatedOut)} undated excluded` +
+    (d.year_filter ? " (by the year filter)" : ` (${share(undatedOut, d.n)} of the ${unit()} in view)`) +
+    (d.decades.length && d.decades[0].startsWith("before") ? ". Everything before 1940 is one column." : ".");
+  stacked($("#vol"), d.decades, d.volume, colls, collColor, {label: unit() + " per decade by collection", w: 1100, h: 150, wide: true});
+  $("#vol-t").innerHTML = table(["decade", ...colls, "total", "share of dated", "atlas"], d.volume.map(r =>
+    [r.decade, ...colls.map(c => fmt(r.by[c] || 0)), fmt(r.n), share(r.n, d.dated, 1),
+     atlasLink(`${r.decade}: ${fmt(r.n)} ${unit()} — view in atlas`, {d: r.decade})]));
+
+  const mo = e.months, mvals = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map(m => (mo.rows.find(r => r.label === m) || {n: 0}).n);
+  $("#mon-sub").textContent = `${fmt(mo.stated)} ${unit()} with a month in their date · ${fmt(mo.total - mo.stated)} with only a year or no date excluded.` +
+    (mo.jul_1947 ? ` ${fmt(mo.jul_1947)} of July's ${fmt(mo.jul)} are from the 1947 wave alone.` : "");
+  const MONTHS_LONG = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  vbars($("#mon"), ["J","F","M","A","M","J","J","A","S","O","N","D"], mvals, {label: unit() + " by month", total: mo.stated, of: unit() + " with a month", long: i => MONTHS_LONG[i], color: "var(--s1)"});
+  $("#mon-t").innerHTML = table(["month", unit(), "share"], MONTHS_LONG.map((m, i) => [m, fmt(mvals[i]), share(mvals[i], mo.stated, 1)]));
+
+  const hr = e.hours, w = hr.words;
+  $("#hr-sub").textContent = `${fmt(hr.stated)} ${unit()} give a clock time (shown). Another ${fmt(w.stated)} give only a part of the day (` +
+    w.rows.map(r => `${r.label} ${fmt(r.n)}`).join(", ") + `) · ${fmt(hr.total - hr.stated - w.stated)} state no usable time. Local time as reported.`;
+  vbars($("#hr"), [...Array(24).keys()].map(h => String(h).padStart(2, "0")), hr.counts,
+        {label: unit() + " by hour of the day", total: hr.stated, of: unit() + " with a clock time", long: i => `${String(i).padStart(2, "0")}:00–${String(i).padStart(2, "0")}:59`, every: 3, color: "var(--s7)"});
+  $("#hr-t").innerHTML = table(["hour", unit(), "share"], hr.counts.map((v, i) => [`${String(i).padStart(2, "0")}:00`, fmt(v), share(v, hr.stated, 1)]))
+    + table(["part of day only", unit()], w.rows.map(r => [r.label, fmt(r.n)]));
+
+  // what
+  const what = $("#comps-what"); what.innerHTML = "";
+  for (const k of ["coll", "shape", "evidence", "kind", "explanation"]) { const c = d.compositions.find(x => x.key === k); if (c) composition(what, c, d.decades); }
+  const ct = e.countries;
+  $("#cty-sub").textContent = `${fmt(ct.stated)} ${unit()} name a country · ${fmt(ct.total - ct.stated)} don't and are excluded. Top ${ct.rows.length} shown; ` +
+    `${fmt(ct.rest)} more in ${fmt(ct.rest_groups)} other countries or seas. Counts follow where the documents come from, not where sightings happen.`;
+  hbars($("#cty"), ct.rows, {label: unit() + " by country", lw: 150,
+    tip: r => `<b>${esc(r.label)}</b><br>${fmt(r.n)} ${unit()} · ${share(r.n, ct.stated, 1)} of the ${fmt(ct.stated)} naming a country`,
+    aria: r => `${r.label}: ${fmt(r.n)} ${unit()}, ${share(r.n, ct.stated)}`, value: r => `${fmt(r.n)} · ${share(r.n, ct.stated)}`});
+  $("#cty-t").innerHTML = table(["country", unit(), "share"], ct.rows.map(r => [r.label, fmt(r.n), share(r.n, ct.stated, 1)]).concat([["all other", fmt(ct.rest), share(ct.rest, ct.stated, 1)]]));
+
+  // outcomes
+  const out = $("#comps-out"); out.innerHTML = "";
+  composition(out, d.compositions.find(c => c.key === "outcome"), d.decades);
+  const ex = e.explanations, card = document.createElement("div"); card.className = "card"; out.appendChild(card);
+  card.innerHTML = `<h3>Explanations given</h3><div class="excl">${fmt(ex.stated)} ${unit()} name an explanation (grouped into families) · ` +
+    `${fmt(ex.total - ex.stated)} don't. Of the ${fmt(ex.resolved_total)} marked resolved or hoax, ${fmt(ex.resolved_with)} name one. ` +
+    `An explanation is what the source proposed, official or not, sometimes disputed in the text.</div><div class="legend"></div><div class="ch"></div><details><summary>Table</summary><div class="t"></div></details>`;
+  legend(card.querySelector(".legend"), [["var(--s3)", "resolved or hoax"], ["var(--s4)", "other outcome or none"]]);
+  const er = ex.rows.slice().sort((a, b) => (a.label === "other") - (b.label === "other") || b.n - a.n);
+  const ch = card.querySelector(".ch");
+  hbars(ch, er, {label: "explanations given", lw: 196,
+    tip: r => `<b>${esc(r.label)}</b><br>${fmt(r.n)} ${unit()} · ${share(r.n, ex.stated, 1)} of the ${fmt(ex.stated)} naming an explanation<br>${fmt(r.resolved)} of them marked resolved or hoax`,
+    aria: r => `${r.label}: ${fmt(r.n)} ${unit()}, ${fmt(r.resolved)} resolved or hoax`, value: r => `${fmt(r.n)} · ${share(r.n, ex.stated)}`,
+    color: () => "var(--s4)"});
+  // overlay the resolved part of each bar
+  const svg = ch.querySelector("svg"), mx = Math.max(1, ...er.map(r => r.n));
+  [...svg.querySelectorAll("g.mk")].forEach((g, i) => { const bar = g.querySelectorAll("rect")[1]; const w0 = +bar.getAttribute("width");
+    el("rect", {x: bar.getAttribute("x"), y: bar.getAttribute("y"), width: Math.max(0, w0 * er[i].resolved / er[i].n), height: 14, rx: 2, fill: "var(--s3)"}, g); });
+  card.querySelector(".t").innerHTML = table(["explanation", unit(), "resolved or hoax", "share"], er.map(r => [r.label, fmt(r.n), fmt(r.resolved), share(r.n, ex.stated, 1)]));
+
+  renderMore(d);
+  const within = document.querySelector('input[name="within"]:checked').value === "within";
+  const collRate = Object.fromEntries((d.rates.find(p => p.key === "collection")?.rows || []).map(r => [r.label, r]));
+  const rates = $("#rates"); rates.innerHTML = "";
+  for (const p of d.rates) ratePanel(rates, p, u.rate, within, collRate);
+}
+
+function renderMore(d) {
+  const m = d.more;
+  // waves
+  const wv = m.waves, ws = wv.waves;
+  $("#wave-sub").textContent = `${fmt(wv.dated)} ${unit()} dated 1900 or later, one bar per year; the line is each year's baseline. ` +
+    `${ws.length} wave year(s) marked. A wave can be a real flap or a year the sources happen to document well — see where its reports come from.`;
+  legend($("#wave-leg"), [["var(--s2)", "wave year"], ["var(--s1)", "other years"]]);
+  yearBars($("#wave"), wv.series, {label: unit() + " per year, waves highlighted"});
+  $("#wave-t").innerHTML = ws.length ? table(["year", unit(), "baseline", "reports", "incidents", "top countries", "top collections", "atlas"], ws.map(w =>
+    [String(w.year), fmt(w.n), fmt(w.expected), fmt(w.reports), fmt(w.incidents),
+     w.countries.map(c => `${c.label} ${fmt(c.n)}`).join(", ") + (w.with_country < w.n ? ` (${fmt(w.n - w.with_country)} no country)` : ""),
+     w.collections.map(c => `${c.label} ${fmt(c.n)}`).join(", "), atlasLink(`${w.year}: ${fmt(w.n)} ${unit()} — view in atlas`, {y: w.year})]))
+    : `<div class="sub">No year stands out in this view.</div>`;
+  // null checks
+  const DOW_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  nullCheck("dow", m.dow, m.dow.labels, i => DOW_LONG[i], "day of the week");
+  nullCheck("moon", m.moon, ["new", "wax. cr.", "1st q.", "wax. gib.", "full", "wan. gib.", "last q.", "wan. cr."], i => m.moon.labels[i], "phase of the Moon");
+  // duration
+  const du = m.durations;
+  $("#dur-sub").textContent = `${fmt(du.parsed)} ${unit()} with a duration we could read as a length of time · ${fmt(du.stated - du.parsed)} more state one we couldn't (“brief”, “some time”) · ` +
+    `${fmt(du.total - du.stated)} state none. Bins grow roughly fivefold. “A few” is read as 3, “several” as 4.` + (du.median_s ? ` Median ${du.median_s >= 60 ? fmt(Math.round(du.median_s / 60)) + " min" : fmt(du.median_s) + " s"}.` : "");
+  vbars($("#dur"), du.rows.map(r => r.label.replace(" min", "m").replace(" s", "s").replace(" h", "h")), du.rows.map(r => r.n),
+        {label: unit() + " by duration", total: du.parsed, of: unit() + " with a readable duration", long: i => du.rows[i].label, color: "var(--s3)"});
+  $("#dur-t").innerHTML = table(["duration", unit(), "share"], du.rows.map(r => [r.label, fmt(r.n), share(r.n, du.parsed, 1)]));
+  // objects
+  const ob = m.objects, ocol = catColor("objects");
+  $("#obj-sub").textContent = `${fmt(ob.stated)} ${unit()} state how many objects · ${fmt(ob.total - ob.stated)} don't. The unresolved rate by number of objects is with the other rates below.`;
+  hbars($("#obj"), ob.rows, {label: unit() + " by number of objects", lw: 170,
+    tip: r => `<b>${esc(r.label)}</b><br>${fmt(r.n)} ${unit()} · ${share(r.n, ob.stated, 1)} of the ${fmt(ob.stated)} stating a number`,
+    aria: r => `${r.label}: ${fmt(r.n)} ${unit()}`, value: r => `${fmt(r.n)} · ${share(r.n, ob.stated)}`, color: r => ocol(r.label)});
+  $("#obj-t").innerHTML = table(["objects", unit(), "share"], ob.rows.map(r => [r.label, fmt(r.n), share(r.n, ob.stated, 1)]));
+  // sky
+  const sk = m.sky, b = sk.basis;
+  $("#sky-sub").textContent = `${fmt(sk.checked)} of the ${fmt(sk.total)} reports in view have a sky check (a full date and a place on the map). ` +
+    `${fmt(b.clock)} state a clock time; ${fmt(b.approx)} give a part of the day and ${fmt(b.date)} no time (checked at 22:00 local), so planet, Moon and launch shares use only the ${fmt(b.clock)} with a clock time. ` +
+    `Counted by report. Coincidence is not cause: a bright planet is up on many nights, so compare outcomes rather than reading the share alone. There is no direction field in the reports, so “in the direction reported” can't be checked.`;
+  hbars($("#sky"), sk.flags.map(f => ({...f, label: f.flag, n: f.rate, of: f.n})), {label: "sky facts at the time of the report", lw: 250,
+    max: Math.max(.05, ...sk.flags.map(f => f.rate)),
+    tip: f => `<b>${esc(f.flag)}</b><br>${fmt(f.k)} of ${fmt(f.of)} ${f.timed ? "reports with a clock time" : "sky-checked reports"}: ${pct(f.rate, 1)}<br>95% interval ${pct(f.lo, 1)}–${pct(f.hi, 1)}`,
+    aria: f => `${f.flag}: ${pct(f.rate, 1)} of ${fmt(f.of)}`, value: f => `${pct(f.rate, 1)} · ${fmt(f.k)}/${fmt(f.of)}`, color: () => "var(--s4)"});
+  $("#sky-t").innerHTML = table(["sky fact", "of", ...sk.flags[0].by_outcome.map(o => o.label)], sk.flags.map(f =>
+      [f.flag, f.timed ? "clock time" : "all checks", ...f.by_outcome.map(o => o.n ? `${pct(o.rate, 1)} (${fmt(o.k)}/${fmt(o.n)})${o.small ? " small" : ""}` : "–")])) +
+    table(["sky fact", ...sk.flags[0].by_decade.map(x => x.decade)], sk.flags.map(f =>
+      [f.flag, ...sk.flags[0].by_decade.map(x => { const r = f.by_decade.find(y => y.decade === x.decade); return r && r.n ? `${share(r.k, r.n)} of ${fmt(r.n)}${r.small ? "*" : ""}` : "–"; })])) +
+    `<div class="sub">* fewer than ${D.small_n} reports.</div>`;
+  // context checks: fireballs, weather balloons, weather
+  const cx = m.context, st = cx.status || {}, sv = (src, k) => fmt((st[src] || {})[k] || 0);
+  const cf = cx.flags.find(f => f.source === "fireballs"), cb = cx.flags.find(f => f.source === "radiosondes");
+  const cw = cx.flags.find(f => f.source === "weather");
+  $("#ctx-sub").textContent = cx.with ? (
+    `Only reports that state a clock time, each over the reports its source could check. ` +
+    `Fireballs: NASA/JPL CNEOS, large bolides seen by government sensors since April 1988 — ${fmt(cf.n)} reports checked ` +
+    `(${sv("fireballs", "not covered")} before 1988 not covered). A match is within 60 minutes and inside the fireball's horizon distance. ` +
+    `Weather balloons: NOAA IGRA station list with the standard 00/12 UTC schedule (scheduled, not confirmed launches), ` +
+    `from 1957, stations within 200 km, 1 h before to 2 h after the nominal hour — ${fmt(cb.n)} reports checked` +
+    (cb.chance != null ? `; by chance alone about ${pct(cb.chance, 0)} of times fall in such a window, so compare with that, not with zero` : "") + `. ` +
+    `Weather: NOAA ISD-Lite, nearest station within 100 km with an observation within 2 h — ${fmt(cw.n)} reports (` +
+    `${sv("weather", "no station within range")} had no station in range, ${sv("weather", "no observation near that time")} no observation near the time). ` +
+    `“Fog or mist likely” is a dew-point spread of 1 °C or less; ISD-Lite has no visibility field. ` +
+    `A coincidence is an opportunity for a mistaken sighting, not an explanation of it.`)
+    : "No context checks yet: run `skycheck --only fireball,balloon,weather`.";
+  if (cx.with) {
+    hbars($("#ctx"), cx.flags.map(f => ({...f, label: f.flag + (f.small ? " (small sample)" : ""), n: f.rate, of: f.n})),
+      {label: "fireballs, weather balloons and weather at the time of the report", lw: 300,
+      max: Math.max(.05, ...cx.flags.map(f => Math.max(f.rate, f.chance || 0))),
+      tip: f => `<b>${esc(f.flag)}</b><br>${fmt(f.k)} of ${fmt(f.of)} reports checked for it: ${pct(f.rate, 1)}<br>95% interval ${pct(f.lo, 1)}–${pct(f.hi, 1)}` +
+        (f.chance != null ? `<br>by chance: about ${pct(f.chance, 0)}` : ""),
+      aria: f => `${f.flag}: ${pct(f.rate, 1)} of ${fmt(f.of)} reports checked` + (f.chance != null ? `, chance about ${pct(f.chance, 0)}` : ""),
+      value: f => `${pct(f.rate, 1)} · ${fmt(f.k)}/${fmt(f.of)}` + (f.chance != null ? ` (chance ~${pct(f.chance, 0)})` : ""),
+      color: f => f.small ? "var(--ink-3)" : "var(--s6)"});
+    $("#ctx-t").innerHTML = table(["fact", "checked", ...cx.flags[0].by_outcome.map(o => o.label)], cx.flags.map(f =>
+        [f.flag, fmt(f.n), ...f.by_outcome.map(o => o.n ? `${pct(o.rate, 1)} (${fmt(o.k)}/${fmt(o.n)})${o.small ? " small" : ""}` : "–")])) +
+      table(["fact", ...cx.decades], cx.flags.map(f =>
+        [f.flag, ...cx.decades.map(d => { const r = f.by_decade.find(y => y.decade === d); return r && r.n ? `${share(r.k, r.n)} of ${fmt(r.n)}${r.small ? "*" : ""}` : "–"; })])) +
+      `<div class="sub">* fewer than ${D.small_n} reports. – : not checked in that decade (fireballs start in 1988, balloon schedules in 1957).</div>`;
+  } else { $("#ctx").innerHTML = ""; $("#ctx-t").innerHTML = ""; }
+  // repeats
+  const rp = m.repeats;
+  $("#rep-sub").textContent = `${fmt(rp.in_incidents)} reports in view grouped into ${fmt(rp.incidents)} incidents by date and place (events table)` +
+    (rp.loose ? ` · ${fmt(rp.loose)} reports in no incident left out` : "") + `. ${fmt(rp.multi_doc)} incidents appear in two or more documents: ` +
+    `usually one account retold by books and files, not independent witnesses. Counted by report whatever the Count setting.`;
+  const rbar = (node, rows, what) => hbars(node, rows, {label: what, lw: 110,
+    tip: r => `<b>${esc(r.label)}</b><br>${fmt(r.n)} incidents · ${share(r.n, rp.incidents, 1)} of ${fmt(rp.incidents)}`,
+    aria: r => `${r.label}: ${fmt(r.n)} incidents`, value: r => `${fmt(r.n)} · ${share(r.n, rp.incidents, 1)}`, color: () => "var(--s5)"});
+  rbar($("#rep"), rp.by_reports, "incidents by number of reports"); rbar($("#repd"), rp.by_documents, "incidents by number of documents");
+  $("#top-sub").textContent = `The ${rp.top.length} incidents with the most reports in view. Many reports of one incident make it well known, not better attested.`;
+  $("#top-t").innerHTML = table(["date", "place", "reports", "documents", "collections", "atlas"], rp.top.map(t =>
+    [t.date || "–", (t.place || t.country || "–").slice(0, 48), fmt(t.reports), fmt(t.documents), t.collections.join(", "),
+     atlasLink(`${t.date || "undated"}: ${fmt(t.reports)} reports — view in atlas`, {e: t.event, m: ""})]));
+  // quality
+  const q = m.quality;
+  $("#q-sub").textContent = `Per collection, over all its reports (the filters above don't apply). “Quote found” is the share whose quote was located on its page; review counts are hand checks in the Review page; the field columns are the share stating each field (dropped reports left out).`;
+  const cell = (k, n) => ({html: `<span style="display:block;padding:0 4px;background:color-mix(in srgb, var(--s3) ${Math.round(n ? k / n * 60 : 0)}%, transparent)">${share(k, n)}</span>`});
+  $("#q-t").innerHTML = table(["collection", "reports", "quote found", "reviewed ok", "fixed", "dropped", ...q.fields], q.rows.map(r =>
+    [r.coll, fmt(r.reports), cell(r.located, r.reports), fmt(r.ok), fmt(r.fixed), fmt(r.dropped), ...q.fields.map(f => cell(r.fields[f], r.reports))]));
+}
+
+const mode = () => document.querySelector('input[name="mode"]:checked').value;
+let timer, seq = 0;
+async function load() {
+  const params = {t: T, c: $("#coll").value, from: $("#y0").value.trim(), to: $("#y1").value.trim(), m: mode() === "incidents" ? "incidents" : ""};
+  const mine = ++seq; $("#app").classList.add("loading"); $("#status").textContent = "counting…";
+  try {
+    const r = await fetch("/trends/data?" + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([k, v]) => v || k === "t"))));
+    if (!r.ok) throw new Error(await r.text());
+    const d = await r.json(); if (mine !== seq) return;
+    render(d); $("#status").textContent = "";
+    history.replaceState(null, "", "/trends?" + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v))));
+  } catch (e) { $("#status").textContent = "could not load: " + e.message; }
+  finally { if (mine === seq) $("#app").classList.remove("loading"); }
+}
+const later = () => { clearTimeout(timer); timer = setTimeout(load, 350); };
+$("#coll").onchange = load; $("#y0").oninput = later; $("#y1").oninput = later;
+document.querySelectorAll('input[name="mode"]').forEach(r => r.onchange = load);
+document.querySelectorAll('input[name="within"]').forEach(r => r.onchange = () => D && render(D));
+$("#reset").onclick = () => { $("#coll").value = ""; $("#y0").value = ""; $("#y1").value = ""; document.querySelector('input[name="mode"][value="reports"]').checked = true; load(); };
+const qs = new URLSearchParams(location.search);
+$("#coll").value = qs.get("c") || ""; $("#y0").value = qs.get("from") || ""; $("#y1").value = qs.get("to") || "";
+if (qs.get("m") === "incidents") document.querySelector('input[name="mode"][value="incidents"]').checked = true;
+addEventListener("scroll", hideTip, {passive: true});
+load();
+</script>"""
+
+
+def page_html(colls: list[str], token: str, title: str) -> str:
+    import json
+    js = lambda v: json.dumps(v, ensure_ascii=False).replace("</", "<\\/")
+    opts = "".join(f"<option>{_h(c)}</option>" for c in colls)
+    return (PAGE_HTML.replace("__STYLE__", STYLE).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
+            .replace("__COLLS__", opts).replace("__TOKEN__", js(token)).replace("__COLLSJSON__", js(colls))
+            .replace("__SMALLN__", str(SMALL_N)).replace("__FADEN__", str(FADE_N)))
+
+
+def _year(v: str | None) -> int | None:
+    v = (v or "").strip()
+    return int(v) if re.fullmatch(r"\d{3,4}", v) else None
+
+
+def wants_filter(qp) -> bool:
+    """True when an atlas URL carries a Trends selection."""
+    return bool(qp.get("d") or (qp.get("k") in RATE_KEYS and qp.get("v")) or qp.get("c") or qp.get("from")
+                or qp.get("to") or qp.get("e") or qp.get("y"))
+
+
+def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
+    """The report ids behind one Trends bar, and a plain description of the selection.
+
+    Same rules as aggregate(): collection and year range first, then a decade column (every dated report in it)
+    and/or one row of an "unresolved" panel (only reports with a stated outcome, which is what the bar counts).
+    With m=incidents the bar counted incidents; the atlas then shows every report of those incidents.
+    """
+    inc = qp.get("m") == "incidents"
+    coll, y0, y1 = qp.get("c", ""), _year(qp.get("from")), _year(qp.get("to"))
+    rows = [r for r in (incidents(prepared) if inc else prepared) if _in_coll(r, coll)]
+    parts = []
+    if coll:
+        parts.append(f"collection {coll}")
+    if y0 is not None or y1 is not None:
+        rows = [r for r in rows if r["year"] is not None and (y0 is None or r["year"] >= y0)
+                and (y1 is None or r["year"] <= y1)]
+        parts.append(f"years {y0 if y0 is not None else '…'}–{y1 if y1 is not None else '…'}")
+    dec, key, val = qp.get("d", ""), qp.get("k", ""), qp.get("v", "")
+    ev = qp.get("e", "")
+    if ev.isdigit():
+        rows = [r for r in rows if r["event"] == int(ev)]
+        parts.append(f"incident {ev}: every report of it")
+    yr = _year(qp.get("y"))
+    if yr is not None:
+        rows = [r for r in rows if r["year"] == yr]
+        parts.append(str(yr))
+    if dec:
+        rows = [r for r in rows if r["decade"] == dec]
+        parts.append(dec)
+    if key in RATE_KEYS and val:
+        fn = RATE_KEYS[key]
+        rows = [r for r in rows if r["outcome"] is not None and fn(r) == val]
+        parts.append(f"{RATE_TITLES[key]}: {val} (with a stated outcome)")
+    if inc:
+        parts.append(f"{len(rows):,} incident(s), all their reports")
+    return [i for r in rows for i in r["ids"]], " · ".join(parts) or "all reports"
+
+
+async def load(repo) -> list[dict]:
+    async with repo.db.acquire() as c:
+        return prepare([dict(x) for x in await c.fetch(SQL)])
+
+
+async def load_extra(repo) -> dict:
+    """What a few panels need beyond the report rows: incident details, and hand-review counts per collection
+    (including dropped reports, which the rows leave out)."""
+    async with repo.db.acquire() as c:
+        ev = await c.fetch("SELECT id, date, place, country, summary FROM events")
+        rv = await c.fetch(
+            "SELECT coalesce(cl.name, '(no collection)') AS coll, count(*) FILTER (WHERE s.review='ok') AS ok, "
+            "count(*) FILTER (WHERE s.review='fixed') AS fixed, count(*) FILTER (WHERE s.review='dropped') AS dropped "
+            "FROM sightings s JOIN documents d ON d.id=s.document_id LEFT JOIN collections cl ON cl.id=d.collection_id "
+            "GROUP BY 1")
+    return {"events": {r["id"]: dict(r) for r in ev}, "review": [dict(r) for r in rv]}
+
+
+async def atlas_filter(repo, qp) -> dict | None:
+    """What the atlas needs to show only one Trends bar: {ids, label, back}, or None without a selection."""
+    if not wants_filter(qp):
+        return None
+    ids, label = matching(await load(repo), qp)
+    return {"ids": ids, "label": label, "back": {k: qp.get(k) for k in ("c", "from", "to", "m") if qp.get(k)}}
+
+
+def routes(env) -> list:
+    from starlette.responses import HTMLResponse, JSONResponse
+    from starlette.routing import Route
+    cache: dict = {"at": 0.0, "rows": None, "colls": None, "extra": None}
+
+    async def rows():
+        if cache["rows"] is None or time.monotonic() - cache["at"] > CACHE_SECONDS:
+            prepared = await load(await env.repo())
+            cache["extra"] = await load_extra(await env.repo())
+            counts: dict[str, int] = {}
+            for x in prepared:
+                counts[x["coll"]] = counts.get(x["coll"], 0) + 1
+            cache.update(at=time.monotonic(), rows=prepared,
+                         colls=sorted(counts, key=lambda k: (-counts[k], k)))   # colour follows the collection
+        return cache["rows"], cache["colls"]
+
+    async def trends(request):
+        if not env.authorized(request):
+            return env.denied()
+        _, colls = await rows()
+        return HTMLResponse(env.skeleton(page_html(colls, request.query_params["t"], env.title)),
+                            headers=env.headers)
+
+    async def data(request):
+        if not env.authorized(request):
+            return env.denied()
+        qp = request.query_params
+        prepared, colls = await rows()
+        mode = "incidents" if qp.get("m") == "incidents" else "reports"
+        return JSONResponse(aggregate(prepared, qp.get("c", ""), _year(qp.get("from")), _year(qp.get("to")), colls,
+                                      mode, cache["extra"]), headers=env.headers)
+
+    return [Route("/trends", trends), Route("/trends/data", data)]
