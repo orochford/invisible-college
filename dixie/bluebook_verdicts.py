@@ -33,8 +33,9 @@ Forms you may see:
 Possibly Balloon, Aircraft, Astronomical; Other; Insufficient Data for Evaluation; Unknown) or typed text such \
 as "Astro (METEOR)", "Satellite", "Insufficient Data", "Unidentified".
 - "ATIC 329": the "Temporary ATIC Form 329" incident card (fields like ATIC No., Date of Info, Location, \
-Source, Type of Observation). It has no conclusion box; an evaluation is sometimes written on it by hand \
-(e.g. "Balloon", "Astro (meteor)").
+Source, Type of Observation). It has no conclusion box; the evaluation is often a short, faint handwritten \
+note near the bottom or bottom right of the card, e.g. "Balloon", "Astro (meteor)", "Insuff Info", \
+"Insuff Data", "Aircraft", "Hoax". Look for it carefully.
 - "other": a letter, report, photo, form or anything else.
 
 Reply with JSON only:
@@ -46,14 +47,105 @@ nothing in it is marked>",
 'Astro (meteor)'; empty if none. Do not report crossed-out, ambiguous or unrelated scribbles, initials or \
 dates>",
  "handwritten_confidence": "high"|"low",
+ "date": "<the sighting date exactly as printed in DATE, DATE-TIME GROUP, DATE OF SIGHTING or DATE OF INFO, \
+e.g. '15 April 66'; empty if none>",
+ "time": "<the time exactly as printed (local or Z/GMT), e.g. '16/0355Z', '2130 local'; empty if none>",
  "note": "<anything that matters, e.g. two boxes ticked, smudged, the card looks like page 2>"}"""
+
+DATE_PROMPT = """This is a page of a US Air Force Project Blue Book case file (a Project 10073 Record card, a \
+Temporary ATIC Form 329 incident card, or another page). Read the sighting's date and time exactly as printed \
+in fields such as DATE, DATE-TIME GROUP, DATE OF SIGHTING or DATE OF INFO.
+
+Reply with JSON only: {"date": "<as printed, e.g. '15 April 66'; empty if none>", "time": "<as printed, e.g. \
+'16/0355Z', '2130 local'; empty if none>"}"""
+
+ZOOM_PROMPT = """These are two enlarged parts (upper and lower) of the right half of a page from a Project Blue \
+Book case file (1947-69), usually a Temporary ATIC Form 329 incident card. Officers wrote a short evaluation by \
+hand on these cards, usually near the bottom right, e.g. "Balloon", "JAH Balloon", "Prob Meteor", "Fireball", \
+"Insuff Info", "Insuff Data", "A/C", "Astro", "Hoax", "Unidentified". Ignore typed form text, stamps \
+(UNCLASSIFIED, RESTRICTED), dates, numbers, signatures and crossed-out words.
+
+Reply with JSON only: {"note": "<the handwritten evaluation exactly as written; empty if there is none>", \
+"confidence": "high"|"low"}"""
+
+
+def zoom_tiles(jpg: bytes) -> list[bytes]:
+    """The right half of the page in two overlapping, enlarged, contrast-stretched tiles."""
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(jpg)) as im:
+        im = ImageOps.autocontrast(im.convert("L"), cutoff=1)
+        w, h = im.size
+        out = []
+        for a, b in ((0.0, 0.55), (0.45, 1.0)):
+            c = im.crop((w // 2, int(h * a), w, int(h * b)))
+            c = c.resize((c.size[0] * 3 // 2, c.size[1] * 3 // 2))
+            buf = io.BytesIO()
+            c.save(buf, "JPEG", quality=90)
+            out.append(buf.getvalue())
+        return out
+
+
+def same_reading(a: str, b: str) -> bool:
+    """Two reads of a handwritten note agree when they map to the same outcome and explanation family."""
+    oa, ea = map_verdict(a)
+    ob, eb = map_verdict(b)
+    fam = lambda e: (e or "").split(" (")[0].split(":")[0]
+    return oa is not None and oa == ob and fam(ea) == fam(eb)
+
+
+MONTHS = {m: i for i, ms in enumerate([("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"),
+                                        ("may",), ("jun", "june"), ("jul", "july"), ("aug", "august"),
+                                        ("sep", "sept", "september"), ("oct", "october"), ("nov", "november"),
+                                        ("dec", "december")], 1) for m in ms}
+
+
+def parse_date(text: str, year: int | None, month: int | None) -> tuple[str | None, str]:
+    """('YYYY-MM-DD' or None, status): status 'ok', 'mismatch' (disagrees with the index's year/month) or
+    'unreadable'. Day-month-year with a month name ("15 April 66", "3 February, 1950"), or numeric m/d/y."""
+    t = " ".join((text or "").replace(",", " ").split()).lower()
+    if not t:
+        return None, "unreadable"
+    d = mo = y = None
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s*[-/ ]?\s*([a-z]{3,9})\.?\s*[-/ ]?\s*(\d{4}|\d{2})\b", t)
+    if m and m.group(2) in MONTHS:
+        d, mo, y = int(m.group(1)), MONTHS[m.group(2)], m.group(3)
+    else:
+        m = re.search(r"\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4}|\d{2})\b", t)   # "April 15 1966"
+        if m and m.group(1) in MONTHS:
+            mo, d, y = MONTHS[m.group(1)], int(m.group(2)), m.group(3)
+        else:
+            m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\b", t)                       # US m/d/y
+            if m:
+                mo, d, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    if not (d and mo and y):
+        return None, "unreadable"
+    y = int(y) + (1900 if len(y) == 2 else 0)
+    if not (1 <= d <= 31 and 1 <= mo <= 12):
+        return None, "unreadable"
+    import datetime as _dt
+    try:
+        _dt.date(y, mo, d)
+    except ValueError:
+        return None, "unreadable"
+    if (year and y != year) or (month and mo != month):
+        return f"{y}-{mo:02d}-{d:02d}", "mismatch"
+    return f"{y}-{mo:02d}-{d:02d}", "ok"
+
+
+def clean_time(text: str) -> str | None:
+    """The time as printed, minus a date-time group's day prefix ("16/0355Z" -> "0355Z"); None if no time."""
+    t = " ".join((text or "").split())
+    if not re.search(r"\d{3,4}", t):
+        return None
+    t = re.sub(r"^\d{1,2}\s*/\s*(?=\d{3,4})", "", t)
+    return t[:40]
 
 FAMILIES = [
     ("hoax", r"hoax|fake|fabricat|prank"),
-    ("balloon", r"balloon"),
+    ("balloon", r"balloon|radiosonde|rawin"),
     ("satellite", r"satellite|re-?entry|rocket|missile|launch"),
-    ("astronomical", r"astro|meteor|fireball|star|planet|venus|jupiter|mars|moon|aurora|sirius|capella|comet"),
-    ("aircraft", r"aircraft|airplane|plane|jet|helicopter|blimp|refuel|contrail|searchlight on a"),
+    ("astronomical", r"astro|met(e)?or|fireball|star|planet|venus|jupiter|mars|moon|aurora|sirius|capella|comet"),
+    ("aircraft", r"aircraft|airplane|plane|jet|helicopter|blimp|refuel|contrail|\ba/?c\b|searchlight on a"),
     ("birds", r"bird"),
     ("light phenomenon", r"searchlight|reflection|mirage|inversion|sundog|parhelion|cloud|lenticular|light"),
     ("psychological", r"psych|hallucin|imagin|mental"),
@@ -63,19 +155,30 @@ FAMILIES = [
 ]
 
 
+NOT_A_VERDICT = re.compile(r"^(no case|case missing|missing|unclassified|restricted|confidential|secret|"
+                           r"see \d|see case|duplicate|dup\b)")
+
+
 def map_verdict(verdict: str) -> tuple[str | None, str | None]:
     """(outcome, explanation) from the verdict as written; (None, None) when it can't be read."""
     v = " ".join((verdict or "").split())
     low = v.lower()
     if not low or low in ("none", "n/a", "unreadable", "illegible"):
         return None, None
-    if re.search(r"insufficient|not enough data|lack of data", low):
+    if NOT_A_VERDICT.search(low) or (len(v) > 60 and not low.startswith("other")):
+        return None, None
+    if re.search(r"insuff|not enough (data|info)|lack of (data|info)", low):
         return "insufficient data", None
     if re.search(r"\bunknown\b|unidentified|unexplained", low):
         return "unresolved", None
-    qual = "possible" if "possib" in low else "probable" if "probab" in low else None
+    qual = "possible" if re.search(r"\bposs", low) else "probable" if re.search(r"\bprob", low) else None
     fam = next((f for f, pat in FAMILIES if re.search(pat, low)), None)
     if fam is None:
+        # a bare abbreviation or initials ("SAH", "Prob HC") or a long description is not a verdict we can use
+        core = re.sub(r"\b(prob(ably|able)?|poss(ibly|ible)?|was)\b\.?", "", low).strip(" .:()")
+        if len(core) <= 4 or (len(v) > 60 and "other" not in low) or re.fullmatch(r"identified\.?", core) \
+                or re.match(r"^[A-Z]{2,3}\b", v):           # reviewer's initials ("JAH ...") with nothing usable
+            return ("resolved", "identified (unspecified)") if re.fullmatch(r"identified\.?", core) else (None, None)
         return "resolved", f"other ({v})"
     if fam == "hoax":
         return "hoax", "hoax" + (f" ({qual})" if qual else "")
@@ -250,6 +353,16 @@ def _parse_xref(x: bytes) -> dict[int, int]:
     return out
 
 
+def for_model(jpg: bytes) -> bytes:
+    """Faint scans: stretch the contrast before the vision model reads them."""
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(jpg)) as im:
+        im = ImageOps.autocontrast(im.convert("L"), cutoff=1)
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=90)
+        return buf.getvalue()
+
+
 def to_jpeg(data: bytes, filt: str) -> bytes:
     """The card image as a JPEG for the vision model (JPX and DCT handled by Pillow)."""
     from PIL import Image
@@ -262,6 +375,30 @@ def to_jpeg(data: bytes, filt: str) -> bytes:
         buf = io.BytesIO()
         im.save(buf, "JPEG", quality=88)
         return buf.getvalue()
+
+
+def pick_date(pages: list[dict], verdict_page: int | None, ym: tuple | None) -> dict:
+    """Date and time from the page the verdict came from, else the first page that prints a date."""
+    year, month = ym or (None, None)
+    order = sorted(pages, key=lambda p: p["page"] != verdict_page)
+    for p in order:
+        if p.get("date"):
+            date, status = parse_date(p["date"], year, month)
+            return {"date_printed": p["date"], "time_printed": p.get("time") or "", "date_status": status,
+                    "date_page": p["page"], "date_read": date if status == "ok" else None,
+                    "time_read": clean_time(p.get("time") or "") if status == "ok" else None,
+                    "date_method": "vision OCR of the printed date field"}
+    return {"date_status": "unreadable", "date_read": None, "time_read": None,
+            "date_method": "vision OCR of the printed date field"}
+
+
+async def store_date(repo, sid: int, rec: dict) -> None:
+    """Full date (and time) into the row only when the card agrees with the index's year and month."""
+    if rec.get("date_status") != "ok" or not rec.get("date_read"):
+        return
+    async with repo.db.acquire() as c:
+        await c.execute("UPDATE sightings SET date=$2, time_of_day=COALESCE($3, time_of_day) WHERE id=$1",
+                        sid, rec["date_read"], rec.get("time_read"))
 
 
 def choose(pages: list[dict]) -> dict:
@@ -306,7 +443,10 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
             if m:
                 entries[m.group(1)] = (d["url"], e)
     async with repo.db.acquire() as c:
-        rows = await c.fetch("SELECT id, case_ref FROM sightings WHERE model='catalog: bluebook' ORDER BY id")
+        rows = await c.fetch("SELECT id, case_ref, year, date FROM sightings WHERE model='catalog: bluebook' "
+                             "ORDER BY id")
+    entries_ym = {r["case_ref"].split()[-1]: (r["year"], int(r["date"][5:7]) if r["date"] and len(r["date"]) >= 7
+                                                else None) for r in rows}
     todo = []
     for r in rows:
         num = r["case_ref"].split()[-1]
@@ -351,18 +491,36 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
                                 break                          # no page 2 (or no image on it)
                             jpg = await asyncio.to_thread(to_jpeg, data, filt)
                             img_path.write_bytes(jpg)
-                        raw = await llm._retry(lambda: vision(opts, PROMPT, [jpg], max_tokens=700),
+                        seen = await asyncio.to_thread(for_model, jpg)
+                        raw = await llm._retry(lambda: vision(opts, PROMPT, [seen], max_tokens=700),
                                                attempts=3, base=10)
                         ans = _json_object(raw)
                         pages.append({"page": pno + 1, **{k: str(ans.get(k) or "").strip() for k in
                                       ("form", "box_verdict", "box_confidence", "handwritten",
-                                       "handwritten_confidence", "note")}})
+                                       "handwritten_confidence", "date", "time", "note")}})
                         if pages[-1]["form"] == "10073" and pages[-1]["box_verdict"]:
                             break                              # a conclusion box answer: no need for page 2
                 stats["bytes"] += rd.bytes
                 stats["requests"] += rd.requests
                 rec["bytes"] = rec.get("bytes", 0) + rd.bytes
                 rec.update(pages=pages, **choose(pages))
+                if rec["method"].startswith("handwritten"):
+                    # handwriting is where the model errs (misses and invented words): accept a note only when a
+                    # second, zoomed read of the same page agrees
+                    pg = rec["page"]
+                    img = cache / (f"{num}.jpg" if pg == 1 else f"{num}-p{pg}.jpg")
+                    tiles = await asyncio.to_thread(zoom_tiles, img.read_bytes())
+                    raw = await llm._retry(lambda: vision(opts, ZOOM_PROMPT, tiles, max_tokens=300), attempts=3,
+                                           base=10)
+                    z = _json_object(raw)
+                    rec["zoom_read"] = str(z.get("note") or "").strip()
+                    if same_reading(rec["verdict"], rec["zoom_read"]):
+                        rec["method"] += "; confirmed by a second, zoomed read"
+                    else:
+                        rec["unconfirmed_note"] = rec["verdict"]
+                        rec.update(verdict="", confidence="low",
+                                   method="handwritten note not confirmed by a second read (left unstated)")
+                rec.update(pick_date(pages, rec.get("page"), entries_ym.get(num)))
             except Exception as exc:
                 rec.update(error=f"{type(exc).__name__}: {exc}")
                 stats["failed"] += 1
@@ -373,6 +531,7 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
             verdict_txt = (f"Air Force verdict: \"{rec['verdict']}\" ({rec['method']}, page {rec['page']}, "
                            f"{rec['confidence']} confidence)" if outcome else
                            "Air Force verdict not found on the first two pages")
+            await store_date(repo, sid, rec)
             async with repo.db.acquire() as c:
                 await c.execute(
                     "UPDATE sightings SET outcome=$2, explanation=$3, summary=regexp_replace(summary, "
@@ -390,4 +549,95 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
 
     await asyncio.gather(*(one(sid, num) for sid, num in todo))
     stats["seconds"] = round(time.monotonic() - t0)
+    stats["remapped"] = (await remap(repo, ws))["changed"]
     return stats
+
+
+async def read_dates(repo, ws: Path, limit: int | None = None, concurrency: int = 6, progress=None) -> dict:
+    """For cases cached before the reader took dates: read the date and time from the cached card image of the
+    verdict's page (or page 1). Model calls only, no downloads. Resumable: done cases carry date_status."""
+    from . import llm
+    from .graph_tools import _json_object
+    from .media import MediaOptions, vision
+    cache = ws / "catalogs" / "bluebook" / "verdicts"
+    async with repo.db.acquire() as c:
+        rows = await c.fetch("SELECT id, case_ref, year, date FROM sightings WHERE model='catalog: bluebook'")
+    by_num = {r["case_ref"].split()[-1]: r for r in rows}
+    todo = []
+    for f in sorted(cache.glob("*.json")):
+        if f.name.endswith(".failed.json"):
+            continue
+        rec = json.loads(f.read_text())
+        if "date_status" in rec or rec.get("case") not in by_num:
+            continue
+        todo.append((f, rec))
+    if limit:
+        todo = todo[:limit]
+    opts = MediaOptions()
+    opts.repo = repo
+    sem = asyncio.Semaphore(concurrency)
+    stats = {"asked": len(todo), "ok": 0, "mismatch": 0, "unreadable": 0, "failed": 0}
+
+    async def one(f: Path, rec: dict) -> None:
+        r = by_num[rec["case"]]
+        page = rec.get("page") or 1
+        img = cache / (f"{rec['case']}.jpg" if page == 1 else f"{rec['case']}-p{page}.jpg")
+        if not img.exists():
+            img = cache / f"{rec['case']}.jpg"
+            page = 1
+        if not img.exists():
+            stats["failed"] += 1
+            return
+        async with sem:
+            try:
+                seen = await asyncio.to_thread(for_model, img.read_bytes())
+                raw = await llm._retry(lambda: vision(opts, DATE_PROMPT, [seen], max_tokens=200),
+                                       attempts=3, base=10)
+                ans = _json_object(raw)
+            except Exception as exc:
+                stats["failed"] += 1
+                rec["date_error"] = f"{type(exc).__name__}: {exc}"
+                f.write_text(json.dumps(rec))
+                return
+        ym = (r["year"], int(r["date"][5:7]) if r["date"] and len(r["date"]) >= 7 else None)
+        rec.update(pick_date([{"page": page, "date": str(ans.get("date") or "").strip(),
+                               "time": str(ans.get("time") or "").strip()}], page, ym))
+        rec["date_method"] += " (separate pass over the cached card image)"
+        stats[rec["date_status"]] += 1
+        await store_date(repo, r["id"], rec)
+        f.write_text(json.dumps(rec))
+        done = sum(stats[k] for k in ("ok", "mismatch", "unreadable", "failed"))
+        if progress and (done % 50 == 0 or done == len(todo)):
+            await progress(f"  dates {done}/{len(todo)} · ok {stats['ok']}, mismatch {stats['mismatch']}, "
+                           f"unreadable {stats['unreadable']}, failed {stats['failed']}")
+
+    await asyncio.gather(*(one(f, rec) for f, rec in todo))
+    return stats
+
+
+async def remap(repo, ws: Path) -> dict:
+    """Apply map_verdict again to every cached answer (after the mapping changed). No model calls."""
+    cache = ws / "catalogs" / "bluebook" / "verdicts"
+    async with repo.db.acquire() as c:
+        ids = {r["case_ref"].split()[-1]: r["id"] for r in await c.fetch(
+            "SELECT id, case_ref FROM sightings WHERE model='catalog: bluebook'")}
+    changed = 0
+    for f in cache.glob("*.json"):
+        if f.name.endswith(".failed.json"):
+            continue
+        rec = json.loads(f.read_text())
+        outcome, expl = map_verdict(rec.get("verdict") or "") if rec.get("verdict") else (None, None)
+        if (outcome, expl) == (rec.get("outcome"), rec.get("explanation")) or rec.get("case") not in ids:
+            continue
+        rec.update(outcome=outcome, explanation=expl)
+        f.write_text(json.dumps(rec))
+        txt = (f"Air Force verdict: \"{rec['verdict']}\" ({rec.get('method', 'vision OCR')}, page {rec.get('page')}, "
+               f"{rec.get('confidence')} confidence)" if outcome else
+               f"Air Force verdict not found on the first two pages" + (f" (card reads \"{rec['verdict']}\", not a "
+                                                                        f"verdict)" if rec.get("verdict") else ""))
+        async with repo.db.acquire() as c:
+            await c.execute("UPDATE sightings SET outcome=$2, explanation=$3, summary=regexp_replace(summary, "
+                            "' (Verdict not in the index\\.|Air Force verdict.*)$', '') || ' ' || $4 WHERE id=$1",
+                            ids[rec["case"]], outcome, expl, txt + ".")
+        changed += 1
+    return {"changed": changed}

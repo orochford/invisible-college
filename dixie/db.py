@@ -341,10 +341,34 @@ class Database:
         conn = await asyncpg.connect(self.dsn)
         try:
             await self._reconcile_embedding_dim(conn)
-            await conn.execute(SCHEMA.format(dim=settings.dixie_embedding_dim))
+            await self._ensure_schema(conn)
         finally:
             await conn.close()
         self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=10, init=register_vector)
+
+    @staticmethod
+    async def _ensure_schema(conn: asyncpg.Connection) -> None:
+        """Run the schema script only when it changed since the last run on this database.
+
+        The script's ALTER TABLE ... IF NOT EXISTS statements take an exclusive lock even when they change
+        nothing, so running it on every start deadlocked with long imports writing to the same tables. A hash of
+        the script is kept in dixie_schema; an advisory lock keeps two starting processes from running it at once.
+        """
+        import hashlib
+        script = SCHEMA.format(dim=settings.dixie_embedding_dim)
+        digest = hashlib.sha256(script.encode()).hexdigest()
+        await conn.execute("CREATE TABLE IF NOT EXISTS dixie_schema (id INT PRIMARY KEY DEFAULT 1, hash TEXT NOT NULL, "
+                           "applied_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        if await conn.fetchval("SELECT hash FROM dixie_schema WHERE id=1") == digest:
+            return
+        await conn.execute("SELECT pg_advisory_lock(865201)")
+        try:
+            if await conn.fetchval("SELECT hash FROM dixie_schema WHERE id=1") != digest:
+                await conn.execute(script)
+                await conn.execute("INSERT INTO dixie_schema(id, hash) VALUES(1, $1) ON CONFLICT (id) DO UPDATE "
+                                   "SET hash=EXCLUDED.hash, applied_at=now()", digest)
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock(865201)")
 
     @staticmethod
     async def _reconcile_embedding_dim(conn: asyncpg.Connection) -> None:

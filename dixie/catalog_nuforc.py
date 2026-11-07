@@ -177,3 +177,37 @@ async def import_nuforc(repo, rows: list[dict], embed: bool = True, progress=Non
             await progress(f"  {label}: {sum(len(p[2]) for p in pages)} report(s)")
     await flush()
     return {"collection": coll.name, "documents": docs, "rows": n, "replaced_documents": old}
+
+
+async def embed_missing(repo, batch: int = 64, progress=None) -> dict:
+    """Index the NUFORC month pages for search: every page split into normal chunks and embedded. Resumable:
+    a page that already has chunks is skipped, so the run can be stopped and started again."""
+    from pgvector import Vector
+    from . import llm
+    from .config import settings
+    from .rag import chunk_text
+    async with repo.db.acquire() as c:
+        pages = await c.fetch(
+            "SELECT p.document_id, p.idx, p.text FROM doc_pages p JOIN documents d ON d.id=p.document_id "
+            "WHERE d.source LIKE 'catalog://nuforc/%' AND NOT EXISTS (SELECT 1 FROM chunks k WHERE "
+            "k.document_id=p.document_id AND k.page_idx=p.idx) ORDER BY p.document_id, p.idx")
+        start = {r["document_id"]: r["n"] for r in await c.fetch(
+            "SELECT document_id, coalesce(max(idx), -1) + 1 AS n FROM chunks k JOIN documents d ON d.id=k.document_id "
+            "WHERE d.source LIKE 'catalog://nuforc/%' GROUP BY document_id")}
+    done_pages = n_chunks = 0
+    for p in pages:
+        parts = chunk_text(p["text"])
+        for i in range(0, len(parts), batch):
+            part = parts[i:i + batch]
+            vecs = await llm._retry(lambda: llm.embed(settings.dixie_embedding_model, part), attempts=4, base=10)
+            k0 = start.get(p["document_id"], 0)
+            async with repo.db.acquire() as c:
+                await c.executemany(
+                    "INSERT INTO chunks(document_id,idx,content,embedding,page_idx) VALUES($1,$2,$3,$4,$5)",
+                    [(p["document_id"], k0 + j, t, Vector(v), p["idx"]) for j, (t, v) in enumerate(zip(part, vecs))])
+            start[p["document_id"]] = k0 + len(part)
+            n_chunks += len(part)
+        done_pages += 1
+        if progress and (done_pages % 10 == 0 or done_pages == len(pages)):
+            await progress(f"  {done_pages}/{len(pages)} pages indexed · {n_chunks} chunks")
+    return {"pages": done_pages, "chunks": n_chunks}

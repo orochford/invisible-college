@@ -109,7 +109,7 @@ DEFAULT_ALIASES: list[dict] = [
      "description": "Vision model: reads text in images and scans, describes photos and video keyframes."},
 ]
 
-SEED_VERSION = 19
+SEED_VERSION = 21
 TOOLS_INTRODUCED: dict[int, set[str]] = {
     13: {"sighting_search", "sighting_stats", "graph_cleanup"},
     14: {"sighting_reprocess"},
@@ -117,6 +117,8 @@ TOOLS_INTRODUCED: dict[int, set[str]] = {
     17: {"graph_audit", "graph_split"},
     18: {"news_search", "news_feeds", "news_subscribe", "news_refresh", "news_save"},
     19: {"news_watch"},
+    20: {"case_dossier"},
+    21: {"claim_lineage"},
     5: {"list_documents", "list_tags", "read_document", "update_document", "ingest_url", "delete_document"},
     6: {"list_integrations", "read_integration_docs", "call_api"},
     7: {"read_pages", "list_annotations", "search_annotations", "ingest_file", "annotate", "update_annotation",

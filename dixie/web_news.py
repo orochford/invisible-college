@@ -113,7 +113,7 @@ def routes(env) -> list:
         m = int(qp["min"]) if qp.get("min", "") in ("0", "1", "2", "3") else None
         rows = await rss.list_items(repo, feed_id=f, limit=60, min_relevance=m)
         keep = ("id", "title", "link", "published", "created_at", "feed_title", "relevance", "relevance_why",
-                "document_id", "read")
+                "document_id", "read", "sightings_rows", "sightings_doc")
         return JSONResponse([_jsonable({k: r.get(k) for k in keep}) for r in rows], headers=env.headers)
 
     async def add(request):
@@ -321,7 +321,8 @@ async function loadItems() {
   $("items").innerHTML = rows.map(i => `<tr><td><span class="rel r${i.relevance ?? ""}" title="${esc(i.relevance_why || "not scored yet")}">${i.relevance ?? "–"}</span></td>
     <td class="k">${when(i.published || i.created_at)}</td><td class="k">${esc(i.feed_title)}</td>
     <td><a href="${esc(i.link)}" rel="noreferrer" target="_blank">${esc(i.title)}</a>
-      ${i.document_id ? ` · <a href="${q(`/doc/${i.document_id}`)}">saved copy</a>` : ""}</td></tr>`).join("")
+      ${i.document_id ? ` · <a href="${q(`/doc/${i.document_id}`)}">saved copy</a>` : ""}
+      ${i.sightings_rows ? ` · <a href="${q(`/doc/${i.sightings_doc}`)}" title="sightings extracted from this article">→ ${i.sightings_rows} sighting(s) extracted</a>` : ""}</td></tr>`).join("")
     || `<tr><td colspan="4" class="k">no items</td></tr>`;
 }
 $("addf").onsubmit = async e => {

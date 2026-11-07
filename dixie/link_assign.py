@@ -148,8 +148,30 @@ async def resolve_name(c, name: str, etype: str) -> int | None:
     return same[0]["id"]
 
 
+CITED_SQL = """
+SELECT e.id, e.name, e.type, count(*) AS n FROM evidence v LEFT JOIN relations r ON r.id=v.relation_id
+CROSS JOIN LATERAL unnest(CASE WHEN v.entity_id IS NOT NULL THEN ARRAY[v.entity_id] ELSE ARRAY[r.src_id, r.dst_id] END)
+  AS x(eid)
+JOIN entities e ON e.id=x.eid
+WHERE (v.document_id, v.page_idx) IN (SELECT * FROM unnest($1::int[], $2::int[])) AND e.type=$3 AND e.id <> ALL($4::int[])
+GROUP BY e.id, e.name, e.type ORDER BY n DESC LIMIT 60"""
+
+
+async def page_cited(repo, items: list[dict], etype: str, exclude: list[int], limit: int = 25) -> list[dict]:
+    """Entities of this type that the items' own pages cite (specific names only), most cited first."""
+    pairs = {(it["doc"], it["page"]) for it in items if it.get("doc") is not None and it.get("page") is not None}
+    if not pairs:
+        return []
+    docs, pages = zip(*pairs)
+    async with repo.db.acquire() as c:
+        rows = await c.fetch(CITED_SQL, list(docs), list(pages), etype, exclude)
+    return [{"id": r["id"], "name": r["name"], "type": r["type"], "names": [r["name"]]}
+            for r in rows if _distinctive(r["name"])][:limit]
+
+
 async def plan_assign(repo, ws: Path, entity_id: int, model: str = "small", sample: int | None = None,
-                      batch: int = 8, concurrency: int = 4, seed: int = 7, progress=None) -> dict:
+                      batch: int = 8, concurrency: int = 4, seed: int = 7, progress=None,
+                      page_candidates: bool = False, exclude: list[int] | None = None) -> dict:
     """Ask the model about the entity's links (all, or a random sample). Returns the decisions; changes nothing."""
     from . import llm
     from .graph_tools import _json_object
@@ -173,6 +195,22 @@ async def plan_assign(repo, ws: Path, entity_id: int, model: str = "small", samp
         # only offer the split-off entities whose names occur near these quotes, so the list stays short
         hay = " ".join(it["context"] + " " + " ".join(it["quotes"]) for it in chunk)
         cands = [t for t in targets if _mentions(hay, t["names"])]
+        cited_error = None
+        if page_candidates:                 # also the cases these pages cite; the model must choose among them
+            have = {t["id"] for t in cands}
+            for attempt in range(3):        # the database can be busy with other jobs; retry, then give up on
+                try:                        # this batch (its links stay where they are, marked as errors)
+                    cands += [t for t in await page_cited(repo, chunk, e["type"], [entity_id, *(exclude or [])])
+                              if t["id"] not in have]
+                    break
+                except Exception as exc:
+                    cited_error = f"page lookup: {type(exc).__name__}: {exc}"
+                    await asyncio.sleep(5 * (attempt + 1))
+            else:
+                for it in chunk:
+                    it.update(answer="unclear", confidence="low", error=cited_error)
+                done += len(chunk)
+                return
         cand_text = "\n".join(f"{i}. {t['name']} ({t['type']})" for i, t in enumerate(cands, 1)) or "(none)"
         prompt = PROMPT.format(name=e["name"], type=e["type"], desc=desc, candidates=cand_text,
                                items="\n\n".join(_item_block(i, it) for i, it in enumerate(chunk, 1)))

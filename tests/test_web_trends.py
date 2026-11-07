@@ -99,10 +99,12 @@ async def test_routes(dsn, monkeypatch, tmp_path):
                 assert "Patterns in reported UFO sightings" in page.text and "Reports in view" not in page.text  # drawn by JS
                 assert "methodology" in page.text and "Within each collection" in page.text
                 for part in ("What changed over time?", "How far can the counts be trusted?", "Waves:",
-                             "null check", "What was in the sky", "Data quality by collection"):
+                             "null check", "What was in the sky", "Data quality by collection",
+                             "How do sources compare?", "Verdicts by source", "Comparing sources."):
                     assert part in page.text
                 d = (await h.get("/trends/data", params={"t": "tok"})).json()
                 assert d["n"] == 3 and d["decades"] == ["1950s", "1970s"]
+                assert d["compare"]["groups"] == ["Documents and books"] and d["compare"]["outcome"][0]["n"] == 3
                 q = d["more"]["quality"]["rows"]
                 assert sum(r["dropped"] for r in q) == 1 and sum(r["reports"] for r in q) == 3   # dropped: counted here only
                 assert d["compositions"][0]["rows"][0]["by"] == {"disc": 2}
@@ -457,3 +459,62 @@ async def test_collection_colours_follow_creation_order(dsn, monkeypatch, tmp_pa
             w.stop()
     finally:
         await db.close()
+
+
+def test_compare_sources():
+    from dixie import web_trends as wt
+    assert wt.source_group("Project Blue Book index") == "Project Blue Book" and wt.source_group("GEIPAN") == "GEIPAN"
+    assert wt.source_group("NUFORC reports (TidyTuesday 2023)") == "NUFORC (self-reported)"
+    assert wt.source_group("UFO books") == "Documents and books"
+    assert [wt.verdict(o) for o in ("resolved", "hoax", "insufficient data", "unresolved", "under analysis", None)] == \
+        ["explained", "explained", "insufficient data", "unexplained", "not stated", "not stated"]
+    assert wt.geipan_family("Observation astronomique de Vénus.") == "star / planet / moon"
+    assert wt.geipan_family("probable observation d'un ballon (météo)") == "balloon / lantern"
+    assert wt.geipan_family("passage ISS.") == "satellite / rocket / debris"
+    assert wt.geipan_family("Observation de la rentrée probable d'un objet dans l'atmosphère.") == \
+        "satellite / rocket / debris"
+    assert wt.geipan_family("Observation de cercles de blé") == "other" and wt.geipan_family("") is None
+    assert wt.geipan_family("la lunette") == "other"                      # words, not substrings
+    raw = []
+    i = 0
+
+    def add(coll, year, outcome, expl=None, event=None, shape=None, n=1):
+        nonlocal i
+        for _ in range(n):
+            i += 1
+            raw.append({"id": i, "year": year, "coll": coll, "shape": shape, "sensors": ["visual"], "witnesses": None,
+                        "witness_kind": None, "outcome": outcome, "explanation": expl, "source_class": None,
+                        "event_id": event, "light": None, "ndocs": None})
+    add("Project Blue Book index", 1952, "resolved", "Balloon (probable)", n=20)
+    add("Project Blue Book index", 1952, "unresolved", event=7, n=1)
+    add("Project Blue Book index", 1953, None, n=50)                          # not read yet
+    add("GEIPAN", 1980, "resolved", n=25)
+    add("GEIPAN", 1980, "unresolved", n=10)
+    add("UFO books", 1952, "resolved", event=7)                               # disagrees with Blue Book on incident 7
+    add("NUFORC reports (TidyTuesday 2023)", 2005, None, shape="triangle", n=30)
+    prepared = wt.prepare(raw)
+    gx = {r["id"]: "Observation astronomique de Vénus." for r in raw if r["coll"] == "GEIPAN" and r["outcome"] == "resolved"}
+    c = wt.compare(prepared, gx, {7: {"date": "1952-07-19", "place": "Washington"}})
+    out = {o["group"]: o for o in c["outcome"]}
+    assert out["Project Blue Book"]["n"] == 21 and out["Project Blue Book"]["not_stated"] == 50
+    assert c["bluebook"] == {"read": 21, "total": 71}
+    assert out["GEIPAN"]["by"] == {"explained": 25, "insufficient data": 0, "unexplained": 10}
+    lo, hi = out["GEIPAN"]["ci"]["unexplained"]
+    assert lo < 10 / 35 < hi and not out["NUFORC (self-reported)"]["adjudicating"]
+    ex = {e["group"]: e for e in c["explanations"]}
+    assert ex["Project Blue Book"]["by"] == {"balloon / lantern": 20}
+    assert ex["GEIPAN"]["by"] == {"star / planet / moon": 25}                # French text mapped by keyword
+    assert "NUFORC (self-reported)" not in ex
+    dec = {b["group"]: b["points"] for b in c["by_decade"]}
+    assert [p["decade"] for p in dec["GEIPAN"]] == ["1980s"] and dec["Documents and books"] == []   # n < 30: left out
+    assert c["agreement"] == [{"a": "Project Blue Book", "b": "Documents and books", "n": 1, "agree": 0, "rate": 0.0,
+                               "lo": 0.0, "hi": c["agreement"][0]["hi"], "small": True}]
+    assert c["disagreements"][0]["event"] == 7 and c["disagreements"][0]["place"] == "Washington"
+    shapes = {r["group"]: r for r in c["describe"]["shape"]["rows"]}
+    assert shapes["NUFORC (self-reported)"]["by"] == {"triangle": 30}
+    # the atlas: one source and one verdict (or every report with a verdict)
+    ids, label = wt.matching(prepared, {"g": "GEIPAN", "o": "unexplained"})
+    assert len(ids) == 10 and label == "GEIPAN · unexplained"
+    ids, label = wt.matching(prepared, {"g": "Project Blue Book", "o": "stated", "d": "1950s"})
+    assert len(ids) == 21 and "with a verdict" in label
+    assert wt.wants_filter({"g": "GEIPAN"}) and not wt.wants_filter({"g": "nonsense"})

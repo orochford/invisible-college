@@ -221,6 +221,12 @@ class DixieApp(App):
             if self.query(NewsPane):
                 await self.query_one(NewsPane).reload()
             self.notify(rss.describe_refresh(res), timeout=6)
+        sg = res.get("sightings") or {}
+        if sg.get("rows"):
+            from .news_sightings import describe as describe_sightings
+            await self.query_one(ChatPane).system(
+                f"**{sg['rows']} new sighting(s) from the news**\n\n{describe_sightings(sg)}\n\n"
+                f"They're in the \"News reports\" collection (Sightings tab, atlas, Trends).")
         if res.get("hits"):
             from .news_intel import describe_hits
             await self.query_one(ChatPane).system(

@@ -7,7 +7,10 @@
   dixie sightings [-c NAME] --export FILE.csv | --stats decade|country|sensor|outcome|…
   dixie graph-clean [--apply] [--no-review]               delete junk entities, merge duplicates
   dixie graph-audit [--limit N] [--type person]           find bad merges (clashing names, catch-alls)
+  dixie graph-communities [--rebuild] [--types …]         communities and brokers in the graph
   dixie graph-audit --fix IDS|top · --apply-plan FILE     sort their names with a model, then split
+  dixie dossier e:123 | s:456 | entity:789 | "Socorro 1964"   a cited case dossier on one incident
+  dixie claims [--threads] [--claim TEXT|ID] [--list …]   claim lineage: earliest source, citations, cycles
   dixie backup [--list] [--restore FILE --yes]          graph backups (nightly via cron; keeps 14)
   dixie geocode [-c NAME] [--redo]                        place names -> coordinates (OpenStreetMap, cached)
   dixie skycheck [-c NAME] [--redo] [--only fireball,balloon,weather]   sky, launches, fireballs, balloons, weather
@@ -23,7 +26,8 @@
               enable|disable|remove NAME                  feeds: source pages checked for new files
   dixie news list | refresh [ID…] [--due] | add URL [--folder F] [--every MIN] [--auto COLL] | remove ID |
              items [--unread] [--search Q] | save ITEM [-c COLL] | import-opml FILE | export-opml FILE |
-             schedule on|off | score [--redo] | score links | watch [add TERM | remove ID]
+             schedule on|off | score [--redo] | score links | watch [add TERM | remove ID] |
+             sightings [ITEM…] [--backfill] [--limit N] [--redo] | sightings on|off
                                                           RSS/Atom reader (the News tab)
 
 Each uses the same database and workspace as the app for the chosen --profile.
@@ -36,7 +40,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = ("import", "fetch", "research", "books", "graph", "sightings", "graph-clean", "geocode", "skycheck",
-            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts")
+            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts", "graph-communities", "dossier", "claims", "families")
 
 
 async def _env(profile_name: str | None):
@@ -365,6 +369,13 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--apply", action="store_true", help="make the changes (a backup is saved first)")
     p.add_argument("--no-review", action="store_true", help="skip the model-checked fuzzy merges")
     p.add_argument("--model", default="small")
+    p = sub.add_parser("graph-communities", help="find communities and the people or bodies that bridge them "
+                                                 "(Louvain + sampled betweenness); --list shows the latest run")
+    p.add_argument("--types", default="person,org,program", help="entity types in the analysis graph (default "
+                                                                 "person,org,program; add event,document to include them)")
+    p.add_argument("--rebuild", action="store_true", help="compute a new run (default when none exists)")
+    p.add_argument("--no-names", action="store_true", help="skip naming communities with the model")
+    p.add_argument("--model", default="small")
     p = sub.add_parser("graph-audit", help="find entities whose names can't all be the same thing (bad merges)")
     p.add_argument("--limit", type=int, default=30)
     p.add_argument("--type", help="only this entity type")
@@ -382,6 +393,8 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
                                                          "duplicates); writes a plan, changes nothing")
     p.add_argument("--apply-match", metavar="FILE", help="carry out a --match-names plan: merge the confirmed "
                                                          "duplicates and move the links (backup first)")
+    p.add_argument("--page-candidates", action="store_true", help="--assign: also offer the model the entities of "
+                                                                 "the same type that each link's page cites")
     p.add_argument("--apply-assign", metavar="FILE", help="move the links a decisions file marks (backup first)")
     p.add_argument("--model", default="small", help="--fix: model that sorts the names (default small, GLM-5.3-Flash; "
                                                     "the full GLM-5.3 tends to think until it runs out of tokens here)")
@@ -410,11 +423,15 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
                                           "nuforc: a folder holding ufo_sightings.csv and places.csv (optional)")
     p.add_argument("--dry-run", action="store_true", help="read and show what would be imported; change nothing")
     p.add_argument("--no-embed", action="store_true", help="bluebook, nuforc: skip search embeddings for the index pages")
+    p.add_argument("--embed-missing", action="store_true", help="nuforc: index the month pages for search (all of "
+                                                              "each page, in chunks); resumable")
     p.add_argument("--verdicts", action="store_true", help="bluebook: read each case's Air Force verdict from its "
                                                          "record card (ranged downloads + vision model); resumable")
     p.add_argument("--limit", type=int, help="--verdicts: at most this many cases this run")
     p.add_argument("--concurrency", type=int, default=3, help="--verdicts: cases at a time (default 3)")
     p.add_argument("--redo", action="store_true", help="--verdicts: read cases again even if cached")
+    p.add_argument("--dates", action="store_true", help="bluebook: read the full date and time from cards already "
+                                                      "cached by --verdicts (model calls only, no downloads)")
     p.add_argument("--in-order", action="store_true", help="--verdicts with --limit: the first N cases by date "
                                                           "instead of N spread over the years")
     p = sub.add_parser("refcounts", help="load official and survey report totals (reference points, not rows) "
@@ -439,7 +456,7 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p = sub.add_parser("news", help="RSS/Atom reader: subscribe, refresh, list and save news items")
     p.add_argument("action", nargs="?", default="list",
                    choices=["list", "refresh", "add", "remove", "items", "save", "import-opml", "export-opml",
-                            "schedule", "score", "watch"])
+                            "schedule", "score", "watch", "sightings"])
     p.add_argument("args", nargs="*", help="refresh: feed ids · add: URL · remove: feed id · save: item id · "
                                            "import-opml/export-opml: file")
     p.add_argument("--folder", default="", help="add: folder to file the feed under")
@@ -451,7 +468,10 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--search", help="items: words in the title or text")
     p.add_argument("--limit", type=int, default=30)
     p.add_argument("--collection", "-c", help="save: collection to put the article in")
-    p.add_argument("--redo", action="store_true", help="score: score and link every item again")
+    p.add_argument("--redo", action="store_true", help="score: score and link every item again · sightings: "
+                                                       "process the given items again (replaces their rows)")
+    p.add_argument("--backfill", action="store_true", help="sightings: work through every relevant item, not just "
+                                                           "a refresh's worth")
     p.add_argument("--relevant", type=int, help="items: only relevance at least this (0–3)")
     p = sub.add_parser("process", help="run graph, sightings, places, sky checks and events on a collection's "
                                        "documents that haven't had them (after an import)")
@@ -461,6 +481,16 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--chat", action="store_true", help="also chat history and model usage")
     p.add_argument("--no-dump", action="store_true", help="skip the pg_dump backup")
     p.add_argument("--no-sqlite", action="store_true", help="skip the SQLite file")
+    p = sub.add_parser("dossier", help="build a case dossier on one incident: every report, verdicts, sky checks, "
+                                       "people, disagreements; cited and checked")
+    p.add_argument("incident", nargs="+", help="e:<id>, e:<id>,<id>, s:<sighting id>, entity:<id>, or words such "
+                                               "as 'Socorro 1964'")
+    p.add_argument("--model", default="small", help="model for the summary (default small)")
+    p = sub.add_parser("families", help="group reports by what they describe (report families); shown at /families")
+    p.add_argument("--k", type=int, help="number of families (default: chosen by silhouette from 24–64)")
+    p.add_argument("--sample", type=int, help="fit the centres on at most this many reports (all are assigned)")
+    p.add_argument("--rebuild", action="store_true", help="replace the stored families (otherwise list them)")
+    p.add_argument("--model", default="small", help="model that names the families (default small)")
     p = sub.add_parser("backup", help="back up the graph to <workspace>/graph/backups (keeps the newest 14), "
                                       "list backups, or restore one")
     p.add_argument("--keep", type=int, default=14, help="how many scheduled backups to keep (default 14)")
@@ -468,6 +498,12 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--restore", metavar="FILE", help="replace the graph with this backup (any graph backup file, "
                                                      "including the ones taken before a fix); needs --yes")
     p.add_argument("--yes", action="store_true", help="confirm --restore")
+    p = sub.add_parser("claims", help="claim lineage: who said a claim, where, when and citing whom; --threads "
+                                      "groups reworded claims (model-checked)")
+    p.add_argument("--threads", action="store_true", help="(re)build the claim threads")
+    p.add_argument("--claim", help="a thread id, claim entity id or words of the claim: show its lineage")
+    p.add_argument("--list", choices=["sources", "disputed", "asserted", "oldest"], help="list threads by this")
+    p.add_argument("--model", default="small")
     p = sub.add_parser("web", help="serve the analysis web UI (atlas) until stopped")
     p.add_argument("--lan", action="store_true", help="listen on every interface, not just this machine")
     p.add_argument("--port", type=int)
@@ -499,6 +535,29 @@ def parse_chat(cmd: str, rest: str):
     return _finish(build_parser(_ChatParser).parse_args([cmd] + words))
 
 
+async def job_graph_communities(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import graph_analysis as gx
+    async with repo.db.acquire() as c:
+        have = await gx.latest_run(c)
+    if a.rebuild or not have:
+        r = await gx.build(repo, [t.strip() for t in a.types.split(",") if t.strip()], a.model,
+                           name=not a.no_names, progress=progress)
+        await progress(f"run {r['run']}: {r['communities']:,} communities over {r['nodes']:,} entities "
+                       f"({r['edges']:,} ties), modularity {r['modularity']:.3f}, stability {r['stability']:.2f}, "
+                       f"{r['runtime_s']:.0f}s")
+    async with repo.db.acquire() as c:
+        o = await gx.overview(c, 15, 15)
+    await progress("largest communities:")
+    for cm in o["communities"]:
+        await progress(f"  {cm['cid']:>4} {cm['size']:>5}  {gx.label(cm)[:70]}")
+    await progress("top brokers:")
+    for b in o["brokers"]:
+        await progress(f"  {b['name'][:40]:<40} betweenness {b['betweenness']:.3f} · participation "
+                       f"{b['participation']:.2f} · bridges " + "; ".join((x.get('to_name') or str(x['to_cid']))[:30]
+                                                                         for x in b["bridges"]))
+    return o["run"]["id"]
+
+
 async def job_graph_audit(repo, rag, ws: Path, a, progress=_say, stop=None):
     import json
     from datetime import datetime
@@ -510,7 +569,8 @@ async def job_graph_audit(repo, rag, ws: Path, a, progress=_say, stop=None):
         plans = []
         for i in ids:
             await progress(f"reading the links on entity {i}…")
-            p = await la.plan_assign(repo, ws, i, a.model, sample=per, progress=progress)
+            p = await la.plan_assign(repo, ws, i, a.model, sample=per, progress=progress,
+                                     page_candidates=getattr(a, "page_candidates", False), exclude=ids)
             plans.append(p)
             await progress(la.describe(p, show=per or 0))
         out = ws / "graph" / f"assign-{datetime.now():%Y%m%d-%H%M%S}{'-sample' if a.sample else ''}.json"
@@ -707,6 +767,19 @@ async def job_news(repo, rag, ws: Path, a, progress=_say, stop=None):
         await progress(f"{res['scored']} item(s) scored, {res['linked']} entity link(s), "
                        f"{len(res['hits'])} new watchlist match(es)")
         return res
+    if act == "sightings":
+        from . import news_sightings as ns
+        if args[:1] in (["on"], ["off"]):
+            await repo.set_setting(ns.SETTING, args[0])
+            await progress(f"sightings from news after each refresh: {args[0]}")
+            return args[0]
+        ids = [int(x) for x in args if x.isdigit()] or None
+        res = await ns.run(repo, rag, ids, limit=0 if a.backfill else a.limit, redo=a.redo, progress=progress)
+        await progress(f"news sightings: {res['classified']} item(s) classified, {res['processed']} processed, "
+                       f"{res['rows']} sighting(s) extracted" + (f", {res['queued']} still queued" if res["queued"] else ""))
+        if res["rows"]:
+            await progress(ns.describe(res, 30))
+        return res
     if act == "watch":
         from . import news_intel
         sub_ = args[0] if args else "list"
@@ -810,6 +883,39 @@ async def job_web(repo, rag, ws: Path, a, progress=_say, stop=None):
     return 0
 
 
+async def job_dossier(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import dossier
+    res = await dossier.build(repo, rag, ws, " ".join(a.incident), a.model, created_by="cli", progress=progress)
+    if "choices" in res:
+        await progress("several incidents match; run again with one of these:")
+        for c in res["choices"]:
+            await progress(f"  dossier {c['query']}   {c['label']}")
+    elif "error" in res:
+        await progress(res["error"])
+    else:
+        c = res["check"]
+        await progress(f"{res['reports']} report(s) · summary check: {c.get('verified', 0)} verified, "
+                       f"{c.get('partial', 0)} partly, {len(res['dropped'])} left out · library doc {res['doc_id']}\n"
+                       f"{res['path']}\n{res['html']}")
+    return res
+
+
+async def job_families(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import families as fm
+    if a.rebuild or not (await fm.families(repo))[0]:
+        r = await fm.build(repo, a.k, a.sample, a.model, progress)
+        await progress(f"{r['k']} families from {r['n_clustered']:,} of {r['n_rows']:,} reports in {r['seconds']} s; "
+                       f"{r['outliers']:,} fit no family; {r['resembles_explained']:,} unexplained reports resemble "
+                       f"explained ones. See /families in the web UI.")
+        return r
+    run, fams = await fm.families(repo)
+    await progress(f"run {run['id']} ({run['created_at']:%Y-%m-%d %H:%M}): {run['k']} families, "
+                   f"{run['n_clustered']:,} of {run['n_rows']:,} reports. --rebuild to redo.")
+    for f in fams:
+        await progress(f"  {f['size']:>6,}  {f['name']}")
+    return fams
+
+
 async def job_backup(repo, rag, ws: Path, a, progress=_say, stop=None):
     from . import backup as bk
     if a.restore:
@@ -849,6 +955,10 @@ async def job_catalog(repo, rag, ws: Path, a, progress=_say, stop=None):
         return await geipan.import_geipan(repo, path, progress=progress)
     if a.source == "nuforc":
         from . import catalog_nuforc as nf
+        if getattr(a, "embed_missing", False):
+            r = await nf.embed_missing(repo, progress=progress)
+            await progress(f"indexed {r['pages']} page(s), {r['chunks']} chunk(s)")
+            return r
         folder = Path(a.file).expanduser() if a.file else ws / "catalogs" / "nuforc"
         if not all((folder / f).exists() for f in nf.FILES):
             await progress(f"downloading the TidyTuesday 2023 NUFORC files from GitHub into {folder}…")
@@ -860,6 +970,12 @@ async def job_catalog(repo, rag, ws: Path, a, progress=_say, stop=None):
         res = await nf.import_nuforc(repo, rows, embed=not a.no_embed, progress=progress)
         await progress(f"imported {res['rows']} report(s) in {res['documents']} yearly document(s) into "
                        f"'{res['collection']}' (places already geocoded; no outcome: NUFORC doesn't adjudicate).")
+        return res
+    if getattr(a, "dates", False):
+        from . import bluebook_verdicts as bv
+        res = await bv.read_dates(repo, ws, limit=a.limit, concurrency=a.concurrency, progress=progress)
+        await progress(f"dates: {res['ok']} stored, {res['mismatch']} disagree with the index (kept the index), "
+                       f"{res['unreadable']} not legible, {res['failed']} failed of {res['asked']}")
         return res
     if a.verdicts:
         from . import bluebook_verdicts as bv
@@ -908,13 +1024,33 @@ async def job_refcounts(repo, rag, ws: Path, a, progress=_say, stop=None):
     return rows
 
 
+async def job_claims(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import claims as cl
+    if a.threads:
+        r = await cl.build_threads(repo, a.model, progress=progress)
+        await progress(f"{r['threads']} claim thread(s) from {r['confirmed']} confirmed of {r['pairs']} candidate pairs "
+                       f"({r['claims']} claims)")
+        return r
+    if a.claim:
+        lin = await cl.lineage(repo, a.claim)
+        await progress(cl.describe(lin))
+        return lin
+    rows = await cl.list_threads(repo, order=a.list or "sources", limit=40)
+    for t in rows:
+        await progress(f"  {t['id']:>5} · {t['n_sources']:>3} sources · {t['n_disputes']:>2} disputes · "
+                       f"{t['earliest_year'] or '????'} · {t['title'][:80]}")
+    if not rows:
+        await progress("no claim threads yet: run `claims --threads`")
+    return rows
+
+
 JOBS = {"import": job_import, "fetch": job_fetch, "research": job_research, "books": job_books, "graph": job_graph,
         "sightings": job_sightings, "graph-clean": job_graph_clean, "geocode": job_geocode,
         "skycheck": job_skycheck, "events": job_events, "geipan": job_geipan, "atlas": job_atlas,
         "web": job_web, "watch": job_watch, "export": job_export,
-        "process": job_process, "graph-audit": job_graph_audit, "news": job_news,
-        "backup": job_backup, "catalog": job_catalog,
-        "refcounts": job_refcounts}
+        "process": job_process, "graph-audit": job_graph_audit, "graph-communities": job_graph_communities, "news": job_news,
+        "backup": job_backup, "families": job_families, "dossier": job_dossier, "catalog": job_catalog,
+        "refcounts": job_refcounts, "claims": job_claims}
 
 
 def main(argv: list[str]) -> int:

@@ -315,6 +315,15 @@ async def refresh(repo, rag=None, feed_ids: list[int] | None = None, only_due: b
         from . import news_intel
         tri = await news_intel.process_items(repo, new_ids, progress=progress)
         out.update(scored=tri["scored"], linked=tri["linked"], hits=tri["hits"])
+    if triage and rag is not None and not out.get("skipped"):
+        # sightings in the relevant items: a few per refresh, the rest wait for the next one
+        from . import news_sightings
+        try:
+            if await news_sightings.enabled(repo):
+                out["sightings"] = await news_sightings.run(repo, rag, limit=news_sightings.PER_REFRESH,
+                                                            progress=progress)
+        except Exception as exc:
+            out["sightings_error"] = f"{type(exc).__name__}: {exc}"
     if progress:
         await progress(describe_refresh(out))
     return out
@@ -332,6 +341,13 @@ def describe_refresh(res: dict) -> str:
         s += f"; {res['scored']} scored, {res.get('linked', 0)} entity link(s)"
     if res.get("hits"):
         s += f"; {len(res['hits'])} watchlist match(es)"
+    sg = res.get("sightings") or {}
+    if sg.get("rows"):
+        s += f"; {sg['rows']} new sighting(s) from {sg['processed']} item(s)"
+    if sg.get("queued"):
+        s += f" ({sg['queued']} item(s) queued)"
+    if res.get("sightings_error"):
+        s += f"; sightings from news failed: {res['sightings_error'][:80]}"
     if res["errors"]:
         s += f"; {len(res['errors'])} failed: " + "; ".join(f"{t}: {e[:80]}" for t, e in res["errors"][:5])
     return s

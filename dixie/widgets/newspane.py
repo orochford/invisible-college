@@ -230,13 +230,19 @@ class NewsPane(Vertical):
 
     @work(exclusive=True, group="news-links")
     async def _show_links(self, it: dict) -> None:
+        from .. import news_sightings
         ents = await news_intel.entities_for(self.dixie.repo, it["id"])
         terms = await news_intel.watch_for(self.dixie.repo, it["id"])
-        if self.current is not it or not (ents or terms):
+        found = await news_sightings.for_item(self.dixie.repo, it["id"])
+        if self.current is not it or not (ents or terms or found):
             return
         text = rss.item_text(it)
         head, _, body = text.partition("\n\n")
         extra = []
+        if found:
+            extra.append(f"→ {len(found)} sighting(s) extracted: " + "; ".join(
+                f"#{f['id']} {f['date'] or 'undated'} {f['location'] or ''}".strip() for f in found[:6])
+                + (" …" if len(found) > 6 else "") + " (Sightings tab, atlas)")
         if terms:
             extra.append("watchlist: " + ", ".join(terms))
         if ents:

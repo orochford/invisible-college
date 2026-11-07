@@ -460,6 +460,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
         ${d.ev_docs >= 2 ? kv("incident", `<b>${d.ev_docs} documents</b> in ${d.ev_colls} collection(s) · <span class="mono">event=${d.event}</span>`) : ""}
       </dl>
       ${d.sky ? `<div class="sky"><div class="eyebrow">sky</div>${esc(d.sky)}</div>` : ""}
+      ${TOKEN ? `<div><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a></div>` : ""}
       <div class="mono" style="color:var(--ink-3)">In Invisible College: filter <b>event=${d.event ?? "—"}</b> in the Sightings tab, or ask the Curator about sighting ${d.id}.</div>`;
   }
 

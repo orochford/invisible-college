@@ -1057,6 +1057,180 @@ def sankey(rows: list[dict], stages: list[str], missing: bool = True, colls: lis
             "missing_shown": sum(1 for n in nodes if n["kind"] == "missing")}
 
 
+# ------------------------------------------------------------- how sources compare
+SOURCE_GROUPS = ["Project Blue Book", "GEIPAN", "Documents and books", "NUFORC (self-reported)"]
+ADJUDICATING = SOURCE_GROUPS[:3]
+VERDICT_ORDER = ["explained", "insufficient data", "unexplained"]
+NOT_STATED_V = "not stated"
+
+
+@functools.lru_cache(maxsize=256)
+def source_group(coll: str | None) -> str:
+    n = (coll or "").lower()
+    if re.search(r"blue ?book", n):
+        return "Project Blue Book"
+    if "geipan" in n:
+        return "GEIPAN"
+    if "nuforc" in n:
+        return "NUFORC (self-reported)"
+    return "Documents and books"
+
+
+def verdict(outcome: str | None) -> str:
+    """One vocabulary for every source: GEIPAN A/B, Blue Book's named explanations and the documents' "resolved"
+    or "hoax" are explained; C and "Insufficient Data" are insufficient data; D and "Unidentified" are
+    unexplained. "Under analysis" and no outcome are not stated."""
+    if outcome in ("resolved", "hoax"):
+        return "explained"
+    if outcome == "insufficient data":
+        return "insufficient data"
+    if outcome == "unresolved":
+        return "unexplained"
+    return NOT_STATED_V
+
+
+def _fold(s: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
+
+
+# GEIPAN's identification texts are French; mapped to the same families by keyword (first match wins). Anything
+# that matches nothing stays "other" rather than being guessed.
+GEIPAN_FAMILIES = [   # (family, regular expressions on the accent-folded text)
+    ("hoax", (r"canular", r"mystification", r"supercherie", r"trucage", r"\bmontage", r"\bfarce", r"fabrication")),
+    ("meteor / comet", (r"meteor", r"bolide", r"comete", r"etoile filante", r"boule de feu")),
+    ("flares / searchlights", (r"fusee eclairante", r"projecteur", r"laser", r"sky ?tracer", r"feux? d.artifice",
+                               r"\bphare", r"animation lumineuse", r"festivit", r"spectacle")),
+    ("balloon / lantern", (r"ballon", r"lanterne")),
+    ("satellite / rocket / debris", (r"satellite", r"starlink", r"station spatiale", r"\biss\b", r"iridium",
+                                     r"\bfusee", r"debris", r"lanceur", r"rentree", r"vehicule spatial")),
+    ("star / planet / moon", (r"venus", r"jupiter", r"saturne", r"\bmars\b", r"planete", r"etoile", r"\blune\b",
+                              r"astronomique", r"sirius", r"\bastre")),
+    ("aircraft / drone", (r"avion", r"helicoptere", r"aeronef", r"drone", r"dirigeable", r"planeur", r"\bulm\b",
+                          r"trafic aerien", r"trainee", r"paramoteur", r"parapente", r"patrouille de france",
+                          r"man(oe|œ)uvres? aerienne", r"aerien")),
+    ("birds / animals", (r"oiseau", r"insecte", r"animal")),
+    ("reflection / optical / sensor", (r"reflet", r"optique", r"poussiere", r"artefact", r"parasite", r"lentille",
+                                       r"defaut", r"capteur", r"pixel")),
+    ("atmospheric / natural light", (r"foudre", r"aurore", r"nuage", r"atmospherique", r"eclair\b", r"\bhalo",
+                                     r"orage")),
+]
+_GEIPAN_RES = [(fam, re.compile("|".join(pats))) for fam, pats in GEIPAN_FAMILIES]
+
+
+@functools.lru_cache(maxsize=50_000)
+def geipan_family(text: str | None) -> str | None:
+    t = _fold(text or "")
+    if not t:
+        return None
+    return next((fam for fam, rx in _GEIPAN_RES if rx.search(t)), "other")
+
+
+def _group_share(rows: list[dict], key, cats: list[str], groups: list[str]) -> list[dict]:
+    out = []
+    for g in groups:
+        rr = [r for r in rows if r["_g"] == g]
+        by: dict[str, int] = {}
+        for r in rr:
+            v = key(r)
+            if v is not None:
+                by[v] = by.get(v, 0) + 1
+        n = sum(by.values())
+        out.append({"group": g, "n": n, "of": len(rr), "by": {c: by.get(c, 0) for c in cats if by.get(c)},
+                    "small": n < SMALL_N})
+    return out
+
+
+def compare(prepared: list[dict], raw_expl: dict | None = None, events: dict | None = None) -> dict:
+    """Official sources side by side, ignoring the page filters (computed once per reload). raw_expl maps
+    report id -> the explanation text as stored (needed for GEIPAN's French wording)."""
+    raw_expl = raw_expl or {}
+    rows = []
+    for r in prepared:
+        g = source_group(r["coll"])
+        v = verdict(r["outcome"])
+        fam = None
+        if v == "explained":
+            fam = (geipan_family(raw_expl.get(r["id"])) if g == "GEIPAN" else r["explanation"]) or "other"
+            if r["outcome"] == "hoax":
+                fam = "hoax"
+        rows.append({**r, "_g": g, "_v": v, "_fam": fam})
+    present = [g for g in SOURCE_GROUPS if any(x["_g"] == g for x in rows)]
+    adj = [g for g in ADJUDICATING if g in present]
+
+    # 1. outcome mix, among adjudicated records, with intervals; "not stated" counted beside it
+    outcome = []
+    for g in present:
+        rr = [r for r in rows if r["_g"] == g]
+        cnt = {c: sum(1 for r in rr if r["_v"] == c) for c in VERDICT_ORDER + [NOT_STATED_V]}
+        n = sum(cnt[c] for c in VERDICT_ORDER)
+        cis = {c: wilson(cnt[c], n) for c in VERDICT_ORDER} if n else {}
+        outcome.append({"group": g, "total": len(rr), "n": n, "not_stated": cnt[NOT_STATED_V],
+                        "by": {c: cnt[c] for c in VERDICT_ORDER}, "ci": cis, "small": n < SMALL_N,
+                        "adjudicating": g in ADJUDICATING})
+    bb = next((o for o in outcome if o["group"] == "Project Blue Book"), None)
+    # 2. explanation families among the explained
+    explained = [r for r in rows if r["_v"] == "explained" and r["_g"] in adj]
+    expl = _group_share(explained, lambda r: r["_fam"], EXPLANATION_ORDER, adj)
+    # 3. unexplained share by decade
+    decs = decade_order({r["decade"] for r in rows if r["decade"] and r["_v"] != NOT_STATED_V and r["_g"] in adj})
+    by_decade, hidden = [], 0
+    for g in adj:
+        pts = []
+        for d in decs:
+            rr = [r for r in rows if r["_g"] == g and r["decade"] == d and r["_v"] != NOT_STATED_V]
+            if not rr:
+                continue
+            k = sum(1 for r in rr if r["_v"] == "unexplained")
+            if len(rr) < SMALL_N:
+                hidden += 1
+                continue
+            lo, hi = wilson(k, len(rr))
+            pts.append({"decade": d, "k": k, "n": len(rr), "rate": k / len(rr), "lo": lo, "hi": hi})
+        by_decade.append({"group": g, "points": pts})
+    # 4. the same incident in two adjudicating sources: do their verdicts agree?
+    ev: dict = {}
+    for r in rows:
+        if r["event"] is not None and r["_g"] in adj and r["_v"] != NOT_STATED_V:
+            ev.setdefault(r["event"], {}).setdefault(r["_g"], []).append(r["_v"])
+    pairs: dict[tuple, dict] = {}
+    disagree = []
+    for eid, per in ev.items():
+        if len(per) < 2:
+            continue
+        top = {g: max(set(vs), key=lambda v: (vs.count(v), -VERDICT_ORDER.index(v))) for g, vs in per.items()}
+        gs = [g for g in adj if g in top]
+        for i in range(len(gs)):
+            for j in range(i + 1, len(gs)):
+                key = (gs[i], gs[j])
+                p = pairs.setdefault(key, {"a": gs[i], "b": gs[j], "n": 0, "agree": 0})
+                p["n"] += 1
+                if top[gs[i]] == top[gs[j]]:
+                    p["agree"] += 1
+                elif len(disagree) < 40:
+                    e = (events or {}).get(eid) or {}
+                    disagree.append({"event": eid, "date": e.get("date"), "place": e.get("place") or e.get("country"),
+                                     "a": gs[i], "va": top[gs[i]], "b": gs[j], "vb": top[gs[j]]})
+    agreement = []
+    for p in pairs.values():
+        lo, hi = wilson(p["agree"], p["n"])
+        agreement.append({**p, "rate": p["agree"] / p["n"], "lo": lo, "hi": hi, "small": p["n"] < SMALL_N})
+    # 5. what people describe, every source including the self-reported one
+    describe = {
+        "shape": {"cats": SHAPE_ORDER, "rows": _group_share(rows, lambda r: r["shape"], SHAPE_ORDER, present)},
+        "evidence": {"cats": EVIDENCE_ORDER, "rows": _group_share(rows, lambda r: r["evidence"], EVIDENCE_ORDER,
+                                                                   present)},
+        "part": {"cats": PART_ORDER, "rows": _group_share(rows, lambda r: r["part"], PART_ORDER, present)},
+    }
+    return {"groups": present, "adjudicating": adj, "outcome": outcome, "explanations": expl,
+            "explanation_order": EXPLANATION_ORDER, "decades": decs, "by_decade": by_decade,
+            "hidden_decades": hidden, "agreement": agreement, "disagreements": disagree,
+            "incidents_shared": sum(1 for per in ev.values() if len(per) >= 2), "describe": describe,
+            "bluebook": {"read": bb["n"] if bb else 0, "total": bb["total"] if bb else 0},
+            "small_n": SMALL_N}
+
+
+
 def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: int | None = None,
               all_colls: list[str] | None = None, mode: str = "reports", extra: dict | None = None,
               stages: list[str] | None = None, missing: bool = True) -> dict:
@@ -1161,6 +1335,8 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
         "reference": [r for r in (extra or {}).get("reference", []) if (y0 is None or r["year"] >= y0)
                       and (y1 is None or r["year"] <= y1)],
         "coll_notes": {c: coll_note(c) for c in colls if coll_note(c)},
+        "compare": (extra or {}).get("_compare") or compare(prepared, (extra or {}).get("geipan_expl"),
+                                                            (extra or {}).get("events")),
     }
 
 
@@ -1257,6 +1433,13 @@ td a { color: var(--accent) }
     <li><b>Sky checks</b> were computed for reports with a full date and a place on the map. Facts that depend on the
       hour (planets, Moon, launches) use only reports that state a clock time; meteor-shower dates use every check.
       A bright planet in the sky is an opportunity for a mistaken sighting, not evidence that one happened.</li>
+    <li><b>Comparing sources.</b> One vocabulary for every source: GEIPAN A and B, Blue Book's named explanations
+      (including “possible” and “probable”) and the documents' “resolved” or “hoax” count as <i>explained</i>; GEIPAN C
+      and Blue Book's “Insufficient Data” as <i>insufficient data</i>; GEIPAN D and Blue Book's “Unidentified” as
+      <i>unexplained</i>; “under analysis” and no verdict as <i>not stated</i>. GEIPAN's explanation texts are French and
+      are sorted into the same families by keyword (ballon → balloon, Vénus/étoile/Lune → star/planet/moon, ISS/rentrée →
+      satellite/debris…); a text that names no cause stays <i>other</i> rather than being guessed. Blue Book verdicts
+      are being read from the record cards, so its bars cover only the cases read so far.</li>
     <li>Rows a reviewer dropped are left out everywhere (the data-quality table counts them).</li></ul></details>
   <div class="filters" role="group" aria-label="filters">
     <label>Collection <select id="coll"><option value="">all</option>__COLLS__</select></label>
@@ -1334,6 +1517,29 @@ td a { color: var(--accent) }
       <details><summary>By outcome and by decade</summary><div id="sky-t"></div></details></div>
     <div class="card"><h3>Fireballs, weather balloons and the weather</h3><div class="excl" id="ctx-sub"></div><div id="ctx"></div>
       <details><summary>By outcome and by decade</summary><div id="ctx-t"></div></details></div>
+
+    <h2>How do sources compare?</h2>
+    <p class="sub">The official sources side by side, one bar per source. This section ignores the filters above: it
+      always compares everything each source holds. Click a bar segment or a point to see those records on the atlas.</p>
+    <p class="note">Sources differ in era, country, intake and standards, so these comparisons describe the records, not the
+      phenomenon. GEIPAN's D is the small residue left after an investigation; Blue Book's “Unidentified” was a label
+      shaped by Air Force policy; the documents and books are the cases someone chose to keep or write about; NUFORC is
+      self-reported and never adjudicated, so it appears only where people's descriptions are compared.</p>
+    <div class="card"><h3>Verdicts by source</h3><div class="excl" id="cmp-out-sub"></div>
+      <div class="legend" id="cmp-out-leg"></div><div id="cmp-out"></div>
+      <details><summary>Table, with 95% intervals</summary><div id="cmp-out-t" style="overflow-x:auto"></div></details></div>
+    <div class="grid2">
+      <div class="card"><h3>What the explained cases turned out to be</h3><div class="excl" id="cmp-ex-sub"></div>
+        <div class="legend" id="cmp-ex-leg"></div><div id="cmp-ex"></div>
+        <details><summary>Table</summary><div id="cmp-ex-t" style="overflow-x:auto"></div></details></div>
+      <div class="card"><h3>Unexplained share by decade</h3><div class="excl" id="cmp-dec-sub"></div>
+        <div class="legend" id="cmp-dec-leg"></div><div id="cmp-dec"></div>
+        <details><summary>Table</summary><div id="cmp-dec-t" style="overflow-x:auto"></div></details></div>
+    </div>
+    <div class="card"><h3>The same incident in two sources: do the verdicts agree?</h3><div class="excl" id="cmp-ag-sub"></div>
+      <div id="cmp-ag" style="overflow-x:auto"></div>
+      <details id="cmp-dis-d"><summary>Where they disagree</summary><div id="cmp-dis" style="overflow-x:auto"></div></details></div>
+    <div class="card"><h3>What people describe, by source</h3><div class="excl" id="cmp-desc-sub"></div><div id="cmp-desc"></div></div>
 
     <h2>How far can the counts be trusted?</h2>
     <div class="grid2">
@@ -1780,8 +1986,125 @@ function drawFlow(d) {
       fmt(l.n), share(l.n, S.total, 1), {html: `<a href="${esc(href(conds)())}">${esc(`${l.s.label} → ${l.t.label}: ${fmt(l.n)} ${U} — view in atlas`)}</a>`}]; }));
 }
 
+// ---- how sources compare (ignores the filters; one bar per source)
+const GROUP_SLOT = {"Project Blue Book": 0, "GEIPAN": 1, "Documents and books": 2, "NUFORC (self-reported)": 3};
+const groupColor = g => slot(GROUP_SLOT[g] ?? 7);
+const VERDICTS = ["explained", "insufficient data", "unexplained"];
+const verdictColor = v => ({"explained": "var(--s3)", "insufficient data": "var(--s4)", "unexplained": "var(--s2)"}[v] || "var(--other)");
+const cmpHref = extra => "/atlas?" + new URLSearchParams({t: T, ...extra});
+// 100% bars, one row per source; each segment focusable, with count, share and denominator
+function shareBars(node, rows, cats, colorOf, opts) {
+  node.innerHTML = "";
+  const W = 560, ROW = 30, LW = 176, RW = 86, TOP = 4, H = rows.length * ROW;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 4}`, role: "group", "aria-label": opts.label}, node);
+  const x = v => LW + v * (W - LW - RW);
+  rows.forEach((r, i) => {
+    const cy = TOP + i * ROW + ROW / 2;
+    const lab = el("text", {x: 0, y: cy + 4, class: "lab" + (r.small ? " smalltxt" : "")}, svg);
+    lab.textContent = r.group.length > 27 ? r.group.slice(0, 26) + "…" : r.group;
+    const nt = el("text", {x: W, y: cy + 4, "text-anchor": "end", class: r.small ? "smalltxt" : "val"}, svg);
+    nt.textContent = r.n ? `n ${fmt(r.n)}${r.small ? " · small" : ""}` : "none";
+    if (!r.n) return;
+    let acc = 0;
+    for (const c of cats) {
+      const k = (r.by || {})[c] || 0; if (!k) continue;
+      const w = k / r.n, ci = r.ci && r.ci[c];
+      const html = `<b>${esc(r.group)}</b> · ${esc(c)}<br>${fmt(k)} of ${fmt(r.n)} ${esc(opts.of)}: ${pct(w, 1)}` +
+        (ci ? `<br>95% interval ${pct(ci[0], 1)}–${pct(ci[1], 1)}` : "") + (r.small ? `<br><i>small sample (n &lt; ${D.small_n})</i>` : "");
+      const g = mark(svg, html, `${r.group}, ${c}: ${fmt(k)} of ${fmt(r.n)} (${pct(w)})`, opts.href ? () => opts.href(r, c) : null);
+      el("rect", {x: x(acc), y: cy - 9, width: Math.max(1, x(acc + w) - x(acc) - 1), height: 18, fill: colorOf(c),
+                  opacity: r.small ? .5 : 1}, g);
+      if (w >= .09) { const t = el("text", {x: x(acc + w / 2), y: cy + 4, "text-anchor": "middle", fill: "var(--surface-1)",
+        "font-size": 11}, g); t.textContent = pct(w); }
+      acc += w;
+    }
+  });
+}
+function drawCompare(c) {
+  const outs = c.outcome.filter(o => o.adjudicating), nuf = c.outcome.find(o => !o.adjudicating);
+  const bb = c.bluebook;
+  let sub = `Share of each source's records with a verdict. Not stated, left out of the bars: ` +
+    (outs.filter(o => o.not_stated).map(o => `${o.group} ${fmt(o.not_stated)}`).join(" · ") || "none") + ".";
+  if (bb.total) sub += ` Blue Book verdicts read so far: ${fmt(bb.read)} of ${fmt(bb.total)} (the reading run is still going; the bar grows with it).`;
+  if (nuf) sub += ` NUFORC (${fmt(nuf.total)}) is self-reported and never adjudicated, so it has no bar here.`;
+  $("#cmp-out-sub").textContent = sub;
+  legend($("#cmp-out-leg"), VERDICTS.map(v => [verdictColor(v), v]));
+  shareBars($("#cmp-out"), outs, VERDICTS, verdictColor, {label: "Verdicts by source", of: "records with a verdict",
+    href: (r, v) => cmpHref({g: r.group, o: v})});
+  $("#cmp-out-t").innerHTML = table(["source", "records", "with a verdict", ...VERDICTS, "not stated"],
+    outs.map(o => [o.group, fmt(o.total), fmt(o.n), ...VERDICTS.map(v => o.n ? `${pct(o.by[v] / o.n, 1)} (${pct(o.ci[v][0], 1)}–${pct(o.ci[v][1], 1)})` : "–"),
+                   fmt(o.not_stated)]));
+  // explanations
+  const exCol = catColor("explanation"), exCats = c.explanation_order.filter(k => c.explanations.some(r => r.by[k]));
+  $("#cmp-ex-sub").textContent = `Among records with an explained verdict: ` + c.explanations.map(r => `${r.group} ${fmt(r.n)}`).join(" · ") +
+    `. GEIPAN's French texts are sorted by keyword; a text that names no cause is “other”.`;
+  legend($("#cmp-ex-leg"), exCats.map(k => [exCol(k), k]));
+  shareBars($("#cmp-ex"), c.explanations, exCats, exCol, {label: "Explanations by source", of: "explained records"});
+  $("#cmp-ex-t").innerHTML = table(["family", ...c.explanations.map(r => r.group)],
+    exCats.map(k => [k, ...c.explanations.map(r => r.n ? `${fmt(r.by[k] || 0)} (${pct((r.by[k] || 0) / r.n)})` : "–")]));
+  // unexplained by decade
+  const decs = c.decades.filter(d => c.by_decade.some(b => b.points.some(p => p.decade === d)));
+  $("#cmp-dec-sub").textContent = `Unexplained among records with a verdict, per decade, with 95% intervals. A decade is drawn only ` +
+    `where the source has at least ${c.small_n} such records` + (c.hidden_decades ? ` (${c.hidden_decades} source-decade(s) with fewer left out).` : ".");
+  legend($("#cmp-dec-leg"), c.by_decade.filter(b => b.points.length).map(b => [groupColor(b.group), b.group]));
+  const node = $("#cmp-dec"); node.innerHTML = "";
+  if (!decs.length) { node.innerHTML = `<div class="sub">No decade has enough records yet.</div>`; }
+  else {
+    const W = 560, H = 190, L = 40, R = 10, TOP = 8, B = 22;
+    const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": "Unexplained share by decade and source"}, node);
+    const x = d => L + (decs.indexOf(d) + .5) * (W - L - R) / decs.length, y = v => TOP + (1 - v) * (H - TOP - B);
+    for (const t of [0, .25, .5, .75, 1]) { el("line", {x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? "gridl" : "axis"}, svg);
+      el("text", {x: L - 4, y: y(t) + 4, "text-anchor": "end"}, svg).textContent = pct(t); }
+    decs.forEach(d => { el("text", {x: x(d), y: H - 6, "text-anchor": "middle"}, svg).textContent = decLab(d, decs.length > 8); });
+    c.by_decade.forEach((b, gi) => {
+      const col = groupColor(b.group), off = (gi - 1) * 5;
+      const pts = b.points.filter(p => decs.includes(p.decade));
+      if (pts.length > 1) el("polyline", {points: pts.map(p => `${x(p.decade) + off},${y(p.rate)}`).join(" "), fill: "none", stroke: col,
+                                         "stroke-width": 1.5, opacity: .7}, svg);
+      pts.forEach(p => {
+        const html = `<b>${esc(b.group)}</b> · ${esc(p.decade)}<br>${fmt(p.k)} unexplained of ${fmt(p.n)} with a verdict: ${pct(p.rate, 1)}` +
+          `<br>95% interval ${pct(p.lo, 1)}–${pct(p.hi, 1)}`;
+        const g = mark(svg, html, `${b.group}, ${p.decade}: ${pct(p.rate)} unexplained of ${fmt(p.n)}`, () => cmpHref({g: b.group, d: p.decade, o: "stated"}));
+        el("line", {x1: x(p.decade) + off, x2: x(p.decade) + off, y1: y(p.lo), y2: y(p.hi), stroke: col, "stroke-width": 2, opacity: .55}, g);
+        el("circle", {cx: x(p.decade) + off, cy: y(p.rate), r: 4.5, fill: col, stroke: "var(--surface-1)", "stroke-width": 1.5}, g);
+      });
+    });
+  }
+  $("#cmp-dec-t").innerHTML = table(["source", "decade", "unexplained", "with a verdict", "share", "95% interval"],
+    c.by_decade.flatMap(b => b.points.map(p => [b.group, p.decade, fmt(p.k), fmt(p.n), pct(p.rate, 1), `${pct(p.lo, 1)}–${pct(p.hi, 1)}`])));
+  // agreement on shared incidents
+  if (!c.agreement.length) {
+    $("#cmp-ag-sub").textContent = `No incident yet holds verdicts from two of these sources. Incidents come from the events grouping, ` +
+      `which has to be re-run after a new source is imported; this panel fills in by itself once it has been.`;
+    $("#cmp-ag").innerHTML = ""; $("#cmp-dis-d").hidden = true;
+  } else {
+    $("#cmp-ag-sub").textContent = `${fmt(c.incidents_shared)} incident(s) hold verdicts from two or more sources. Each source's verdict ` +
+      `for an incident is the most common among its reports of it. Agreement means the same one of: explained, insufficient data, unexplained.`;
+    $("#cmp-ag").innerHTML = table(["sources", "shared incidents", "same verdict", "share", "95% interval", "note"],
+      c.agreement.map(a => [`${a.a} · ${a.b}`, fmt(a.n), fmt(a.agree), pct(a.rate, 1), `${pct(a.lo, 1)}–${pct(a.hi, 1)}`, a.small ? "small sample" : ""]));
+    $("#cmp-dis-d").hidden = !c.disagreements.length;
+    $("#cmp-dis").innerHTML = table(["incident", "date", "place", "one source", "the other"],
+      c.disagreements.map(x => [{html: `<a href="${esc(cmpHref({e: x.event}))}">incident ${x.event} — view in atlas</a>`}, x.date || "", x.place || "",
+                                `${x.a}: ${x.va}`, `${x.b}: ${x.vb}`]));
+  }
+  // descriptions, including the self-reported source
+  const box = $("#cmp-desc"); box.innerHTML = "";
+  $("#cmp-desc-sub").textContent = `Share of each source's records that state the field. NUFORC is included here: what people say they saw ` +
+    `can be compared even where nothing was investigated.`;
+  for (const [key, title, colKey] of [["shape", "Shape", "shape"], ["evidence", "Sensors", "evidence"], ["part", "Time of day", "part"]]) {
+    const blk = c.describe[key], col = catColor(colKey);
+    const cats = blk.cats.filter(k => blk.rows.some(r => r.by[k]));
+    const div = document.createElement("div"); div.style.marginTop = "8px"; box.appendChild(div);
+    div.innerHTML = `<div class="sub"><b>${esc(title)}</b> · ` + blk.rows.map(r => `${esc(r.group)}: ${fmt(r.n)} of ${fmt(r.of)} state it`).join(" · ") +
+      `</div><div class="legend"></div><div class="ch"></div>`;
+    legend(div.querySelector(".legend"), cats.map(k => [col(k), k]));
+    shareBars(div.querySelector(".ch"), blk.rows, cats, col, {label: title + " by source", of: "records stating it"});
+  }
+}
+
 function renderMore(d) {
   drawFlow(d);
+  if (d.compare) drawCompare(d.compare);
   const m = d.more;
   // waves
   const wv = m.waves, ws = wv.waves;
@@ -1949,7 +2272,9 @@ def _year(v: str | None) -> int | None:
 def wants_filter(qp) -> bool:
     """True when an atlas URL carries a Trends selection."""
     return bool(qp.get("d") or (qp.get("k") in RATE_KEYS and qp.get("v")) or qp.get("c") or qp.get("from")
-                or qp.get("to") or qp.get("e") or qp.get("y") or qp.get("s1") in SANKEY_FIELDS)
+                or qp.get("to") or qp.get("e") or qp.get("y") or qp.get("s1") in SANKEY_FIELDS
+                or qp.get("g") in SOURCE_GROUPS or (qp.get("fam") or "").isdigit()
+                or qp.get("fl") in ("outliers", "resembles"))
 
 
 def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
@@ -1980,6 +2305,16 @@ def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
         for st, v in conds:
             rows = [r for r in rows if sankey_value(r, st, keep, True) == v]
             parts.append(f"{SANKEY_FIELDS[st][0]}: {v}")
+    grp, vd = qp.get("g", ""), qp.get("o", "")
+    if grp in SOURCE_GROUPS:                         # "How do sources compare?": one source, and one verdict
+        rows = [r for r in rows if source_group(r["coll"]) == grp]
+        parts.append(grp)
+        if vd in VERDICT_ORDER + [NOT_STATED_V]:
+            rows = [r for r in rows if verdict(r["outcome"]) == vd]
+            parts.append(vd)
+        elif vd == "stated":
+            rows = [r for r in rows if verdict(r["outcome"]) != NOT_STATED_V]
+            parts.append("with a verdict")
     dec, key, val = qp.get("d", ""), qp.get("k", ""), qp.get("v", "")
     ev = qp.get("e", "")
     if ev.isdigit():
@@ -2017,13 +2352,32 @@ async def load_extra(repo) -> dict:
             "FROM sightings s JOIN documents d ON d.id=s.document_id LEFT JOIN collections cl ON cl.id=d.collection_id "
             "GROUP BY 1")
         ref = await reference_counts(c)
-    return {"events": {r["id"]: dict(r) for r in ev}, "review": [dict(r) for r in rv], "reference": ref}
+        gx = await c.fetch(
+            "SELECT s.id, s.explanation FROM sightings s JOIN documents d ON d.id=s.document_id "
+            "JOIN collections cl ON cl.id=d.collection_id WHERE cl.name ILIKE '%geipan%' AND s.explanation IS NOT NULL")
+    return {"events": {r["id"]: dict(r) for r in ev}, "review": [dict(r) for r in rv], "reference": ref,
+            "geipan_expl": {r["id"]: r["explanation"] for r in gx}}
 
 
 async def atlas_filter(repo, qp) -> dict | None:
     """What the atlas needs to show only one Trends bar: {ids, label, back}, or None without a selection."""
     if not wants_filter(qp):
         return None
+    fam, fl = qp.get("fam") or "", qp.get("fl") or ""
+    if fam.isdigit() or fl in ("outliers", "resembles"):    # report families (families.py)
+        from . import families as fm
+        fids = set(await fm.family_ids(repo, int(fam) if fam.isdigit() else 0, fl))
+        name = ""
+        if fam.isdigit():
+            async with repo.db.acquire() as c:
+                name = await c.fetchval("SELECT name FROM report_families WHERE id=$1", int(fam)) or f"family {fam}"
+        flab = {"outliers": "that fit no family", "resembles": "unexplained, resembling explained reports"}.get(fl, "")
+        flabel = " · ".join(x for x in (f"report family: {name}" if name else "report families", flab) if x)
+        others = {k: v for k, v in qp.items() if k not in ("fam", "fl", "t")}
+        if not others or not any(others.values()):
+            return {"ids": sorted(fids), "label": flabel, "back": {}}
+        ids, label = matching(await load(repo), qp)
+        return {"ids": [i for i in ids if i in fids], "label": f"{flabel} · {label}", "back": {}}
     ids, label = matching(await load(repo), qp)
     return {"ids": ids, "label": label,
             "back": {k: qp.get(k) for k in ("c", "from", "to", "m", "sk", "sm") if qp.get(k)}}
@@ -2056,6 +2410,8 @@ def routes(env) -> list:
             # filter-independent parts, once per reload
             cache["extra"]["_incidents"] = await asyncio.to_thread(incidents, prepared)
             cache["extra"]["_quality"] = await asyncio.to_thread(quality, prepared, cache["extra"].get("review"))
+            cache["extra"]["_compare"] = await asyncio.to_thread(compare, prepared, cache["extra"].get("geipan_expl"),
+                                                                 cache["extra"].get("events"))
             # the default view, counted now so the first page load doesn't wait for it
             key = ("", None, None, "reports", tuple(SANKEY_DEFAULT), True)
             cache["results"][key] = await asyncio.to_thread(default_view, prepared, cache["colls"], cache["extra"])

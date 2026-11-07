@@ -427,6 +427,24 @@ file and changes nothing. `graph-audit --apply-assign <file>` then moves only th
 and whose answer matches exactly one existing entity (backup first). Names not in the graph are left for you;
 nothing new is created. Use `--sample` first and read the answers.
 
+### Communities and brokers
+
+```bash
+invisible-college graph-communities              # the latest run (computes one if there is none)
+invisible-college graph-communities --rebuild    # a new run; --types person,org,program,event,document
+```
+
+People, organisations and programmes (by default) become an analysis graph, with each tie weighted by the
+number of relations plus the number of distinct documents behind them. Catch-alls, descriptions ("the
+committee", "Subject (interrogated pilot)") and single short names ("Al", "Jose") are left out because they
+would glue unrelated groups together; the page lists them. Louvain finds the communities (fixed seed), and four
+more seeds measure how stable each community's membership is (best-match overlap, 1 = identical). The small
+model names the 40 largest from their top members and the documents that tie them; the names are labels to
+check, not findings. Brokers are entities with high betweenness (sampled from 500 sources) whose ties spread
+across communities (participation ≥ 0.3); each bridge keeps the strongest tie to the other community and a quote
+behind it. The latest three runs are kept (tables `graph_community_runs`, `graph_communities`,
+`entity_community`); nothing else in the graph changes. A run takes about a minute and a half.
+
 ### Graph backups
 
 `dixie backup` saves the graph (entities, relations, evidence) to `<workspace>/graph/backups/` and keeps the
@@ -438,6 +456,33 @@ take them when the app is closed, add a cron line yourself, e.g.:
 `dixie backup --list` lists them, together with the ones taken before every cleanup, fix and reassign.
 `dixie backup --restore FILE --yes` puts a backup back in one transaction. The current graph is saved first,
 watch terms keep their entity, and news links are rebuilt.
+
+### Claim lineage
+
+Where does a claim come from, and who repeats it? The graph holds about 27,000 claims, many of them the same
+assertion worded differently. `invisible-college claims --threads` groups those into claim threads: claims that
+share uncommon words become candidate pairs, and the `small` model confirms which pairs are the same claim (the
+graph itself is not changed; threads live in `claim_threads` / `claim_thread_members`). The first run made 793
+threads from 1,107 confirmed pairs of 2,012 candidates in about two minutes. A few merges are wrong (two different
+speeds or sizes counted as one claim), so read a thread's wordings before relying on it.
+
+For one thread (`claims --claim "swamp gas"`, the `claim_lineage` agent tool, or `/claims` in the web UI):
+- every source that asserts, disputes or mentions it, oldest first, with who said it and the quote;
+- the earliest attestation;
+- citation links between those sources, only where the evidence shows one: a `cites` link in the graph between
+  entities standing for the two sources, a reference such as "Jessup, 1955" on the citing page, or the cited
+  title named there. Similar wording alone never counts as copying;
+- circular sourcing (cycles) and sources that cite a later-dated one;
+- independent attestations: sources that cite no other source of the claim, as far as the evidence shows.
+
+Dates are approximate: a book's publication year; for official records, whose publication field is the release
+date, the most common earlier year on their first pages ("the record's own date", shown with the release year).
+An edition date can make an old book look young. Citations are rarely explicit in the evidence, so most threads
+show every source as independent: read that as "no citation found", not as proof of independence.
+
+The web pages: `/claims` lists the most attested and most disputed threads and searches claim wording;
+`/claims/<thread>` shows the sources in time, a who-cites-whom diagram placed by year, and links to each page and
+graph entity.
 
 ## Sightings table
 
@@ -741,6 +786,19 @@ Pages:
     overcast, fog or mist likely or sky obscured, and precipitation. Each share is over the reports its source
     could check (clock time, inside the source's years and range), and the caption says how many were left out
     and why. Sources and windows are under "Sky checks" above.
+  - **How do sources compare?** Project Blue Book, GEIPAN, the documents and books, and NUFORC side by side, one
+    bar per source (this section ignores the filters). One vocabulary for all: GEIPAN A/B, Blue Book's named
+    explanations and the documents' "resolved"/"hoax" are *explained*; GEIPAN C and "Insufficient Data" are
+    *insufficient data*; GEIPAN D and "Unidentified" are *unexplained*; the rest is *not stated* and counted
+    beside the bars. Panels: verdicts by source (95% intervals; Blue Book shows how many verdicts have been read
+    so far); what the explained cases turned out to be (GEIPAN's French explanation texts are sorted into the
+    same families by keyword — ballon, Vénus, ISS, rentrée… — and anything naming no cause stays "other");
+    unexplained share by decade (only decades with 30+ verdicts); the same incident in two sources and whether
+    their verdicts agree, with the disagreements linked to the atlas (fills in once the events grouping has
+    been re-run after an import); and what people describe — shape, sensors, time of day — including NUFORC,
+    which is self-reported and never adjudicated so it has no verdict bar. Bars and points open those records on
+    the atlas (`?g=<source>&o=<verdict>`). Sources differ in era, country, intake and standards, so this compares
+    the records, not the phenomenon.
   - **How far can the counts be trusted?** How many reports and documents tell each incident, the most retold
     incidents (each links to the atlas with all its reports), and data quality per collection: the share whose
     quote was found on its page, hand-review counts (reviewed, fixed, dropped) and how often each field is
@@ -777,6 +835,29 @@ Pages:
     `graph-audit --apply-plan`.
 
   `W` in the Graph tab copies the highlighted entity's link.
+- **Communities** (`/graph/communities`): the research graph's communities and the entities that bridge them
+  (see Communities and brokers). Each entity page also shows its community and role.
+- **Report families** (`/families`): reports grouped by what they describe. Built with
+  `invisible-college families --rebuild` (about two minutes, plus the model naming each family); `families` alone
+  lists them.
+  - **How:** each summary's words (TF-IDF, 1–2 grams) are reduced to 100 dimensions (truncated SVD). The report's
+    shape, part of day, duration, number of objects and sensors are then added as a light one-hot nudge (weight
+    0.3), and k-means groups the unit vectors. k is chosen by silhouette on an 8,000-report sample (24–64 tried;
+    silhouettes around 0.1 are normal for short free text, so families overlap). The model only names each family,
+    from its top terms and ten most typical reports.
+  - **Kept out on purpose:** outcome, explanation and verdict sentences (GEIPAN's "le GEIPAN classe…"), so a family
+    says what was seen, not how it was judged. Project Blue Book rows aren't placed: its index lines hold only case
+    number, place and verdict. Reports with fewer than 4 descriptive words aren't placed either.
+  - **NUFORC:** the centres are fitted on every other report plus a random 25,000 of NUFORC's self-reports, then
+    every report is assigned, so NUFORC doesn't set every centre.
+  - **French:** GEIPAN summaries are mapped onto English terms with a fixed lexicon; other French words are dropped.
+  - **Two review lists** (prompts, never verdicts): "resembles explained reports" (unexplained, nearer the centre
+    than half the family, in a family where 60%+ of 30+ adjudicated reports were explained) and "fits no family"
+    (beyond the family's median distance + 3 median deviations).
+  - **Pages:** the families with a map (similar families close together, circle area = reports), sources and
+    verdicts per family; each family's composition and reports, most typical first; the two lists. Every report
+    links to its case card and source page. The atlas takes `?fam=<id>` and `&fl=outliers|resembles`.
+  - **Stored in** `report_family_runs`, `report_families` and `sighting_family`; a rebuild replaces them.
 - **Chat** (`/chat`): see Web chat below.
 - **Add documents** (`/add`): see below.
 - **News feeds** (`/news`): see below.
@@ -877,38 +958,55 @@ The rows go into the "Project Blue Book index" collection: one document per year
 listing that month's cases, which is what each row's quote points at. `source_class` is "Blue Book case
 file".
 
-**Verdicts.** The index itself has no verdicts; `outcome` stays empty ("unstated") until read.
-`catalog bluebook --verdicts [--limit N] [--concurrency 3] [--redo]` reads them from each case's first page,
-the Project 10073 record card:
-- **Fetching:** only page 1's scan is fetched. That takes a few ranged requests into the stored zips for the
-  start of the PDF, its cross-reference table and the page-1 image: about 170 KB per case, against 1.5–3 MB
-  for the whole PDF.
-- **Reading:** the PDFs' text layer garbles the card's tick boxes, so the vision model (`vision` alias) reads
-  the Conclusion box.
-- **Saved:** the verdict as written ("Probably Balloon", "Astro (Meteor)", "Insufficient Data for
-  Evaluation") goes into the row's summary with its method and confidence. The card image and the answer are
-  cached in `<workspace>/catalogs/bluebook/verdicts/`. A re-run skips cached cases and retries failed ones.
-- **Spread:** `--limit` spreads the cases over all years, so a pilot is representative.
+**Verdicts and full dates.** The index has neither; `outcome` stays empty ("unstated") until read.
+`catalog bluebook --verdicts [--limit N [--in-order]] [--concurrency 6] [--redo]` reads them from the case's
+first pages:
+- **Fetching:** only the scans needed are fetched, with ranged requests into the stored zips: the start of the
+  PDF, its cross-reference table and one page image. That is about 170 KB per page, against 1.5–3 MB for the
+  whole PDF.
+- **Which page:** the vision model (`vision` alias) names the form: the Project 10073 record card (with a
+  Conclusion box), the Temporary ATIC Form 329 incident card (used about 1947–52, with no Conclusion box), or
+  another page. If page 1 has no marked Conclusion box, page 2 is read as well.
+- **Verdicts:** a ticked or typed Conclusion box is used as written. Otherwise a handwritten evaluation note
+  (common on ATIC 329 cards: "Balloon", "Insuff Info", "Prob Meteor") is used only if a second read of an
+  enlarged view of the page agrees, meaning the same outcome and explanation family. Faint handwriting is
+  where the model both misses and invents. Notes that don't pass are kept in the cache as `unconfirmed_note`
+  and the row stays unstated.
+- **Dates:** the same call reads the printed date and time (DATE, DATE-TIME GROUP, DATE OF INFO). They
+  replace the index's year-month only when they agree with it (date `YYYY-MM-DD`, time as printed, e.g.
+  "0355Z", "2130 local"). A disagreeing date is noted in the cache and the index value kept.
+  `catalog bluebook --dates` does this for cards cached before dates were read (model calls only).
+- **Saved:** the verdict as written goes into the row's summary with its method, page and confidence, e.g.
+  `Air Force verdict: "Insuff Info" (handwritten note on Temporary ATIC Form 329, read by vision OCR;
+  confirmed by a second, zoomed read, page 1, high confidence)`. Page images and answers are cached in
+  `<workspace>/catalogs/bluebook/verdicts/`. A re-run skips done cases and retries failed ones.
+- **Spread:** `--limit` spreads cases over all years for a representative sample; `--in-order` takes the
+  first N by date.
 
 How verdicts map to the outcome:
 
 | Verdict on the card | Outcome | Explanation |
 |---|---|---|
 | Unknown / Unidentified | unresolved | |
-| Insufficient Data (for Evaluation) | insufficient data | |
+| Insufficient Data / Insuff Info | insufficient data | |
 | Hoax | hoax | |
-| Named explanation | resolved | family: balloon, aircraft, astronomical, satellite, light phenomenon, birds, other… |
-| Not marked, or not legible | left empty | |
+| Named explanation (A/C, Radiosonde, Prob Meteor…) | resolved | family: balloon, aircraft, astronomical, satellite, light phenomenon, birds, other… |
+| "No case", "Case Missing", stamps, initials alone, long typed remarks, nothing legible | left empty | |
 
 "Possibly" and "Probably" are kept with the explanation, e.g. "balloon (probable)".
 
-Pilot (100 cases spread over 1947–69):
-- **Read:** 78 verdicts. 7 were not legible or the page wasn't a card. 15 failed on archive.org errors and are
-  retried on the next run.
-- **Spot-check of 20:** 14 correct, 1 correctly left empty, 5 not confirmable from the image, none wrong.
-  One "Possible" qualifier was dropped.
-- **Cost:** about 0.17 MB and 15 s per case at 3 at a time. archive.org serves these zips slowly (about
-  10 KB/s per request), so all 10,806 would take roughly 45 hours.
+Checks:
+- **Pilot** (100 cases spread over 1947–69, page 1 only, before ATIC cards were handled): 78 read. In a
+  spot-check of 20, none was wrong.
+- **First 200 cases by date (1945–48, mostly ATIC 329 cards):** 94 verdicts (34 from a Conclusion box,
+  60 from confirmed handwritten notes) and 106 unstated (71 with no verdict found, 35 notes not confirmed).
+  Dates were read and agree for 158.
+- **Spot-check of 20 early cards:** the 10 verdicts kept were all correct. Without the confirming read, 2
+  invented "Balloon"s and a typed remark had got through.
+- **Expect more unstated in the early years:** many ATIC cards have no evaluation written on them.
+
+Cost: about 0.2 MB and 6–15 s per case at 6 at a time. archive.org serves these zips slowly (about 10 KB/s
+per request), so the whole run takes about a day.
 
 Re-running replaces the earlier import. After importing, run `geocode -c "Project Blue Book index"` and then
 `events`, so Blue Book cases group with reports of the same incident from the books and releases.
@@ -952,6 +1050,43 @@ be reviewed in git. The command loads them into the `reference_counts` table, re
 
   To add the official report figures, download the PDFs yourself and enter each one in the file with its page and
   period.
+
+## Case dossiers
+
+One cited document per incident, gathering everything the library holds on it:
+
+```bash
+invisible-college dossier "Socorro 1964"      # words: lists the matching incidents and graph entities to pick from
+invisible-college dossier e:132305            # an incident (events table); e:1,2,3 combines several
+invisible-college dossier s:4281              # the incident a sighting belongs to
+invisible-college dossier entity:84209        # a graph event entity: the reports on the pages that cite it
+```
+
+Also at `/dossier` in the web UI (pick, build, read; a "Dossier on this incident" link sits on every atlas
+case card) and as the Curator's `case_dossier` tool. Sections:
+
+1. **Summary**, written by the model (`small`, temperature 0) from the numbered reports only. Each sentence
+   cites the reports it rests on and is then checked: its names, numbers and dates must appear in the cited
+   reports (verified), or at least on their pages (partly verified, marked); a sentence with no citation or
+   with a detail found nowhere cited is left out and listed, struck through, with the reason. The check uses
+   the source checker's text matcher on the stored page text, since the citations are library pages rather
+   than web addresses.
+2. **Reports**: every report across books, government files and catalogues, with date, time, place,
+   witnesses, description, verdict and links to its page (quote highlighted) and the atlas.
+3. **Official verdicts** side by side, with how each was obtained (Blue Book record card read by the vision
+   model, GEIPAN grade, the document's own statement); NUFORC reports are marked as never adjudicated.
+4. **Sky, weather and other context** from the sky checks, reports with the same reading grouped. When some
+   reports state a clock time, the ones checked at an assumed hour are left out (and counted).
+5. **People, organisations and programmes** cited on the same pages, with links to the graph.
+6. **Where the sources disagree**: dates, number of objects, country, places more than 50 km apart, verdicts.
+   Computed, not written.
+7. **Open questions**, labelled as the model's suggestions.
+8. **Sources**.
+
+A graph entity is mapped to reports through the pages that cite it: reports on those pages are kept when they
+contain one of its proper names (e.g. "Antonio", "Trinity"), and held to its most common year. Dossiers are
+saved as `<workspace>/dossiers/<slug>.md` and `.html` and as a library document in the "Dossiers" collection,
+so they can be searched and cited; building one again replaces it.
 
 ## News (RSS reader)
 
@@ -998,6 +1133,25 @@ graph changes.
 **Watchlist.** `w` in the tab, `/news watch add <term>` or the `news_watch` tool adds a term: a word, phrase
 or name. Items mentioning it, or linked to the graph entity of that name, appear under **Watchlist**, and new
 matches are announced in chat after each refresh.
+
+**Sightings from the news.** After each refresh, relevant items (scored 2 or 3) are asked, in cheap batches,
+whether they report a specific sighting: a **new** one, a **retelling** of an older case, or **none** (policy,
+hearings, opinion, books). Each sighting item is saved as a library document in the **News reports** collection:
+the full article when the site lets us fetch it (honest User-Agent, robots.txt respected), otherwise the text
+the feed carried, marked "feed text". The usual sightings extraction then runs over it (same model and rules,
+quote located on the page), with `source_class` "news report" or "news report (retelling)", followed by
+geocoding and the sky and context checks. A news report's outcome is whatever the article says, usually none.
+Several outlets covering one incident give several rows; `events` joins them into one incident.
+
+At most 5 items are processed per refresh and the rest wait for the next one; each item is done once
+(`--redo` replaces its rows). New sightings are announced in chat with links, the News tab preview and the
+`/news` page show "→ N sighting(s) extracted", and they appear on the atlas and Trends like any collection.
+
+```bash
+invisible-college news sightings --backfill     # every relevant item not processed yet
+invisible-college news sightings 412 --redo     # one item again
+invisible-college news sightings off            # stop doing it after refreshes (on to resume)
+```
 
 This is separate from `watch` (Feeds, above), which watches a release page for new files to download.
 

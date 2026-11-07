@@ -140,6 +140,7 @@ def test_map_verdict_and_card_reader():
     assert bv.map_verdict("Unknown") == ("unresolved", None)
     assert bv.map_verdict("Unidentified") == ("unresolved", None)
     assert bv.map_verdict("Insufficient Data for Evaluation") == ("insufficient data", None)
+    assert bv.map_verdict("Insuff Info") == ("insufficient data", None)
     assert bv.map_verdict("Probably Balloon") == ("resolved", "balloon (probable)")
     assert bv.map_verdict("Astro (METEOR)") == ("resolved", "astronomical")
     assert bv.map_verdict("Possibly Aircraft") == ("resolved", "aircraft (possible)")
@@ -175,22 +176,27 @@ async def test_read_verdicts_resumable(dsn, monkeypatch, tmp_path):
 
         async def fake_vision(opts, prompt, images, max_tokens=900):
             calls.append(1)
+            if prompt == bv.ZOOM_PROMPT:
+                return '{"note": "Balloon", "confidence": "high"}'
             if len(calls) == 1:          # page 1: an ATIC 329 card with a handwritten note
                 return ('{"form": "ATIC 329", "box_verdict": "", "box_confidence": "low", "handwritten": '
-                        '"Balloon", "handwritten_confidence": "high", "note": ""}')
+                        '"Balloon", "handwritten_confidence": "high", "date": "27 Jul 52", "time": "27/2130Z", '
+                        '"note": ""}')
             return ('{"form": "other", "box_verdict": "", "box_confidence": "low", "handwritten": "", '
                     '"handwritten_confidence": "low", "note": ""}')
         monkeypatch.setattr(media, "vision", fake_vision)
         r = await bv.read_verdicts(repo, tmp_path)
         assert r["read"] == 1 and r["failed"] == 0 and r["bytes"] > 0
         async with db.acquire() as c:
-            row = await c.fetchrow("SELECT outcome, explanation, summary FROM sightings WHERE case_ref='BB 7480923'")
+            row = await c.fetchrow("SELECT outcome, explanation, summary, date, year, time_of_day FROM sightings "
+                                   "WHERE case_ref='BB 7480923'")
         assert row["outcome"] == "resolved" and row["explanation"] == "balloon"
+        assert (row["date"], row["year"], row["time_of_day"]) == ("1952-07-27", 1952, "2130Z")
         assert 'Air Force verdict: "Balloon"' in row["summary"] and "not in the index" not in row["summary"]
-        assert "handwritten note on Temporary ATIC Form 329" in row["summary"]
+        assert "handwritten note on Temporary ATIC Form 329" in row["summary"] and "confirmed" in row["summary"]
         assert (base / "verdicts" / "7480923.jpg").exists() and (base / "verdicts" / "7480923-p2.jpg").exists()
         r2 = await bv.read_verdicts(repo, tmp_path)               # cached: nothing to do
-        assert r2["asked"] == 0 and len(calls) == 2
+        assert r2["asked"] == 0 and len(calls) == 3              # page 1, page 2, the zoomed confirmation
     finally:
         await db.close()
 
@@ -282,3 +288,89 @@ def test_choose_prefers_conclusion_box():
     assert c["verdict"] == "Balloon" and c["method"].startswith("handwritten note on Temporary ATIC Form 329")
     vague = {**atic, "handwritten": "B?ll..", "handwritten_confidence": "low"}
     assert bv.choose([vague])["verdict"] == ""
+
+
+async def test_nuforc_embed_missing_is_resumable(dsn, monkeypatch, tmp_path):
+    import dixie.llm as llm
+    from dixie import catalog_nuforc as nf
+    from tests.test_analysis import _setup
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async with db.acquire() as c:
+            doc = await c.fetchval("INSERT INTO documents(title,source) VALUES('NUFORC reports, 1999',"
+                                   "'catalog://nuforc/1999') RETURNING id")
+            await c.executemany("INSERT INTO doc_pages(document_id,idx,label,text) VALUES($1,$2,$3,$4)",
+                                [(doc, 0, "1", "report one\\n" * 900), (doc, 1, "2", "report two")])
+        calls = []
+
+        async def fake_embed(model, texts):
+            calls.append(len(texts))
+            return [[0.0] * 1024 for _ in texts]
+        monkeypatch.setattr(llm, "embed", fake_embed)
+        from dixie.config import settings
+        monkeypatch.setattr(settings, "dixie_embedding_dim", 1024, raising=False)
+        r = await nf.embed_missing(repo)
+        assert r["pages"] == 2 and r["chunks"] > 2          # the long page is split, not cut at 4,000 characters
+        again = await nf.embed_missing(repo)
+        assert again == {"pages": 0, "chunks": 0}
+        async with db.acquire() as c:
+            idx = [x["idx"] for x in await c.fetch("SELECT idx FROM chunks WHERE document_id=$1 ORDER BY idx", doc)]
+        assert idx == list(range(len(idx)))                    # chunk numbers don't collide across pages
+    finally:
+        await db.close()
+
+
+
+def test_parse_date_against_index():
+    from dixie import bluebook_verdicts as bv
+    assert bv.parse_date("15 April 66", 1966, 4) == ("1966-04-15", "ok")
+    assert bv.parse_date("3 February, 1950", 1950, 2) == ("1950-02-03", "ok")
+    assert bv.parse_date("6 Jun 49", 1949, 7)[1] == "mismatch"
+    assert bv.parse_date("31 Feb 52", 1952, 2) == (None, "unreadable")
+    assert bv.parse_date("", 1952, 2) == (None, "unreadable")
+    assert bv.clean_time("16/0355Z") == "0355Z" and bv.clean_time("Night") is None
+
+
+async def test_dates_pass_over_cached_cards(dsn, monkeypatch, tmp_path):
+    import json as _json
+    from dixie import bluebook_verdicts as bv
+    from dixie import media
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        cases, _ = cat.bluebook_cases({"1950s": ["1950s/1952-07-7480923-Redondo-Washington.pdf",
+                                                 "1950s/1952-07-7480924-Seattle-Washington.pdf"]})
+        await cat.import_bluebook(repo, cases, embed=False)
+        v = tmp_path / "catalogs" / "bluebook" / "verdicts"
+        v.mkdir(parents=True)
+        for num in ("7480923", "7480924"):
+            (v / f"{num}.json").write_text(_json.dumps({"case": num, "verdict": "Balloon", "outcome": "resolved",
+                                                        "page": 1}))
+            from PIL import Image
+            b = io.BytesIO()
+            Image.new("L", (40, 30), 200).save(b, "JPEG")
+            (v / f"{num}.jpg").write_bytes(b.getvalue())
+        answers = iter(['{"date": "8 July 52", "time": "2130 local"}', '{"date": "8 June 52", "time": ""}'])
+
+        async def fake_vision(opts, prompt, images, max_tokens=900):
+            assert prompt == bv.DATE_PROMPT
+            return next(answers)
+        monkeypatch.setattr(media, "vision", fake_vision)
+        r = await bv.read_dates(repo, tmp_path, concurrency=1)
+        assert r["ok"] == 1 and r["mismatch"] == 1
+        async with db.acquire() as c:
+            rows = {x["case_ref"]: (x["date"], x["time_of_day"]) for x in await c.fetch(
+                "SELECT case_ref, date, time_of_day FROM sightings")}
+        assert rows["BB 7480923"] == ("1952-07-08", "2130 local") and rows["BB 7480924"] == ("1952-07", None)
+        assert _json.loads((v / "7480924.json").read_text())["date_status"] == "mismatch"
+        assert (await bv.read_dates(repo, tmp_path))["asked"] == 0          # resumable
+    finally:
+        await db.close()
+
+
+
+def test_same_reading_and_long_remarks():
+    from dixie import bluebook_verdicts as bv
+    assert bv.same_reading("Balloon", "JAH Balloon") and bv.same_reading("Insuff Info", "Insuff Data")
+    assert not bv.same_reading("Balloon", "") and not bv.same_reading("Balloon", "Prob Flare")
+    assert bv.map_verdict("Source points out that although objects seemed authentic they were actually only "
+                          "reflections of the sun") == (None, None)

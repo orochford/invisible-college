@@ -1123,7 +1123,7 @@ READ_ONLY = ["search_knowledge", "list_documents", "list_tags", "list_collection
              "read_document", "read_pages",
              "list_annotations", "search_annotations",
              "list_tasks", "get_task", "list_agents", "list_dir", "read_file", "sighting_search", "sighting_stats",
-             "event_search", "event_get", "sky_check", "news_search", "news_feeds"]
+             "event_search", "event_get", "sky_check", "news_search", "news_feeds", "claim_lineage"]
 KB_WRITE = ["save_note", "update_document", "ingest_url", "ingest_file", "annotate", "update_annotation",
             "move_to_collection", "book_lookup", "news_subscribe", "news_refresh", "news_save", "news_watch"]
 RECON = ["web_search", "http_get", "dns_lookup", "rdap_lookup"]
@@ -1133,7 +1133,8 @@ GRAPH = ["graph_add", "graph_link", "graph_entity", "graph_search", "graph_neigh
          "graph_crossref", "graph_extract", "enrich_entity", "graph_audit"]
 GRAPH_ADMIN = ["graph_merge", "graph_delete", "graph_unlink", "graph_cleanup", "sighting_reprocess",
                "graph_split"]
-ANALYSIS = ["sighting_search", "sighting_stats", "event_search", "event_get", "sky_check"]  # analysis_tools.py
+ANALYSIS = ["sighting_search", "sighting_stats", "event_search", "event_get", "sky_check",
+            "case_dossier"]  # analysis_tools.py, dossier.py
 MODELS = ["list_models", "ask_model", "decide"]
 OSINT = ["username_search", "archive_lookup", "archive_snapshots", "archive_save", "subdomains", "ip_info",
          "reverse_ip", "web_fingerprint", "js_secrets", "leak_check", "email_headers", "reddit_user",
@@ -1237,3 +1238,5 @@ from . import job_tools  # noqa: E402,F401
 from . import collection_tools  # noqa: E402,F401
 from . import analysis_tools  # noqa: E402,F401
 from . import news_tools  # noqa: E402,F401
+from . import dossier  # noqa: E402,F401
+from . import claims  # noqa: E402,F401

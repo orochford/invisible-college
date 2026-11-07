@@ -235,7 +235,8 @@ def search_html(env, token: str, q: str, type_: str, types: list[tuple[str, int]
                 top: list[dict] | None) -> str:
     opts = "".join(f'<option value="{_h(t)}"{" selected" if t == type_ else ""}>{_h(t)} ({n:,})</option>'
                    for t, n in types)
-    body = [f"<h1>Graph <small>{sum(n for _, n in types):,} entities</small></h1>",
+    body = [f"<h1>Graph <small>{sum(n for _, n in types):,} entities · "
+            f'<a href="/graph/communities?t={_h(token)}">communities and brokers</a></small></h1>',
             f'<form class="s" method="get" action="/graph"><input type="hidden" name="t" value="{_h(token)}">'
             f'<input type="search" name="q" value="{_h(q)}" placeholder="name or alias: Hynek, Nimitz, Project Blue Book" '
             f'autofocus><select name="type"><option value="">all types</option>{opts}</select><button>Search</button></form>']
@@ -293,8 +294,38 @@ def _rel_li(token: str, r: dict) -> str:
             + "</li>")
 
 
+ROLE_TEXT = {"core": "one of its most connected members", "bridge": "a bridge to other communities",
+             "member": "a member"}
+
+
+def _bridge_quote(token: str, ev: dict | None) -> str:
+    if not ev:
+        return ""
+    q = " ".join((ev.get("quote") or "").split())
+    link = _quote_link(token, {"document_id": ev.get("document_id"), "page_idx": ev.get("page_idx"),
+                               "quote": q, "doc_title": ev.get("title")}) if ev.get("document_id") else ""
+    return (f' <span class="k">({_h(ev.get("src", ""))} <b>{_h(ev.get("rel", ""))}</b> {_h(ev.get("dst", ""))}'
+            + (f": “{_h(q[:140])}”" if q else "") + (f" — {link}" if link else "") + ")</span>")
+
+
+def community_panel(token: str, comm: dict | None) -> str:
+    if not comm:
+        return ""
+    name = comm.get("cname") or f"community {comm['cid']}"
+    out = (f'<div class="panel"><h2>Community</h2><p style="margin:0"><a href="/graph/communities?t={_h(token)}'
+           f'#c{comm["cid"]}">{_h(name)}</a> <span class="k">({comm["size"]:,} members)</span> · '
+           f'{_h(ROLE_TEXT.get(comm["role"], comm["role"]))}</p><div class="k">participation across communities '
+           f'{comm["participation"]:.2f} · betweenness {comm["betweenness"]:.4f}</div>')
+    if comm.get("bridges"):
+        out += "<ul>" + "".join(
+            f'<li>to <a href="/graph/communities?t={_h(token)}#c{b["to_cid"]}">{_h(b.get("to_name") or "community " + str(b["to_cid"]))}</a>'
+            f' via {_elink(token, b["via"], b["via_name"])}{_bridge_quote(token, b.get("evidence"))}</li>'
+            for b in comm["bridges"]) + "</ul>"
+    return out + "</div>"
+
+
 def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict], ev_n: int, evs: list[dict],
-                hood: dict, items: list[dict]) -> str:
+                hood: dict, items: list[dict], comm: dict | None = None) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     total = sum(g["n"] for g in groups)
     head = (f'<h1>{_h(e["name"])} <span class="type">{_h(e["type"])}</span> <small>entity {e["id"]} · {total:,} links · '
@@ -308,6 +339,8 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
             + ([f'<a href="https://www.wikidata.org/wiki/{_h(e["wikidata_id"])}" rel="noreferrer" target="_blank">'
                 f'wikidata {_h(e["wikidata_id"])}</a>'] if e.get("wikidata_id") else [])) + "</div>"
     parts = [head]
+    if comm:
+        parts.append(community_panel(token, comm))
     if warns:
         parts.append('<div class="panel warn"><h2>Possible bad merge</h2><ul>' + "".join(
             f'<li><b>{_h(w["kind"])}</b>: {_h(w["detail"])}</li>' for w in warns)
@@ -575,6 +608,133 @@ if (svgEl && typeof d3 !== "undefined" && HOOD.nodes.length > 1) {
 </script>"""
 
 
+# ---------------------------------------------------------------- communities
+def communities_html(env, token: str, o: dict | None) -> str:
+    from .graph_analysis import label
+    js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
+    if not o:
+        return _shell(env, "Communities", "<h1>Communities</h1><p>Not computed yet. Run <code>invisible-college "
+                                          "graph-communities</code>.</p>", token)
+    run, comms = o["run"], o["communities"]
+    pr = run["params"]
+    head = (f'<h1>Communities <small>{len(o["names"]):,} communities over {run["n_nodes"]:,} entities and '
+            f'{run["n_edges"]:,} ties · run {run["id"]}, {str(run["created_at"])[:16]}</small></h1>'
+            f'<p class="k" style="margin:0">People, organisations and programmes ({_h(", ".join(pr.get("types", [])))}) '
+            f'linked by relations quoted from documents; ties weighted by the number of relations plus the number of '
+            f'documents behind them. Louvain communities (seed {pr.get("louvain_seed")}), modularity '
+            f'{run["modularity"]:.3f}; membership stability {run["stability"]:.2f} (best-match overlap with '
+            f'{len(pr.get("stability_seeds", []))} other seeds, 1 = identical). Names were written by the model from '
+            f'each community\'s top members and documents; check them against the members. Brokers: betweenness '
+            f'sampled from {pr.get("betweenness_k")} sources, and how evenly a member\'s ties spread across '
+            f'communities (participation, 0–1).</p>')
+    nodes = [{"id": c["cid"], "name": label(c), "size": c["size"]} for c in comms]
+    shown = {c["cid"] for c in comms}
+    links, seen = [], set()
+    for c in comms:
+        for l in c["links"]:
+            k = tuple(sorted((c["cid"], l["cid"])))
+            if l["cid"] in shown and k not in seen:
+                seen.add(k)
+                links.append({"source": k[0], "target": k[1], "weight": l["weight"]})
+    mapp = ('<div class="panel"><h2>Community map</h2><div class="k">The largest communities: circle size is '
+            'members, line width the ties between them. Click a circle to jump to its list.</div><div id="hood">'
+            '<svg role="img" aria-label="map of communities and the ties between them"></svg><div id="tip"></div>'
+            '</div></div>')
+    rows = []
+    for c in comms:
+        members = ", ".join(_elink(token, m["id"], m["name"]) for m in c["top_members"][:12])
+        docs = "; ".join(f'<a href="/doc/{d["id"]}?t={_h(token)}">{_h(d["title"][:70])}</a> '
+                         f'<span class="k">({d["links"]})</span>' for d in c["key_docs"][:5])
+        tied = ", ".join(f'<a href="#c{l["cid"]}">{_h(o["names"].get(l["cid"]) or "community " + str(l["cid"]))}</a>'
+                         for l in c["links"][:4])
+        stab = c.get("stability")
+        rows.append(f'<div class="grp" id="c{c["cid"]}"><h3>{_h(label(c))} <span class="k">{c["size"]:,} members'
+                    + (f' · stability {stab:.2f}' + (' (unstable)' if stab < 0.5 else '') if stab is not None else '')
+                    + '</span></h3>' + (f'<div>{_h(c["summary"])}</div>' if c.get("summary") else "")
+                    + f'<div class="k">top members:</div><div>{members}</div>'
+                    + (f'<div class="k">documents that tie them:</div><div>{docs}</div>' if docs else "")
+                    + (f'<div class="k">most tied to: {tied}</div>' if tied else "") + "</div>")
+    brk = []
+    for b in o["brokers"]:
+        via = "; ".join(f'<a href="#c{x["to_cid"]}">{_h(x.get("to_name") or "community " + str(x["to_cid"]))}</a> via '
+                        f'{_elink(token, x["via"], x["via_name"])}{_bridge_quote(token, x.get("evidence"))}'
+                        for x in b["bridges"])
+        brk.append(f'<tr data-type="{_h(b["type"])}"><td>{_elink(token, b["entity_id"], b["name"])} '
+                   f'<span class="type">{_h(b["type"])}</span></td><td><a href="#c{b["cid"]}">'
+                   f'{_h(b.get("cname") or "community " + str(b["cid"]))}</a></td>'
+                   f'<td class="n">{b["betweenness"]:.4f}</td><td class="n">{b["participation"]:.2f}</td><td>{via}</td></tr>')
+    brokers = ('<div class="panel"><h2>Brokers</h2><div class="k">Entities that sit between communities: high '
+               'betweenness (many shortest paths run through them) and ties spread across communities. Each bridge '
+               'shows the strongest tie to the other community and a quote behind it.</div>'
+               '<p><label><input type="radio" name="bt" value="" checked> all</label> '
+               '<label><input type="radio" name="bt" value="person"> people</label> '
+               '<label><input type="radio" name="bt" value="org"> organisations</label> '
+               '<label><input type="radio" name="bt" value="program"> programmes</label></p>'
+               '<table id="brk"><thead><tr><th>entity</th><th>own community</th><th>betweenness</th>'
+               '<th>participation</th><th>bridges to</th></tr></thead><tbody>' + "".join(brk) + '</tbody></table></div>')
+    excl = run.get("excluded") or []
+    exc_html = ('<details class="panel"><summary><h2 style="display:inline">Left out of the analysis '
+                f'({len(excl):,} shown)</h2></summary><div class="k">Catch-alls, descriptions ("the committee", '
+                '"Subject (interrogated pilot)") and single short names ("Al", "Jose") would join unrelated '
+                'communities, so they are not in the analysis graph. Their links are still in the graph.</div><table>'
+                '<thead><tr><th>entity</th><th>links</th><th>why</th></tr></thead><tbody>'
+                + "".join(f'<tr><td>{_elink(token, x["id"], x["name"])}</td><td class="n">{x["degree"]:,}</td>'
+                          f'<td>{_h(x["why"])}</td></tr>' for x in excl[:200]) + '</tbody></table></details>')
+    body = (head + mapp + brokers + '<div class="panel"><h2>Communities, largest first</h2>' + "".join(rows)
+            + "</div>" + exc_html)
+    script = COMM_SCRIPT.replace("__TOKEN__", js(token)).replace("__DATA__", js({"nodes": nodes, "links": links}))
+    return _shell(env, "Communities", body + script, token)
+
+
+COMM_SCRIPT = """<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+(() => {
+const T = __TOKEN__, D = __DATA__;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+document.querySelectorAll('input[name="bt"]').forEach(r => r.onchange = () => {
+  document.querySelectorAll("#brk tbody tr").forEach(tr => { tr.hidden = r.value && tr.dataset.type !== r.value; });
+});
+if (!window.d3 || !D.nodes.length) return;
+const css = getComputedStyle(document.documentElement), col = v => css.getPropertyValue(v).trim();
+const ink2 = col("--ink-2") || "#666", accent = col("--accent") || "#36c", surface = col("--surface") || "#fff";
+const W = 1100, H = 560;
+const svg = d3.select("#hood svg").attr("viewBox", `0 0 ${W} ${H}`);
+const g = svg.append("g");
+svg.call(d3.zoom().scaleExtent([0.4, 6]).on("zoom", e => g.attr("transform", e.transform)));
+const nodes = D.nodes.map(d => ({...d})), links = D.links.map(d => ({...d}));
+const r = d3.scaleSqrt().domain([1, d3.max(nodes, d => d.size)]).range([5, 42]);
+const w = d3.scaleSqrt().domain([1, d3.max(links, d => d.weight) || 1]).range([0.5, 9]);
+const sim = d3.forceSimulation(nodes)
+  .force("link", d3.forceLink(links).id(d => d.id).distance(140).strength(l => Math.min(0.6, l.weight / 400)))
+  .force("charge", d3.forceManyBody().strength(-320))
+  .force("center", d3.forceCenter(W / 2, H / 2))
+  .force("collide", d3.forceCollide(d => r(d.size) + 10));
+const link = g.append("g").selectAll("line").data(links).join("line")
+  .attr("stroke", ink2).attr("stroke-opacity", .35).attr("stroke-width", d => w(d.weight));
+const node = g.append("g").selectAll("circle").data(nodes).join("circle")
+  .attr("r", d => r(d.size)).attr("fill", accent).attr("fill-opacity", .75).attr("stroke", surface).attr("stroke-width", 2)
+  .attr("tabindex", 0).attr("role", "link").attr("aria-label", d => `${d.name}: ${d.size} members`)
+  .style("cursor", "pointer")
+  .on("click", (e, d) => { location.hash = "c" + d.id; })
+  .on("keydown", (e, d) => { if (e.key === "Enter") location.hash = "c" + d.id; })
+  .call(d3.drag().on("start", (e, d) => { if (!e.active) sim.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; }).on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = d.fy = null; }));
+const label = g.append("g").selectAll("text").data(nodes.filter(d => d.size >= 40)).join("text")
+  .attr("class", "node-label").attr("text-anchor", "middle").attr("dy", d => -r(d.size) - 4)
+  .text(d => d.name.length > 38 ? d.name.slice(0, 36) + "…" : d.name);
+const tip = document.getElementById("tip");
+node.on("pointerenter", (e, d) => { tip.innerHTML = `<b>${esc(d.name)}</b><br>${d.size.toLocaleString()} members`; tip.style.display = "block"; })
+  .on("pointermove", e => { const b = document.getElementById("hood").getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX - b.left + 14, b.width - 290) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; })
+  .on("pointerleave", () => { tip.style.display = "none"; });
+sim.on("tick", () => {
+  link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+  node.attr("cx", d => d.x).attr("cy", d => d.y); label.attr("x", d => d.x).attr("y", d => d.y);
+});
+})();
+</script>"""
+
+
 # ---------------------------------------------------------------- routes
 def routes(env) -> list:
     from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -611,8 +771,22 @@ def routes(env) -> list:
             ev_n, evs = await evidence(c, eid)
             hood = await neighbourhood(c, eid)
             items = await news(c, eid)
-        html = entity_html(env, request.query_params["t"], e, groups, warnings(e), ev_n, evs, hood, items)
+            try:
+                from .graph_analysis import entity_info
+                comm = await entity_info(c, eid)
+            except Exception:
+                comm = None
+        html = entity_html(env, request.query_params["t"], e, groups, warnings(e), ev_n, evs, hood, items, comm)
         return HTMLResponse(html, headers=env.headers)
+
+    async def graph_communities(request):
+        if not env.authorized(request):
+            return env.denied()
+        from .graph_analysis import overview
+        r = await env.repo()
+        async with r.db.acquire() as c:
+            o = await overview(c)
+        return HTMLResponse(communities_html(env, request.query_params["t"], o), headers=env.headers)
 
     async def rel_json(request):
         if not env.authorized(request):
@@ -716,6 +890,7 @@ def routes(env) -> list:
     return [Route("/graph/entity/{eid:int}/split/suggest", split_suggest, methods=["POST"]),
             Route("/graph/entity/{eid:int}/split/preview", split_preview, methods=["POST"]),
             Route("/graph/entity/{eid:int}/split/apply", split_apply, methods=["POST"]),
+            Route("/graph/communities", graph_communities),
             Route("/graph", graph_index), Route("/graph/entity/{eid:int}", graph_entity),
             Route("/graph/entity/{eid:int}/rel.json", rel_json),
             Route("/graph/entity/{eid:int}/evidence.json", evidence_json)]
