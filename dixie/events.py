@@ -134,7 +134,7 @@ def group(rows: list[dict], joins: list[tuple[int, int]] | None = None) -> list[
     for d, rs in by_day.items():
         for i, a in enumerate(rs):
             for b in rs[i + 1:]:
-                if a.get("lat") is not None and b.get("lat") is not None and \
+                if None not in (a.get("lat"), a.get("lon"), b.get("lat"), b.get("lon")) and \
                         a.get("geo_precision") in PRECISE and b.get("geo_precision") in PRECISE:
                     km = _km(a, b)
                     if km <= 75:
@@ -151,8 +151,9 @@ def _summarise(members: list[dict]) -> dict:
     records = [m for m in members if m.get("collection_kind") != "books"]
     lead = max(records or members, key=lambda m: (m.get("geo_precision") in PRECISE, len(m.get("summary") or "")))
     dates = Counter(m["date"] for m in members if m.get("date"))
-    precise = [m for m in members if m.get("lat") is not None and m.get("geo_precision") in PRECISE]
-    pool = precise or [m for m in members if m.get("lat") is not None]
+    placed = [m for m in members if m.get("lat") is not None and m.get("lon") is not None]
+    precise = [m for m in placed if m.get("geo_precision") in PRECISE]
+    pool = precise or placed
     outcomes = Counter(m["outcome"] for m in members if m.get("outcome"))
     if len(outcomes) > 1:
         outcome = "mixed: " + ", ".join(f"{k} {n}" for k, n in outcomes.most_common())

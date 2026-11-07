@@ -314,6 +314,19 @@ CREATE TABLE IF NOT EXISTS event_reviews (
     at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (a, b)
 );
+-- Yearly (or point-in-time) report totals from official and survey sources: counts, not rows. Loaded from
+-- dixie/data/reference_counts.json by `dixie refcounts`, so every figure is reviewable in git.
+CREATE TABLE IF NOT EXISTS reference_counts (
+    source       TEXT NOT NULL,
+    year         INTEGER NOT NULL,
+    count        INTEGER NOT NULL,
+    scope        TEXT NOT NULL DEFAULT '',
+    kind         TEXT NOT NULL,
+    url          TEXT,
+    note         TEXT NOT NULL DEFAULT '',
+    retrieved_at DATE,
+    PRIMARY KEY (source, year, kind, scope)
+);
 """
 
 

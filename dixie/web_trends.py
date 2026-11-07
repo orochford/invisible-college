@@ -9,6 +9,7 @@ interval and their counts, so small groups are visibly uncertain.
 from __future__ import annotations
 
 import math
+import functools
 import re
 import time
 
@@ -61,6 +62,7 @@ _UNKNOWN = ("unspecified", "not specified", "unknown", "not named", "not stated"
 LIGHT_ORDER = ["day", "civil twilight", "nautical twilight", "astronomical twilight", "night"]
 
 
+@functools.lru_cache(maxsize=200_000)
 def shape_family(v: str | None) -> str | None:
     s = (v or "").strip().lower()
     if not s or s in ("unknown", "unspecified", "none", "n/a", "not stated"):
@@ -96,6 +98,7 @@ def evidence_bucket(sensors) -> str | None:
     return "visual + 1 instrument type" if visual else "instrument only"
 
 
+@functools.lru_cache(maxsize=200_000)
 def outcome_norm(v: str | None) -> str | None:
     s = (v or "").strip().lower().replace("_", " ")
     if not s:
@@ -106,30 +109,41 @@ def outcome_norm(v: str | None) -> str | None:
     return s
 
 
+_NUM_RE = re.compile(r"\b(\d{1,4})\s+(?!th\b|st\b|nd\b|rd\b)([a-z][a-z.\-]*)")
+_ID_BEFORE = re.compile(r"(\bno\.?|#|\bnumber)\s*$")
+_WORD_RES = None
+_PLURAL_RE = None
+
+
+@functools.lru_cache(maxsize=200_000)
 def witness_bucket(text: str | None) -> str | None:
     """An estimate of how many people saw it, from the free-text witness field."""
+    global _WORD_RES, _PLURAL_RE
+    if _WORD_RES is None:                    # compiled once (the word lists are defined below this function)
+        _WORD_RES = [(re.compile(rf"\b{w}\b"), val) for w, val in _NUM_WORDS.items()]
+        _PLURAL_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in _PLURAL) + r")\b")
     t = " ".join((text or "").lower().split())
     if not t or any(t.startswith(u) or t == u for u in _UNKNOWN):
         return None
     n = None
-    for m in re.finditer(r"\b(\d{1,4})\s+(?!th\b|st\b|nd\b|rd\b)([a-z][a-z.\-]*)", t):
+    for m in _NUM_RE.finditer(t):
         val = int(m.group(1))
         before = t[max(0, m.start() - 5):m.start()]
-        if re.search(r"(\bno\.?|#|\bnumber)\s*$", before):      # "No. 7", "#3": an identifier, not a count
+        if _ID_BEFORE.search(before):      # "No. 7", "#3": an identifier, not a count
             continue
         if 1 <= val <= 5000 and not (1900 <= val <= 2100) and not m.group(2).startswith(("no", "sq", "group",
                                                                                           "squadron", "wing")):
             n = val
             break
     if n is None:
-        for w, val in _NUM_WORDS.items():
-            if re.search(rf"\b{w}\b", t):
+        for rx, val in _WORD_RES:
+            if rx.search(t):
                 n = val if n is None else max(n, val)
     if n is None and any(w in t for w in _MANY):
         n = 100
     if n is not None:
         return "one" if n == 1 else "two or three" if n <= 3 else "four or more"
-    if re.search(r"\b(" + "|".join(re.escape(p) for p in _PLURAL) + r")\b", t) or " and " in t or "&" in t:
+    if _PLURAL_RE.search(t) or " and " in t or "&" in t:
         return "several (not counted)"
     return "one"
 
@@ -197,6 +211,7 @@ SMALL_N = 30          # rates from fewer reports than this are flagged and greye
 FADE_N = 20           # composition columns with fewer reports are faded
 
 
+@functools.lru_cache(maxsize=200_000)
 def part_of_day(v: str | None) -> tuple[str | None, int | None]:
     """(part of day, hour or None) from the free-text time of day."""
     s = f" {(v or '').strip().lower()} "
@@ -224,11 +239,13 @@ def part_of_day(v: str | None) -> tuple[str | None, int | None]:
     return None, None
 
 
+@functools.lru_cache(maxsize=200_000)
 def month_of(date: str | None) -> int | None:
     m = re.match(r"\s*\d{3,4}-(\d{2})", date or "")
     return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 12 else None
 
 
+@functools.lru_cache(maxsize=200_000)
 def explanation_family(v: str | None) -> str | None:
     s = (v or "").strip().lower()
     if not s or s in ("none", "unknown", "n/a", "unexplained", "unidentified"):
@@ -239,6 +256,7 @@ def explanation_family(v: str | None) -> str | None:
     return "other"
 
 
+@functools.lru_cache(maxsize=200_000)
 def country_norm(v: str | None) -> str | None:
     s = " ".join((v or "").split())
     if not s or s.lower() in ("unknown", "unspecified", "n/a", "none"):
@@ -275,11 +293,13 @@ def _full_date(v: str | None):
         return None
 
 
+@functools.lru_cache(maxsize=200_000)
 def weekday(v: str | None) -> int | None:
     d = _full_date(v)
     return d.weekday() if d else None
 
 
+@functools.lru_cache(maxsize=200_000)
 def moon_phase8(v: str | None) -> int | None:
     """Phase of the Moon on that date (local noon taken as 12:00 UTC), as one of 8 equal parts of the cycle."""
     d = _full_date(v)
@@ -306,6 +326,7 @@ def objects_bucket(v) -> str | None:
     return "1" if n == 1 else "2" if n == 2 else "3" if n == 3 else "4–9" if n < 10 else "10 or more"
 
 
+@functools.lru_cache(maxsize=200_000)
 def duration_seconds(v: str | None) -> float | None:
     """Seconds from free text such as 'about five minutes', 'two or three minutes', '15 min', 'half an hour'.
     Vague amounts count as a few (3) or several (4); 'brief' or 'some time' give None."""
@@ -454,7 +475,7 @@ def context_checks(rows: list[dict]) -> dict:
 
 # ------------------------------------------------------------- data
 SQL = """
-SELECT s.id, s.year, s.date, coalesce(c.name, '(no collection)') AS coll, s.shape, s.color, s.sensors, s.witnesses,
+SELECT s.id, s.year, s.date, coalesce(c.name, '(no collection)') AS coll, c.id AS coll_id, s.shape, s.color, s.sensors, s.witnesses,
        s.witness_kind, s.outcome, s.explanation, s.source_class, s.time_of_day, s.country, s.duration,
        s.lat IS NOT NULL AS placed, k.data->>'light' AS light, s.object_count, s.quote_located,
        k.data->>'basis' AS sky_basis, k.data->>'sun_alt' AS sun_alt, k.data->'bodies' AS sky_bodies,
@@ -464,12 +485,17 @@ SELECT s.id, s.year, s.date, coalesce(c.name, '(no collection)') AS coll, s.shap
 FROM sightings s JOIN documents d ON d.id = s.document_id
 LEFT JOIN collections c ON c.id = d.collection_id
 LEFT JOIN sky_checks k ON k.sighting_id = s.id
-LEFT JOIN LATERAL (SELECT e.id, e.n_documents, e.outcome, e.year FROM event_sightings es JOIN events e
-                   ON e.id = es.event_id WHERE es.sighting_id = s.id ORDER BY e.n_documents DESC, e.id LIMIT 1) ev
-       ON true
+LEFT JOIN (SELECT DISTINCT ON (es.sighting_id) es.sighting_id, e.id, e.n_documents, e.outcome, e.year
+           FROM event_sightings es JOIN events e ON e.id = es.event_id
+           ORDER BY es.sighting_id, e.n_documents DESC, e.id) ev ON ev.sighting_id = s.id
 WHERE s.review IS DISTINCT FROM 'dropped'
 ORDER BY s.id
 """
+
+
+@functools.lru_cache(maxsize=50_000)
+def _sensor_summary(sens: tuple) -> tuple[str | None, int]:
+    return evidence_bucket(list(sens)), len(sensor_families(list(sens))[1])
 
 
 def prepare(raw: list[dict]) -> list[dict]:
@@ -477,10 +503,12 @@ def prepare(raw: list[dict]) -> list[dict]:
     for r in raw:
         g = r.get
         part, hour = part_of_day(g("time_of_day"))
-        sens = g("sensors") or []
-        out.append({"id": r["id"], "year": r["year"], "coll": r["coll"], "decade": decade(r["year"]),
-                    "shape": shape_family(r["shape"]), "evidence": evidence_bucket(sens),
-                    "n_instr": len(sensor_families(sens)[1]), "witnesses": witness_bucket(r["witnesses"]),
+        sens = tuple(g("sensors") or ())
+        ev_bucket, n_instr = _sensor_summary(sens)
+        out.append({"id": r["id"], "year": r["year"], "coll": r["coll"], "coll_id": g("coll_id"),
+                    "decade": decade(r["year"]),
+                    "shape": shape_family(r["shape"]), "evidence": ev_bucket,
+                    "n_instr": n_instr, "witnesses": witness_bucket(r["witnesses"]),
                     "kind": (r["witness_kind"] or "").strip().lower() or None,
                     "outcome": outcome_norm(r["outcome"]), "light": r["light"], "ndocs": r["ndocs"],
                     "cls": (r["source_class"] or "").strip() or None,
@@ -564,18 +592,16 @@ def _composition(rows: list[dict], field: str, order: list[str], decades: list[s
     cats = [c for c in order if c in totals and c != "other"]
     cats += [c for c in sorted(totals, key=lambda c: -totals[c]) if c not in cats and c != "other"]
     keep = cats[:top]
-    fold = any(c not in keep for c in totals)
-    out_rows = []
-    for d in decades:
-        by: dict[str, int] = {}
-        n = 0
-        for r in rows:
-            if r["decade"] != d or not r[field]:
-                continue
-            c = r[field] if r[field] in keep else "other"
-            by[c] = by.get(c, 0) + 1
-            n += 1
-        out_rows.append({"decade": d, "n": n, "by": by})
+    keep_set = set(keep)
+    fold = any(c not in keep_set for c in totals)
+    per: dict[str, dict[str, int]] = {d: {} for d in decades}
+    for r in rows:
+        v, d = r[field], r["decade"]
+        if not v or d not in per:
+            continue
+        c = v if v in keep_set else "other"
+        per[d][c] = per[d].get(c, 0) + 1
+    out_rows = [{"decade": d, "n": sum(per[d].values()), "by": per[d]} for d in decades]
     stated = sum(totals.values())
     dated = sum(1 for r in rows if r["decade"])
     return {"cats": keep + (["other"] if fold else []), "rows": out_rows, "stated": stated,
@@ -626,8 +652,12 @@ def _eda(rows: list[dict], unit: str) -> dict:
     jul = next((x["n"] for x in month["rows"] if x["label"] == "Jul"), 0)
     expl = _counts(rows, lambda r: r["explanation"], EXPLANATION_ORDER)
     resolved_like = [r for r in rows if r["outcome"] in ("resolved", "hoax")]
+    res_by: dict[str, int] = {}
+    for r in rows:
+        if r["explanation"] and r["outcome"] in ("resolved", "hoax"):
+            res_by[r["explanation"]] = res_by.get(r["explanation"], 0) + 1
     for x in expl["rows"]:
-        x["resolved"] = sum(1 for r in rows if r["explanation"] == x["label"] and r["outcome"] in ("resolved", "hoax"))
+        x["resolved"] = res_by.get(x["label"], 0)
     fields = [("date (year)", lambda r: r["year"] is not None), ("month", lambda r: r["month"] is not None),
               ("time of day", lambda r: r["part"] is not None), ("place on the map", lambda r: r["placed"]),
               ("country", lambda r: r["country"] is not None), ("shape", lambda r: r["shape"] is not None),
@@ -637,8 +667,13 @@ def _eda(rows: list[dict], unit: str) -> dict:
               ("kind of witness", lambda r: r["kind"] is not None), ("outcome", lambda r: r["outcome"] is not None),
               ("explanation", lambda r: r["explanation"] is not None)]
     n = len(rows)
+    filled = [0] * len(fields)
+    for r in rows:                                   # one pass over the rows for every field
+        for i, (_, fn) in enumerate(fields):
+            if fn(r):
+                filled[i] += 1
     return {
-        "completeness": {"total": n, "rows": [{"label": f, "n": sum(1 for r in rows if fn(r))} for f, fn in fields]},
+        "completeness": {"total": n, "rows": [{"label": f, "n": filled[i]} for i, (f, _) in enumerate(fields)]},
         "hours": {"counts": hours, "stated": sum(hours),
                   "words": _counts([r for r in rows if r["hour"] is None], lambda r: r["part"], PART_ORDER),
                   "total": n},
@@ -819,9 +854,213 @@ def quality(prepared: list[dict], review_rows: list[dict] | None) -> dict:
     return {"rows": out, "fields": [f for f, _ in QUALITY_FIELDS]}
 
 
+# ------------------------------------------------------------- source coverage
+# Facts about a source that help read its range, matched on the collection name (case-insensitive).
+COLL_NOTES = [
+    (r"nuforc", "self-reported to NUFORC; not investigated or adjudicated"),
+    (r"blue ?book", "US Air Force case index; Project Blue Book closed in December 1969"),
+    (r"condon", "the Condon study (University of Colorado) ran 1966–68"),
+    (r"aaro", "AARO was set up in 2022"),
+    (r"geipan", "French CNES office; each case graded A–D"),
+    (r"pursue", "US government records released under PURSUE"),
+]
+
+
+def coll_note(name: str) -> str | None:
+    n = (name or "").lower()
+    return next((note for pat, note in COLL_NOTES if re.search(pat, n)), None)
+
+
+def coverage(rows: list[dict], colls: list[str] | None = None) -> dict:
+    """Which collection supplies which years: per collection its first and last dated year, reports per year,
+    and how many are undated; plus a caption, worked out from the data, about a fall in the counts that the
+    sources explain (a large source ending, with little or nothing taking over)."""
+    by: dict[str, dict] = {}
+    for r in rows:
+        for c in r.get("colls", [r["coll"]]):
+            slot = by.setdefault(c, {"years": {}, "n": 0, "undated": 0})
+            slot["n"] += 1
+            if r["year"] is None:
+                slot["undated"] += 1
+            else:
+                slot["years"][r["year"]] = slot["years"].get(r["year"], 0) + 1
+    order = [c for c in (colls or []) if c in by] + sorted(c for c in by if c not in (colls or []))
+    out = []
+    for c in order:
+        ys = by[c]["years"]
+        core = None
+        if ys:                                   # the years holding the middle 90% of its dated reports
+            seq = sorted(ys.items())
+            tot, acc, lo_y, hi_y = sum(ys.values()), 0, None, None
+            for y, v in seq:
+                acc += v
+                if lo_y is None and acc >= 0.05 * tot:
+                    lo_y = y
+                if hi_y is None and acc >= 0.95 * tot:
+                    hi_y = y
+            core = [lo_y, hi_y]
+        out.append({"coll": c, "n": by[c]["n"], "undated": by[c]["undated"], "dated": sum(ys.values()),
+                    "first": min(ys) if ys else None, "last": max(ys) if ys else None, "core": core,
+                    "peak": max(ys, key=lambda y: (ys[y], -y)) if ys else None,
+                    "years": {str(y): v for y, v in sorted(ys.items())}, "note": coll_note(c)})
+    dated = [x for x in out if x["first"] is not None]
+    lo = min((x["first"] for x in dated), default=None)
+    hi = max((x["last"] for x in dated), default=None)
+    return {"rows": out, "from": lo, "to": hi, "caption": coverage_caption(out, hi)}
+
+
+def coverage_caption(rows: list[dict], latest: int | None, window: int = 10) -> str:
+    """One sentence on a drop in the counts that the sources explain, or "" when there is none to explain."""
+    total = sum(x["dated"] for x in rows)
+    if not total or latest is None:
+        return ""
+    per_year: dict[int, int] = {}
+    for x in rows:
+        for y, v in x["years"].items():
+            per_year[int(y)] = per_year.get(int(y), 0) + v
+    best = None
+    for x in sorted(rows, key=lambda x: -x["dated"]):
+        if x["last"] is None or x["dated"] < 0.15 * total or x["last"] > latest - 5:
+            continue                          # a big source that stops well before the latest year
+        end = x["last"]
+        before = sum(per_year.get(y, 0) for y in range(end - window + 1, end + 1)) / window
+        after = sum(per_year.get(y, 0) for y in range(end + 1, min(latest, end + window) + 1)) /             max(1, min(latest, end + window) - end)
+        if before and after < 0.5 * before:
+            best = (x, end, before, after)
+            break
+    if not best:
+        return ""
+    x, end, before, after = best
+    after_total = sum(v for y in rows for yy, v in y["years"].items() if int(yy) > end) or 1
+    later = [y["coll"] for y in rows if y is not x
+             and sum(v for yy, v in y["years"].items() if int(yy) > end) >= 0.1 * after_total]
+    first = (f"The drop after {end} reflects the sources: {x['coll']} ends in {end}" +
+             (f" ({x['note'].split('; ')[-1]})" if x.get("note") and "closed" in x["note"] else ""))
+    if later and after >= 0.1 * before:
+        rest = (f", and after it mainly {', '.join(later)} contribute "
+                f"(about {after:,.0f} a year in the next {window} years, against {before:,.0f} before)")
+    else:
+        rest = (f", and no source in the library collects ordinary reports for most later years "
+                f"(about {after:,.0f} a year in the next {window} years, against {before:,.0f} before)")
+    return first + rest + ". Counts per year follow what was collected, not how much was seen."
+
+
+async def reference_counts(c) -> list[dict]:
+    """Cited yearly totals from official and organisational reports (table reference_counts), if it exists.
+    These are figures reported elsewhere, not rows in the library."""
+    if not await c.fetchval("SELECT to_regclass('reference_counts') IS NOT NULL"):
+        return []
+    try:
+        rows = await c.fetch("SELECT source, year, count, scope, kind, url, note FROM reference_counts "
+                             "WHERE year IS NOT NULL AND count IS NOT NULL ORDER BY source, year")
+    except Exception:                       # a table with another shape: show nothing rather than fail
+        return []
+    return [{k: (v if not hasattr(v, "isoformat") else v.isoformat()) for k, v in dict(r).items()} for r in rows]
+
+
+# ------------------------------------------------------------- flows (Sankey)
+SANKEY_FIELDS = {   # stage key: (title, value of one report or incident)
+    "collection": ("Collection", lambda r: r["coll"]),
+    "decade": ("Decade", lambda r: r["decade"]),
+    "sensors": ("Sensors", lambda r: r["evidence"]),
+    "kind": ("Kind of witness", lambda r: r["kind"]),
+    "shape": ("Shape", lambda r: r["shape"]),
+    "outcome": ("Outcome", lambda r: r["outcome"]),
+    "explanation": ("Explanation given", lambda r: r["explanation"]),
+}
+SANKEY_DEFAULT = ["collection", "sensors", "outcome"]
+SANKEY_TOP = 8            # values per stage before the rest are grouped as "other"
+NOT_STATED = "not stated"
+SANKEY_ORDER = {"sensors": EVIDENCE_ORDER, "outcome": OUTCOME_ORDER, "shape": SHAPE_ORDER,
+                "explanation": EXPLANATION_ORDER}
+
+
+def sankey_stages(v: str | None) -> list[str]:
+    """2–4 distinct stage keys from 'a,b,c'; anything else gives the default."""
+    out = []
+    for k in (v or "").split(","):
+        k = k.strip()
+        if k in SANKEY_FIELDS and k not in out:
+            out.append(k)
+    return out[:4] if len(out) >= 2 else list(SANKEY_DEFAULT)
+
+
+def sankey_keep(rows: list[dict], stages: list[str], top: int = SANKEY_TOP) -> dict[str, list[str]]:
+    """Per stage, the values shown by name: the `top` most frequent over the rows in view (ties by name).
+    Everything else in that stage is grouped as "other". Computed the same way for the chart and the atlas."""
+    keep = {}
+    for st in stages:
+        fn = SANKEY_FIELDS[st][1]
+        c: dict[str, int] = {}
+        for r in rows:
+            v = fn(r)
+            if v is not None:
+                c[v] = c.get(v, 0) + 1
+        # decades are few and ordered in time: never folded into "other"
+        keep[st] = sorted(c, key=lambda x: (-c[x], str(x)))[:None if st == "decade" else top]
+    return keep
+
+
+def sankey_value(r: dict, st: str, keep: dict, missing: bool):
+    """The node a row falls in at one stage; None when the value is missing and missing values are left out."""
+    v = SANKEY_FIELDS[st][1](r)
+    if v is None:
+        return NOT_STATED if missing else None
+    return v if v in keep[st] else "other"
+
+
+def sankey(rows: list[dict], stages: list[str], missing: bool = True, colls: list[str] | None = None,
+           top: int = SANKEY_TOP) -> dict:
+    """Flow counts between consecutive stages. With outcome among the stages every band is also split by
+    outcome, so bands can be coloured by how the reports ended. In incident mode the rows are incidents, whose
+    values are those of their first report that states each field (the event's outcome when it has one)."""
+    keep = sankey_keep(rows, stages, top)
+    by_outcome = "outcome" in stages
+    oi = stages.index("outcome") if by_outcome else None
+    paths = []
+    excluded = 0
+    for r in rows:
+        vals = [sankey_value(r, st, keep, missing) for st in stages]
+        if any(v is None for v in vals):
+            excluded += 1
+            continue
+        paths.append(vals)
+    nodes, index = [], {}
+    for i, st in enumerate(stages):
+        counts: dict = {}
+        for vals in paths:
+            counts[vals[i]] = counts.get(vals[i], 0) + 1
+        order = SANKEY_ORDER.get(st) or (colls if st == "collection" and colls else None)
+        if st == "decade":
+            order = decade_order({v for v in counts if v not in ("other", NOT_STATED)})
+        named = [v for v in keep[st] if v in counts]
+        if order:
+            named = [v for v in order if v in named] + [v for v in named if v not in order]
+        for v in named + [v for v in ("other", NOT_STATED) if v in counts]:
+            index[(i, v)] = len(nodes)
+            nodes.append({"stage": i, "label": v, "n": counts[v],
+                          "kind": "missing" if v == NOT_STATED else "other" if v == "other" and v not in keep[st]
+                          else "value"})
+    links: dict = {}
+    for vals in paths:
+        o = vals[oi] if by_outcome else None
+        for i in range(len(stages) - 1):
+            key = (index[(i, vals[i])], index[(i + 1, vals[i + 1])], o)
+            links[key] = links.get(key, 0) + 1
+    folded = {st: max(0, len({SANKEY_FIELDS[st][1](r) for r in rows} - {None}) - len(keep[st])) for st in stages}
+    return {"stages": [{"key": st, "title": SANKEY_FIELDS[st][0]} for st in stages],
+            "options": [{"key": k, "title": t} for k, (t, _) in SANKEY_FIELDS.items()],
+            "nodes": nodes, "links": [{"source": a, "target": b, "outcome": o, "n": n}
+                                      for (a, b, o), n in sorted(links.items(), key=lambda x: (x[0][0], x[0][1], str(x[0][2])))],
+            "total": len(paths), "in_view": len(rows), "excluded": excluded, "missing": missing,
+            "by_outcome": by_outcome, "top": top, "folded": folded,
+            "missing_shown": sum(1 for n in nodes if n["kind"] == "missing")}
+
+
 def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: int | None = None,
-              all_colls: list[str] | None = None, mode: str = "reports", extra: dict | None = None) -> dict:
-    base = incidents(prepared) if mode == "incidents" else prepared
+              all_colls: list[str] | None = None, mode: str = "reports", extra: dict | None = None,
+              stages: list[str] | None = None, missing: bool = True) -> dict:
+    base = ((extra or {}).get("_incidents") or incidents(prepared)) if mode == "incidents" else prepared
     rows = [r for r in base if _in_coll(r, coll)]
     in_coll = len(rows)
     undated_total = sum(1 for r in rows if r["year"] is None)
@@ -830,13 +1069,12 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
                 and (y1 is None or r["year"] <= y1)]
     decades = decade_order({r["decade"] for r in rows if r["decade"]})
     colls = all_colls or sorted({r["coll"] for r in prepared})
-    volume = []
-    for d in decades:
-        by: dict[str, int] = {}
-        for r in rows:
-            if r["decade"] == d:
-                by[r["coll"]] = by.get(r["coll"], 0) + 1
-        volume.append({"decade": d, "n": sum(by.values()), "by": by})
+    vol: dict[str, dict[str, int]] = {d: {} for d in decades}
+    for r in rows:
+        if r["decade"]:
+            by = vol[r["decade"]]
+            by[r["coll"]] = by.get(r["coll"], 0) + 1
+    volume = [{"decade": d, "n": sum(vol[d].values()), "by": vol[d]} for d in decades]
     dated = sum(v["n"] for v in volume)
     stated = [r for r in rows if r["outcome"]]
     unres = sum(1 for r in stated if r["outcome"] == "unresolved")
@@ -859,9 +1097,16 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
         ("objects", "Number of objects", "As stated in the report; \u201cseveral\u201d and the like are not counted.",
          lambda r: r.get("objects"), OBJECT_ORDER, None),
     ]
+    self_rep = [c for c in colls if "self-reported" in (coll_note(c) or "")]
+    if self_rep:
+        panels[0] = (panels[0][0], panels[0][1], panels[0][2] + f" {', '.join(self_rep)}: self-reported and not "
+                     "investigated, so its outcomes (if any) are not adjudications.", *panels[0][3:])
     if any(r["cls"] for r in rows):
         panels.append(("class", "Outside database's grade", "GEIPAN A–D where imported.", lambda r: r["cls"], None,
                        None))
+    by_coll: dict[str, list[dict]] = {}
+    for r in rows:
+        by_coll.setdefault(r["coll"], []).append(r)
     rates = []
     for key, title, note, fn, order, top in panels:
         pooled = _rate_rows(rows, fn, order, top=top)
@@ -869,8 +1114,7 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
         within = []
         if key != "collection":
             for c in colls:
-                sub = [r for r in rows if r["coll"] == c]
-                rr = _rate_rows(sub, fn, order, top=top)
+                rr = _rate_rows(by_coll.get(c, []), fn, order, top=top)
                 if rr:
                     within.append({"coll": c, "rows": rr})
         rates.append({"key": key, "title": title, "note": note, "rows": pooled, "within": within,
@@ -900,7 +1144,7 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
             "dow": {**_null_check([sum(1 for r in reports_view if r["dow"] == i) for i in range(7)]), "labels": DOW},
             "moon": {**_null_check([sum(1 for r in reports_view if r["moon8"] == i) for i in range(8)]),
                      "labels": MOON8},
-            "quality": quality(prepared, (extra or {}).get("review"))}
+            "quality": (extra or {}).get("_quality") or quality(prepared, (extra or {}).get("review"))}
     return {
         "mode": mode, "unit": unit, "n": len(rows), "in_collection": in_coll, "undated": undated_total,
         "dated": dated, "undated_in_view": len(rows) - dated, "year_filter": y0 is not None or y1 is not None,
@@ -912,6 +1156,11 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
         "compositions": comps, "rates": rates, "small_n": SMALL_N, "fade_n": FADE_N,
         "colors": {**COLOR_ORDER, "kind": kind_order, "objects": OBJECT_ORDER, "duration": DURATION_ORDER},
         "eda": _eda(rows, unit), "more": more,
+        "sankey": sankey(rows, stages or list(SANKEY_DEFAULT), missing, colls),
+        "coverage": coverage(rows, colls),
+        "reference": [r for r in (extra or {}).get("reference", []) if (y0 is None or r["year"] >= y0)
+                      and (y1 is None or r["year"] <= y1)],
+        "coll_notes": {c: coll_note(c) for c in colls if coll_note(c)},
     }
 
 
@@ -941,6 +1190,10 @@ p { margin: 0; color: var(--ink-2); max-width: 78ch } .sub { font-size: 13px; co
 .seg label { padding: 3px 10px; cursor: pointer; font-size: 13px } .seg input { position: absolute; opacity: 0; pointer-events: none }
 .seg label:has(input:checked) { background: var(--accent); color: var(--paper) }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
+.flowctl { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 4px 0 8px; font-size: 13px }
+#flow svg .band { fill-opacity: .42; transition: fill-opacity .12s } #flow svg .mk:hover .band, #flow svg .mk:focus .band { fill-opacity: .78 }
+#flow svg .mk:focus { outline: none } #flow svg .mk:focus rect.node, #flow svg .mk:focus .band { stroke: var(--ink); stroke-width: 1.5 }
+#flow svg text { font-size: 11px; fill: var(--ink) } #flow svg text.st { font-weight: 600; fill: var(--ink-2) }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px }
 .tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
 .tile .l { font-size: 13px; color: var(--ink-2) } .tile .v { font-size: 26px; font-weight: 600; line-height: 1.2 }
@@ -1021,8 +1274,10 @@ td a { color: var(--accent) }
     <div class="card"><h3 id="vol-h">Reports per decade</h3><div class="excl" id="vol-sub"></div>
       <div class="legend" id="vol-leg"></div><div id="vol"></div>
       <details><summary>Table, with links to the atlas</summary><div id="vol-t"></div></details></div>
+    <div class="card"><h3>Which source covers which years</h3><div class="excl" id="cov-sub"></div><div id="cov"></div></div>
     <div class="card"><h3>Waves: years far above their neighbours</h3><div class="excl" id="wave-sub"></div>
       <div class="legend" id="wave-leg"></div><div id="wave"></div>
+      <details id="ref-d" hidden><summary>Yearly totals reported elsewhere (the diamonds)</summary><div class="sub" id="ref-sub"></div><div id="ref-t" style="overflow-x:auto"></div></details>
       <details open><summary>The waves, with where their reports come from</summary><div id="wave-t"></div></details></div>
     <div class="grid2">
       <div class="card"><h3>Month of the year</h3><div class="excl" id="mon-sub"></div><div id="mon"></div>
@@ -1054,6 +1309,17 @@ td a { color: var(--accent) }
     <div class="grid2" id="comps-what"></div>
 
     <h2>How do outcomes vary?</h2>
+    <div class="card" id="flow-card"><h3>How reports flow</h3>
+      <p class="sub" id="flow-how">Read left to right: each band is the reports that share both values, and its width is how
+        many. Pick the stages to follow; click a band or a box to see those reports on the atlas.</p>
+      <div class="flowctl" role="group" aria-label="Stages of the flow chart">
+        <label>1 <select id="fs1" aria-label="first stage"></select></label>
+        <label>2 <select id="fs2" aria-label="second stage"></select></label>
+        <label>3 <select id="fs3" aria-label="third stage"></select></label>
+        <label>4 <select id="fs4" aria-label="fourth stage"></select></label>
+        <label><input type="checkbox" id="fsm" checked> include “not stated”</label></div>
+      <div class="excl" id="flow-sub"></div><div id="flow"></div><div class="legend" id="flow-leg"></div>
+      <details><summary>The flows as a table</summary><div id="flow-t" style="overflow-x:auto"></div></details></div>
     <div class="grid2" id="comps-out"></div>
     <h3 style="margin-top:8px">How unresolved rates vary</h3>
     <p class="sub">Share of reports with a stated outcome that are unresolved, with a 95% interval; the vertical line is
@@ -1075,6 +1341,7 @@ td a { color: var(--accent) }
         <div class="sub">Reports per incident</div><div id="rep"></div><div class="sub">Documents per incident</div><div id="repd"></div></div>
       <div class="card"><h3>The most retold incidents</h3><div class="excl" id="top-sub"></div><div id="top-t"></div></div>
     </div>
+    <div class="card"><h3>Source coverage</h3><div class="excl" id="covt-sub"></div><div id="cov-t" style="overflow-x:auto"></div></div>
     <div class="card"><h3>Data quality by collection</h3><div class="excl" id="q-sub"></div><div id="q-t" style="overflow-x:auto"></div></div>
   </div>
 </main>
@@ -1193,7 +1460,7 @@ function vbars(node, labels, values, opts) {
 function yearBars(node, series, opts) {
   node.innerHTML = "";
   if (!series.length) { node.innerHTML = `<div class="sub">No dated ${unit()} in view.</div>`; return; }
-  const W = 1100, H = 130, L = 46, R = 6, TOP = 12, B = 20;
+  const W = 1100, H = 130, L = 46, R = (opts.refs || []).length ? 44 : 6, TOP = 12, B = 20;
   const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + B}`, role: "group", "aria-label": opts.label}, node);
   const ax = axis(Math.max(1, ...series.map(r => r.n))), y = v => TOP + H - v / ax.top * H;
   for (let t = 0; t <= ax.top + 1e-9; t += ax.step) { el("line", {x1: L, x2: W - R, y1: y(t), y2: y(t), class: t ? "gridl" : "axis"}, svg);
@@ -1210,6 +1477,21 @@ function yearBars(node, series, opts) {
   });
   el("path", {d: series.map((r, i) => `${i ? "L" : "M"}${L + band * i + band / 2},${y(r.expected)}`).join(""), fill: "none",
               stroke: "var(--text-2)", "stroke-width": 1.2}, svg);
+  const refs = opts.refs || [];
+  if (refs.length) {                       // totals reported elsewhere: hollow diamonds on their own axis (right)
+    const srcs = [...new Set(refs.map(r => r.source))], rax = axis(Math.max(1, ...refs.map(r => r.count))),
+          ry = v => TOP + H - v / rax.top * H, first = series[0].year;
+    for (let t = rax.step; t <= rax.top + 1e-9; t += rax.step)
+      el("text", {x: W - R + 2, y: ry(t) + 4, "text-anchor": "start", fill: "var(--muted)"}, svg).textContent = tickFmt(t);
+    refs.forEach(r => {
+      const i = r.year - first, cx = L + band * i + band / 2, cy = ry(r.count), c = `var(--s${(srcs.indexOf(r.source) + 3) % 8 + 1})`;
+      const g = mark(svg, `<b>${esc(r.source)}</b> · ${r.year}: ${fmt(r.count)}${r.kind ? " " + esc(r.kind) : ""}` +
+        (r.scope ? `<br>${esc(r.scope)}` : "") + (r.note ? `<br>${esc(r.note)}` : "") +
+        `<br><span style="color:var(--muted)">a reported total, not rows in this library${r.url ? " · link in the table below" : ""}</span>`,
+        `${r.source} reported ${fmt(r.count)} for ${r.year}`, null);
+      el("path", {d: `M${cx},${cy - 6}L${cx + 6},${cy}L${cx},${cy + 6}L${cx - 6},${cy}Z`, fill: "var(--surface)", stroke: c, "stroke-width": 2}, g);
+    });
+  }
 }
 
 function nullCheck(nodeId, data, labels, long, what) {
@@ -1305,7 +1587,8 @@ function render(d) {
   $("#scope").innerHTML = `UFO sighting reports extracted from the documents in ${COLLS.length} collection(s) (${COLLS.map(esc).join(", ")}). ` +
     (inc ? `Each incident is counted once: ${fmt(d.reports_total)} reports grouped by date and place into ${fmt(d.n)} incidents.`
          : `A report is one account in one document; one incident can be reported several times.`) +
-    ` Charts show when reports are dated, what they describe, and how outcomes vary.`;
+    ` Charts show when reports are dated, what they describe, and how outcomes vary.` +
+    Object.entries(d.coll_notes || {}).filter(([, n]) => n.includes("self-reported")).map(([c, n]) => ` ${c}: ${n}; pooled totals include it, so compare collections before pooling.`).join("");
   const undatedOut = d.year_filter ? d.undated : d.undated_in_view;
   $("#tiles").innerHTML = [
     [`${Unit()} in view`, fmt(d.n), d.year_filter ? `${fmt(d.undated)} undated left out by the year filter`
@@ -1330,7 +1613,9 @@ function render(d) {
   $("#vol-sub").textContent = `${fmt(d.dated)} dated ${unit()} shown · ${fmt(undatedOut)} undated excluded` +
     (d.year_filter ? " (by the year filter)" : ` (${share(undatedOut, d.n)} of the ${unit()} in view)`) +
     (d.decades.length && d.decades[0].startsWith("before") ? ". Everything before 1940 is one column." : ".");
+  if (d.coverage.caption) $("#vol-sub").textContent += " " + d.coverage.caption;
   stacked($("#vol"), d.decades, d.volume, colls, collColor, {label: unit() + " per decade by collection", w: 1100, h: 150, wide: true});
+  drawCoverage(d);
   $("#vol-t").innerHTML = table(["decade", ...colls, "total", "share of dated", "atlas"], d.volume.map(r =>
     [r.decade, ...colls.map(c => fmt(r.by[c] || 0)), fmt(r.n), share(r.n, d.dated, 1),
      atlasLink(`${r.decade}: ${fmt(r.n)} ${unit()} — view in atlas`, {d: r.decade})]));
@@ -1388,14 +1673,135 @@ function render(d) {
   for (const p of d.rates) ratePanel(rates, p, u.rate, within, collRate);
 }
 
+// ---- which source covers which years: one band per collection, darker where it has more reports per year
+function drawCoverage(d) {
+  const cv = d.coverage, node = $("#cov"); node.innerHTML = "";
+  const rows = cv.rows.filter(r => r.first != null);
+  const noDate = cv.rows.filter(r => r.first == null);
+  $("#cov-sub").textContent = rows.length ? `Each band spans the years a collection has dated ${unit()}; the darker a year, the more ${unit()} it has ` +
+    `(relative to that collection's busiest year). Labels give the full range, the years holding the middle 90% of its dated ${unit()}, and the total.` +
+    (noDate.length ? ` No dated ${unit()}: ${noDate.map(r => r.coll).join(", ")}.` : "") + (cv.caption ? " " + cv.caption : "") : `No dated ${unit()} in view.`;
+  const tbl = cv.rows.map(r => [r.coll, r.first != null ? `${r.first}–${r.last}` : "–", r.core ? `${r.core[0]}–${r.core[1]}` : "–",
+    fmt(r.dated), fmt(r.undated), r.peak ?? "–", r.note || ""]);
+  $("#covt-sub").textContent = `Where each collection's ${unit()} fall in time, over the filters above. Counts per year rise and fall with what each source collected, so read the timelines with these ranges in mind.`;
+  $("#cov-t").innerHTML = table(["collection", "years", "middle 90%", "dated", "undated", "busiest year", "about the source"], tbl);
+  if (!rows.length) return;
+  const W = 1100, L = 300, R = 10, rowH = 24, TOP = 6, y0 = cv.from, y1 = cv.to, span = Math.max(1, y1 - y0 + 1);
+  const H = TOP + rows.length * rowH + 22, x = y => L + (y - y0) / span * (W - L - R), bw = Math.max(1, (W - L - R) / span);
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `years covered by each collection, ${y0}–${y1}`}, node);
+  rows.forEach((r, i) => {
+    const top = TOP + i * rowH, max = Math.max(...Object.values(r.years));
+    const html = `<b>${esc(r.coll)}</b><br>${r.first}–${r.last} · middle 90% ${r.core[0]}–${r.core[1]}<br>${fmt(r.dated)} dated ${unit()}` +
+      (r.undated ? ` · ${fmt(r.undated)} undated` : "") + `<br>busiest year ${r.peak} (${fmt(r.years[r.peak])})` + (r.note ? `<br>${esc(r.note)}` : "");
+    const g = mark(svg, html, `${r.coll}: ${r.first} to ${r.last}, ${fmt(r.dated)} dated ${unit()}`, () => atlasHref({c: r.coll}));
+    el("rect", {class: "hit", x: 0, y: top, width: W, height: rowH - 2}, g);
+    el("rect", {x: x(r.first), y: top + 4, width: Math.max(1, x(r.last + 1) - x(r.first)), height: rowH - 10, fill: "none",
+                stroke: collColor(r.coll), "stroke-opacity": .5}, g);
+    for (const [yy, v] of Object.entries(r.years)) el("rect", {x: x(+yy), y: top + 4, width: bw, height: rowH - 10,
+      fill: collColor(r.coll), "fill-opacity": (0.15 + 0.85 * Math.sqrt(v / max)).toFixed(2)}, g);
+    const t = el("text", {x: L - 8, y: top + rowH / 2 + 3, "text-anchor": "end"}, g);
+    t.textContent = `${r.coll.length > 30 ? r.coll.slice(0, 29) + "…" : r.coll} ${r.first}–${r.last} · ${fmt(r.dated)}`;
+  });
+  const step = span > 120 ? 20 : span > 60 ? 10 : 5;
+  for (let yy = Math.ceil(y0 / step) * step; yy <= y1; yy += step) {
+    el("line", {x1: x(yy), x2: x(yy), y1: TOP, y2: H - 18, class: "gridl"}, svg);
+    el("text", {x: x(yy), y: H - 6, "text-anchor": "middle"}, svg).textContent = yy; }
+}
+
+// ---- flow chart: a small Sankey layout (columns = stages; boxes stacked; bands as curved ribbons)
+const FLOW_COLOR = {collection: v => collColor(v), sensors: v => catColor("evidence")(v), outcome: v => catColor("outcome")(v),
+  shape: v => catColor("shape")(v), explanation: v => catColor("explanation")(v), kind: v => catColor("kind")(v)};
+function flowColor(stage, v, decades) {
+  if (v === "not stated") return "var(--small)"; if (v === "other") return "var(--other)";
+  if (stage === "decade") { const i = decades.indexOf(v), f = decades.length > 1 ? i / (decades.length - 1) : 0;
+    return `color-mix(in srgb, var(--s1) ${Math.round(100 - f * 100)}%, var(--s7))`; }
+  return (FLOW_COLOR[stage] || (() => "var(--s1)"))(v); }
+function drawFlow(d) {
+  const S = d.sankey, node = $("#flow"); node.innerHTML = ""; $("#flow-t").innerHTML = ""; $("#flow-leg").innerHTML = "";
+  const st = S.stages, U = unit();
+  const folded = st.filter(x => S.folded[x.key] > 0).map(x => `${x.title.toLowerCase()} (${fmt(S.folded[x.key])} more values)`);
+  const bb = st.some(x => x.key === "outcome") && S.nodes.some(n => n.stage === 0 && n.label === "Project Blue Book index") ;
+  $("#flow-sub").textContent = `${fmt(S.total)} ${U} shown` +
+    (S.missing ? (S.missing_shown ? ` · “not stated” boxes (grey) hold the ${U} that don't give a value, so every stage adds up to the same total` : "")
+               : ` · ${fmt(S.excluded)} excluded because at least one stage is not stated`) +
+    (folded.length ? ` · beyond the ${S.top} largest values per stage the rest are grouped as “other”: ${folded.join(", ")}` : "") +
+    (d.mode === "incidents" ? ` · each incident counted once, with the values of its first report that states each field (and the incident's own outcome when it has one)` : "") +
+    (bb ? ` · Project Blue Book index outcomes stay “not stated” until its verdicts are read` : "") +
+    S.nodes.filter(n => st[n.stage].key === "collection" && ((D.coll_notes || {})[n.label] || "").includes("self-reported"))
+      .map(n => ` · ${n.label} is self-reported and not investigated`).join("") + ".";
+  if (!S.total) { node.innerHTML = `<p class="sub">Nothing to show with these filters.</p>`; return; }
+  const decs = S.nodes.filter(n => st[n.stage].key === "decade" && n.label !== "other" && n.label !== "not stated").map(n => n.label);
+  const W = 960, cols = st.length, nw = 14, gap = 6, labW = 150;
+  const perCol = st.map((_, i) => S.nodes.filter(n => n.stage === i));
+  const H = Math.max(260, Math.min(620, 22 * Math.max(...perCol.map(c => c.length)) + 60));
+  const top = 22, inner = H - top - 8;
+  const k = Math.min(...perCol.map(c => (inner - gap * (c.length - 1)) / S.total));
+  const x = i => labW / 2 + i * ((W - labW - nw) / Math.max(1, cols - 1));
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `flow of ${U}: ` + st.map(s => s.title).join(" → ")}, node);
+  st.forEach((s, i) => { const t = el("text", {x: x(i) + nw / 2, y: 12, "text-anchor": i === 0 ? "start" : i === cols - 1 ? "end" : "middle", class: "st"}, svg);
+    if (i === 0) t.setAttribute("x", x(i)); if (i === cols - 1) t.setAttribute("x", x(i) + nw); t.textContent = s.title; });
+  perCol.forEach((c, i) => { let y = top; c.forEach(n => { n.x = x(i); n.y = y; n.h = Math.max(1, n.n * k); n.out = n.y; n.in = n.y; y += n.h + gap; }); });
+  const N = S.nodes, oc = st.findIndex(s => s.key === "outcome");
+  const ord = l => (S.by_outcome ? (D.colors.outcome || []).indexOf(l.outcome) : 0);
+  const links = S.links.map(l => ({...l, s: N[l.source], t: N[l.target]}));
+  // stack bands within each box: outgoing by target position then outcome; incoming by source position then outcome
+  links.slice().sort((a, b) => a.t.y - b.t.y || ord(a) - ord(b)).forEach(l => { l.y0 = l.s.out; l.s.out += l.n * k; });
+  links.slice().sort((a, b) => a.s.y - b.s.y || ord(a) - ord(b)).forEach(l => { l.y1 = l.t.in; l.t.in += l.n * k; });
+  const bandColor = l => S.by_outcome ? flowColor("outcome", l.outcome, decs) : flowColor(st[l.s.stage].key, l.s.label, decs);
+  const href = conds => () => atlasHref({sk: st.map(s => s.key).join(","), sm: S.missing ? "1" : "0",
+    ...Object.fromEntries(conds.flatMap(([k, v], i) => [["s" + (i + 1), k], ["v" + (i + 1), v]]))});
+  const bands = el("g", {}, svg);
+  links.forEach(l => {
+    const h = l.n * k, x0 = l.s.x + nw, x1 = l.t.x, xm = (x0 + x1) / 2;
+    const sk = st[l.s.stage].key, tk = st[l.t.stage].key;
+    const conds = [[sk, l.s.label], [tk, l.t.label]];
+    if (S.by_outcome && sk !== "outcome" && tk !== "outcome") conds.push(["outcome", l.outcome]);
+    const what = `${l.s.label} → ${l.t.label}` + (S.by_outcome && sk !== "outcome" && tk !== "outcome" ? ` (outcome: ${l.outcome})` : "");
+    const g = mark(bands, `<b>${esc(what)}</b><br>${fmt(l.n)} ${U} · ${share(l.n, S.total, 1)} of ${fmt(S.total)} · ${share(l.n, l.s.n, 1)} of “${esc(l.s.label)}” (${fmt(l.s.n)})`,
+      `${what}: ${fmt(l.n)} ${U}`, href(conds));
+    el("path", {class: "band", fill: bandColor(l), d: `M${x0},${l.y0}C${xm},${l.y0} ${xm},${l.y1} ${x1},${l.y1}V${l.y1 + h}C${xm},${l.y1 + h} ${xm},${l.y0 + h} ${x0},${l.y0 + h}Z`}, g);
+  });
+  const boxes = el("g", {}, svg);
+  N.forEach(n => { const key = st[n.stage].key;
+    const g = mark(boxes, `<b>${esc(st[n.stage].title)}: ${esc(n.label)}</b><br>${fmt(n.n)} ${U} · ${share(n.n, S.total, 1)} of ${fmt(S.total)}`,
+      `${st[n.stage].title} ${n.label}: ${fmt(n.n)} ${U}`, href([[key, n.label]]));
+    el("rect", {class: "node", x: n.x, y: n.y, width: nw, height: n.h, rx: 2, fill: flowColor(key, n.label, decs)}, g);
+    if (n.h >= 9) { const right = n.stage < cols - 1;
+      const t = el("text", {x: right ? n.x + nw + 5 : n.x - 5, y: n.y + n.h / 2 + 4, "text-anchor": right ? "start" : "end"}, g);
+      t.textContent = `${n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label} · ${fmt(n.n)}`; } });
+  // legend: what the band colours mean
+  if (S.by_outcome) legend($("#flow-leg"), [...(D.colors.outcome || []).filter(o => links.some(l => l.outcome === o)).map(o => [flowColor("outcome", o, decs), o]),
+      ...(links.some(l => l.outcome === "not stated") ? [["var(--small)", "not stated"]] : [])]);
+  $("#flow-leg").insertAdjacentHTML("afterbegin", `<span style="color:var(--muted)">${S.by_outcome ? "Bands are coloured by outcome:" : "Bands take the colour of the box they leave:"}</span>`);
+  $("#flow-t").innerHTML = table(["from", "to", ...(S.by_outcome ? ["outcome"] : []), U, "share", "atlas"], links.map(l => {
+    const sk = st[l.s.stage].key, tk = st[l.t.stage].key, conds = [[sk, l.s.label], [tk, l.t.label]];
+    const extra = S.by_outcome && sk !== "outcome" && tk !== "outcome"; if (extra) conds.push(["outcome", l.outcome]);
+    return [`${st[l.s.stage].title}: ${l.s.label}`, `${st[l.t.stage].title}: ${l.t.label}`, ...(S.by_outcome ? [extra ? l.outcome : "–"] : []),
+      fmt(l.n), share(l.n, S.total, 1), {html: `<a href="${esc(href(conds)())}">${esc(`${l.s.label} → ${l.t.label}: ${fmt(l.n)} ${U} — view in atlas`)}</a>`}]; }));
+}
+
 function renderMore(d) {
+  drawFlow(d);
   const m = d.more;
   // waves
   const wv = m.waves, ws = wv.waves;
   $("#wave-sub").textContent = `${fmt(wv.dated)} ${unit()} dated 1900 or later, one bar per year; the line is each year's baseline. ` +
     `${ws.length} wave year(s) marked. A wave can be a real flap or a year the sources happen to document well — see where its reports come from.`;
   legend($("#wave-leg"), [["var(--s2)", "wave year"], ["var(--s1)", "other years"]]);
-  yearBars($("#wave"), wv.series, {label: unit() + " per year, waves highlighted"});
+  const refs = (d.reference || []).filter(r => wv.series.length && r.year >= wv.series[0].year && r.year <= wv.series[wv.series.length - 1].year);
+  if (d.coverage.caption) $("#wave-sub").textContent += " " + d.coverage.caption;
+  yearBars($("#wave"), wv.series, {label: unit() + " per year, waves highlighted", refs});
+  const srcs = [...new Set(refs.map(r => r.source))];
+  if (refs.length) legend($("#wave-leg"), [["var(--s2)", "wave year"], ["var(--s1)", "other years"],
+    ...srcs.map((s, i) => [`var(--s${(i + 3) % 8 + 1})`, `◇ ${s} (reported total, right axis)`])]);
+  $("#ref-d").hidden = !(d.reference || []).length;
+  if ((d.reference || []).length) {
+    $("#ref-sub").textContent = `Totals as published by each source, for the period it states. These are reported figures, not rows in this library, ` +
+      `and they count different things (reports received, cases opened, cases resolved) over different areas, so compare their shape, not their size, with the bars.` +
+      (refs.length < d.reference.length ? ` ${fmt(d.reference.length - refs.length)} figure(s) fall outside the years shown.` : "");
+    $("#ref-t").innerHTML = table(["source", "year", "count", "what is counted", "scope", "note", "link"], d.reference.map(r =>
+      [r.source, String(r.year), fmt(r.count), r.kind || "–", r.scope || "–", r.note || "", r.url ? {html: `<a href="${esc(r.url)}" rel="noreferrer" target="_blank">source</a>`} : "–"]));
+  }
   $("#wave-t").innerHTML = ws.length ? table(["year", unit(), "baseline", "reports", "incidents", "top countries", "top collections", "atlas"], ws.map(w =>
     [String(w.year), fmt(w.n), fmt(w.expected), fmt(w.reports), fmt(w.incidents),
      w.countries.map(c => `${c.label} ${fmt(c.n)}`).join(", ") + (w.with_country < w.n ? ` (${fmt(w.n - w.with_country)} no country)` : ""),
@@ -1487,8 +1893,15 @@ function renderMore(d) {
 
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 let timer, seq = 0;
+// flow chart stages (kept in the URL as sk=a,b,c and sm=0 when "not stated" is left out)
+const FLOW_DEFAULT = ["collection", "sensors", "outcome"];
+function flowStages() { const v = [1, 2, 3, 4].map(i => $("#fs" + i).value).filter(Boolean);
+  return [...new Set(v)]; }
+function flowParams() { const st = flowStages();
+  return {sk: st.join(",") === FLOW_DEFAULT.join(",") ? "" : st.join(","), sm: $("#fsm").checked ? "" : "0"}; }
 async function load() {
-  const params = {t: T, c: $("#coll").value, from: $("#y0").value.trim(), to: $("#y1").value.trim(), m: mode() === "incidents" ? "incidents" : ""};
+  const params = {t: T, c: $("#coll").value, from: $("#y0").value.trim(), to: $("#y1").value.trim(), m: mode() === "incidents" ? "incidents" : "",
+                  ...flowParams()};
   const mine = ++seq; $("#app").classList.add("loading"); $("#status").textContent = "counting…";
   try {
     const r = await fetch("/trends/data?" + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([k, v]) => v || k === "t"))));
@@ -1506,6 +1919,13 @@ document.querySelectorAll('input[name="within"]').forEach(r => r.onchange = () =
 $("#reset").onclick = () => { $("#coll").value = ""; $("#y0").value = ""; $("#y1").value = ""; document.querySelector('input[name="mode"][value="reports"]').checked = true; load(); };
 const qs = new URLSearchParams(location.search);
 $("#coll").value = qs.get("c") || ""; $("#y0").value = qs.get("from") || ""; $("#y1").value = qs.get("to") || "";
+{ const want = (qs.get("sk") || "").split(",").filter(Boolean); const st = want.length >= 2 ? want : FLOW_DEFAULT;
+  const OPTS = [["collection", "Collection"], ["decade", "Decade"], ["sensors", "Sensors"], ["kind", "Kind of witness"],
+                ["shape", "Shape"], ["outcome", "Outcome"], ["explanation", "Explanation given"]];
+  [1, 2, 3, 4].forEach(i => { const s = $("#fs" + i);
+    s.innerHTML = (i > 2 ? `<option value="">—</option>` : "") + OPTS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("");
+    s.value = st[i - 1] || ""; s.onchange = load; });
+  $("#fsm").checked = qs.get("sm") !== "0"; $("#fsm").onchange = load; }
 if (qs.get("m") === "incidents") document.querySelector('input[name="mode"][value="incidents"]').checked = true;
 addEventListener("scroll", hideTip, {passive: true});
 load();
@@ -1529,7 +1949,7 @@ def _year(v: str | None) -> int | None:
 def wants_filter(qp) -> bool:
     """True when an atlas URL carries a Trends selection."""
     return bool(qp.get("d") or (qp.get("k") in RATE_KEYS and qp.get("v")) or qp.get("c") or qp.get("from")
-                or qp.get("to") or qp.get("e") or qp.get("y"))
+                or qp.get("to") or qp.get("e") or qp.get("y") or qp.get("s1") in SANKEY_FIELDS)
 
 
 def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
@@ -1549,6 +1969,17 @@ def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
         rows = [r for r in rows if r["year"] is not None and (y0 is None or r["year"] >= y0)
                 and (y1 is None or r["year"] <= y1)]
         parts.append(f"years {y0 if y0 is not None else '…'}–{y1 if y1 is not None else '…'}")
+    conds = list(dict.fromkeys((qp.get(f"s{i}"), qp.get(f"v{i}")) for i in range(1, 5)
+                               if qp.get(f"s{i}") in SANKEY_FIELDS and qp.get(f"v{i}") is not None))
+    if conds:                                       # a band or node of the flow chart
+        stages = sankey_stages(qp.get("sk"))
+        missing = qp.get("sm") != "0"
+        keep = sankey_keep(rows, list(dict.fromkeys(stages + [st for st, _ in conds])))
+        if not missing:
+            rows = [r for r in rows if all(SANKEY_FIELDS[st][1](r) is not None for st in stages)]
+        for st, v in conds:
+            rows = [r for r in rows if sankey_value(r, st, keep, True) == v]
+            parts.append(f"{SANKEY_FIELDS[st][0]}: {v}")
     dec, key, val = qp.get("d", ""), qp.get("k", ""), qp.get("v", "")
     ev = qp.get("e", "")
     if ev.isdigit():
@@ -1585,7 +2016,8 @@ async def load_extra(repo) -> dict:
             "count(*) FILTER (WHERE s.review='fixed') AS fixed, count(*) FILTER (WHERE s.review='dropped') AS dropped "
             "FROM sightings s JOIN documents d ON d.id=s.document_id LEFT JOIN collections cl ON cl.id=d.collection_id "
             "GROUP BY 1")
-    return {"events": {r["id"]: dict(r) for r in ev}, "review": [dict(r) for r in rv]}
+        ref = await reference_counts(c)
+    return {"events": {r["id"]: dict(r) for r in ev}, "review": [dict(r) for r in rv], "reference": ref}
 
 
 async def atlas_filter(repo, qp) -> dict | None:
@@ -1593,23 +2025,40 @@ async def atlas_filter(repo, qp) -> dict | None:
     if not wants_filter(qp):
         return None
     ids, label = matching(await load(repo), qp)
-    return {"ids": ids, "label": label, "back": {k: qp.get(k) for k in ("c", "from", "to", "m") if qp.get(k)}}
+    return {"ids": ids, "label": label,
+            "back": {k: qp.get(k) for k in ("c", "from", "to", "m", "sk", "sm") if qp.get(k)}}
 
 
 def routes(env) -> list:
     from starlette.responses import HTMLResponse, JSONResponse
     from starlette.routing import Route
-    cache: dict = {"at": 0.0, "rows": None, "colls": None, "extra": None}
+    cache: dict = {"at": 0.0, "rows": None, "colls": None, "extra": None, "results": {}}
+
+    import asyncio
+
+    def default_view(prepared, colls, extra):
+        return aggregate(prepared, "", None, None, colls, "reports", extra, list(SANKEY_DEFAULT), True)
 
     async def rows():
         if cache["rows"] is None or time.monotonic() - cache["at"] > CACHE_SECONDS:
-            prepared = await load(await env.repo())
-            cache["extra"] = await load_extra(await env.repo())
-            counts: dict[str, int] = {}
+            repo = await env.repo()
+            async with repo.db.acquire() as c:
+                raw = [dict(x) for x in await c.fetch(SQL)]
+            prepared = await asyncio.to_thread(prepare, raw)      # the counting runs off the server's event loop
+            cache["extra"] = await load_extra(repo)
+            first_id: dict[str, int] = {}
             for x in prepared:
-                counts[x["coll"]] = counts.get(x["coll"], 0) + 1
-            cache.update(at=time.monotonic(), rows=prepared,
-                         colls=sorted(counts, key=lambda k: (-counts[k], k)))   # colour follows the collection
+                cid = x.get("coll_id")
+                first_id[x["coll"]] = min(first_id.get(x["coll"], 10 ** 9), cid if cid is not None else 10 ** 9)
+            # colour follows the collection's creation order, so adding a collection never recolours the others
+            cache.update(at=time.monotonic(), rows=prepared, colls=sorted(first_id, key=lambda k: (first_id[k], k)),
+                         results={})
+            # filter-independent parts, once per reload
+            cache["extra"]["_incidents"] = await asyncio.to_thread(incidents, prepared)
+            cache["extra"]["_quality"] = await asyncio.to_thread(quality, prepared, cache["extra"].get("review"))
+            # the default view, counted now so the first page load doesn't wait for it
+            key = ("", None, None, "reports", tuple(SANKEY_DEFAULT), True)
+            cache["results"][key] = await asyncio.to_thread(default_view, prepared, cache["colls"], cache["extra"])
         return cache["rows"], cache["colls"]
 
     async def trends(request):
@@ -1625,7 +2074,15 @@ def routes(env) -> list:
         qp = request.query_params
         prepared, colls = await rows()
         mode = "incidents" if qp.get("m") == "incidents" else "reports"
-        return JSONResponse(aggregate(prepared, qp.get("c", ""), _year(qp.get("from")), _year(qp.get("to")), colls,
-                                      mode, cache["extra"]), headers=env.headers)
+        args = (qp.get("c", ""), _year(qp.get("from")), _year(qp.get("to")), mode, tuple(sankey_stages(qp.get("sk"))),
+                qp.get("sm") != "0")
+        res = cache["results"].get(args)
+        if res is None:                              # the same filters again before the next reload: no recount
+            res = await asyncio.to_thread(aggregate, prepared, args[0], args[1], args[2], colls, mode, cache["extra"],
+                                          list(args[4]), args[5])
+            if len(cache["results"]) >= 64:
+                cache["results"].clear()
+            cache["results"][args] = res
+        return JSONResponse(res, headers=env.headers)
 
     return [Route("/trends", trends), Route("/trends/data", data)]

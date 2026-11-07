@@ -25,11 +25,16 @@ from pathlib import Path
 NO_HEADER = ["id", "name", "date", "code", "region", "province", "area", "place", "summary", "observation",
              "type", "category", "class", "class_date", "extra"]
 # header words -> our field (old open-data files use names like cas_AAAA, cas_zone_nom, cas_classification)
-HEADER_MAP = [(r"^id(_cas)?$|^cas_id$|numetude|^id$", "id"), (r"nom_dossier|^name$|^titre|^nom$", "name"),
-              (r"aaaa|annee|year", "year"), (r"^cas_mm$|mois|month", "month"), (r"^cas_jj$|jour|^day", "day"),
-              (r"^(cas_)?date(_obs|_observation)?$|^date$", "date"), (r"zone_nom|departement|province", "province"),
-              (r"zone_code|^code$", "code"), (r"region", "region"), (r"commune|lieu|place|ville", "place"),
-              (r"resume_web|resume|summary|synthese", "summary"), (r"classification|^class(e)?$", "class"),
+HEADER_MAP = [(r"^id(_cas)?$|^cas_id$|numetude|^id$|^id [ée]tude", "id"),
+              (r"nom_dossier|^name$|^titre|^nom$", "name"),
+              (r"aaaa|ann[ée]e|year", "year"), (r"^cas_mm$|mois|month", "month"), (r"^cas_jj$|jour|^day", "day"),
+              (r"^(cas_)?date(_obs|_observation)?$|^date$|^date d.observation", "date"),
+              (r"^code d[ée]partement|zone_code|^code$", "code"),
+              (r"zone_nom|d[ée]partement|province", "province"),
+              (r"r[ée]gion", "region"), (r"commune|lieu|place|ville", "place"),
+              (r"resume_web|resume|summary|synthese|^d[ée]tails$", "summary"),
+              (r"classification|^class(e)?$", "class"), (r"^identification$", "identification"),
+              (r"^latitude$", "lat"), (r"^longitude$", "lon"),
               (r"date_maj|class_date|date_class", "class_date"), (r"temoignages_nb|nb_temoin", "witnesses_n")]
 OUTCOME = {"A": "resolved", "B": "resolved", "C": "insufficient data", "D": "unresolved", "D1": "unresolved",
            "D2": "unresolved"}
@@ -70,6 +75,13 @@ def read_cases(path: Path) -> tuple[list[dict], dict]:
 
 
 def _date(c: dict) -> str | None:
+    raw = (c.get("date") or "").strip()           # the export's own observation date beats a bare year
+    full = re.match(r"(\d{4})-(\d{2})-(\d{2})", raw)
+    if full and full.group(2) != "00":
+        return full.group(0) if full.group(3) != "00" else full.group(0)[:7]
+    dmy = re.match(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})$", raw)
+    if dmy and int(dmy.group(2)):
+        return f"{dmy.group(3)}-{int(dmy.group(2)):02d}" + (f"-{int(dmy.group(1)):02d}" if int(dmy.group(1)) else "")
     y, m, d = c.get("year"), c.get("month"), c.get("day")
     if y and re.fullmatch(r"\d{4}", y):
         if m and m.isdigit() and int(m) and d and d.isdigit() and int(d):
@@ -101,8 +113,23 @@ def to_sighting(c: dict) -> dict:
     name = c.get("name") or ""
     place = c.get("place") or (re.sub(r"\s*\(\d+\)\s*", " ", name).split(" ")[0] if name and not c.get("place")
                                else "")
+    def num(v):
+        try:
+            x = float(str(v).replace(",", "."))
+            return x if x else None
+        except (TypeError, ValueError):
+            return None
+    lat, lon = num(c.get("lat")), num(c.get("lon"))
+    abroad = name.startswith("[AERO]") or bool(re.search(r"[A-Z]{2}\.\d", c.get("code") or ""))
+    if place.startswith("["):                     # "[AERO] de X vers Y": an in-flight report, no single place
+        place = ""
+    ident = re.sub(r"\s+", " ", c.get("identification") or "").strip()
     return {"case_ref": f"GEIPAN {c.get('id') or name}".strip(), "date": date, "year": _year(date),
-            "location": place or None, "region": c.get("province") or c.get("region") or None, "country": "France",
+            "lat": lat if lat is not None and -90 <= lat <= 90 else None,
+            "lon": lon if lon is not None and -180 <= lon <= 180 else None,
+            "explanation": ident[:200] or None,
+            "location": place or None, "region": c.get("province") or c.get("region") or None,
+            "country": None if abroad else "France",
             "summary": summary[:600], "quote": summary[:400], "outcome": OUTCOME.get(cls or "", None),
             "source_class": cls, "witnesses": (f"{c['witnesses_n']} witness(es)" if c.get("witnesses_n") else None)}
 
@@ -170,10 +197,13 @@ async def import_geipan(repo, path: Path, collection: str = "GEIPAN", progress=N
                 await conn.execute("INSERT INTO doc_pages(document_id,idx,label,text) VALUES($1,0,'1',$2)", doc, text)
                 await conn.execute(
                     "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,location,region,country,witnesses,"
-                    "outcome,summary,quote,quote_located,model,source_class) VALUES($1,0,$2,$3,$4,$5,$6,$7,$8,$9,$10,"
-                    "$11,$12,'geipan csv',$13)", doc, s["case_ref"], s["date"], s["year"], s["location"], s["region"],
+                    "outcome,summary,quote,quote_located,model,source_class,explanation,lat,lon,geo_label,"
+                    "geo_precision,geo_source) VALUES($1,0,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'geipan csv',$13,$14,"
+                    "$15,$16,$17,$18,$19)", doc, s["case_ref"], s["date"], s["year"], s["location"], s["region"],
                     s["country"], s["witnesses"], s["outcome"], s["summary"] or title, s["quote"],
-                    bool(s["quote"]), s["source_class"])
+                    bool(s["quote"]), s["source_class"], s["explanation"], s["lat"], s["lon"],
+                    s["location"] if s["lat"] is not None else None, "place" if s["lat"] is not None else None,
+                    "geipan" if s["lat"] is not None else None)
         batch.append((doc, text[:4000]))
         if len(batch) >= 32:
             await flush()

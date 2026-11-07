@@ -36,6 +36,13 @@ TABLES = {
     "geocache": "place-name lookups and what they resolved to",
     "feeds": "watched source pages",
     "feed_links": "links each feed has seen",
+    "graph_reviews": "model decisions on near-duplicate entity pairs",
+    "rss_feeds": "news feeds subscribed to",
+    "rss_items": "news items: title, link, summary, relevance score and reason",
+    "rss_item_entities": "which graph entities each news item names",
+    "news_watch": "watchlist terms (and the entity each points to)",
+    "news_watch_hits": "news items that matched a watch term",
+    "reference_counts": "official yearly totals (AARO, ODNI, national surveys) with their citations",
 }
 CHAT_TABLES = {"conversations": "chat conversations", "messages": "chat messages, reasoning and tool steps",
                "llm_usage": "model calls: tokens, latency, cost"}

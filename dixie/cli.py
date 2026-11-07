@@ -12,7 +12,8 @@
   dixie geocode [-c NAME] [--redo]                        place names -> coordinates (OpenStreetMap, cached)
   dixie skycheck [-c NAME] [--redo] [--only fireball,balloon,weather]   sky, launches, fireballs, balloons, weather
   dixie events [--show N] [--cross]                       group sightings into events · list the best-corroborated
-  dixie catalog bluebook|geipan [FILE] [--dry-run]       import a case catalogue (Blue Book index, GEIPAN CSV)
+  dixie catalog bluebook|geipan|nuforc [FILE] [--dry-run] import a case catalogue (Blue Book, GEIPAN CSV, NUFORC)
+  dixie refcounts [--list]                                official yearly report totals (AARO, ODNI, Canada…)
   dixie geipan FILE.csv [--apply]                         import GEIPAN's case file (preview without --apply)
   dixie atlas [--out FILE.html]                           the sightings map and timeline page
   dixie web [--lan] [--port N]                            serve the analysis web UI until Ctrl-C
@@ -35,7 +36,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = ("import", "fetch", "research", "books", "graph", "sightings", "graph-clean", "geocode", "skycheck",
-            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog")
+            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts")
 
 
 async def _env(profile_name: str | None):
@@ -402,16 +403,23 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
                                                           "sharing a place name) and join confirmed ones")
     p.add_argument("--max-pairs", type=int, default=1500)
     p = sub.add_parser("catalog", help="import a case catalogue: bluebook (Project Blue Book index from the "
-                                       "Internet Archive) or geipan FILE.csv (downloaded from cnes-geipan.fr)")
-    p.add_argument("source", choices=["bluebook", "geipan"])
-    p.add_argument("file", nargs="?", help="geipan: the CSV; bluebook: a folder of saved listing pages (optional)")
+                                       "Internet Archive), geipan FILE.csv (downloaded from cnes-geipan.fr) or "
+                                       "nuforc (NUFORC reports as cleaned for TidyTuesday 2023)")
+    p.add_argument("source", choices=["bluebook", "geipan", "nuforc"])
+    p.add_argument("file", nargs="?", help="geipan: the CSV; bluebook: a folder of saved listing pages (optional); "
+                                          "nuforc: a folder holding ufo_sightings.csv and places.csv (optional)")
     p.add_argument("--dry-run", action="store_true", help="read and show what would be imported; change nothing")
-    p.add_argument("--no-embed", action="store_true", help="bluebook: skip search embeddings for the index pages")
+    p.add_argument("--no-embed", action="store_true", help="bluebook, nuforc: skip search embeddings for the index pages")
     p.add_argument("--verdicts", action="store_true", help="bluebook: read each case's Air Force verdict from its "
                                                          "record card (ranged downloads + vision model); resumable")
     p.add_argument("--limit", type=int, help="--verdicts: at most this many cases this run")
     p.add_argument("--concurrency", type=int, default=3, help="--verdicts: cases at a time (default 3)")
     p.add_argument("--redo", action="store_true", help="--verdicts: read cases again even if cached")
+    p.add_argument("--in-order", action="store_true", help="--verdicts with --limit: the first N cases by date "
+                                                          "instead of N spread over the years")
+    p = sub.add_parser("refcounts", help="load official and survey report totals (reference points, not rows) "
+                                         "from dixie/data/reference_counts.json")
+    p.add_argument("--list", action="store_true", help="show what's loaded instead of loading")
     p = sub.add_parser("geipan", help="import GEIPAN's 'All cases' CSV (downloaded from cnes-geipan.fr)")
     p.add_argument("file")
     p.add_argument("--apply", action="store_true", help="import it (without: show how the file was read)")
@@ -839,10 +847,24 @@ async def job_catalog(repo, rag, ws: Path, a, progress=_say, stop=None):
             await progress(geipan.preview(path))
             return None
         return await geipan.import_geipan(repo, path, progress=progress)
+    if a.source == "nuforc":
+        from . import catalog_nuforc as nf
+        folder = Path(a.file).expanduser() if a.file else ws / "catalogs" / "nuforc"
+        if not all((folder / f).exists() for f in nf.FILES):
+            await progress(f"downloading the TidyTuesday 2023 NUFORC files from GitHub into {folder}…")
+            await nf.download(folder)
+        rows = nf.read_reports(folder)
+        await progress(nf.describe(rows))
+        if a.dry_run:
+            return {"reports": len(rows)}
+        res = await nf.import_nuforc(repo, rows, embed=not a.no_embed, progress=progress)
+        await progress(f"imported {res['rows']} report(s) in {res['documents']} yearly document(s) into "
+                       f"'{res['collection']}' (places already geocoded; no outcome: NUFORC doesn't adjudicate).")
+        return res
     if a.verdicts:
         from . import bluebook_verdicts as bv
         res = await bv.read_verdicts(repo, ws, limit=a.limit, concurrency=a.concurrency, redo=a.redo,
-                                     progress=progress)
+                                     in_order=a.in_order, progress=progress)
         await progress(f"verdicts: {res['read']} read, {res['unreadable']} not legible, {res['failed']} failed of "
                        f"{res['asked']} · {res['bytes'] / 1e6:.1f} MB in {res['requests']} requests · "
                        f"{res['seconds'] / 60:.1f} min")
@@ -876,12 +898,23 @@ async def job_catalog(repo, rag, ws: Path, a, progress=_say, stop=None):
     return res
 
 
+async def job_refcounts(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import refcounts as rc
+    if not a.list:
+        n = await rc.load(repo)
+        await progress(f"{n} reference figure(s) loaded from {rc.DATA}")
+    rows = await rc.listing(repo)
+    await progress(rc.describe(rows, rc.read().get("not_included")))
+    return rows
+
+
 JOBS = {"import": job_import, "fetch": job_fetch, "research": job_research, "books": job_books, "graph": job_graph,
         "sightings": job_sightings, "graph-clean": job_graph_clean, "geocode": job_geocode,
         "skycheck": job_skycheck, "events": job_events, "geipan": job_geipan, "atlas": job_atlas,
         "web": job_web, "watch": job_watch, "export": job_export,
         "process": job_process, "graph-audit": job_graph_audit, "news": job_news,
-        "backup": job_backup, "catalog": job_catalog}
+        "backup": job_backup, "catalog": job_catalog,
+        "refcounts": job_refcounts}
 
 
 def main(argv: list[str]) -> int:

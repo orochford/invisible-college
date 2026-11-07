@@ -175,7 +175,11 @@ async def test_read_verdicts_resumable(dsn, monkeypatch, tmp_path):
 
         async def fake_vision(opts, prompt, images, max_tokens=900):
             calls.append(1)
-            return '{"card": true, "verdict": "Balloon", "confidence": "high", "note": ""}'
+            if len(calls) == 1:          # page 1: an ATIC 329 card with a handwritten note
+                return ('{"form": "ATIC 329", "box_verdict": "", "box_confidence": "low", "handwritten": '
+                        '"Balloon", "handwritten_confidence": "high", "note": ""}')
+            return ('{"form": "other", "box_verdict": "", "box_confidence": "low", "handwritten": "", '
+                    '"handwritten_confidence": "low", "note": ""}')
         monkeypatch.setattr(media, "vision", fake_vision)
         r = await bv.read_verdicts(repo, tmp_path)
         assert r["read"] == 1 and r["failed"] == 0 and r["bytes"] > 0
@@ -183,8 +187,98 @@ async def test_read_verdicts_resumable(dsn, monkeypatch, tmp_path):
             row = await c.fetchrow("SELECT outcome, explanation, summary FROM sightings WHERE case_ref='BB 7480923'")
         assert row["outcome"] == "resolved" and row["explanation"] == "balloon"
         assert 'Air Force verdict: "Balloon"' in row["summary"] and "not in the index" not in row["summary"]
-        assert (base / "verdicts" / "7480923.jpg").exists()
+        assert "handwritten note on Temporary ATIC Form 329" in row["summary"]
+        assert (base / "verdicts" / "7480923.jpg").exists() and (base / "verdicts" / "7480923-p2.jpg").exists()
         r2 = await bv.read_verdicts(repo, tmp_path)               # cached: nothing to do
-        assert r2["asked"] == 0 and len(calls) == 1
+        assert r2["asked"] == 0 and len(calls) == 2
     finally:
         await db.close()
+
+
+SIGHTINGS_CSV = """reported_date_time,reported_date_time_utc,posted_date,city,state,country_code,shape,reported_duration,duration_seconds,summary,has_images,day_part
+2022-08-29T06:03:00Z,2022-08-29T06:03:00Z,2022-09-09,Pinehurst,NC,US,NA,15 mins,900,"Saw multi color object, above horizon.",FALSE,night
+1999-07-04T00:00:00Z,1999-07-04T05:00:00Z,1999-07-10,Leeds,ENG,GB,Triangle,2 minutes,120,"Three lights
+in a triangle",FALSE,NA
+"""
+PLACES_CSV = """city,alternate_city_names,state,country,country_code,latitude,longitude,timezone,population,elevation_m
+Pinehurst,NA,NC,USA,US,35.19543,-79.46948,America/New_York,15752,160
+Leeds,NA,ENG,United Kingdom,GB,53.79648,-1.54785,Europe/London,455123,63
+"""
+
+
+def _nuforc_files(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ufo_sightings.csv").write_text(SIGHTINGS_CSV)
+    (folder / "places.csv").write_text(PLACES_CSV)
+    return folder
+
+
+def test_read_nuforc(tmp_path):
+    from dixie import catalog_nuforc as nf
+    rows = nf.read_reports(_nuforc_files(tmp_path / "nuforc"))
+    assert len(rows) == 2
+    a, b = rows
+    assert (a["date"], a["year"], a["time"], a["country"], a["shape"]) == ("2022-08-29", 2022, "06:03", "United States", None)
+    assert round(a["lat"], 3) == 35.195 and a["summary"].startswith("Saw multi color object, above")
+    assert b["time"] is None and b["shape"] == "triangle" and b["country"] == "United Kingdom"   # 00:00 = no time
+    assert "\n" in b["summary"] and "2 report(s)" in nf.describe(rows)
+
+
+async def test_import_nuforc_idempotent(dsn, monkeypatch, tmp_path):
+    from dixie import catalog_nuforc as nf
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        rows = nf.read_reports(_nuforc_files(tmp_path / "nuforc"))
+        r1 = await nf.import_nuforc(repo, rows, embed=False)
+        r2 = await nf.import_nuforc(repo, rows, embed=False)
+        assert r1["rows"] == r2["rows"] == 2 and r2["replaced_documents"] == r1["documents"] == 2
+        async with db.acquire() as c:
+            got = await c.fetch("SELECT s.year, s.time_of_day, s.geo_precision, s.geo_source, s.outcome, s.source_class, "
+                                "s.quote_located, d.collection_id FROM sightings s JOIN documents d ON d.id=s.document_id "
+                                "ORDER BY s.year")
+            coll = await c.fetchval("SELECT name FROM collections WHERE id=$1", got[0]["collection_id"])
+        assert len(got) == 2 and coll == nf.COLLECTION
+        assert got[0]["time_of_day"] is None and got[1]["time_of_day"] == "06:03"
+        assert all(g["geo_precision"] == "place" and g["geo_source"] == nf.GEO_SOURCE and g["outcome"] is None
+                   and g["source_class"] == nf.SOURCE_CLASS and g["quote_located"] for g in got)
+    finally:
+        await db.close()
+
+
+async def test_catalog_nuforc_command_offline(dsn, monkeypatch, tmp_path):
+    """With the files already present, the command reads them and never touches the network."""
+    from dixie import catalog_nuforc as nf
+    from dixie.cli import build_parser, job_catalog
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+
+    async def no_net(*a, **k):
+        raise AssertionError("should not download")
+    monkeypatch.setattr(nf, "download", no_net)
+    try:
+        folder = _nuforc_files(tmp_path / "catalogs" / "nuforc")
+        said = []
+
+        async def say(m):
+            said.append(m)
+        a = build_parser().parse_args(["catalog", "nuforc", str(folder), "--dry-run"])
+        assert (await job_catalog(repo, rag, tmp_path, a, say))["reports"] == 2
+        a = build_parser().parse_args(["catalog", "nuforc", "--no-embed"])
+        res = await job_catalog(repo, rag, tmp_path, a, say)
+        assert res["rows"] == 2 and any("no outcome" in m for m in said)
+    finally:
+        await db.close()
+
+
+
+def test_choose_prefers_conclusion_box():
+    from dixie import bluebook_verdicts as bv
+    atic = {"page": 1, "form": "ATIC 329", "box_verdict": "", "box_confidence": "", "handwritten": "Balloon",
+            "handwritten_confidence": "high", "note": ""}
+    card = {"page": 2, "form": "10073", "box_verdict": "Probably Balloon", "box_confidence": "high",
+            "handwritten": "", "handwritten_confidence": "", "note": ""}
+    c = bv.choose([atic, card])
+    assert c["verdict"] == "Probably Balloon" and c["page"] == 2 and "conclusion box" in c["method"]
+    c = bv.choose([atic])
+    assert c["verdict"] == "Balloon" and c["method"].startswith("handwritten note on Temporary ATIC Form 329")
+    vague = {**atic, "handwritten": "B?ll..", "handwritten_confidence": "low"}
+    assert bv.choose([vague])["verdict"] == ""

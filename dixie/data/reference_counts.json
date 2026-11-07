@@ -1,0 +1,402 @@
+{
+ "about": "Report totals from official and survey sources, as reference points (counts, not report rows). Every figure cites where it was read. Periods that aren't calendar years are stated in 'note'.",
+ "counts": [
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1989,
+   "count": 154,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1990,
+   "count": 254,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1991,
+   "count": 169,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1992,
+   "count": 223,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1993,
+   "count": 482,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1994,
+   "count": 189,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1995,
+   "count": 183,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1996,
+   "count": 258,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1997,
+   "count": 284,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1998,
+   "count": 195,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 1999,
+   "count": 259,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2000,
+   "count": 263,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2001,
+   "count": 375,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2002,
+   "count": 483,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2003,
+   "count": 673,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2004,
+   "count": 882,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2005,
+   "count": 769,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2006,
+   "count": 738,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2007,
+   "count": 836,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2008,
+   "count": 1004,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2009,
+   "count": 831,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2010,
+   "count": 968,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2011,
+   "count": 986,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2012,
+   "count": 1982,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2013,
+   "count": 1180,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2014,
+   "count": 1021,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2015,
+   "count": 1267,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2016,
+   "count": 1132,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2017,
+   "count": 1101,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2018,
+   "count": 937,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2019,
+   "count": 849,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2020,
+   "count": 1243,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2021,
+   "count": 722,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2022,
+   "count": 768,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2023,
+   "count": 570,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "Canadian UFO Survey (Ufology Research)",
+   "year": 2024,
+   "count": 1008,
+   "scope": "Canada",
+   "kind": "cases in the published database",
+   "url": "https://www.canadianuforeport.com/survey/data/TotalData2024.xlsx",
+   "note": "Rows with this YEAR in 'Total Data (1989-2024)' (TotalData2024.xlsx), linked from https://www.canadianuforeport.com/data.html. The survey gathers reports from Canadian researchers, agencies and online databases (including NUFORC), so it overlaps NUFORC for Canada.",
+   "retrieved_at": "2026-11-07"
+  },
+  {
+   "source": "AARO (testimony)",
+   "year": 2023,
+   "count": 650,
+   "scope": "US government reports",
+   "kind": "cumulative cases tracked",
+   "url": "https://www.govinfo.gov/content/pkg/CHRG-118shrg60390/html/CHRG-118shrg60390.htm",
+   "note": "Cumulative, not a yearly figure: Dr. Sean Kirkpatrick, AARO director, Senate Armed Services Subcommittee on Emerging Threats and Capabilities, 19 April 2023: \"As of this week we are tracking over--a total of 650 cases.\"",
+   "retrieved_at": "2026-11-07"
+  }
+ ],
+ "not_included": [
+  {
+   "source": "ODNI Preliminary Assessment (25 June 2021)",
+   "url": "https://www.dni.gov/files/ODNI/documents/assessments/Prelimary-Assessment-UAP-20210625.pdf",
+   "why": "dni.gov answers automated clients with HTTP 403; not read, so its figures are not entered"
+  },
+  {
+   "source": "ODNI 2022 Annual Report on UAP",
+   "url": "https://www.dni.gov/files/ODNI/documents/assessments/Unclassified-2022-Annual-Report-UAP.pdf",
+   "why": "dni.gov answers automated clients with HTTP 403"
+  },
+  {
+   "source": "FY2023 Consolidated Annual Report on UAP",
+   "url": "https://www.dni.gov/files/ODNI/documents/assessments/FY2023-Consolidated-Annual-Report-UAP-Oct2023.pdf",
+   "why": "dni.gov answers automated clients with HTTP 403"
+  },
+  {
+   "source": "FY2024 Consolidated Annual Report on UAP (AARO)",
+   "url": "https://www.aaro.mil/",
+   "why": "aaro.mil and defense.gov answer automated clients with HTTP 403; congress.gov's robots.txt disallows AI agents"
+  },
+  {
+   "source": "GEIPAN yearly totals",
+   "url": "https://www.cnes-geipan.fr/",
+   "why": "robots.txt disallows the case search and export; import the CSV with `catalog geipan FILE.csv` instead"
+  }
+ ]
+}

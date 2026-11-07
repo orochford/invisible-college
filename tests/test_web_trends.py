@@ -288,3 +288,172 @@ def test_context_checks():
     # an unread time with no date is not a clock time
     assert wt.sky_flags({"sky_basis": "time not read: 'late'; date only: checked at 22:00 local"})["basis"] == "date"
     assert "context" in wt.aggregate(rows)["more"]
+
+
+def test_sankey_flows():
+    from dixie import web_trends as wt
+    raw = [{"id": i, "year": y, "coll": c, "shape": sh, "sensors": sen, "witnesses": None, "witness_kind": None,
+            "outcome": o, "source_class": None, "light": None, "ndocs": None}
+           for i, (y, c, sh, sen, o) in enumerate([
+               (1952, "PURSUE", "disc", ["visual", "radar"], "unresolved"),
+               (1953, "PURSUE", "disc", ["visual"], "resolved"),
+               (1966, "books", "light", ["visual"], "unresolved"),
+               (1967, "books", None, [], None)], start=1)]
+    rows = wt.prepare(raw)
+    assert wt.sankey_stages("collection,outcome") == ["collection", "outcome"]
+    assert wt.sankey_stages("nonsense") == wt.SANKEY_DEFAULT and wt.sankey_stages("shape,shape") == wt.SANKEY_DEFAULT
+    assert len(wt.sankey_stages("collection,decade,shape,outcome,sensors")) == 4
+    s = wt.sankey(rows, ["collection", "sensors", "outcome"])
+    # every stage adds up to the total; "not stated" is a grey node, so nothing drops out
+    assert s["total"] == 4 and s["excluded"] == 0 and s["by_outcome"]
+    for i in range(3):
+        assert sum(n["n"] for n in s["nodes"] if n["stage"] == i) == 4
+    assert {n["label"] for n in s["nodes"] if n["kind"] == "missing"} == {"not stated"}
+    first = [l for l in s["links"] if s["nodes"][l["source"]]["stage"] == 0]
+    assert sum(l["n"] for l in first) == 4 and all(l["outcome"] for l in first)   # split by outcome
+    off = wt.sankey(rows, ["collection", "sensors", "outcome"], missing=False)
+    assert off["total"] == 3 and off["excluded"] == 1 and not any(n["kind"] == "missing" for n in off["nodes"])
+    # beyond the top values per stage the rest is "other"; decades are never folded
+    few = wt.sankey(rows, ["shape", "decade"], top=1)
+    assert {n["label"] for n in few["nodes"] if n["stage"] == 0} == {"disc", "other", "not stated"}
+    assert few["folded"]["shape"] == 1
+    assert {n["label"] for n in few["nodes"] if n["stage"] == 1} == {"1950s", "1960s"}
+    # incident mode: one row per incident
+    inc = wt.incidents(rows)
+    assert wt.sankey(inc, ["collection", "outcome"])["total"] == len(inc)
+    # a band's atlas link selects exactly the band's reports, and a node's link its reports
+    ids, label = wt.matching(rows, {"sk": "collection,sensors,outcome", "s1": "collection", "v1": "PURSUE",
+                                    "s2": "sensors", "v2": "visual only", "s3": "outcome", "v3": "resolved"})
+    assert ids == [2] and "Collection: PURSUE" in label and "Outcome: resolved" in label
+    assert wt.matching(rows, {"sk": "collection,outcome", "s1": "outcome", "v1": "not stated"})[0] == [4]
+    assert wt.matching(rows, {"sk": "collection,outcome", "sm": "0", "s1": "collection", "v1": "books"})[0] == [3]
+    assert wt.wants_filter({"s1": "collection", "v1": "x"}) and not wt.wants_filter({"s1": "bogus", "v1": "x"})
+    d = wt.aggregate(rows, stages=["decade", "outcome"], missing=False)
+    assert d["sankey"]["stages"][0]["key"] == "decade" and d["sankey"]["total"] == 3
+
+
+async def test_sankey_routes(dsn, monkeypatch, tmp_path):
+    import json, re
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        p = tmp_path / "r.txt"
+        p.write_text("A report of a disc over the base.")
+        doc_id, _, _ = await rag.ingest_target(str(p))
+        async with db.acquire() as c:
+            for y, o in ((1952, "unresolved"), (1953, "resolved"), (1971, None)):
+                await c.execute("INSERT INTO sightings(document_id, year, outcome, shape, sensors, summary) "
+                                "VALUES($1,$2,$3,'disc','{visual}','x')", doc_id, y, o)
+        w = WebUI(dsn, "tok", port=8794)
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url="http://127.0.0.1:8794", timeout=30) as h:
+                t = {"t": "tok"}
+                page = (await h.get("/trends", params=t)).text
+                assert "How reports flow" in page and 'id="fs1"' in page and "include “not stated”" in page
+                d = (await h.get("/trends/data", params=t)).json()
+                assert [s["key"] for s in d["sankey"]["stages"]] == ["collection", "sensors", "outcome"]
+                assert d["sankey"]["total"] == 3
+                d = (await h.get("/trends/data", params={**t, "sk": "decade,outcome", "sm": "0"})).json()
+                assert [s["key"] for s in d["sankey"]["stages"]] == ["decade", "outcome"]
+                assert d["sankey"]["total"] == 2 and d["sankey"]["excluded"] == 1
+                a = (await h.get("/atlas", params={**t, "sk": "decade,outcome", "sm": "0", "s1": "decade",
+                                                   "v1": "1950s", "s2": "outcome", "v2": "resolved"})).text
+                only = json.loads(re.search(r'id="atlas-only" type="application/json">(.*?)</script>', a).group(1))
+                assert len(only["ids"]) == 1 and "Decade: 1950s" in only["label"]
+                assert only["back"] == {"sk": "decade,outcome", "sm": "0"}
+                assert (await h.get("/trends/data", params={"sk": "decade,outcome"})).status_code == 403
+        finally:
+            w.stop()
+    finally:
+        await db.close()
+
+
+def test_coverage_and_caption():
+    from dixie import web_trends as wt
+    raw = []
+    i = 0
+    for y in range(1950, 1970):                       # a big source that stops in 1969
+        for _ in range(30):
+            i += 1
+            raw.append({"id": i, "year": y, "coll": "Project Blue Book index", "outcome": None})
+    for y in range(1960, 1990):                       # a small one that carries on
+        i += 1
+        raw.append({"id": i, "year": y, "coll": "UFO books", "outcome": None})
+    raw.append({"id": i + 1, "year": None, "coll": "UFO books", "outcome": None})
+    rows = wt.prepare([{**r, "shape": None, "sensors": [], "witnesses": None, "witness_kind": None,
+                        "source_class": None, "light": None, "ndocs": None} for r in raw])
+    cv = wt.coverage(rows, ["Project Blue Book index", "UFO books"])
+    bb, books = cv["rows"]
+    assert (bb["first"], bb["last"], bb["dated"], bb["peak"]) == (1950, 1969, 600, 1950)
+    assert books["undated"] == 1 and books["first"] == 1960 and books["core"][0] >= 1960
+    assert "closed in December 1969" in bb["note"] and cv["from"] == 1950 and cv["to"] == 1989
+    assert cv["caption"].startswith("The drop after 1969 reflects the sources: Project Blue Book index ends in 1969")
+    assert "no source in the library" in cv["caption"]          # 1 a year after, against 31 before
+    # a source that takes over is named
+    more = rows + wt.prepare([{"id": 10_000 + k, "year": 1975, "coll": "NUFORC", "outcome": None, "shape": None,
+                               "sensors": [], "witnesses": None, "witness_kind": None, "source_class": None,
+                               "light": None, "ndocs": None} for k in range(40)])
+    cap = wt.coverage(more)["caption"]
+    assert "after it mainly NUFORC" in cap
+    # no big source ending early: nothing to explain
+    flat = wt.coverage([r for r in rows if r["coll"] == "UFO books"])
+    assert flat["caption"] == ""
+    assert wt.coll_note("NUFORC reports (TidyTuesday 2023)").startswith("self-reported")
+    d = wt.aggregate(rows)
+    assert d["coverage"]["rows"] and d["reference"] == [] and "Project Blue Book index" in d["coll_notes"]
+
+
+async def test_reference_counts_missing_empty_and_present(dsn, monkeypatch, tmp_path):
+    from dixie import web_trends as wt
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async with db.acquire() as c:
+            await c.execute("DROP TABLE IF EXISTS reference_counts")
+            assert await wt.reference_counts(c) == []                      # missing: nothing, no error
+            await c.execute("CREATE TABLE reference_counts (source text, year int, count int, scope text, kind text, "
+                            "url text, note text, retrieved_at timestamptz DEFAULT now())")
+            assert await wt.reference_counts(c) == []                      # empty
+            await c.execute("INSERT INTO reference_counts(source, year, count, scope, kind, url) VALUES "
+                            "('AARO', 2023, 291, 'US government', 'reports received', 'https://example.org/a')")
+            ref = await wt.reference_counts(c)
+            assert ref[0]["source"] == "AARO" and ref[0]["count"] == 291
+            extra = await wt.load_extra(repo)
+            assert extra["reference"][0]["year"] == 2023
+            await c.execute("DROP TABLE reference_counts")
+            await c.execute("CREATE TABLE reference_counts (other text)")   # another shape: still no error
+            assert await wt.reference_counts(c) == []
+            await c.execute("DROP TABLE reference_counts")
+        rows = wt.prepare([{"id": 1, "year": 2023, "coll": "x", "shape": None, "sensors": [], "witnesses": None,
+                            "witness_kind": None, "outcome": None, "source_class": None, "light": None, "ndocs": None}])
+        d = wt.aggregate(rows, extra={"reference": ref}, y0=2000)
+        assert d["reference"] == ref and wt.aggregate(rows, extra={"reference": ref}, y1=2020)["reference"] == []
+    finally:
+        await db.close()
+
+
+async def test_collection_colours_follow_creation_order(dsn, monkeypatch, tmp_path):
+    import httpx
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async with db.acquire() as c:
+            first = await c.fetchval("INSERT INTO collections(name, slug) VALUES('small early', 'small-early') RETURNING id")
+            later = await c.fetchval("INSERT INTO collections(name, slug) VALUES('big later', 'big-later') RETURNING id")
+            for cid, n in ((first, 1), (later, 5)):
+                doc = await c.fetchval("INSERT INTO documents(title, source, collection_id) VALUES('d','s',$1) RETURNING id", cid)
+                for _ in range(n):
+                    await c.execute("INSERT INTO sightings(document_id, year, summary) VALUES($1, 1990, 'x')", doc)
+        w = WebUI(dsn, "tok", port=8795)
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url="http://127.0.0.1:8795", timeout=30) as h:
+                d = (await h.get("/trends/data", params={"t": "tok"})).json()
+                # the bigger collection added later doesn't take the first colour
+                assert d["collections"].index("small early") < d["collections"].index("big later")
+                again = (await h.get("/trends/data", params={"t": "tok"})).json()
+                assert again == d                                   # the same filters: served from memory
+        finally:
+            w.stop()
+    finally:
+        await db.close()

@@ -698,17 +698,36 @@ Pages:
     incidents.
 - **Trends** (`/trends`), titled "Patterns in reported UFO sightings": a scope line, a folded methodology,
   how complete each field is, then five sections.
-  - **When were reports dated?** Reports per decade by collection; waves (one bar per year since 1900 against
+  - **When were reports dated?** Reports per decade by collection, then **which source covers which years**: one
+    band per collection over the years it has dated reports, darker where it has more (relative to its busiest
+    year), labelled with its range, the years holding its middle 90% and its total, plus a short note on the
+    source (Blue Book closed in December 1969, the Condon study ran 1966–68, AARO from 2022, NUFORC self-reported
+    and not investigated). A caption worked out from the data explains a fall in the counts that the sources
+    account for, e.g. "The drop after 1969 reflects the sources: Project Blue Book index ends in 1969…"; it is
+    recomputed as collections are added, and says nothing when there is no such drop. The same table is under
+    "How far can the counts be trusted?". Waves (one bar per year since 1900 against
     a running baseline: a year at least three robust deviations above the median of the ten years around it,
     with 20+ reports and twice that median, listed with its reports, incidents, top countries and collections;
-    click a year for the atlas); month of the year (with the share of July that is the 1947 wave); hour of the
+    click a year for the atlas). If a `reference_counts` table holds cited yearly totals (AARO and ODNI annual
+    reports and the like), they appear on the waves chart as hollow diamonds on their own right-hand axis, with
+    a tooltip and a table giving the figure, what it counts, its scope and a link; they are reported totals, not
+    rows in the library, and nothing is drawn when the table is missing or empty. Then month of the year (with the share of July that is the 1947 wave); hour of the
     day for reports with a clock time; and two null checks, day of the week and phase of the Moon, against an
     even spread with a χ² figure.
   - **What was described?** Top countries, how long it lasted (free text read as a length of time, in bins
     that grow about fivefold; how many couldn't be read is stated) and the number of objects.
   - **What changed over time?** Each decade's share by collection (which sources make up each decade), shape,
     sensors, kind of witness and explanation given, with n under each column and sparse columns faded.
-  - **How do outcomes vary?** Each decade's share by outcome, the explanations given (grouped into families,
+  - **How do outcomes vary?** First **How reports flow**, a Sankey chart: 2–4 stages chosen from collection,
+    decade, sensors, kind of witness, shape, outcome and explanation (default collection → sensors → outcome,
+    kept in the URL as `sk=` and `sm=0`). Band width is the number of reports (or incidents) sharing both values;
+    with outcome among the stages every band is split and coloured by outcome, otherwise bands take their source
+    box's colour. "Include not stated" (on by default) adds grey boxes so each stage sums to the total; off, it
+    says how many were left out. Beyond the 8 largest values per stage the rest are grouped as "other" (decades
+    are never grouped). Hover for count, share of the total and share of the source box; click (or Enter on) a
+    band or box for exactly those reports on the atlas; the flows are also listed as a table. In incident mode an
+    incident takes the values of its first report that states each field, and its own outcome when it has one.
+    Then each decade's share by outcome, the explanations given (grouped into families,
     with how many were marked resolved or hoax), and "How unresolved rates vary": the share unresolved by
     collection, number and kind of witnesses, sensors, documents reporting the incident, sky at the time and
     number of objects, each with a 95% interval. *Compare: within each collection* repeats each panel per
@@ -893,6 +912,46 @@ Pilot (100 cases spread over 1947–69):
 
 Re-running replaces the earlier import. After importing, run `geocode -c "Project Blue Book index"` and then
 `events`, so Blue Book cases group with reports of the same incident from the books and releases.
+
+### NUFORC reports
+
+    invisible-college catalog nuforc [FOLDER] [--dry-run] [--no-embed]
+
+Imports the National UFO Reporting Center's public reports (1925–2023, about 96,400, 91% from the US) as
+cleaned for TidyTuesday 2023-06-20 ("UFO Sightings Redux": `ufo_sightings.csv` and `places.csv` from
+github.com/rfordatascience/tidytuesday). It fills the decades after 1970 that the other sources barely cover.
+
+- **Licence:** the TidyTuesday repository is CC0 1.0. The reports come from NUFORC (cleaned by Jon Harmon). NUFORC's
+  own terms couldn't be read, because its site answers automated clients with a Cloudflare challenge, and the site
+  itself is never accessed. The files come from GitHub. Personal research use, credited to NUFORC.
+- **Stored as:** the collection "NUFORC reports (TidyTuesday 2023)", one document per year with a page per month,
+  and one report per row. Each row has date, time (00:00 is read as "not given"), city, state, country, shape,
+  duration and summary, with coordinates from places.csv (geonames), so no geocoding is needed.
+- **No outcome:** these are self-reported and NUFORC doesn't judge them, so outcome stays empty. Keep them apart from
+  the official sources when comparing.
+- **Re-running** replaces the earlier import. Sky checks and `events` can run on the new rows afterwards. Both take
+  a while over 96,000 rows; try a sample first.
+
+### Reference counts
+
+    invisible-college refcounts [--list]
+
+Official and survey report totals as reference points: counts, not report rows. Each figure is in
+`dixie/data/reference_counts.json` with the URL it was read from, its period, and the date it was read, so it can
+be reviewed in git. The command loads them into the `reference_counts` table, replacing what was there.
+
+- **Canadian UFO Survey (Ufology Research):** cases per year, 1989–2024, about 25,200 in all. Counted from the
+  survey's openly published "Total Data (1989-2024)" spreadsheet. The survey also gathers reports from online
+  databases, NUFORC among them, so it overlaps NUFORC for Canada.
+- **AARO:** 650 cases tracked as of 19 April 2023, a cumulative figure. Stated by Dr. Sean Kirkpatrick to the
+  Senate Armed Services subcommittee; the hearing transcript is on govinfo.gov.
+- **Not included, with the reason in the file:**
+  - the ODNI 2021 and 2022 reports and the FY2023 and FY2024 consolidated annual reports: dni.gov, aaro.mil and
+    defense.gov refuse automated clients, and congress.gov's robots.txt shuts out AI agents;
+  - GEIPAN's yearly totals.
+
+  To add the official report figures, download the PDFs yourself and enter each one in the file with its page and
+  period.
 
 ## News (RSS reader)
 

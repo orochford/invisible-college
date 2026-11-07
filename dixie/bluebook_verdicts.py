@@ -25,20 +25,28 @@ HEAD = 24_000            # bytes from the case's local zip header: header + the 
 TAIL = 12_000            # bytes from the end of the PDF: xref table + trailer
 UA = {"User-Agent": "dixie-research/1.0 (catalog import)"}
 
-PROMPT = """This is the first page of a US Air Force Project Blue Book case file, normally the "Project 10073 \
-Record" card. Read its CONCLUSION (or EVALUATION) section only.
+PROMPT = """This is one page of a US Air Force Project Blue Book case file (1947-1969). Identify the form and read \
+the Air Force's evaluation of the sighting.
 
-On older cards the conclusion is a list of boxes (Was / Probably / Possibly Balloon, Aircraft, Astronomical; \
-Other; Insufficient Data for Evaluation; Unknown) and one or more are ticked or crossed. On later cards it may \
-be typed text such as "Astro (METEOR)", "Aircraft", "Satellite", "Insufficient Data", "Unidentified", \
-"Other (HOAX)".
+Forms you may see:
+- "10073": the Project 10073 Record (Card), with a CONCLUSION / CONCLUSIONS box: tick boxes (Was / Probably / \
+Possibly Balloon, Aircraft, Astronomical; Other; Insufficient Data for Evaluation; Unknown) or typed text such \
+as "Astro (METEOR)", "Satellite", "Insufficient Data", "Unidentified".
+- "ATIC 329": the "Temporary ATIC Form 329" incident card (fields like ATIC No., Date of Info, Location, \
+Source, Type of Observation). It has no conclusion box; an evaluation is sometimes written on it by hand \
+(e.g. "Balloon", "Astro (meteor)").
+- "other": a letter, report, photo, form or anything else.
 
 Reply with JSON only:
-{"card": true|false (is this a Project 10073 record card or similar summary card?),
- "verdict": "<the conclusion exactly as marked or typed, e.g. 'Probably Balloon', 'Astro (Meteor)', \
-'Insufficient Data for Evaluation', 'Unknown'; empty if none is marked or you cannot read it>",
- "confidence": "high"|"low" (high only if the mark or text is clearly legible),
- "note": "<anything that matters, e.g. two boxes ticked, smudged>"}"""
+{"form": "10073"|"ATIC 329"|"other",
+ "box_verdict": "<the 10073 conclusion exactly as ticked or typed; empty if there is no conclusion box or \
+nothing in it is marked>",
+ "box_confidence": "high"|"low",
+ "handwritten": "<a handwritten evaluation note on the page, exactly as written, e.g. 'Balloon', \
+'Astro (meteor)'; empty if none. Do not report crossed-out, ambiguous or unrelated scribbles, initials or \
+dates>",
+ "handwritten_confidence": "high"|"low",
+ "note": "<anything that matters, e.g. two boxes ticked, smudged, the card looks like page 2>"}"""
 
 FAMILIES = [
     ("hoax", r"hoax|fake|fabricat|prank"),
@@ -105,53 +113,87 @@ class CaseReader:
             return r.content
         raise IOError("archive.org kept asking to slow down")
 
-    def card_image(self) -> tuple[bytes, str]:
-        """(image bytes, filter) of the first page's largest image."""
+    def _open(self) -> None:
+        """Fetch the start and the cross-reference table once; later pages reuse them."""
+        if getattr(self, "offsets", None) is not None:
+            return
         off, size = self.e["offset"], self.e["csize"]
         head = self._get(off, off + HEAD - 1)
         if head[:4] != b"PK\x03\x04":
             raise IOError("not a zip local header")
         n, m = struct.unpack("<HH", head[26:30])
-        start = off + 30 + n + m
-        pdf_head = head[30 + n + m:]
-        end = start + size
-        tail = self._get(max(start, end - TAIL), end - 1)
+        self.start = off + 30 + n + m
+        self.pdf_head = head[30 + n + m:]
+        self.end = self.start + size
+        tail = self._get(max(self.start, self.end - TAIL), self.end - 1)
         sx = re.findall(rb"startxref\s+(\d+)", tail)
         if not sx:
             raise IOError("no startxref")
         xpos = int(sx[-1])
         tail_start = max(0, size - TAIL)
         if xpos < tail_start:                    # big xref table: fetch it from its start
-            tail = self._get(start + xpos, end - 1)
+            tail = self._get(self.start + xpos, self.end - 1)
             tail_start = xpos
         xref = tail[xpos - tail_start:]
-        offsets = _parse_xref(xref)
+        self.offsets = _parse_xref(xref)
         root = re.search(rb"/Root\s+(\d+)\s+0\s+R", xref)
-        if not offsets or not root:
+        if not self.offsets or not root:
             raise IOError("cross-reference stream (not supported) or no root")
+        self.root = int(root.group(1))
+        self.objcache: dict[int, bytes] = {}
 
-        def obj(num: int, extra: int = 4000) -> bytes:
-            o = offsets.get(num)
-            if o is None:
-                raise IOError(f"object {num} missing")
-            if o + 600 < len(pdf_head):
-                return pdf_head[o:o + extra]
-            return self._get(start + o, min(end - 1, start + o + extra - 1))
+    def obj(self, num: int, extra: int = 4000) -> bytes:
+        if num in self.objcache and len(self.objcache[num]) >= min(extra, 600):
+            return self.objcache[num]
+        o = self.offsets.get(num)
+        if o is None:
+            raise IOError(f"object {num} missing")
+        if o + 600 < len(self.pdf_head):
+            data = self.pdf_head[o:o + extra]
+        else:
+            data = self._get(self.start + o, min(self.end - 1, self.start + o + extra - 1))
+        self.objcache[num] = data
+        return data
 
-        def ref(data: bytes, key: bytes) -> int | None:
-            mm = re.search(rb"/" + key + rb"\s+(\d+)\s+0\s+R", data)
-            return int(mm.group(1)) if mm else None
+    @staticmethod
+    def _ref(data: bytes, key: bytes) -> int | None:
+        mm = re.search(rb"/" + key + rb"\s+(\d+)\s+0\s+R", data)
+        return int(mm.group(1)) if mm else None
 
-        cat = obj(int(root.group(1)))
-        page = obj(ref(cat, b"Pages"))
-        for _ in range(8):                       # walk down nested page trees to the first page
-            head_dict = page.split(b"stream")[0]
-            if not re.search(rb"/Type\s*/Pages\b", head_dict):
-                break
-            kids = re.search(rb"/Kids\s*\[\s*(\d+)\s+0\s+R", head_dict)
+    def _page(self, n: int) -> bytes:
+        """The dictionary of page n (0-based), walking the page tree by its /Count entries."""
+        node = self.obj(self._ref(self.obj(self.root), b"Pages"))
+        for _ in range(12):
+            d = node.split(b"stream")[0]
+            if not re.search(rb"/Type\s*/Pages\b", d):
+                if n == 0:
+                    return node
+                raise IOError("page not found")
+            kids = re.search(rb"/Kids\s*\[([^\]]*)\]", d)
             if not kids:
                 raise IOError("page tree without kids")
-            page = obj(int(kids.group(1)))
+            for k in (int(x) for x in re.findall(rb"(\d+)\s+0\s+R", kids.group(1))):
+                kd = self.obj(k)
+                kh = kd.split(b"stream")[0]
+                if re.search(rb"/Type\s*/Pages\b", kh):
+                    cnt = int((re.search(rb"/Count\s+(\d+)", kh) or [0, b"1"])[1])
+                    if n < cnt:
+                        node = kd
+                        break
+                    n -= cnt
+                else:
+                    if n == 0:
+                        return kd
+                    n -= 1
+            else:
+                raise IOError("page beyond the end")
+        raise IOError("page tree too deep")
+
+    def card_image(self, page_no: int = 0) -> tuple[bytes, str]:
+        """(image bytes, filter) of page page_no's largest image (0 = the first page)."""
+        self._open()
+        obj, ref = self.obj, self._ref
+        page = self._page(page_no)
         res = page
         rr = ref(page, b"Resources")
         if rr:
@@ -164,7 +206,7 @@ class CaseReader:
             xo_body = xo.group(1)
         imgs = [int(x) for x in re.findall(rb"/\w+\s+(\d+)\s+0\s+R", xo_body)]
         if not imgs:
-            raise IOError("no image on page 1")
+            raise IOError(f"no image on page {page_no + 1}")
         best = None
         for num in imgs[:4]:
             d = obj(num, 700)
@@ -179,12 +221,11 @@ class CaseReader:
         filt = (re.search(rb"/Filter\s*/(\w+)", d) or re.search(rb"/Filter\s*\[\s*/(\w+)", d))
         filt = filt.group(1).decode() if filt else ""
         s = d.find(b"stream")
-        o = offsets[num] + s + len(b"stream")
-        # skip the EOL after 'stream'
-        o += 2 if d[s + 6:s + 8] == b"\r\n" else 1
-        data = (pdf_head[o:o + length] if o + length <= len(pdf_head)
-                else self._get(start + o, start + o + length - 1))
-        return data, filt
+        o = self.offsets[num] + s + len(b"stream")
+        o += 2 if d[s + 6:s + 8] == b"\r\n" else 1          # the EOL after 'stream'
+        if o + length <= len(self.pdf_head):
+            return self.pdf_head[o:o + length], filt
+        return self._get(self.start + o, self.start + o + length - 1), filt
 
 
 def _parse_xref(x: bytes) -> dict[int, int]:
@@ -223,9 +264,27 @@ def to_jpeg(data: bytes, filt: str) -> bytes:
         return buf.getvalue()
 
 
+def choose(pages: list[dict]) -> dict:
+    """The verdict to use: a 10073 conclusion box (page 1, else page 2), else a clear handwritten note
+    (high confidence only). Records which form and how it was read."""
+    for p in pages:
+        if p["form"] == "10073" and p["box_verdict"]:
+            return {"verdict": p["box_verdict"], "confidence": p["box_confidence"] or "low",
+                    "method": "vision OCR of the Project 10073 conclusion box", "form": "10073", "page": p["page"],
+                    "card": True}
+    for p in pages:
+        if p["handwritten"] and p["handwritten_confidence"] == "high":
+            form = {"ATIC 329": "Temporary ATIC Form 329", "10073": "Project 10073 record"}.get(p["form"], "page")
+            return {"verdict": p["handwritten"], "confidence": "high", "page": p["page"], "form": p["form"],
+                    "method": f"handwritten note on {form}, read by vision OCR", "card": p["form"] != "other"}
+    first = pages[0] if pages else {}
+    return {"verdict": "", "confidence": "low", "method": "not found", "form": first.get("form", ""),
+            "page": None, "card": first.get("form") in ("10073", "ATIC 329")}
+
+
 # ------------------------------------------------------------------ the run
 async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: int = 3, redo: bool = False,
-                        progress=None) -> dict:
+                        in_order: bool = False, progress=None) -> dict:
     """Fetch and read the verdict of each case not yet done (cached); write outcome/explanation/summary."""
     import httpx
     from . import llm
@@ -251,9 +310,18 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
     todo = []
     for r in rows:
         num = r["case_ref"].split()[-1]
-        if num in entries and (redo or not (cache / f"{num}.json").exists()):
+        if num not in entries:
+            continue
+        f = cache / f"{num}.json"
+        if redo or not f.exists():
             todo.append((r["id"], num))
-    if limit and limit < len(todo):          # spread over all years, so a pilot is representative
+            continue
+        old = json.loads(f.read_text())
+        if not old.get("outcome") and "pages" not in old:      # unread by the one-page reader: try again
+            todo.append((r["id"], num))
+    if limit and in_order:
+        todo = todo[:limit]
+    elif limit and limit < len(todo):        # spread over all years, so a pilot is representative
         step = len(todo) / limit
         todo = [todo[int(i * step)] for i in range(limit)]
     opts = MediaOptions()
@@ -269,27 +337,42 @@ async def read_verdicts(repo, ws: Path, limit: int | None = None, concurrency: i
             try:
                 with httpx.Client(timeout=300, headers=UA, follow_redirects=True) as client:
                     rd = CaseReader(client, url, e)
-                    data, filt = await asyncio.to_thread(rd.card_image)
+                    pages = []
+                    for pno in (0, 1):
+                        img_path = cache / (f"{num}.jpg" if pno == 0 else f"{num}-p{pno + 1}.jpg")
+                        if img_path.exists():
+                            jpg = img_path.read_bytes()
+                        else:
+                            try:
+                                data, filt = await asyncio.to_thread(rd.card_image, pno)
+                            except IOError:
+                                if pno == 0:
+                                    raise
+                                break                          # no page 2 (or no image on it)
+                            jpg = await asyncio.to_thread(to_jpeg, data, filt)
+                            img_path.write_bytes(jpg)
+                        raw = await llm._retry(lambda: vision(opts, PROMPT, [jpg], max_tokens=700),
+                                               attempts=3, base=10)
+                        ans = _json_object(raw)
+                        pages.append({"page": pno + 1, **{k: str(ans.get(k) or "").strip() for k in
+                                      ("form", "box_verdict", "box_confidence", "handwritten",
+                                       "handwritten_confidence", "note")}})
+                        if pages[-1]["form"] == "10073" and pages[-1]["box_verdict"]:
+                            break                              # a conclusion box answer: no need for page 2
                 stats["bytes"] += rd.bytes
                 stats["requests"] += rd.requests
-                rec["bytes"] = rd.bytes
-                jpg = await asyncio.to_thread(to_jpeg, data, filt)
-                (cache / f"{num}.jpg").write_bytes(jpg)
-                raw = await llm._retry(lambda: vision(opts, PROMPT, [jpg], max_tokens=600), attempts=3, base=10)
-                ans = _json_object(raw)
-                rec.update(card=bool(ans.get("card")), verdict=str(ans.get("verdict") or "").strip(),
-                           confidence=str(ans.get("confidence") or "low"), note=str(ans.get("note") or ""),
-                           method="vision OCR (record card image)")
+                rec["bytes"] = rec.get("bytes", 0) + rd.bytes
+                rec.update(pages=pages, **choose(pages))
             except Exception as exc:
                 rec.update(error=f"{type(exc).__name__}: {exc}")
                 stats["failed"] += 1
         if "error" not in rec:
-            outcome, expl = map_verdict(rec["verdict"]) if rec["card"] else (None, None)
+            outcome, expl = map_verdict(rec["verdict"]) if rec["verdict"] else (None, None)
             rec.update(outcome=outcome, explanation=expl)
             stats["read" if outcome else "unreadable"] += 1
-            verdict_txt = (f"Air Force verdict: \"{rec['verdict']}\" (read from the record card by vision OCR, "
+            verdict_txt = (f"Air Force verdict: \"{rec['verdict']}\" ({rec['method']}, page {rec['page']}, "
                            f"{rec['confidence']} confidence)" if outcome else
-                           "Air Force verdict not legible on the record card")
+                           "Air Force verdict not found on the first two pages")
             async with repo.db.acquire() as c:
                 await c.execute(
                     "UPDATE sightings SET outcome=$2, explanation=$3, summary=regexp_replace(summary, "
