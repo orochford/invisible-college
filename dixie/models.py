@@ -141,6 +141,7 @@ class Chunk:
     score: float = 0.0
     tags: list[str] = field(default_factory=list)
     page_label: str | None = None
+    relevance: float | None = None    # reranker's 0-1 judgement, when one ran
 
     @property
     def where(self) -> str:

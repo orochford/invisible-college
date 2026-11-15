@@ -32,6 +32,7 @@ dependencies = [
     "python-pptx>=1.0",
     "feedparser>=6.0",            # RSS/Atom reader
     "scikit-learn>=1.4",          # report families (TF-IDF, SVD, k-means)
+    "fastembed>=0.9",             # local reranker and embeddings (ONNX on CPU)
 ]
 
 [project.optional-dependencies]

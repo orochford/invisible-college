@@ -328,7 +328,7 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                 hood: dict, items: list[dict], comm: dict | None = None) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     total = sum(g["n"] for g in groups)
-    head = (f'<h1>{_h(e["name"])} <span class="type">{_h(e["type"])}</span> <small>entity {e["id"]} · {total:,} links · '
+    head = (f'<h1>{_h(e["name"])} <span class="type">{_h(e["type"])}</span> <small>entity {e["id"]} · <a href="/timelines?t={_h(token)}&amp;e={e["id"]}">Timeline</a> · {total:,} links · '
             f'{ev_n:,} quotes · {len(e["aliases"])} aliases</small></h1>')
     if e.get("description"):
         head += f'<p style="margin:0">{_h(e["description"])}</p>'

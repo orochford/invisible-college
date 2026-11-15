@@ -135,8 +135,9 @@ def _kb(ctx: ToolContext):
 TAGS_PARAM = {"type": "array", "items": {"type": "string"}}
 
 
-@tool("search_knowledge", "Semantic search over the knowledge base. Returns matching chunks with document id, "
-      "title, page, tags and similarity score. By default searches the collections currently in use (all if none); "
+@tool("search_knowledge", "Hybrid search over the knowledge base (meaning + exact keywords such as names, places "
+      "and form numbers, re-ranked by a relevance model). Returns matching chunks with document id, title, page, "
+      "tags, similarity score and relevance (0-1). By default searches the collections currently in use (all if none); "
       "restrict with tags and/or collections, or pass collections ['*'] for the whole library.",
       {"query": {"type": "string", "description": "What to look for"},
        "top_k": {"type": "integer", "description": "Number of chunks, default 5", "minimum": 1, "maximum": 20},
@@ -160,8 +161,12 @@ async def search_knowledge(ctx: ToolContext, query: str, top_k: int = 5, tags: l
     chunks = await _kb(ctx).search(query, top_k, tags, ids)
     if not chunks:
         return "No matches." + (" Try without the filters." if tags or collections else " The knowledge base may be empty.")
-    return "\n\n---\n\n".join(
+    kb = _kb(ctx)
+    note = f"(reranker unavailable, results in fused order: {kb.last_rerank_error})\n\n" \
+        if getattr(kb, "last_rerank_error", None) else ""
+    return note + "\n\n---\n\n".join(
         f"[doc {c.document_id}: {c.document_title}, {c.where}] score={c.score:.2f}"
+        f"{f' relevance={c.relevance:.2f}' if c.relevance is not None else ''}"
         f"{' tags=' + ','.join(c.tags) if c.tags else ''}\n{c.content}" for c in chunks)
 
 
@@ -1123,7 +1128,8 @@ READ_ONLY = ["search_knowledge", "list_documents", "list_tags", "list_collection
              "read_document", "read_pages",
              "list_annotations", "search_annotations",
              "list_tasks", "get_task", "list_agents", "list_dir", "read_file", "sighting_search", "sighting_stats",
-             "event_search", "event_get", "sky_check", "news_search", "news_feeds", "claim_lineage"]
+             "event_search", "event_get", "sky_check", "news_search", "news_feeds", "claim_lineage",
+             "entity_timeline", "disputes"]
 KB_WRITE = ["save_note", "update_document", "ingest_url", "ingest_file", "annotate", "update_annotation",
             "move_to_collection", "book_lookup", "news_subscribe", "news_refresh", "news_save", "news_watch"]
 RECON = ["web_search", "http_get", "dns_lookup", "rdap_lookup"]
@@ -1240,3 +1246,5 @@ from . import analysis_tools  # noqa: E402,F401
 from . import news_tools  # noqa: E402,F401
 from . import dossier  # noqa: E402,F401
 from . import claims  # noqa: E402,F401
+from . import disputes  # noqa: E402,F401
+from . import timelines  # noqa: E402,F401

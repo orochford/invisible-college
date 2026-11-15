@@ -105,11 +105,14 @@ DEFAULT_ALIASES: list[dict] = [
     {"alias": "phi", "model": "openai/phi-4-mini", "api_base": "env:PHI_API_BASE", "tool_mode": "json",
      "description": "Local CPU Phi-4-mini for the admin agent. Slow; tools via constrained JSON."},
     {"alias": "jev", "model": JEV_MODEL, "api_base": "env:JEV_API_BASE", "description": JEV_DESCRIPTION},
+    {"alias": "offline", "model": "openai/qwen3.5-4b", "api_base": "env:OFFLINE_API_BASE",
+     "description": "Local CPU Qwen3.5-4B (docker-compose 'offline'): chat fallback when Hugging Face is down or "
+                    "out of credits. Slow; keep prompts short."},
     {"alias": "vision", "model": "huggingface/Qwen/Qwen3-VL-30B-A3B-Instruct", "api_base": None,
      "description": "Vision model: reads text in images and scans, describes photos and video keyframes."},
 ]
 
-SEED_VERSION = 21
+SEED_VERSION = 24
 TOOLS_INTRODUCED: dict[int, set[str]] = {
     13: {"sighting_search", "sighting_stats", "graph_cleanup"},
     14: {"sighting_reprocess"},
@@ -119,6 +122,8 @@ TOOLS_INTRODUCED: dict[int, set[str]] = {
     19: {"news_watch"},
     20: {"case_dossier"},
     21: {"claim_lineage"},
+    23: {"disputes"},
+    22: {"entity_timeline"},
     5: {"list_documents", "list_tags", "read_document", "update_document", "ingest_url", "delete_document"},
     6: {"list_integrations", "read_integration_docs", "call_api"},
     7: {"read_pages", "list_annotations", "search_annotations", "ingest_file", "annotate", "update_annotation",
@@ -708,6 +713,19 @@ class Repo:
                     "INSERT INTO chunks(document_id,idx,content,embedding,page_idx) VALUES($1,$2,$3,$4,$5)", rows)
                 await c.execute("UPDATE documents SET updated_at=now() WHERE id=$1", document_id)
 
+    CHUNK_COLS = ("ch.id, ch.document_id, d.title AS document_title, d.tags, ch.idx, ch.content, "
+                  "pg.label AS page_label, ch.embedding <=> $1 AS distance")
+    CHUNK_FROM = ("FROM chunks ch JOIN documents d ON d.id=ch.document_id "
+                  "LEFT JOIN doc_pages pg ON pg.document_id=ch.document_id AND pg.idx=ch.page_idx "
+                  "WHERE ($3::text[] IS NULL OR d.tags && $3::text[]) "
+                  "AND ($4::int[] IS NULL OR d.collection_id = ANY($4::int[]))")
+
+    @staticmethod
+    def _chunk(r) -> Chunk:
+        return Chunk(id=r["id"], document_id=r["document_id"], document_title=r["document_title"],
+                     idx=r["idx"], content=r["content"], score=float(1 - r["distance"]),
+                     tags=list(r["tags"] or []), page_label=r["page_label"])
+
     async def search_chunks(self, embedding: list[float], top_k: int = 5,
                             tags: list[str] | None = None, collections: list[int] | None = None) -> list[Chunk]:
         """Cosine search. With tags, only documents carrying at least one of them; with collections, only
@@ -721,19 +739,56 @@ class Repo:
                     await c.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
                     await c.execute("SET LOCAL hnsw.ef_search = 200")
                 rows = await c.fetch(
-                    "SELECT * FROM (SELECT ch.id, ch.document_id, d.title AS document_title, d.tags, ch.idx, ch.content, "
-                    "pg.label AS page_label, ch.embedding <=> $1 AS distance "
-                    "FROM chunks ch JOIN documents d ON d.id=ch.document_id "
-                    "LEFT JOIN doc_pages pg ON pg.document_id=ch.document_id AND pg.idx=ch.page_idx "
-                    "WHERE ($3::text[] IS NULL OR d.tags && $3::text[]) "
-                    "AND ($4::int[] IS NULL OR d.collection_id = ANY($4::int[])) "
+                    f"SELECT * FROM (SELECT {self.CHUNK_COLS} {self.CHUNK_FROM} "
                     "ORDER BY ch.embedding <=> $1 LIMIT $2) s ORDER BY distance",
                     vec, top_k, tag_filter, coll_filter,
                 )
-        return [Chunk(id=r["id"], document_id=r["document_id"], document_title=r["document_title"],
-                      idx=r["idx"], content=r["content"], score=float(1 - r["distance"]), tags=list(r["tags"] or []),
-                      page_label=r["page_label"])
-                for r in rows]
+        return [self._chunk(r) for r in rows]
+
+    async def keyword_chunks(self, query: str, embedding: list[float], top_k: int = 20,
+                             tags: list[str] | None = None, collections: list[int] | None = None,
+                             max_share: float = 0.05, max_terms: int = 8) -> list[Chunk]:
+        """Full-text half of hybrid search, ranked BM25-style by the summed rarity (idf) of the query's
+        stemmed terms each chunk contains. Terms in more than max_share of all chunks ("ufo", "report")
+        are left to the embedding search; a query of only common terms returns []. Chunk.score is still
+        the cosine similarity to `embedding`, so scores stay comparable with search_chunks."""
+        tag_filter = normalize_tags(tags or []) or None
+        coll_filter = list(collections) if collections else None
+        async with self.db.acquire() as c:
+            n = await c.fetchval("SELECT chunks FROM chunk_lexeme_meta WHERE id=1") or \
+                await c.fetchval("SELECT count(*) FROM chunks")
+            rows = await c.fetch(
+                "WITH q AS (SELECT DISTINCT lx AS word, coalesce(cl.ndoc, 0) AS ndoc "
+                "  FROM unnest(tsvector_to_array(to_tsvector('english', $5))) lx "
+                "  LEFT JOIN chunk_lexemes cl ON cl.word = lx), "
+                "k AS (SELECT word, ln(1 + ($6::float8 + 1) / (ndoc + 1)) AS idf FROM q "
+                "  WHERE ndoc <= greatest($6::float8 * $7, 1) ORDER BY ndoc LIMIT $8), "
+                "hit AS (SELECT ch.id, sum(k.idf) AS kw FROM k JOIN chunks ch ON ch.tsv @@ quote_literal(k.word)::tsquery "
+                "  GROUP BY ch.id ORDER BY kw DESC LIMIT 2000) "
+                f"SELECT {self.CHUNK_COLS}, hit.kw {self.CHUNK_FROM.replace('FROM chunks ch', 'FROM hit JOIN chunks ch ON ch.id=hit.id')} "
+                "ORDER BY hit.kw DESC, distance LIMIT $2",
+                Vector(embedding), top_k, tag_filter, coll_filter, query, float(n), max_share, max_terms)
+        return [self._chunk(r) for r in rows]
+
+    async def lexemes_stale(self, drift: float = 0.1) -> bool:
+        async with self.db.acquire() as c:
+            built = await c.fetchval("SELECT chunks FROM chunk_lexeme_meta WHERE id=1")
+            if built is None:
+                return True
+            now = await c.fetchval("SELECT count(*) FROM chunks")
+        return abs(now - built) > max(50, drift * built)
+
+    async def rebuild_lexemes(self) -> int:
+        """Document frequency of every stemmed term across all chunks (keyword search weights)."""
+        async with self.db.acquire() as c:
+            async with c.transaction():
+                await c.execute("LOCK TABLE chunk_lexemes IN EXCLUSIVE MODE")
+                await c.execute("TRUNCATE chunk_lexemes")
+                await c.execute("INSERT INTO chunk_lexemes(word, ndoc) SELECT word, ndoc FROM ts_stat('SELECT tsv FROM chunks')")
+                n = await c.fetchval("SELECT count(*) FROM chunks")
+                await c.execute("INSERT INTO chunk_lexeme_meta(id, chunks, built_at) VALUES (1, $1, now()) "
+                                "ON CONFLICT (id) DO UPDATE SET chunks=$1, built_at=now()", n)
+                return await c.fetchval("SELECT count(*) FROM chunk_lexemes")
 
     # ---- collections ------------------------------------------------------
     @staticmethod

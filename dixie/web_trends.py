@@ -2274,7 +2274,7 @@ def wants_filter(qp) -> bool:
     return bool(qp.get("d") or (qp.get("k") in RATE_KEYS and qp.get("v")) or qp.get("c") or qp.get("from")
                 or qp.get("to") or qp.get("e") or qp.get("y") or qp.get("s1") in SANKEY_FIELDS
                 or qp.get("g") in SOURCE_GROUPS or (qp.get("fam") or "").isdigit()
-                or qp.get("fl") in ("outliers", "resembles"))
+                or qp.get("fl") in ("outliers", "resembles") or (qp.get("flap") or "").isdigit())
 
 
 def matching(prepared: list[dict], qp) -> tuple[list[int], str]:
@@ -2363,6 +2363,13 @@ async def atlas_filter(repo, qp) -> dict | None:
     """What the atlas needs to show only one Trends bar: {ids, label, back}, or None without a selection."""
     if not wants_filter(qp):
         return None
+    if (qp.get("flap") or "").isdigit():                   # one flap (flaps.py)
+        from . import flaps as fp
+        fid = int(qp["flap"])
+        ids = sorted(await fp.flap_ids(repo, fid))
+        async with repo.db.acquire() as c:
+            name = await c.fetchval("SELECT name FROM flaps WHERE id=$1", fid) or f"flap {fid}"
+        return {"ids": ids, "label": f"flap: {name}", "back": {}}
     fam, fl = qp.get("fam") or "", qp.get("fl") or ""
     if fam.isdigit() or fl in ("outliers", "resembles"):    # report families (families.py)
         from . import families as fm

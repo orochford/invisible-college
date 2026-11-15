@@ -58,7 +58,7 @@ a.page b { font-size: 17px } a.page span { color: var(--ink-2); font-size: 14px 
 
 # Extra page modules: each defines PAGE = (slug, name, blurb) or None, and routes(env) -> list[Route], where env
 # is a WebEnv (repo(), authorized(request), denied(), headers, title, skeleton(page_html)). Missing modules are skipped.
-EXTRA_MODULES = ("web_trends", "web_graph", "web_review", "web_pagelinks", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families")
+EXTRA_MODULES = ("web_trends", "web_graph", "web_review", "web_pagelinks", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance")
 
 PAGES = [("atlas", "Atlas", "Sightings on a world map with a year timeline: outcome, corroboration, the sky at the "
                              "time, and case cards linked to their source pages."),

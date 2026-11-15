@@ -42,5 +42,19 @@ services:
       - ./models:/models:ro
     restart: unless-stopped
 
+  # Offline fallback for chat when Hugging Face is unreachable or out of credits (Qwen3.5-4B, CPU, tool calling).
+  # The agent loop switches to the 'offline' alias for that turn and says so in the reply.
+  offline:
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:1fa7f8f0ca663fdcf3203dc125a7e0b5c9e49c9ed054b049599666cd7e300eb0
+    container_name: dixie_offline
+    command: >
+      -m /models/Qwen3.5-4B-Q4_K_M.gguf --alias qwen3.5-4b
+      --host 0.0.0.0 --port 8080 -c 8192 -t 4 --jinja --reasoning-budget 0 --cache-type-k q8_0
+    ports:
+      - "127.0.0.1:8083:8080"
+    volumes:
+      - ./models:/models:ro
+    restart: unless-stopped
+
 volumes:
   dixie_pgdata:

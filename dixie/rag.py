@@ -55,12 +55,25 @@ def iter_files(path: Path) -> list[Path]:
     return out
 
 
+def fuse(lists: list[list[Chunk]], k: int = 60) -> list[Chunk]:
+    """Reciprocal rank fusion: a chunk's score is the sum of 1/(k + rank) over the lists it appears in, so
+    one ranked high by either search, or ranked fairly by both, rises. Keeps the first copy of each chunk."""
+    score: dict[int, float] = {}
+    first: dict[int, Chunk] = {}
+    for hits in lists:
+        for rank, c in enumerate(hits):
+            score[c.id] = score.get(c.id, 0.0) + 1.0 / (k + rank + 1)
+            first.setdefault(c.id, c)
+    return sorted(first.values(), key=lambda c: -score[c.id])
+
+
 class RAG:
     def __init__(self, repo: Repo, workspace: Path | None = None) -> None:
         self.repo = repo
         self.workspace = workspace          # keyframes and import logs go under it
         self.media_defaults: dict = {}      # MediaOptions overrides (ocr, vision, transcribe)
         self.scope: list[int] = []          # collection ids that searches default to ([] = everything)
+        self.last_rerank_error: str | None = None   # set when a search couldn't rerank
 
     async def ingest_text(self, title: str, source: str, text: str, tags: list[str] | None = None,
                           created_by: str | None = None) -> int:
@@ -259,10 +272,49 @@ class RAG:
 
     async def search(self, query: str, top_k: int | None = None, tags: list[str] | None = None,
                      collections: list[int] | None = None) -> list[Chunk]:
-        """Semantic search. collections=None uses the current scope (/use); [] searches everything."""
+        """Hybrid search: embedding hits and keyword (full-text) hits fused by reciprocal rank, then re-scored
+        by the local reranker. collections=None uses the current scope (/use); [] searches everything.
+        Chunk.score stays the cosine similarity; Chunk.relevance is the reranker's judgement when it ran."""
+        top_k = top_k or settings.dixie_rag_top_k
         [vec] = await llm.embed(settings.dixie_embedding_model, [query])
         scope = self.scope if collections is None else collections
-        return await self.repo.search_chunks(vec, top_k or settings.dixie_rag_top_k, tags, scope or None)
+        scope = scope or None
+        pool = max(top_k, settings.dixie_rag_candidates)
+        dense = await self.repo.search_chunks(vec, pool, tags, scope)
+        lists = [dense]
+        if settings.dixie_rag_hybrid and query.strip():
+            await self.ensure_lexemes()
+            lists.append(await self.repo.keyword_chunks(query, vec, pool, tags, scope))
+        fused = fuse(lists)[:pool]
+        self.last_rerank_error = None
+        if settings.dixie_rerank_model and len(fused) > 1:
+            from . import rerank
+            rel = await rerank.score(settings.dixie_rerank_model, query, [c.content for c in fused])
+            if rel is None:
+                self.last_rerank_error = rerank.last_error
+            else:
+                for c, r in zip(fused, rel):
+                    c.relevance = r
+                fused.sort(key=lambda c: -(c.relevance or 0))
+        return fused[:top_k]
+
+    _lexeme_check = 0.0
+
+    async def ensure_lexemes(self) -> None:
+        """Keyword weights must exist before the first keyword search (built inline, a few seconds); after
+        that they're refreshed in the background when the chunk count has drifted, checked every 10 min."""
+        import asyncio
+        import time
+        now = time.monotonic()
+        if now - RAG._lexeme_check < 600:
+            return
+        RAG._lexeme_check = now
+        async with self.repo.db.acquire() as c:
+            built = await c.fetchval("SELECT 1 FROM chunk_lexeme_meta WHERE id=1")
+        if not built:
+            await self.repo.rebuild_lexemes()
+        elif await self.repo.lexemes_stale():
+            RAG._refresh = asyncio.ensure_future(self.repo.rebuild_lexemes())
 
     @staticmethod
     def split_tag_query(query: str) -> tuple[str, list[str]]:
@@ -277,6 +329,7 @@ class RAG:
         if not chunks:
             return ""
         parts = [f"[{i + 1}] (doc {c.document_id}: {c.document_title}, {c.where}, score {c.score:.2f}"
+                 f"{f', relevance {c.relevance:.2f}' if c.relevance is not None else ''}"
                  f"{', tags ' + ' '.join(c.tags) if c.tags else ''})\n{c.content}"
                  for i, c in enumerate(chunks)]
         return "Context documents retrieved from the knowledge base:\n\n" + "\n\n---\n\n".join(parts)

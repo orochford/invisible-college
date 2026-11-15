@@ -202,6 +202,17 @@ CREATE TABLE IF NOT EXISTS tool_settings (
 CREATE INDEX IF NOT EXISTS chunks_document_idx ON chunks(document_id);
 CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw ON chunks USING hnsw (embedding vector_cosine_ops);
 
+-- Keyword half of hybrid search: a stemmed full-text vector per chunk, and document frequencies of its
+-- lexemes (rebuilt by rag.ensure_lexemes when the chunk count drifts) so rare terms like names weigh most.
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED;
+CREATE INDEX IF NOT EXISTS chunks_tsv_gin ON chunks USING gin (tsv);
+CREATE TABLE IF NOT EXISTS chunk_lexemes (word TEXT PRIMARY KEY, ndoc INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS chunk_lexeme_meta (
+    id       INTEGER PRIMARY KEY DEFAULT 1,
+    chunks   INTEGER NOT NULL,
+    built_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- A collection is a dataset: a records release, a book shelf, research sources. One per document;
 -- tags cut across collections.
 CREATE TABLE IF NOT EXISTS collections (

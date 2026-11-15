@@ -184,6 +184,9 @@ async def embed(model: str, texts: list[str]) -> list[list[float]]:
 
 
 async def _embed(model: str, texts: list[str]) -> list[list[float]]:
+    from . import local_embed
+    if model.startswith(local_embed.PREFIX):
+        return await local_embed.embed(model, texts)
     if model.startswith(HF_PREFIX):
         return await _embed_hf(model[len(HF_PREFIX):], texts)
     out: list[list[float]] = []

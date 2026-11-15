@@ -457,6 +457,40 @@ take them when the app is closed, add a cron line yourself, e.g.:
 `dixie backup --restore FILE --yes` puts a backup back in one transaction. The current graph is saved first,
 watch terms keep their entity, and news links are rebuilt.
 
+### Timelines
+
+Who was where, and when: a timeline of a person, organisation or programme, built from its links.
+
+```bash
+invisible-college timeline "Hynek" --with "Vallee,Project Blue Book"
+```
+
+Roles (works for, member of, leads, affiliated with, founded) become spans where the link gives one; cases it
+investigated, witnessed, took part in or testified about, its publications, its statements and its places become
+dated marks. Each fact says where its date came from, in order of trust:
+
+- **explicit**: the link's own date (for a case link this is usually the case's date);
+- **case**: the date of the case it links to (a year in the case's name, else the commonest year on its links);
+- **quote**: a single year written in the quote behind the link, no later than the source;
+- **source**: only the date of the document it was read in (publication year, or an official record's own date).
+  This dates the telling, not the act.
+
+The active range is the middle 90% of the firmly dated acts that need the entity present (roles, places, cases
+witnessed or taken part in). Warnings point at impossible timelines, usually a bad merge or a misattributed link:
+
+- **out of era** (people and programmes): acts more than 40 years outside the bulk of the others, e.g. "Hynek works
+  for Magdalen College, 1660", from an Oxford case on the same page;
+- **before birth / after death**, when the graph knows the dates (Wikidata or a description such as "(1910–1986)");
+- **implausible span**: a person's firmly dated acts spanning more than 80 years.
+
+On the 400 most-linked people, organisations and programmes it flags 38 out-of-era timelines, 38 implausible spans
+and 1 act after death: a review list for bad links and merges, not proof of one.
+
+The web page `/timelines?e=<id>&e=<id>` puts several on one axis (lanes per entity, colour by kind, solid marks for
+explicit or case dates, hollow for quote or source dates, a toggle for firmly dated facts only), lists the warnings
+with their facts and links every mark to its page. Each graph entity page links to its timeline. The Curator's
+`entity_timeline` tool gives the same as text.
+
 ### Claim lineage
 
 Where does a claim come from, and who repeats it? The graph holds about 27,000 claims, many of them the same
@@ -483,6 +517,74 @@ show every source as independent: read that as "no citation found", not as proof
 The web pages: `/claims` lists the most attested and most disputed threads and searches claim wording;
 `/claims/<thread>` shows the sources in time, a who-cites-whom diagram placed by year, and links to each page and
 graph entity.
+
+### Retellings
+
+Many documents about one incident are often one account, copied or retold: a book quotes another book, a file
+copies a memo, two writers quote the same witness statement word for word.
+
+```bash
+invisible-college retellings                 # compare every incident told in 2+ documents (about 1.5 minutes)
+invisible-college retellings --event 132305  # just one incident
+```
+
+For each incident (events table) told in two or more documents, the page text around each report's quote is compared
+between documents:
+
+- **Shared wording:** a run of at least 12 consecutive words in common, after removing case, accents, punctuation,
+  hyphenation and common OCR noise; or 9–11 words when at least 4% of the passages' 5-word sequences match, since
+  scanned copies of one file break into shorter runs. Calibrated on the library: in a hand-checked sample of 20
+  passing pairs, all 20 were real copies or quotations of a common text; runs of 6–8 words were often stock
+  phrases ("the object appeared to be a") and don't count. Topic or vocabulary alone never counts.
+- **Cites:** the later text names the earlier one: a reference such as "(Keyhoe, 1953)", its title, or a 'cites'
+  link in the graph (the same detection as claim lineage).
+
+Shared wording means one document copied, quoted or retold the other, *or both quote a common source*; the arrow
+only follows the dates (records by their own date, books by publication year). Documents joined by either kind of
+link count as one account; the rest are **independent accounts**, which means no shared wording or citation was
+found, not proven independence.
+
+On the current library: 482 incidents compared, 235 shared-wording and 28 citation links; in 180 incidents some
+documents repeat each other, and their 561 documents amount to 336 independent accounts.
+
+`/retellings` ranks incidents by how many of their documents repeat one another; `/retellings/<incident>` shows
+the independent accounts, a year-by-year diagram of who repeats whom, and each shared passage side by side with
+links to both pages. Other code can call `retelling.independence(repo, event_ids)` for the counts. Results are
+stored in `retell_edges` and `incident_independence`; they're dropped when the incidents are rebuilt
+(`invisible-college events`), so run `retellings` again after that.
+
+### Disputes
+
+```bash
+invisible-college disputes --rebuild        # find them, measure each side, write checked summaries
+invisible-college disputes [--q WORDS]      # list, most active first
+invisible-college disputes --show ID        # one dispute in full
+```
+
+A dispute is one of three things:
+- **contested claim**: a claim (a claim thread, or a claim outside any thread) that some sources assert
+  (reported, supports, claimed, testified_to…) and others contradict (contradicts, denied, refuted, disputes);
+- **rival claims**: two claims of which one contradicts the other in the graph. A rival of a contested claim is
+  shown as a third position beside it rather than as a separate dispute;
+- **verdicts disagree**: an incident whose reports carry different official outcomes (explained, insufficient data,
+  unexplained) in different collections, for example a Blue Book verdict against a book that calls the case
+  unexplained.
+
+For each side: the sources and the people or organisations taking it, with their quotes and pages; the first and
+latest year (publication or record year, as in claim lineage); and how many of its sources are independent, meaning
+they cite no other source of the same side. Only citations the evidence shows are counted, so this is an upper
+bound. A dispute is "still live" when a side was asserted in the last ten years. The topic is the graph community
+most of its people and organisations belong to (from `graph-communities`).
+
+Disputes with two or more sources get a neutral summary of each side, written by the small model from that side's
+numbered quotes only. Every sentence is checked against those quotes and their pages (the dossier's checker), and a
+sentence that adds something not there is left out and listed. Nothing says which side is right. Most contested
+claims come from a single book that reports a claim and its rebuttal, so they have no summary; read the quotes.
+
+`/disputes` lists them (filter by kind, topic, still live, words); `/disputes/<id>` puts the sides in columns,
+with a combined timeline and links to the claim lineage, the graph and each page. The Curator has a `disputes`
+tool (list, search, or one dispute in full). Tables: `disputes`, `dispute_positions`, `dispute_assertions`; the
+graph itself is never changed.
 
 ## Sightings table
 
@@ -858,6 +960,52 @@ Pages:
     verdicts per family; each family's composition and reports, most typical first; the two lists. Every report
     links to its case card and source page. The atlas takes `?fam=<id>` and `&fl=outliers|resembles`.
   - **Stored in** `report_family_runs`, `report_families` and `sighting_family`; a rebuild replaces them.
+- **Resembles explained** (`/resemblance`): unexplained and insufficient-data reports ranked by how much they
+  resemble reports a source explained, and the reverse: explained reports that look unlike their stated
+  explanation. A review list; it decides nothing. Built with `invisible-college resemblance --train` (about five
+  minutes); `resemblance --score` scores reports added since with the saved model; `resemblance` alone lists the
+  counts.
+  - **Training data:** every report with an adjudicated outcome and enough description: GEIPAN (A/B with its
+    identification text mapped to an explanation family, D unexplained), and documents with a stated outcome and
+    explanation. Project Blue Book can't take part yet: its index rows hold no description. Families with fewer
+    than 25 reports join "other".
+  - **Model:** multinomial logistic regression (no class weighting, so p keeps the real proportions) over the
+    description's words (TF-IDF 1–2 grams, the report families' French lexicon) plus shape, part of day, duration,
+    objects, sensors, the sky and context checks, country, decade and source. Words that name a cause ("balloon",
+    "Venus", "meteor", "hoax", …) are left out, because explained reports often state their own explanation: the
+    model has to work from what was described.
+  - **Evaluation:** 5-fold cross-validation grouped by incident (retellings never sit on both sides) and
+    leave-one-source-out, per source, with a calibration plot and the strongest weights per class. Within a
+    source it separates explained from unexplained reasonably (AUC ≈ 0.88 documents, 0.81 GEIPAN); trained on the
+    other source it barely does (≈ 0.53, 0.69), and the page says so: read scores within a source.
+  - **Lists:** each scored report shows the family it most resembles, p, the features that pushed it there, and
+    its three most similar explained reports, with links to its case card, page and the review queue
+    (`/review?s=`). Unexplained reports that were in the training set are scored out of fold. Possible mislabels:
+    out-of-fold p of the stated family under 0.15 while another class is over 0.5.
+  - **Stored in** `resemblance_runs` and `resemblance_scores` (the newest three runs are kept); the fitted model is
+    saved in `<workspace>/models/`.
+- **Flaps** (`/flaps`): bursts of reports close in place and time, each tested against the same place's usual
+  rate. Built with `invisible-college flaps --rebuild [--eps-km 50 --eps-days 3]` (a few minutes, plus the model
+  naming each flap); `flaps` alone lists them.
+  - **Which reports:** those with a full date and a place precise to a town, site, grid square or coordinates
+    (about 102,000, 94% of them NUFORC self-reports, so most flaps are American).
+  - **How:** reports go into grid cells about 50 km across and into days. For every occupied cell-day, the local
+    count is the 3×3 block of cells within ±3 days. The expected count is that block's rate over ±3 years, leaving
+    out ±30 days, counting only the sources present and only the days they cover: each place is compared with
+    itself, which accounts for population and each source's intake there. A cell-day counts with 5+ reports, 4×+
+    the expected count and a Poisson tail probability under 1e-5; touching cell-days form one flap. The page shows
+    the number of flaps at 25 km/1 day and 100 km/7 days too.
+  - **Kinds:** multi-source (two or more collections); single source (one catalogue of separate reports such as
+    NUFORC or GEIPAN); one document (one book's or file's account or list). "Source-wide ×N" means the source's
+    whole intake jumped those days, which usually points to something seen from far away or to how the source took
+    reports in. "Incidents" counts retellings of one incident (incident table) once.
+  - **Coincides with** (listed, never claimed as explanations): orbital launches within 1,500 km from the day
+    before, Starlink launches up to three days before, CNEOS fireballs within 1,000 km (from April 1988),
+    meteor-shower peaks within two days, 4 July and New Year in the US.
+  - **Pages:** a map and a timeline of the flaps, the table, and each flap with its baseline, sources, places,
+    shapes, outcomes, coincidences and reports (ten most typical marked). The atlas takes `?flap=<id>`; press play
+    there to watch it unfold.
+  - **Stored in** `flap_runs`, `flaps` and `flap_reports`; the newest three runs are kept.
 - **Chat** (`/chat`): see Web chat below.
 - **Add documents** (`/add`): see below.
 - **News feeds** (`/news`): see below.

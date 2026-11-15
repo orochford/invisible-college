@@ -9,8 +9,10 @@
   dixie graph-audit [--limit N] [--type person]           find bad merges (clashing names, catch-alls)
   dixie graph-communities [--rebuild] [--types …]         communities and brokers in the graph
   dixie graph-audit --fix IDS|top · --apply-plan FILE     sort their names with a model, then split
+  dixie timeline "Hynek" [--with "Vallee,Project Blue Book"]  dated roles, cases, publications; warnings
   dixie dossier e:123 | s:456 | entity:789 | "Socorro 1964"   a cited case dossier on one incident
   dixie claims [--threads] [--claim TEXT|ID] [--list …]   claim lineage: earliest source, citations, cycles
+  dixie retellings [--event N] [--top N]               same wording / citations between documents per incident
   dixie backup [--list] [--restore FILE --yes]          graph backups (nightly via cron; keeps 14)
   dixie geocode [-c NAME] [--redo]                        place names -> coordinates (OpenStreetMap, cached)
   dixie skycheck [-c NAME] [--redo] [--only fireball,balloon,weather]   sky, launches, fireballs, balloons, weather
@@ -40,7 +42,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = ("import", "fetch", "research", "books", "graph", "sightings", "graph-clean", "geocode", "skycheck",
-            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts", "graph-communities", "dossier", "claims", "families")
+            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts", "graph-communities", "dossier", "claims", "families", "flaps", "disputes", "timeline", "retellings", "resemblance")
 
 
 async def _env(profile_name: str | None):
@@ -481,11 +483,28 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--chat", action="store_true", help="also chat history and model usage")
     p.add_argument("--no-dump", action="store_true", help="skip the pg_dump backup")
     p.add_argument("--no-sqlite", action="store_true", help="skip the SQLite file")
+    p = sub.add_parser("timeline", help="timeline of a person, organisation or programme: roles, cases, "
+                                        "publications, statements, with where each date came from, and warnings")
+    p.add_argument("entity", help="entity id or name")
+    p.add_argument("--with", dest="others", help="other entities to list too, comma-separated")
+    p.add_argument("--limit", type=int, default=60, help="facts to list per entity (default 60)")
     p = sub.add_parser("dossier", help="build a case dossier on one incident: every report, verdicts, sky checks, "
                                        "people, disagreements; cited and checked")
     p.add_argument("incident", nargs="+", help="e:<id>, e:<id>,<id>, s:<sighting id>, entity:<id>, or words such "
                                                "as 'Socorro 1964'")
     p.add_argument("--model", default="small", help="model for the summary (default small)")
+    p = sub.add_parser("flaps", help="find flaps: bursts of reports close in place and time, against each place's "
+                                     "usual rate; shown at /flaps")
+    p.add_argument("--rebuild", action="store_true", help="scan again and replace the stored flaps (otherwise list them)")
+    p.add_argument("--eps-km", type=float, default=50.0, help="neighbourhood size in km (default 50)")
+    p.add_argument("--eps-days", type=int, default=3, help="neighbourhood size in days (default 3)")
+    p.add_argument("--no-names", action="store_true", help="don't ask the model to name the flaps")
+    p.add_argument("--model", default="small", help="model that names the flaps (default small)")
+    p = sub.add_parser("resemblance", help="rank unexplained reports by how much they resemble explained ones (a review "
+                                           "list, not verdicts); shown at /resemblance")
+    p.add_argument("--train", action="store_true", help="train, evaluate (grouped CV, leave-one-source-out), score "
+                                                       "and store; the model is saved for --score")
+    p.add_argument("--score", action="store_true", help="score reports added since, with the saved model")
     p = sub.add_parser("families", help="group reports by what they describe (report families); shown at /families")
     p.add_argument("--k", type=int, help="number of families (default: chosen by silhouette from 24–64)")
     p.add_argument("--sample", type=int, help="fit the centres on at most this many reports (all are assigned)")
@@ -504,6 +523,21 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--claim", help="a thread id, claim entity id or words of the claim: show its lineage")
     p.add_argument("--list", choices=["sources", "disputed", "asserted", "oldest"], help="list threads by this")
     p.add_argument("--model", default="small")
+    p = sub.add_parser("disputes", help="open disputes: claims asserted by some sources and contradicted by others, "
+                                        "rival claims, and incidents whose verdicts disagree; shown at /disputes")
+    p.add_argument("--rebuild", action="store_true", help="find the disputes again and rewrite the summaries")
+    p.add_argument("--show", type=int, metavar="ID", help="show one dispute in full")
+    p.add_argument("--q", help="words to look for (listing)")
+    p.add_argument("--no-summaries", action="store_true", help="--rebuild: skip the model-written summaries")
+    p.add_argument("--min-sources", type=int, default=2, help="--rebuild: summarise disputes with at least this many "
+                                                              "sources (default 2)")
+    p.add_argument("--model", default="small")
+    p = sub.add_parser("retellings", help="find documents that tell an incident in the same words or cite each "
+                                          "other, and count independent accounts per incident")
+    p.add_argument("--rebuild", action="store_true", help="recompute every incident (default: also recompute)")
+    p.add_argument("--event", type=int, action="append", help="only this incident (repeatable)")
+    p.add_argument("--top", type=int, default=15, help="list this many incidents with the most repeated accounts")
+    p.add_argument("--no-citations", action="store_true", help="shared wording only")
     p = sub.add_parser("web", help="serve the analysis web UI (atlas) until stopped")
     p.add_argument("--lan", action="store_true", help="listen on every interface, not just this machine")
     p.add_argument("--port", type=int)
@@ -900,6 +934,44 @@ async def job_dossier(repo, rag, ws: Path, a, progress=_say, stop=None):
     return res
 
 
+async def job_flaps(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import flaps as fp
+    if a.rebuild or not (await fp.latest(repo))[0]:
+        r = await fp.build(repo, a.eps_km, a.eps_days, a.model, name=not a.no_names, progress=progress)
+        await progress(f"{r['flaps']} flap(s) among {r['points']:,} dated, placed reports in {r['seconds']} s. "
+                       f"See /flaps in the web UI.")
+        return {k: v for k, v in r.items() if k != "top"}
+    run, rows = await fp.latest(repo)
+    await progress(f"run {run['id']} ({run['created_at']:%Y-%m-%d %H:%M}): {run['n_flaps']} flaps from "
+                   f"{run['n_points']:,} reports. --rebuild to redo.")
+    for f in rows[:40]:
+        await progress(f"  {f['n_reports']:>5}  {f['start_date']}  {f['kind']:<13} {f['name'][:70]}")
+    return rows
+
+
+async def job_resemblance(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import resemblance as rs
+    if a.train:
+        r = await rs.build(repo, ws, progress)
+        cv = r["metrics"]["grouped_cv"]["all"]
+        await progress(f"run {r['run_id']}: trained on {r['n_train']:,} adjudicated report(s); grouped-CV accuracy "
+                       f"{cv.get('accuracy')}, AUC explained/unexplained {cv.get('auc_explained_vs_unexplained')}; "
+                       f"{r['n_scored']:,} report(s) scored, {r['n_mislabel']:,} possible mislabel(s); "
+                       f"{r['seconds']:.0f} s. See /resemblance.")
+        return r
+    if a.score:
+        r = await rs.rescore(repo, ws, progress)
+        await progress(f"{r['rescored']:,} report(s) scored with the saved model")
+        return r
+    run = await rs.latest_run(repo)
+    if not run:
+        await progress("not built yet: resemblance --train")
+        return None
+    for c in await rs.family_counts(repo):
+        await progress(f"  {c['n']:>6,} resemble {c['family']} ({c['strong']:,} with p ≥ 0.5)")
+    return run
+
+
 async def job_families(repo, rag, ws: Path, a, progress=_say, stop=None):
     from . import families as fm
     if a.rebuild or not (await fm.families(repo))[0]:
@@ -1044,13 +1116,52 @@ async def job_claims(repo, rag, ws: Path, a, progress=_say, stop=None):
     return rows
 
 
+async def job_disputes(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import disputes as dp
+    if a.rebuild:
+        r = await dp.build(repo, a.model, summaries=not a.no_summaries, min_sources=a.min_sources, progress=progress)
+        await progress(f"{r['disputes']} dispute(s): " + ", ".join(f"{v} {k}" for k, v in r["kinds"].items())
+                       + f" · {r['runtime_s']} s" + (f" · {r['summary_failures']} summary failure(s)"
+                                                     if r["summary_failures"] else ""))
+        return r
+    if a.show:
+        d = await dp.get(repo, a.show)
+        await progress(dp.describe(d, quotes=8) if d else f"no dispute {a.show}")
+        return d
+    rows = await dp.list_disputes(repo, q=a.q, limit=40)
+    await progress(dp.describe_list(rows))
+    return rows
+
+
+async def job_timeline(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import timelines as tl
+    refs = [a.entity] + [x.strip() for x in (a.others or "").split(",") if x.strip()]
+    out = []
+    for r in refs:
+        t = await tl.timeline(repo, r)
+        await progress(tl.describe(t, a.limit))
+        out.append(t)
+    return out
+
+
+async def job_retellings(repo, rag, ws: Path, a, progress=_say, stop=None):
+    from . import retelling as rt
+    res = await rt.build(repo, a.event, citations=not a.no_citations, progress=progress)
+    await progress(rt.describe(res))
+    for x in await rt.top(repo, a.top):
+        await progress(f"  e{x['event_id']:<7} {(x['date'] or '?'):<10} {(x['place'] or '')[:34]:<34} "
+                       f"{x['n_documents']:>2} documents → {x['n_independent']} independent · earliest "
+                       f"{x['earliest_year'] or '?'}")
+    return res
+
+
 JOBS = {"import": job_import, "fetch": job_fetch, "research": job_research, "books": job_books, "graph": job_graph,
         "sightings": job_sightings, "graph-clean": job_graph_clean, "geocode": job_geocode,
         "skycheck": job_skycheck, "events": job_events, "geipan": job_geipan, "atlas": job_atlas,
         "web": job_web, "watch": job_watch, "export": job_export,
         "process": job_process, "graph-audit": job_graph_audit, "graph-communities": job_graph_communities, "news": job_news,
-        "backup": job_backup, "families": job_families, "dossier": job_dossier, "catalog": job_catalog,
-        "refcounts": job_refcounts, "claims": job_claims}
+        "backup": job_backup, "families": job_families, "resemblance": job_resemblance, "flaps": job_flaps, "dossier": job_dossier, "timeline": job_timeline, "catalog": job_catalog,
+        "refcounts": job_refcounts, "claims": job_claims, "disputes": job_disputes, "retellings": job_retellings}
 
 
 def main(argv: list[str]) -> int:

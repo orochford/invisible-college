@@ -1442,7 +1442,8 @@ class ChatPane(Vertical):
         if not chunks:
             await self.system("no matches - knowledge base empty?")
             return
-        lines = [f"**[{i + 1}] doc {c.document_id} {c.document_title} #{c.idx}** (score {c.score:.2f})"
+        lines = [f"**[{i + 1}] doc {c.document_id} {c.document_title} #{c.idx}** (score {c.score:.2f}"
+                 f"{f', relevance {c.relevance:.2f}' if c.relevance is not None else ''})"
                  f"{' ' + ' '.join('`#' + t + '`' for t in c.tags) if c.tags else ''}\n\n> "
                  + c.content[:400].replace("\n", "\n> ") for i, c in enumerate(chunks)]
         await self.add_bubble("system", "\n\n".join(lines))

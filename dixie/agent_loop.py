@@ -64,7 +64,8 @@ def _assistant_message(msg) -> dict:
 
 
 async def _stream_step(model: "str | ModelRef", messages: list[dict], temperature: float,
-                       tools: list[dict] | None, meta: tuple = ("chat", None, None)) -> AsyncIterator[TextDelta | object]:
+                       tools: list[dict] | None, meta: tuple = ("chat", None, None),
+                       max_tokens: int | None = None) -> AsyncIterator[TextDelta | object]:
     """Yield TextDeltas while streaming, then yield the assembled message object last."""
     import time
     ref = model if isinstance(model, ModelRef) else ModelRef(model)
@@ -73,6 +74,8 @@ async def _stream_step(model: "str | ModelRef", messages: list[dict], temperatur
                     "stream_options": {"include_usage": True}}
     if tools:
         kwargs["tools"] = tools
+    if max_tokens:
+        kwargs["max_tokens"] = max_tokens
     chunks = []
     try:
         response = await litellm.acompletion(**kwargs)
@@ -180,14 +183,22 @@ async def run_agent(model: "str | ModelRef", messages: list[dict], ctx: ToolCont
         json_mode = isinstance(model, ModelRef) and model.tool_mode == "json" and bool(schemas)
         step_fn = _json_step if json_mode else _stream_step
         meta = (ctx.kind, ctx.agent.name, ctx.task_id)
-        async for item in step_fn(model, messages, temperature, schemas or None, meta):
-            if isinstance(item, TextDelta):
-                seg.append(item.text)
-                yield item
-            elif isinstance(item, ReasoningDelta):
-                yield item
-            else:
-                msg = item
+        try:
+            async for item in step_fn(model, messages, temperature, schemas or None, meta):
+                if isinstance(item, TextDelta):
+                    seg.append(item.text)
+                    yield item
+                elif isinstance(item, ReasoningDelta):
+                    yield item
+                else:
+                    msg = item
+        except Exception as exc:
+            reason = provider_down(model, exc)
+            if not reason or seg:
+                raise
+            async for ev in offline_answer(ctx, messages, reason, segments, step):
+                yield ev
+            return
         text = "".join(seg) or ("" if json_mode else (msg.content or ""))
         if text:
             segments.append(text)
@@ -225,3 +236,81 @@ async def run_agent(model: "str | ModelRef", messages: list[dict], ctx: ToolCont
     segments.append(text)
     messages.append({"role": "assistant", "content": text})
     yield Final(text=text, full_text="\n\n".join(segments), steps=ctx.max_steps + 1, budget_hit=True)
+
+
+OFFLINE_PROMPT = (
+    "You are a research assistant answering from a private library while the main model is offline. Answer the "
+    "question only from the numbered passages below and cite them like [1]. If they don't answer it, say so "
+    "plainly and say what to search for. Be concise.")
+
+
+def provider_down(model: "str | ModelRef", exc: Exception) -> str | None:
+    """Why a hosted model can't be reached (out of credits, auth, outage, network), or None if this is some other
+    error or the model is already local. Only then does a chat turn fall back to the offline model."""
+    from .config import settings
+    ref = model if isinstance(model, ModelRef) else ModelRef(model)
+    if not settings.dixie_fallback_model or ref.api_base or ref.alias == settings.dixie_fallback_model:
+        return None
+    status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    text = str(exc)
+    if isinstance(status, int) and (status in (401, 402, 403, 429) or status >= 500):
+        return f"HTTP {status}" + (" Payment Required: out of credits" if status == 402 else "")
+    if "Payment Required" in text or "pre-paid credits" in text:
+        return "HTTP 402 Payment Required: out of credits"
+    name = type(exc).__name__
+    if any(w in name.lower() for w in ("connection", "timeout", "serviceunavailable", "internalserver", "ratelimit",
+                                       "authentication")):
+        return name
+    return None
+
+
+async def offline_answer(ctx: ToolContext, messages: list[dict], reason: str, segments: list[str],
+                         step: int) -> AsyncIterator[Event]:
+    """The hosted model is down: answer the question once with the local fallback model from the few best
+    library passages, without tools or history (a small CPU model reads ~10-100 tokens a second, so the prompt
+    stays near 2K tokens). Says so at the top of the reply, so a weaker answer is never mistaken for the usual."""
+    from . import llm
+    from .config import settings
+    question = next((m["content"] for m in reversed(messages)
+                     if m["role"] == "user" and isinstance(m.get("content"), str)), "")[:4000]
+    try:
+        ref = await llm.resolve(ctx.repo, settings.dixie_fallback_model)
+    except llm.ModelUnavailable as exc:
+        text = f"_The hosted model is unavailable ({reason}) and the offline model isn't set up: {exc}_"
+        yield TextDelta(text)
+        yield Final(text=text, full_text="\n\n".join([*segments, text]), steps=step)
+        return
+    passages = []
+    if ctx.rag is not None and question:
+        try:
+            passages = await ctx.rag.search(question, settings.dixie_fallback_passages)
+        except Exception:
+            passages = []
+    who = f"{ref.alias}** ({ref.model.split('/')[-1]})" if ref.alias else f"{ref.model}**"
+    notice = (f"_Hosted model unavailable ({reason}). Answering offline with **{who} from the "
+              f"{len(passages)} best library passage(s), without tools or earlier messages: slower and less "
+              f"thorough than usual._\n\n")
+    yield TextDelta(notice)
+    body = "\n\n".join(f"[{i + 1}] {c.document_title}, {c.where}:\n{' '.join(c.content.split())[:1200]}"
+                        for i, c in enumerate(passages)) or "(no passages found)"
+    msgs = [{"role": "system", "content": OFFLINE_PROMPT},
+            {"role": "user", "content": f"Passages:\n\n{body}\n\nQuestion: {question}"}]
+    seg: list[str] = []
+    try:
+        async for item in _stream_step(ref, msgs, 0.3, None, (ctx.kind, ctx.agent.name, ctx.task_id),
+                                       max_tokens=settings.dixie_fallback_max_tokens):
+            if isinstance(item, TextDelta):
+                seg.append(item.text)
+                yield item
+    except Exception as exc:
+        err = f"\n\n_The offline model failed too: {type(exc).__name__}: {str(exc)[:200]}_"
+        seg.append(err)
+        yield TextDelta(err)
+    text = notice + "".join(seg)
+    if passages:
+        refs = "\n".join(f"[{i + 1}] doc {c.document_id}: {c.document_title}, {c.where}" for i, c in enumerate(passages))
+        tail = f"\n\n**Passages used**\n{refs}"
+        text += tail
+        yield TextDelta(tail)
+    messages.append({"role": "assistant", "content": text})
+    yield Final(text=text, full_text="\n\n".join([*segments, text]), steps=step)

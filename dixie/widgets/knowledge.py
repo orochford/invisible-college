@@ -312,6 +312,7 @@ class KnowledgePane(Vertical):
             return
         await out.update("\n\n".join(
             f"**[{i + 1}] doc {ch.document_id} {ch.document_title}, {ch.where}** · score {ch.score:.2f}"
+            f"{f' · relevance {ch.relevance:.2f}' if ch.relevance is not None else ''}"
             f"{' · ' + ' '.join('#' + t for t in ch.tags) if ch.tags else ''}\n\n{ch.content[:500]}"
             for i, ch in enumerate(chunks)))
 

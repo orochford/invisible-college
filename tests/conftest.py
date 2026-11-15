@@ -31,3 +31,17 @@ def isolated_mcp_config(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "CONFIG_FILE", tmp_path / "mcp.json")
     monkeypatch.setattr(mc, "AUTH_DIR", tmp_path / "mcp_auth")
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_reranker(monkeypatch):
+    """Tests don't download or run the local reranker; test_rag_hybrid turns it back on with a fake."""
+    from dixie.config import settings
+    monkeypatch.setattr(settings, "dixie_rerank_model", "")
+
+
+@pytest.fixture(autouse=True)
+def no_offline_fallback(monkeypatch):
+    """Tests never reach the real local fallback model; test_offline_fallback turns it on with a fake."""
+    from dixie.config import settings
+    monkeypatch.setattr(settings, "dixie_fallback_model", "")
