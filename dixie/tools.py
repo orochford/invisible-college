@@ -641,9 +641,23 @@ async def ask_model(ctx: ToolContext, model: str, prompt: str, system: str | Non
     except llm.ModelUnavailable as exc:
         raise ToolError(str(exc))
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-    text = await llm.complete(ref, messages, temperature=0.3, max_tokens=max_tokens,
+    from .agent_loop import hosted_down, mark_down, provider_down
+    from .config import settings
+    reason = hosted_down() if not ref.api_base and settings.dixie_fallback_model else None
+    if not reason:
+        try:
+            text = await llm.complete(ref, messages, temperature=0.3, max_tokens=max_tokens,
+                                      usage_meta=("ask_model", ctx.agent.name, ctx.task_id))
+            return truncate(f"[{ref.label}]\n{text}")
+        except Exception as exc:
+            reason = provider_down(ref, exc)
+            if not reason:
+                raise
+            mark_down(reason)
+    off = await llm.resolve(ctx.repo, settings.dixie_fallback_model)
+    text = await llm.complete(off, messages, temperature=0.3, max_tokens=min(max_tokens, settings.dixie_fallback_max_tokens),
                               usage_meta=("ask_model", ctx.agent.name, ctx.task_id))
-    return truncate(f"[{ref.label}]\n{text}")
+    return truncate(f"[{off.label}, offline fallback: {ref.label} unavailable ({reason})]\n{text}")
 
 
 LABELS = "ABCDEFGHIJKLMNOPQRST"

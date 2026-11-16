@@ -27,7 +27,7 @@ HELP = r"""
 | command | effect |
 |---|---|
 | `/agent <name>` | talk to a different agent (`/agents` lists them) |
-| `/model <alias-or-litellm-string>` | set and save the default model |
+| `/model <alias-or-litellm-string>` | set and save the default model (`/model offline` = local Qwen3.5-4B, `/model big` = hosted GLM) |
 | `/aliases` | list model aliases (small, big, decider, jev, …) |
 | `/alias <name> <model> [api_base\|env:VAR] [--json] [:: description]` | add or change an alias (`--json` = constrained-JSON tools for small local models) |
 | `/ask <alias> <prompt>` | one-shot prompt to another model, no tools |

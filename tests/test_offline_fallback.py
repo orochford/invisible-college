@@ -28,6 +28,9 @@ class APIConnectionError(Exception):
 def fallback_on(monkeypatch):
     from dixie.config import settings
     monkeypatch.setattr(settings, "dixie_fallback_model", "offline")
+    agent_loop._down.clear()
+    yield
+    agent_loop._down.clear()
 
 
 def test_provider_down_classification():
@@ -102,3 +105,43 @@ async def test_fallback_disabled(env, monkeypatch):
     monkeypatch.setattr(agent_loop, "_stream_step", fake_step)
     with pytest.raises(Http):
         [e async for e in run_agent(ModelRef("huggingface/x/y"), [{"role": "user", "content": "q"}], env)]
+
+
+async def test_after_an_outage_next_turns_skip_the_hosted_model(env, monkeypatch):
+    calls = []
+
+    async def fake_step(model, messages, temperature, tools, meta=("chat", None, None), max_tokens=None):
+        calls.append(model.alias)
+        if not model.api_base:
+            raise Http(402, "Payment Required")
+        yield TextDelta("ok")
+        yield SimpleNamespace(content="ok", tool_calls=None)
+    monkeypatch.setattr(agent_loop, "_stream_step", fake_step)
+    big = ModelRef("huggingface/zai-org/GLM-5.3", alias="big")
+    [e async for e in run_agent(big, [{"role": "user", "content": "q1"}], env)]
+    assert calls == ["big", "offline"]
+    events = [e async for e in run_agent(big, [{"role": "user", "content": "q2"}], env)]
+    assert calls == ["big", "offline", "offline"]                 # hosted not retried within the window
+    assert "since" in events[-1].text and "retrying in" in events[-1].text
+
+
+async def test_choosing_offline_uses_the_compact_path(env, monkeypatch):
+    seen = {}
+
+    async def fake_step(model, messages, temperature, tools, meta=("chat", None, None), max_tokens=None):
+        seen.update(alias=model.alias, tools=tools)
+        yield TextDelta("answer")
+        yield SimpleNamespace(content="answer", tool_calls=None)
+    monkeypatch.setattr(agent_loop, "_stream_step", fake_step)
+    off = ModelRef("openai/qwen3.5-4b", api_base="http://127.0.0.1:8083/v1", alias="offline")
+    events = [e async for e in run_agent(off, [{"role": "user", "content": "Rendlesham?"}], env)]
+    assert events[-1].text.startswith("_Offline model selected") and seen == {"alias": "offline", "tools": None}
+
+
+async def test_web_model_command_lists_and_sets(env):
+    from dixie.web_chat import model_command
+    repo = env.repo
+    listing = await model_command(repo, {"default_model": "big"}, "")
+    assert "**offline** (local" in listing and "**big** (hosted" in listing
+    assert "set to **offline**" in await model_command(repo, {"default_model": "big"}, "offline")
+    assert await repo.get_setting("default_model") == "offline"

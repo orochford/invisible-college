@@ -51,7 +51,7 @@ async def test_web_routes(dsn, monkeypatch, tmp_path):
                 t = {"t": "tok"}
                 assert (await h.get(f"/doc/{doc_id}")).status_code == 403
                 lib = await h.get("/library", params={**t, "q": "r"})
-                assert f"/doc/{doc_id}?t=tok" in lib.text and "page images" in lib.text
+                assert f"/doc/{doc_id}?t=tok" in lib.text and "Page images" in lib.text
                 page = await h.get(f"/doc/{doc_id}", params={**t, "s": sid})
                 assert page.status_code == 200 and '"quote": "object over Sandia Base"' in page.text
                 img = await h.get(f"/doc/{doc_id}/page/0.jpg", params=t)

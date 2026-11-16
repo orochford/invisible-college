@@ -7,7 +7,7 @@ from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Input, ListItem, ListView, Static
+from textual.widgets import Button, DataTable, Input, ListItem, ListView, Select, Static
 
 from .. import llm
 from ..llm import expand_api_base
@@ -39,10 +39,14 @@ class ModelsPane(Vertical):
 
     def compose(self) -> ComposeResult:
         yield Static(
-            "Pick a provider example or a HuggingFace repo, edit the model string, then set it as the "
+            "Choose the default model from the list (local models run on this machine, hosted ones need "
+            "Hugging Face credits), or type any model string below, then set it as the "
             "default or assign it to the current chat agent. Provider keys come from .env (● = configured).",
             classes="pane-help",
         )
+        with Horizontal(classes="row", id="default-row"):
+            yield Static("Default model:", classes="row-label")
+            yield Select([], prompt="choose a model", allow_blank=True, id="default-select")
         with Horizontal(classes="row"):
             yield Input(value=self.dixie.default_model, placeholder="LiteLLM model string", id="model-input")
             yield Button("Set default", variant="primary", id="set-default")
@@ -64,16 +68,46 @@ class ModelsPane(Vertical):
         await lv.extend([ProviderItem(label, ok, ex) for label, ok, ex in llm.configured_providers()])
         await self.refresh_aliases()
 
+    _syncing = False
+
     async def refresh_aliases(self) -> None:
         table = self.query_one("#aliases", DataTable)
         table.clear()
-        for a in await self.dixie.repo.list_aliases():
+        aliases = await self.dixie.repo.list_aliases()
+        current = self.dixie.default_model
+        for a in aliases:
             ok = not a.api_base or bool(expand_api_base(a.api_base))
-            table.add_row(a.alias, a.model, "[green]ready[/]" if ok else "[red]no endpoint[/]",
+            name = f"[b]● {a.alias}[/]" if a.alias == current else a.alias
+            table.add_row(name, a.model, "[green]ready[/]" if ok else "[red]no endpoint[/]",
                           a.description, key=a.alias)
+        options = []
+        for a in aliases:
+            ok = not a.api_base or bool(expand_api_base(a.api_base))
+            where = "local" if a.api_base else "hosted"
+            options.append((f"{a.alias}  ({where}{'' if ok else ', not set up'})  {a.model}", a.alias))
+        if current and current not in {a.alias for a in aliases}:
+            options.insert(0, (f"{current}  (model string)", current))
+        sel = self.query_one("#default-select", Select)
+        self._syncing = True
+        try:
+            sel.set_options(options)
+            if current:
+                sel.value = current
+        finally:
+            self._syncing = False
 
     def refresh_model(self) -> None:
         self.query_one("#model-input", Input).value = self.dixie.default_model
+        self.run_worker(self.refresh_aliases(), exclusive=True, group="aliases")
+
+    async def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id != "default-select" or self._syncing or event.value is Select.NULL:
+            return
+        model = str(event.value)
+        if model == self.dixie.default_model:
+            return
+        await self.dixie.set_default_model(model)
+        self.notify(f"default model: {model}")
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if isinstance(event.item, ProviderItem) and event.item.model_example:

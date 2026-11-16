@@ -49,7 +49,7 @@ services:
     container_name: dixie_offline
     command: >
       -m /models/Qwen3.5-4B-Q4_K_M.gguf --alias qwen3.5-4b
-      --host 0.0.0.0 --port 8080 -c 8192 -t 4 --jinja --reasoning-budget 0 --cache-type-k q8_0
+      --host 0.0.0.0 --port 8080 -c 4096 -np 1 -b 512 -ub 256 -t 4 --jinja --reasoning-budget 0 --cache-type-k q8_0
     ports:
       - "127.0.0.1:8083:8080"
     volumes:

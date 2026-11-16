@@ -297,3 +297,7 @@ SightingsPane { height: 1fr; }
 #news-summary { height: 1; padding: 0 1; color: $text-muted; }
 #news-items { height: 1fr; min-height: 6; }
 #news-preview-box { height: 45%; border: round $primary 40%; padding: 0 1; }
+
+#default-row { height: auto; }
+#default-row .row-label { width: auto; padding: 1 1 0 0; }
+#default-select { width: 1fr; }

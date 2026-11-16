@@ -176,25 +176,6 @@ async def find_pages(repo, doc_id: int, q: str, limit: int = 100) -> list[dict]:
     return out
 
 
-async def library_rows(repo, q: str = "", collection: str = "", limit: int = 300) -> tuple[list[dict], list[str]]:
-    where, args = [], []
-    for w in q.split()[:8]:
-        args.append(f"%{w}%")
-        where.append(f"(d.title ILIKE ${len(args)} OR coalesce(d.author,'') ILIKE ${len(args)})")
-    if collection:
-        args.append(collection)
-        where.append(f"c.name=${len(args)}")
-    async with repo.db.acquire() as c:
-        rows = await c.fetch(
-            "SELECT d.id, d.title, d.kind, d.author, d.published, c.name AS collection, "
-            "(SELECT count(*) FROM doc_pages p WHERE p.document_id=d.id) AS pages, d.meta->>'original_path' AS path "
-            "FROM documents d LEFT JOIN collections c ON c.id=d.collection_id"
-            + (" WHERE " + " AND ".join(where) if where else "")
-            + f" ORDER BY c.name NULLS LAST, d.title LIMIT {int(limit)}", *args)
-        colls = [r["name"] for r in await c.fetch("SELECT name FROM collections ORDER BY name")]
-    return [dict(r) for r in rows], colls
-
-
 async def doc_file_for(repo, doc_id: int) -> tuple[Path | None, dict]:
     async with repo.db.acquire() as c:
         raw = await c.fetchval("SELECT meta FROM documents WHERE id=$1", doc_id)
@@ -224,28 +205,6 @@ button, input, select { font: inherit; color: var(--ink); background: var(--surf
 button { cursor: pointer } button:hover, button:focus-visible { border-color: var(--accent); outline: none }
 button:disabled { opacity: .45; cursor: default }
 """
-
-LIBRARY = """<title>Library · __TITLE__</title>
-<style>__STYLE__
-main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 14px }
-h1 { margin: 0; font-size: 22px; text-transform: uppercase; letter-spacing: .02em }
-form { display: flex; gap: 8px; flex-wrap: wrap } form input[type=search] { flex: 1; min-width: 220px }
-table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule) }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); vertical-align: top }
-th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2) }
-td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2) }
-.k { font-size: 12px; color: var(--ink-3) }
-</style>
-<main>
-  <div><a href="/?t=__T__">← __TITLE__</a> · <a href="/add?t=__T__">Add documents</a> · <a href="/news?t=__T__">News feeds</a></div>
-  <h1>Library</h1>
-  <form method="get" action="/library"><input type="hidden" name="t" value="__T__">
-    <input type="search" name="q" value="__Q__" placeholder="title or author words" autofocus>
-    <select name="c"><option value="">all collections</option>__COLLS__</select><button>Search</button></form>
-  <div class="k">__COUNT__</div>
-  <table><thead><tr><th>document</th><th>collection</th><th>kind</th><th>pages</th></tr></thead>
-  <tbody>__ROWS__</tbody></table>
-</main>"""
 
 DOC = """<title>__DOCTITLE__ · __TITLE__</title>
 <style>__STYLE__
@@ -545,23 +504,6 @@ find ? search(find) : show(pos);
 def _h(s) -> str:
     import html
     return html.escape(str(s or ""), quote=True)
-
-
-def library_html(rows: list[dict], colls: list[str], q: str, coll: str, token: str, title: str) -> str:
-    body = []
-    for r in rows:
-        suffix = Path(r["path"]).suffix.lower() if r.get("path") else ""
-        has = "page images" if suffix == ".pdf" else "image" if suffix in IMAGE_TYPES else \
-            "video" if suffix in VIDEO_TYPES else "text only"
-        meta = " · ".join(x for x in (r.get("author"), r.get("published")) if x)
-        body.append(f'<tr><td><a href="/doc/{r["id"]}?t={_h(token)}">{_h(r["title"])}</a>'
-                    f'{"<div class=k>" + _h(meta) + "</div>" if meta else ""}</td><td>{_h(r["collection"] or "—")}</td>'
-                    f'<td>{_h(r["kind"])} <span class="k">{has}</span></td><td class="n">{r["pages"]}</td></tr>')
-    opts = "".join(f'<option{" selected" if c == coll else ""}>{_h(c)}</option>' for c in colls)
-    return (LIBRARY.replace("__STYLE__", STYLE).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
-            .replace("__Q__", _h(q)).replace("__COLLS__", opts)
-            .replace("__COUNT__", f"{len(rows)} document(s)" + (" (first 300; narrow the search)" if len(rows) >= 300 else ""))
-            .replace("__ROWS__", "".join(body) or '<tr><td colspan="4">nothing matches</td></tr>'))
 
 
 def doc_html(info: dict, start: int, highlight: dict, token: str, title: str) -> str:

@@ -186,9 +186,9 @@ class WebUI:
         async def library(request):
             if not self._authorized(request):
                 return denied()
-            qp = request.query_params
-            rows, colls = await pv.library_rows(await repo(), qp.get("q", ""), qp.get("c", ""))
-            page = pv.library_html(rows, colls, qp.get("q", ""), qp.get("c", ""), qp["t"], self.title)
+            from . import web_library as wl
+            f = wl.parse(request.query_params)
+            page = wl.render(f, await wl.query(await repo(), f), request.query_params["t"], self.title)
             return HTMLResponse(SKELETON.replace("__PAGE__", page), headers=headers)
 
         async def doc(request):

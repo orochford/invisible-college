@@ -138,3 +138,10 @@ async def test_mcp_tools_are_not_offered():
         assert "read_file" in a.tools and "mcp_x_search" not in a.tools and dropped == ["mcp_x_search"]
     finally:
         toolkit.REGISTRY.pop("mcp_x_search", None)
+
+
+def test_every_page_slug_is_relative():
+    """A slug with a leading slash makes the home page link '//slug/', which browsers read as a host name."""
+    from dixie.webui import extra_pages
+    for slug, name, _ in extra_pages():
+        assert slug and not slug.startswith("/") and "/" not in slug, (slug, name)

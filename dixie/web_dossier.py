@@ -16,7 +16,7 @@ import re
 import time
 from pathlib import Path
 
-PAGE = ("/dossier", "Dossiers", "One cited document per incident: every report, the official verdicts, sky and "
+PAGE = ("dossier", "Dossiers", "One cited document per incident: every report, the official verdicts, sky and "
         "weather checks, the people involved and where the sources disagree.")
 KEEP_JOBS = 30
 

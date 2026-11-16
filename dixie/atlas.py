@@ -40,6 +40,61 @@ def _world() -> dict:
     return json.loads(f.read_text())
 
 
+_LAND: dict = {}
+
+
+def land_svg_path(width: float, height: float) -> str:
+    """Country outlines (Natural Earth 1:110m, the atlas's data) as one SVG path in an equirectangular
+    projection of width x height, for server-drawn maps. Decodes the TopoJSON arcs; cached per size."""
+    key = (width, height)
+    if key in _LAND:
+        return _LAND[key]
+    w = _world()
+    (kx, ky), (tx, ty) = w["transform"]["scale"], w["transform"]["translate"]
+    arcs = []
+    for arc in w["arcs"]:
+        x = y = 0
+        pts = []
+        for dx, dy in arc:
+            x += dx
+            y += dy
+            lon, lat = x * kx + tx, y * ky + ty
+            pts.append(((lon + 180) / 360 * width, (90 - lat) / 180 * height))
+        arcs.append(pts)
+
+    def ring(idx: list[int]) -> str:
+        pts = []
+        for i in idx:
+            a = arcs[i] if i >= 0 else arcs[~i][::-1]
+            pts.extend(a if not pts else a[1:])
+        if len(pts) < 3:
+            return ""
+        # A ring that crosses the 180th meridian jumps across the map; unwrap it so it stays continuous
+        # (running off one edge), then draw it again shifted by a map width so the overflow shows on the
+        # other side. The svg clips to its viewBox.
+        un = [pts[0]]
+        for x, y in pts[1:]:
+            px = un[-1][0]
+            while x - px > width / 2:
+                x -= width
+            while px - x > width / 2:
+                x += width
+            un.append((x, y))
+        lo, hi = min(x for x, _ in un), max(x for x, _ in un)
+        shifts = [0.0] + ([width] if lo < 0 else []) + ([-width] if hi > width else [])
+        return "".join("M" + "L".join(f"{x + d:.1f},{y:.1f}" for x, y in un) + "Z" for d in shifts)
+
+    out = []
+    for g in w["objects"]["countries"]["geometries"]:
+        polys = g.get("arcs") or []
+        if g.get("type") == "Polygon":
+            polys = [polys]
+        for poly in polys:
+            out.extend(ring(r) for r in poly)
+    _LAND[key] = "".join(out)
+    return _LAND[key]
+
+
 async def build_atlas(repo, out: Path, title: str = "Invisible College Atlas") -> dict:
     page, stats = await atlas_html(repo, title)
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -115,6 +115,25 @@ async def chat_settings(repo, profile) -> dict:
             "scope": await repo.get_setting("scope") or None, "library_scope": lib, "max_steps": steps}
 
 
+async def model_command(repo, cfg: dict, arg: str) -> str:
+    """`/model` lists the choices; `/model <alias>` sets the default model the terminal uses too."""
+    from . import llm
+    if arg:
+        try:
+            ref = await llm.resolve(repo, arg)
+        except llm.ModelUnavailable as exc:
+            return f"Can't use `{arg}`: {exc}"
+        await repo.set_setting("default_model", arg)
+        return (f"Default model set to **{arg}** (`{ref.model}`). The terminal picks this up when it next starts "
+                f"(or use `/model` there).")
+    lines = [f"Current default model: **{cfg['default_model']}**", "", "Choose with `/model <name>`:"]
+    for a in await repo.list_aliases():
+        ok = not a.api_base or bool(llm.expand_api_base(a.api_base))
+        where = "local" if a.api_base else "hosted"
+        lines.append(f"- **{a.alias}** ({where}{'' if ok else ', not set up'}): {a.description}")
+    return "\n".join(lines)
+
+
 async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn: Turn, approve) -> None:
     """One chat turn through the terminal's agent loop; events go to `turn`, messages to the database."""
     from . import llm
@@ -127,6 +146,9 @@ async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn:
     cfg = await chat_settings(repo, profile)
     if cfg["agent"] is None:
         await turn.emit({"t": "error", "v": "No agent is set up. Create one in the terminal's Agents tab."})
+        return
+    if text.strip().split(" ", 1)[0] == "/model":
+        await turn.emit({"t": "text", "v": await model_command(repo, cfg, text.strip()[6:].strip())})
         return
     agent, dropped = web_agent(cfg["agent"])
     rag.scope = cfg["library_scope"]
@@ -481,7 +503,7 @@ textarea { flex: 1; font: inherit; color: var(--ink); background: var(--paper); 
     <div id="log" aria-live="polite"></div>
     <form id="form">
       <div class="compose">
-        <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+        <textarea id="text" rows="1" placeholder="Message  (/model to switch models)" aria-label="Message"></textarea>
         <button class="primary" id="send" type="submit">Send</button>
       </div>
       <div class="hint">Enter sends · Shift+Enter for a new line · tools that change things ask you first</div>

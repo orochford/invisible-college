@@ -177,6 +177,11 @@ async def run_agent(model: "str | ModelRef", messages: list[dict], ctx: ToolCont
     """Run an agent turn to completion. `messages` is extended in place with the transcript."""
     schemas = toolkit.schemas_for(ctx.agent.tools)
     segments: list[str] = []
+    route = offline_route(model)
+    if route:
+        async for ev in offline_answer(ctx, messages, route, segments, 1, chosen=route == "chosen"):
+            yield ev
+        return
     for step in range(1, ctx.max_steps + 1):
         seg: list[str] = []
         msg = None
@@ -196,6 +201,7 @@ async def run_agent(model: "str | ModelRef", messages: list[dict], ctx: ToolCont
             reason = provider_down(model, exc)
             if not reason or seg:
                 raise
+            mark_down(reason)
             async for ev in offline_answer(ctx, messages, reason, segments, step):
                 yield ev
             return
@@ -264,8 +270,41 @@ def provider_down(model: "str | ModelRef", exc: Exception) -> str | None:
     return None
 
 
+DOWN_FOR = 300          # after a hosted failure, go straight to the offline model for this many seconds
+_down: dict = {}        # {"until": monotonic deadline, "reason": str, "at": "HH:MM"}
+
+
+def mark_down(reason: str) -> None:
+    import time
+    from datetime import datetime
+    _down.update(until=time.monotonic() + DOWN_FOR, reason=reason, at=datetime.now().strftime("%H:%M"))
+
+
+def hosted_down() -> str | None:
+    """Reason the hosted models were found down in the last DOWN_FOR seconds, else None."""
+    import time
+    if _down and time.monotonic() < _down["until"]:
+        return f"{_down['reason']}, since {_down['at']}; retrying in {int(_down['until'] - time.monotonic()) // 60 + 1} min"
+    return None
+
+
+def offline_route(model: "str | ModelRef") -> str | None:
+    """'chosen' when the offline model was selected (/model offline), a reason when hosted models were just
+    found down, else None (normal turn)."""
+    from .config import settings
+    ref = model if isinstance(model, ModelRef) else ModelRef(model)
+    fb = settings.dixie_fallback_model
+    if not fb:
+        return None
+    if ref.alias == fb:
+        return "chosen"
+    if not ref.api_base:
+        return hosted_down()
+    return None
+
+
 async def offline_answer(ctx: ToolContext, messages: list[dict], reason: str, segments: list[str],
-                         step: int) -> AsyncIterator[Event]:
+                         step: int, chosen: bool = False) -> AsyncIterator[Event]:
     """The hosted model is down: answer the question once with the local fallback model from the few best
     library passages, without tools or history (a small CPU model reads ~10-100 tokens a second, so the prompt
     stays near 2K tokens). Says so at the top of the reply, so a weaker answer is never mistaken for the usual."""
@@ -287,9 +326,10 @@ async def offline_answer(ctx: ToolContext, messages: list[dict], reason: str, se
         except Exception:
             passages = []
     who = f"{ref.alias}** ({ref.model.split('/')[-1]})" if ref.alias else f"{ref.model}**"
-    notice = (f"_Hosted model unavailable ({reason}). Answering offline with **{who} from the "
-              f"{len(passages)} best library passage(s), without tools or earlier messages: slower and less "
-              f"thorough than usual._\n\n")
+    how = (f"from the {len(passages)} best library passage(s), without tools or earlier messages: slower and "
+           f"less thorough than usual.")
+    notice = (f"_Offline model selected: answering with **{who} {how} `/model big` switches back._\n\n" if chosen
+              else f"_Hosted model unavailable ({reason}). Answering offline with **{who} {how}_\n\n")
     yield TextDelta(notice)
     body = "\n\n".join(f"[{i + 1}] {c.document_title}, {c.where}:\n{' '.join(c.content.split())[:1200]}"
                         for i, c in enumerate(passages)) or "(no passages found)"

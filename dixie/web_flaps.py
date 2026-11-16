@@ -45,6 +45,8 @@ svg { width: 100%; height: auto; display: block }
 svg a:focus-visible circle, svg a:focus-visible rect { stroke: var(--accent); stroke-width: 3 }
 svg text { font: 10.5px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3) }
 .grat { stroke: var(--rule); stroke-width: .6; fill: none }
+.land { fill: color-mix(in srgb, var(--ink-2) 14%, var(--surface)); stroke: color-mix(in srgb, var(--ink-2) 32%, var(--surface)); stroke-width: .5 }
+.ocean { fill: var(--surface) }
 .co li { margin: 2px 0 } .summary { max-width: 70ch }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 """
@@ -76,7 +78,7 @@ def _legend() -> str:
 
 
 def _map(p: Pages, flaps: list[dict]) -> str:
-    """Equirectangular dots (no base map): circle area is the number of reports."""
+    """Equirectangular map: country outlines, and a dot per flap whose area is its number of reports."""
     W, H = 1100, 550
     sx = lambda lon: (lon + 180) / 360 * W
     sy = lambda lat: (90 - lat) / 180 * H
@@ -92,8 +94,13 @@ def _map(p: Pages, flaps: list[dict]) -> str:
         dots.append(f'<a href="{p.q(f"/flaps/{f["id"]}")}" aria-label="{_h(tip)}"><title>{_h(tip)}</title>'
                     f'<circle cx="{sx(f["lon"]):.1f}" cy="{sy(f["lat"]):.1f}" r="{r:.1f}" '
                     f'fill="{KIND_COLOR.get(f["kind"], "#888")}" fill-opacity=".6" stroke="var(--surface)"/></a>')
-    return (f'<svg viewBox="0 0 {W} {H}" role="group" aria-label="Where the flaps are">{grat}'
-            f'<text x="4" y="{sy(0) - 3:.0f}">equator</text>' + "".join(dots) + "</svg>")
+    try:
+        from .atlas import land_svg_path
+        land = f'<path class="land" d="{land_svg_path(W, H)}"/>'
+    except Exception:          # outlines are fetched once and cached; without them the dots still place
+        land = ""
+    return (f'<svg viewBox="0 0 {W} {H}" role="group" aria-label="Where the flaps are">'
+            f'<rect class="ocean" width="{W}" height="{H}"/>{grat}{land}' + "".join(dots) + "</svg>")
 
 
 def _timeline(p: Pages, flaps: list[dict]) -> str:

@@ -155,3 +155,26 @@ async def test_knowledge_crud_tools(dsn, monkeypatch):
         ok, out, _ = await T.execute(ctx, "delete_document", {"document_id": doc_id, "reason": "test"})
         assert ok and approvals == ["delete_document"]
         assert await app.repo.get_document(doc_id) is None
+
+
+async def test_models_tab_default_dropdown(dsn, monkeypatch):
+    from textual.widgets import Select
+    from dixie.widgets.modelpicker import ModelsPane
+    monkeypatch.setenv("OFFLINE_API_BASE", "http://127.0.0.1:8083/v1")
+    app = DixieApp(dsn=dsn)
+    async with app.run_test(size=(160, 50)) as pilot:
+        await pilot.pause(0.5)
+        pane = app.query_one(ModelsPane)
+        await pane.refresh_aliases()
+        sel = pane.query_one("#default-select", Select)
+        values = [v for _, v in sel._options if v is not Select.NULL]
+        assert "offline" in values and "big" in values
+        assert sel.value == app.default_model                      # shows the current default
+        sel.value = "offline"                                      # what picking it from the list does
+        await pilot.pause(0.5)
+        assert app.default_model == "offline"
+        assert await app.repo.get_setting("default_model") == "offline"
+        app.default_model = "big"
+        await app.set_default_model("big")                          # /model elsewhere keeps the list in step
+        await pilot.pause(0.5)
+        assert sel.value == "big"
