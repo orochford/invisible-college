@@ -12,7 +12,7 @@ async def _items(db):
         fid = await c.fetchval("INSERT INTO rss_feeds(url,title) VALUES('https://ex.org/feed','Ex') RETURNING id")
         ids = []
         for guid, title, text, rel in (
-                ("a1", "Lights over Bend", ARTICLE, 3),
+                ("a1", "Lights over Bend reported by residents", ARTICLE, 3),
                 ("a2", "Senate hearing on UAP funding", "The committee discussed the budget.", 3),
                 ("a3", "Cooking tips", "Nothing to see.", 0)):
             ids.append(await c.fetchval(
@@ -104,5 +104,36 @@ async def test_stale_saved_copy_is_refetched(dsn, monkeypatch, tmp_path):
         it = dict(await rss.get_item(repo, bend))
         doc, how = await ns._document(repo, rag, it)
         assert doc != 999999 and how == "feed text"
+    finally:
+        await db.close()
+
+
+async def test_google_news_item_uses_the_direct_feeds_copy(dsn, monkeypatch, tmp_path):
+    from dixie import news_sightings as ns
+    from dixie import rss
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        await ns.ensure_tables(repo)
+        bend, _, _ = await _items(db)
+        async with db.acquire() as c:
+            gn = await c.fetchval("INSERT INTO rss_feeds(url,title) VALUES('https://news.google.com/rss/search?q=x',"
+                                  "'Google News') RETURNING id")
+            gid = await c.fetchval(
+                "INSERT INTO rss_items(feed_id,guid,title,link,relevance) VALUES($1,'g1',$2,$3,3) RETURNING id",
+                gn, "Lights Over Bend reported by residents! - Ex", "https://news.google.com/rss/articles/CBMi123")
+            other = await c.fetchval(
+                "INSERT INTO rss_items(feed_id,guid,title,link,relevance) VALUES($1,'g2',$2,$3,3) RETURNING id",
+                gn, "Something nobody else carried today - Ex", "https://news.google.com/rss/articles/CBMi456")
+
+        async def blocked(*a, **kw):
+            raise ValueError("403")
+        monkeypatch.setattr(rss, "save_item", blocked)
+        doc, how = await ns._document(repo, rag, dict(await rss.get_item(repo, gid)))
+        async with db.acquire() as c:
+            assert await c.fetchval("SELECT document_id FROM rss_items WHERE id=$1", bend) == doc
+        assert how == "feed text via Ex"                         # the direct feed's article text, not a headline
+        import pytest
+        with pytest.raises(ValueError, match="no text"):        # no twin: unchanged, a bare headline isn't kept
+            await ns._document(repo, rag, dict(await rss.get_item(repo, other)))
     finally:
         await db.close()

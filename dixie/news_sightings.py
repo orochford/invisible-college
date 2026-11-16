@@ -90,11 +90,43 @@ async def classify(repo, items: list[dict], model: str = "small", batch: int = 1
     return answered
 
 
+def _is_aggregator(link: str | None) -> bool:
+    """Google News links go to a redirect page we can't read through; the article itself is elsewhere."""
+    return bool(link) and "news.google.com/" in link
+
+
+def _title_key(title: str, aggregated: bool) -> str:
+    """Titles compared loosely: Google News appends ' - Outlet'; case, punctuation and spacing ignored."""
+    import re
+    t = title or ""
+    if aggregated and " - " in t:
+        t = t.rsplit(" - ", 1)[0]
+    return re.sub(r"[^a-z0-9]+", "", t.lower())
+
+
+async def _twin(repo, it: dict) -> dict | None:
+    """The same article as carried by one of our direct feeds (same title, a link that isn't Google News)."""
+    key = _title_key(it.get("title") or "", True)
+    if len(key) < 20:                       # too short to match safely
+        return None
+    async with repo.db.acquire() as c:
+        rows = await c.fetch(ITEM_COLS + "WHERE i.id <> $1 AND i.link NOT LIKE '%news.google.com/%' "
+                             "AND lower(regexp_replace(i.title, '[^a-zA-Z0-9]+', '', 'g')) = $2 "
+                             "ORDER BY i.id LIMIT 1", it["id"], key)
+    return dict(rows[0]) if rows else None
+
+
 async def _document(repo, rag, it: dict) -> tuple[int, str]:
     """The item as a library document in News reports: the article if it can be fetched, else the feed's text.
-    Returns (doc_id, 'article' | 'feed text')."""
+    A Google News item uses the same article from a direct feed when we have one.
+    Returns (doc_id, 'article' | 'feed text' [+ ' via <feed>'])."""
     from . import rss
     from .rss import to_text
+    if _is_aggregator(it.get("link")):
+        twin = await _twin(repo, it)
+        if twin:
+            doc, how = await _document(repo, rag, twin)
+            return doc, f"{how} via {twin.get('feed_title') or 'direct feed'}"
     coll = await repo.ensure_collection(COLLECTION, "records", description=(
         "Sightings reported in news items the news reader found relevant: one document per article, with the "
         "sightings extracted from it. Reports, not investigations."), source_url=None)
