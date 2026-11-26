@@ -279,8 +279,40 @@ def _rms(pcm: bytes) -> float:
     return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
 
 
+LOCAL_ASR = "faster-whisper/"      # DIXIE_ASR_MODEL=faster-whisper/<size>: transcribe on this machine
+_whisper: dict = {}
+
+
+def transcribe_local(pcm: bytes, size: str) -> list[tuple[float, str]]:
+    """Whisper on this machine (faster-whisper, int8 on CPU), with its voice detection so silence isn't
+    transcribed into "Thank you." Returns [(start_seconds, text)] per spoken segment."""
+    import numpy as np
+    from faster_whisper import WhisperModel
+    if size not in _whisper:
+        _whisper[size] = WhisperModel(size, device="cpu", compute_type="int8",
+                                      download_root=str(Path.home() / ".cache" / "dixie" / "whisper"))
+    audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+    segments, _info = _whisper[size].transcribe(audio, vad_filter=True, beam_size=5)
+    out = []
+    for seg in segments:
+        text = seg.text.strip()
+        if text and text.lower() not in WHISPER_JUNK:
+            out.append((float(seg.start), text))
+    return out
+
+
+def asr_label() -> str:
+    return ASR_MODEL.replace(LOCAL_ASR, "local Whisper ") if ASR_MODEL.startswith(LOCAL_ASR) else f"{ASR_MODEL} (HF)"
+
+
 async def transcribe_pcm(pcm: bytes, window: int = 30, progress: Progress = None, name: str = "") -> list[tuple[float, str]]:
-    """Whisper on the HF router, 30 s at a time, skipping silence. Returns [(start_seconds, text)]."""
+    """Whisper on the HF router, 30 s at a time, skipping silence; or on this machine when DIXIE_ASR_MODEL is
+    faster-whisper/<size>. Returns [(start_seconds, text)]."""
+    if ASR_MODEL.startswith(LOCAL_ASR):
+        if _rms(pcm) < 60:
+            return []
+        await _say(progress, f"{name}: transcribing on this machine ({asr_label()})")
+        return await asyncio.to_thread(transcribe_local, pcm, ASR_MODEL[len(LOCAL_ASR):] or "small")
     import httpx
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_API_KEY")
     if not token:

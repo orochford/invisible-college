@@ -8,6 +8,7 @@ POST /chat/send                  {conversation_id, text} -> the turn as a stream
 GET  /chat/c/<id>/live?from=N    re-attach to a turn still running (after a page reload)
 POST /chat/approve               {id, allow}: answer a tool approval
 GET  /doc/<id>/chat              the reader's Ask panel: that document's latest conversation (or none yet)
+POST /doc/<id>/note              {page, question, answer, model}: keep an Ask answer as a note on that page
 
 The reader's Ask panel uses the same send/stream routes with `doc: {id, page}`: the turn gets the document and
 the page being read as context, searches that document by default (the whole library when asked), and runs
@@ -146,6 +147,8 @@ async def doc_context(repo, doc_id: int, page_idx: int | None) -> dict | None:
     """What the Ask panel tells the model about the open document and the page on screen."""
     async with repo.db.acquire() as c:
         d = await c.fetchrow("SELECT d.id, d.title, d.author, d.published, d.kind, c.name AS collection, "
+                             "d.collection_id, (SELECT count(*) FROM documents x WHERE x.collection_id=d.collection_id) "
+                             "AS coll_docs, "
                              "(SELECT count(*) FROM doc_pages p WHERE p.document_id=d.id) AS pages "
                              "FROM documents d LEFT JOIN collections c ON c.id=d.collection_id WHERE d.id=$1", doc_id)
         if d is None:
@@ -157,7 +160,7 @@ async def doc_context(repo, doc_id: int, page_idx: int | None) -> dict | None:
     return {**dict(d), "page": dict(p) if p else None}
 
 
-def doc_note(d: dict) -> str:
+def doc_note(d: dict, scope: str = "doc") -> str:
     who = ", ".join(str(x) for x in (d.get("author"), d.get("published")) if x)
     head = (f"The user is reading document {d['id']}: \"{d['title']}\"" + (f" ({who})" if who else "")
             + f", {d['pages']} page(s), in {d.get('collection') or 'no collection'}.")
@@ -168,12 +171,24 @@ def doc_note(d: dict) -> str:
             text = text[:DOC_PAGE_CHARS] + "\n[… page continues]"
         page = (f"\n\nThe page on screen is p. {d['page']['label']} (page index {d['page']['idx']}):\n"
                 f"<page>\n{text}\n</page>")
+    cite = ("Cite pages of this document as [p. LABEL] with the page label exactly as shown, e.g. [p. 12], and "
+            "pages of other documents as [doc ID p. LABEL], e.g. [doc 451 p. 426].")
+    if scope == "collection":
+        return (f"{head}{page}\n\nThe user is asking about the whole collection \"{d.get('collection')}\" "
+                f"({d.get('coll_docs')} documents), not just this document. search_knowledge searches that "
+                "collection by default; list_documents(collection=...) and read_pages(document_id=..., start=...) "
+                "read its documents. Answer across the collection and say which documents each point comes from. "
+                f"{cite} Search everything with search_knowledge(collections=['*']) only when asked, and say so. "
+                "If the collection doesn't answer it, say so.")
+    if scope == "library":
+        return (f"{head}{page}\n\nThe user is asking about the whole library, starting from this document. "
+                "search_knowledge searches everything. Say which documents each point comes from. "
+                f"{cite} If the library doesn't answer it, say so.")
     return (f"{head}{page}\n\nAnswer from this document first. search_knowledge searches this document by "
-            f"default; read_pages(document_id={d['id']}, start=<page number>) reads other parts of it. Cite the "
-            "pages you use as [p. LABEL] with the page label exactly as shown, e.g. [p. 12]. When the document "
-            "doesn't answer, or the user asks about the wider library, search everything with "
-            "search_knowledge(collections=['*']) and say plainly that the answer comes from other documents, "
-            "citing them as [doc ID p. LABEL]. If neither has it, say so.")
+            f"default; read_pages(document_id={d['id']}, start=<page number>) reads other parts of it. {cite} When "
+            "the document doesn't answer, or the user asks about the wider library, search everything with "
+            "search_knowledge(collections=['*']) and say plainly that the answer comes from other documents. "
+            "If neither has it, say so.")
 
 
 def reader_agent(agent):
@@ -212,7 +227,14 @@ async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn:
             return
         agent, dropped = reader_agent(agent), []
         rag = RAG(repo, workspace)          # this turn's own: the shared one keeps the terminal's scope
-        rag.scope, rag.documents = [], [dctx["id"]]
+        scope = doc.get("scope") or "doc"
+        if scope == "collection" and dctx.get("collection_id"):
+            rag.scope, rag.documents = [dctx["collection_id"]], []
+        elif scope == "library":
+            rag.scope, rag.documents = [], []
+        else:
+            scope = "doc"
+            rag.scope, rag.documents = [], [dctx["id"]]
     else:
         rag.scope = cfg["library_scope"]
     conv = await repo.get_conversation(conv_id)
@@ -228,7 +250,7 @@ async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn:
     messages, n_ctx = await build_messages(agent, text, history, rag, True, workspace=workspace,
                                            scope=cfg["scope"])
     if dctx:
-        messages[0]["content"] += "\n\n" + doc_note(dctx)
+        messages[0]["content"] += "\n\n" + doc_note(dctx, scope)
     ctx = toolkit.ToolContext(repo=repo, rag=rag, workspace=workspace, agent=agent,
                               default_model=cfg["default_model"], approve=approve, max_steps=cfg["max_steps"],
                               scope=cfg["scope"])
@@ -396,6 +418,36 @@ def routes(env) -> list:
                                    title, doc_id)
         return JSONResponse({"id": cid, "title": title}, headers=env.headers)
 
+    async def save_note(request):
+        """Keep an Ask answer with the document: a note on the page it was asked from (tag `ask`)."""
+        data = await body(request)
+        if data is None:
+            return bad("needs the token, JSON and this page's origin", 403)
+        try:
+            doc_id, idx = request.path_params["doc_id"], int(data.get("page"))
+        except (TypeError, ValueError):
+            return bad("page needed")
+        question = str(data.get("question") or "").strip()[:1000]
+        answer = str(data.get("answer") or "").strip()
+        if not answer:
+            return bad("nothing to save")
+        repo, _, _ = await ctx()
+        async with repo.db.acquire() as c:
+            if not await c.fetchval("SELECT 1 FROM doc_pages WHERE document_id=$1 AND idx=$2", doc_id, idx):
+                return bad("no such page", 404)
+        model = str(data.get("model") or "").strip()[:80]
+        note = answer + f"\n\n(Ask panel{', ' + model if model else ''}, {time.strftime('%Y-%m-%d')})"
+        vec = None
+        try:
+            from . import llm
+            from .config import settings
+            [vec] = await llm.embed(settings.dixie_embedding_model, [f"{question}\n{answer}"[:4000]])
+        except Exception:
+            pass                                 # saved either way; only annotation search misses it
+        nid = await repo.add_annotation(doc_id, idx, question or "(Ask panel)", note, kind="note", tags=["ask"],
+                                        created_by="ask panel", embedding=vec)
+        return JSONResponse({"id": nid}, headers=env.headers)
+
     async def doc_chat(request):
         if not env.authorized(request):
             return env.denied()
@@ -433,7 +485,8 @@ def routes(env) -> list:
         doc = data.get("doc")
         if doc is not None:
             try:
-                doc = {"id": int(doc["id"]), "page": None if doc.get("page") is None else int(doc["page"])}
+                doc = {"id": int(doc["id"]), "page": None if doc.get("page") is None else int(doc["page"]),
+                       "scope": doc.get("scope") if doc.get("scope") in ("doc", "collection", "library") else "doc"}
             except (TypeError, ValueError, KeyError):
                 return bad("doc must be {id, page}")
         old = state["turns"].get(cid)
@@ -500,7 +553,8 @@ def routes(env) -> list:
     return [Route("/chat", page), Route("/chat/list", conv_list), Route("/chat/c/{cid}", conv_get),
             Route("/chat/c/{cid}/live", live), Route("/chat/new", conv_new, methods=["POST"]),
             Route("/chat/send", send, methods=["POST"]), Route("/chat/approve", answer, methods=["POST"]),
-            Route("/doc/{doc_id:int}/chat", doc_chat)]
+            Route("/doc/{doc_id:int}/chat", doc_chat),
+            Route("/doc/{doc_id:int}/note", save_note, methods=["POST"])]
 
 
 def _h(s: str) -> str:

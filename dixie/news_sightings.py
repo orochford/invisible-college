@@ -45,7 +45,8 @@ async def ensure_tables(repo) -> None:
             ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_rows INTEGER;
             ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_text TEXT;
             ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_at TIMESTAMPTZ;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_error TEXT;""")
+            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_error TEXT;
+            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS resolved_link TEXT;""")
 
 
 async def enabled(repo) -> bool:
@@ -104,6 +105,49 @@ def _title_key(title: str, aggregated: bool) -> str:
     return re.sub(r"[^a-z0-9]+", "", t.lower())
 
 
+async def resolve_aggregator(link: str) -> str | None:
+    """The publisher's URL behind a Google News link, the way the Google News page itself finds it: the page
+    carries the article id, a timestamp and a signature, and its script asks Google's batchexecute endpoint for
+    the URL. Honest User-Agent; None when Google doesn't answer or the page has changed."""
+    import json
+    import re
+    from urllib.parse import quote
+
+    import httpx
+    from .rss import UA
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": UA}) as client:
+        # follow redirects by hand without keeping cookies: Google's consent step sends a client that holds no
+        # cookies straight back to the page (as for curl); we accept nothing and store nothing
+        url = link
+        for _ in range(6):
+            client.cookies.clear()
+            r = await client.get(url)
+            if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+                url = str(r.url.join(r.headers["location"]))
+                continue
+            break
+        if r.status_code != 200 or "news.google.com" not in str(r.url):
+            return None
+        m = {k: re.search(rf'data-n-a-{k}="([^"]+)"', r.text) for k in ("id", "ts", "sg")}
+        if not all(m.values()):
+            return None
+        gid, ts, sg = (m[k].group(1) for k in ("id", "ts", "sg"))
+        inner = (f'["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],'
+                 f'"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{gid}",{ts},"{sg}"]')
+        client.cookies.clear()
+        r = await client.post("https://news.google.com/_/DotsSplashUi/data/batchexecute",
+                              content="f.req=" + quote(json.dumps([[["Fbv4je", inner]]])),
+                              headers={"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
+        if r.status_code != 200:
+            return None
+        try:
+            parts = json.loads(r.text.split("\n\n", 1)[1])[:-2]
+            url = json.loads(parts[0][2])[1]
+        except (IndexError, ValueError, TypeError):
+            return None
+    return url if isinstance(url, str) and url.startswith("http") and "news.google.com" not in url else None
+
+
 async def _twin(repo, it: dict) -> dict | None:
     """The same article as carried by one of our direct feeds (same title, a link that isn't Google News)."""
     key = _title_key(it.get("title") or "", True)
@@ -127,6 +171,25 @@ async def _document(repo, rag, it: dict) -> tuple[int, str]:
         if twin:
             doc, how = await _document(repo, rag, twin)
             return doc, f"{how} via {twin.get('feed_title') or 'direct feed'}"
+        real = it.get("resolved_link")
+        if not real:
+            try:
+                real = await resolve_aggregator(it["link"])
+            except Exception:
+                real = None
+            if real:
+                async with repo.db.acquire() as c:
+                    await c.execute("UPDATE rss_items SET resolved_link=$2 WHERE id=$1", it["id"], real)
+        if real:                    # the publisher's page; if it refuses us, fall through to the feed's text
+            coll = await repo.ensure_collection(COLLECTION, "records")
+            try:
+                doc, _, _ = await rag.ingest_target(real, ["news"], "news sightings", coll.id)
+            except Exception:
+                doc = None
+            if doc:
+                async with repo.db.acquire() as c:
+                    await c.execute("UPDATE rss_items SET document_id=$2 WHERE id=$1", it["id"], doc)
+                return doc, "article (publisher link behind Google News)"
     coll = await repo.ensure_collection(COLLECTION, "records", description=(
         "Sightings reported in news items the news reader found relevant: one document per article, with the "
         "sightings extracted from it. Reports, not investigations."), source_url=None)
@@ -189,7 +252,7 @@ async def process_item(repo, rag, it: dict, model: str = "small") -> dict:
     return {"item": it["id"], "title": it["title"], "doc": doc, "rows": rows, "text": how, "sightings": found}
 
 
-ITEM_COLS = ("SELECT i.id, i.title, i.summary, i.content, i.link, i.published, i.document_id, i.relevance, "
+ITEM_COLS = ("SELECT i.id, i.title, i.summary, i.content, i.link, i.resolved_link, i.published, i.document_id, i.relevance, "
              "i.sighting_kind, f.title AS feed_title FROM rss_items i JOIN rss_feeds f ON f.id=i.feed_id ")
 
 

@@ -253,6 +253,7 @@ body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
 .msg.tool, .msg.meta { font-size: 12px; color: var(--ink-3) } .msg.err { color: #b03a2e; font-size: 13px }
 .msg a.cite { font-size: 12px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; white-space: nowrap }
 .quick { display: flex; gap: 6px; flex-wrap: wrap } .quick button { font-size: 12px; padding: 2px 8px }
+.quick select { font: inherit; font-size: 12px } .savenote { font-size: 11px; padding: 1px 7px; margin-top: 2px }
 #askf { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end }
 #askt { width: 100%; resize: vertical; min-height: 54px; font: inherit; font-size: 14px; padding: 6px 8px;
   border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink) }
@@ -325,6 +326,9 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
     <div id="xref" class="pane"><div id="extra"></div><div id="xrefs"></div></div>
     <div id="ask" class="pane" hidden>
       <div id="msgs" aria-live="polite"></div>
+      <div class="quick"><label class="k">Ask about <select id="askscope">
+        <option value="doc">this document</option><option value="collection">its whole collection</option>
+        <option value="library">the whole library</option></select></label></div>
       <div class="quick">
         <button data-q="Summarise this page.">Summarise this page</button>
         <button data-q="Who and what is mentioned on this page, and what does the rest of the document say about them?">Who is mentioned here</button>
@@ -667,24 +671,34 @@ function addMsg(role, html) {
   const el = document.createElement("div"); el.className = "msg " + role; el.innerHTML = html;
   $("#msgs").appendChild(el); $("#msgs").scrollTop = $("#msgs").scrollHeight; wireCites(el); return el;
 }
+function saveButton(el, question, answer, pageIdx, model) {
+  if (!el || !answer.trim()) return;
+  const b = document.createElement("button"); b.className = "savenote"; b.textContent = "Save to page notes";
+  b.title = "keep this answer as a note on the page it was asked from (tag: ask)";
+  b.onclick = async () => { b.disabled = true;
+    try { await post(`/doc/${DOC.id}/note`, {page: pageIdx, question, answer, model}); b.textContent = "Saved as a note ✓"; }
+    catch (e) { b.disabled = false; b.textContent = "Couldn't save: " + e.message; } };
+  el.appendChild(b);
+}
 async function loadChat() {
   if (chatLoaded) return; chatLoaded = true;
   try {
     const d = await (await fetch(q(`/doc/${DOC.id}/chat`))).json();
     conv = d.id;
     if (!d.messages.length) addMsg("meta", `Ask anything about <b>${esc(DOC.title)}</b>. Answers come from this document first, with page links; ask for the wider library when you want it. The page you're on is sent with each question.`);
+    let lastQ = "";
     for (const m of d.messages) {
-      if (m.role === "user") addMsg("user", esc(m.content));
-      else if (m.role === "assistant") addMsg("assistant", md(m.content));
+      if (m.role === "user") { lastQ = m.content; addMsg("user", esc(m.content)); }
+      else if (m.role === "assistant") saveButton(addMsg("assistant", md(m.content)), lastQ, m.content, DOC.pages[pos] ? DOC.pages[pos].idx : 0, m.model || "");
       else if (m.role === "tool") addMsg("tool", "⚙ " + esc((m.content.split("\\n")[0] || "").replace(/\\*\\*/g, "")));
       else if (m.role === "system") addMsg("err", esc(m.content.replace(/\\*\\*|`/g, "")));
     }
     if (d.running) { addMsg("meta", "A reply is still being written…"); follow(fetch(q(`/chat/c/${conv}/live`, {from: 0}))); }
   } catch (e) { addMsg("err", "Couldn't load the conversation: " + esc(e.message)); }
 }
-async function follow(respPromise) {
+async function follow(respPromise, question = "", pageIdx = null) {
   busy = true; $("#askb").disabled = true;
-  let cur = null, text = "";
+  let cur = null, text = "", model = "", whole = "", lastEl = null;
   try {
     const resp = await respPromise;
     if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.error || `HTTP ${resp.status}`); }
@@ -695,13 +709,14 @@ async function follow(respPromise) {
       while ((nl = buf.indexOf("\\n")) >= 0) {
         const line = buf.slice(0, nl); buf = buf.slice(nl + 1); if (!line.trim()) continue;
         const ev = JSON.parse(line);
-        if (ev.t === "meta") addMsg("meta", `${esc(ev.model)}${ev.note ? " · " + esc(ev.note) : ""}`);
-        else if (ev.t === "text") { if (!cur) { cur = addMsg("assistant", ""); text = ""; } text += ev.v; cur.innerHTML = md(text); wireCites(cur);
+        if (ev.t === "meta") { model = ev.model || ""; addMsg("meta", `${esc(ev.model)}${ev.note ? " · " + esc(ev.note) : ""}`); }
+        else if (ev.t === "text") { if (!cur) { cur = addMsg("assistant", ""); lastEl = cur; text = ""; } text += ev.v; whole += ev.v; cur.innerHTML = md(text); wireCites(cur);
           $("#msgs").scrollTop = $("#msgs").scrollHeight; }
         else if (ev.t === "call") { cur = null; addMsg("tool", "⚙ " + esc(ev.label)); }
         else if (ev.t === "result" && !ev.ok) addMsg("tool", "✗ " + esc((ev.v || "").split("\\n")[0]));
         else if (ev.t === "error") addMsg("err", esc(ev.v));
-        else if (ev.t === "final" && ev.budget_hit) addMsg("meta", `Stopped after ${ev.steps} tool steps.`);
+        else if (ev.t === "final") { if (ev.budget_hit) addMsg("meta", `Stopped after ${ev.steps} tool steps.`);
+          if (question && pageIdx !== null) saveButton(lastEl, question, whole, pageIdx, model); }
       }
     }
   } catch (e) { addMsg("err", esc(e.message)); }
@@ -713,12 +728,16 @@ async function ask(text) {
   if (!conv) { try { conv = (await post("/chat/new", {doc_id: DOC.id})).id; } catch (e) { addMsg("err", esc(e.message)); return; } }
   addMsg("user", esc(text) + ` <span class="k">· on p. ${esc(DOC.pages[pos] ? DOC.pages[pos].label : "")}</span>`);
   $("#askt").value = "";
+  const pageIdx = DOC.pages[pos] ? DOC.pages[pos].idx : null, scope = $("#askscope").value;
+  if (scope !== "doc") $("#msgs").lastElementChild.insertAdjacentHTML("beforeend", ` <span class="k">· asking ${scope === "collection" ? "the whole collection" : "the whole library"}</span>`);
   await follow(fetch(q("/chat/send"), {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({conversation_id: conv, text, doc: {id: DOC.id, page: DOC.pages[pos] ? DOC.pages[pos].idx : null}})}));
+    body: JSON.stringify({conversation_id: conv, text, doc: {id: DOC.id, page: pageIdx, scope}})}), text, pageIdx);
 }
 $("#askf").onsubmit = e => { e.preventDefault(); ask($("#askt").value); };
 $("#askt").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("#askt").value); } });
 document.querySelectorAll(".quick button").forEach(b => b.onclick = () => ask(b.dataset.q));
+(() => { const o = $("#askscope option[value=collection]");
+  if (DOC.collection) o.textContent = `the whole collection (${DOC.collection})`; else o.disabled = true; })();
 try { if (localStorage.getItem("pv-tab") === "ask") tab("ask"); } catch (e) {}
 find ? search(find) : show(pos);
 </script>"""

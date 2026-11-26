@@ -211,3 +211,43 @@ async def test_reader_ask_panel_turn(dsn, monkeypatch, tmp_path):
         assert rag.documents == []            # the shared RAG was not narrowed
     finally:
         await db.close()
+
+
+def test_doc_note_scopes():
+    from dixie.web_chat import doc_note
+    d = {"id": 7, "title": "Release 8 file", "author": None, "published": None, "pages": 3,
+         "collection": "PURSUE releases", "coll_docs": 520, "page": {"idx": 0, "label": "1", "text": "page text"}}
+    assert "Answer from this document first" in doc_note(d) and "page text" in doc_note(d)
+    c = doc_note(d, "collection")
+    assert 'whole collection "PURSUE releases" (520 documents)' in c and "[doc ID p. LABEL]" in c
+    assert "searches everything" in doc_note(d, "library")
+
+
+async def test_ask_answer_saved_as_page_note(dsn, monkeypatch, tmp_path):
+    import pymupdf
+    from dixie.profile import Profile
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        d = pymupdf.open()
+        d.new_page().insert_text((72, 100), "Lonnie Zamora at Socorro", fontsize=14)
+        d.save(tmp_path / "b.pdf")
+        doc = (await rag.ingest_target(str(tmp_path / "b.pdf")))[0]
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                post = lambda body: h.post(f"/doc/{doc}/note", params={"t": "tok"}, headers=ORIGIN, json=body)
+                assert (await h.post(f"/doc/{doc}/note", params={"t": "tok"}, json={"page": 0, "answer": "x"})).status_code == 403
+                assert (await post({"page": 9, "question": "q", "answer": "a"})).status_code == 404
+                assert (await post({"page": 0, "question": "q", "answer": " "})).status_code == 400
+                r = await post({"page": 0, "question": "Who saw it?", "answer": "Zamora [p. 1].", "model": "sonnet"})
+                assert r.status_code == 200
+        finally:
+            w.stop()
+        async with db.acquire() as c:
+            n = await c.fetchrow("SELECT * FROM annotations WHERE id=$1", r.json()["id"])
+        assert n["kind"] == "note" and n["quote"] == "Who saw it?" and n["note"].startswith("Zamora [p. 1].")
+        assert "Ask panel, sonnet" in n["note"] and list(n["tags"]) == ["ask"] and n["embedding"] is not None
+    finally:
+        await db.close()

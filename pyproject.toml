@@ -33,6 +33,7 @@ dependencies = [
     "feedparser>=6.0",            # RSS/Atom reader
     "scikit-learn>=1.4",          # report families (TF-IDF, SVD, k-means)
     "fastembed>=0.9",             # local reranker and embeddings (ONNX on CPU)
+    "faster-whisper>=1.2",        # local speech transcription (CTranslate2 on CPU) with DIXIE_ASR_MODEL=faster-whisper/<size>
 ]
 
 [project.optional-dependencies]
