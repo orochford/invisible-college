@@ -60,7 +60,7 @@ async def _env(profile_name: str | None):
     repo = Repo(db)
     await repo.seed_defaults(profile.agents or None, profile.aliases or None, profile.name,
                              profile.default_agent)
-    usage.SINK = repo.record_usage
+    await usage.attach(repo)          # record model calls, with costs from the aliases' prices
     workspace = profile.workspace_path if profile.workspace else settings.workspace_path
     return db, repo, RAG(repo, workspace), workspace
 

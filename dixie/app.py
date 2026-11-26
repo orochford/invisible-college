@@ -302,10 +302,7 @@ class DixieApp(App):
             pass
 
     async def reload_prices(self) -> None:
-        usage.PRICES.clear()
-        for a in await self.repo.list_aliases():
-            if a.price_in is not None or a.price_out is not None:
-                usage.PRICES[a.model] = (a.price_in or 0.0, a.price_out or 0.0)
+        await usage.load_prices(self.repo)
 
     async def reload_tool_settings(self) -> None:
         toolkit.OVERRIDES.clear()

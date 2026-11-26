@@ -4,8 +4,8 @@ GET /doc/<id>/xref/<idx>   where else in the library this page's content comes u
                            (no model calls, so it is free and works offline):
   incidents  the sightings on this page belong to events (reports of one incident joined across documents);
              the other reports of those events, with their document, page and quote
-  entities   the graph entities cited on this page, and the other documents whose evidence cites them
-             directly (not through a relation)
+  entities   the graph entities cited on this page (with the quote that cites them here), and for each the
+             other documents whose evidence cites it directly (not through a relation); [] when none
   similar    passages in other documents closest to this page (the page's stored chunk vectors, averaged;
              no embedding call), best passage per document
 
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-ENTITIES = 8          # entities from this page to follow
+ENTITIES = 40         # entities from this page (chips in the panel)
 DOCS_PER_ENTITY = 5
 SIMILAR = 8
 POOL = 60             # nearest chunks fetched before grouping by document
@@ -88,8 +88,8 @@ async def entities_elsewhere(repo, doc_id: int, idx: int) -> list[dict]:
         total[r["eid"]] = r["n_docs"]
         by.setdefault(r["eid"], []).append({"doc": r["document_id"], "title": r["title"], "idx": r["first_page"],
                                            "label": r["label"], "cites": r["n"], "quote": _short(r["quote"])})
-    return [{"id": e["id"], "name": e["name"], "type": e["type"], "documents": total.get(e["id"], 0),
-             "in": by.get(e["id"], [])} for e in here if by.get(e["id"])]
+    return [{"id": e["id"], "name": e["name"], "type": e["type"], "cites": e["cites"], "quote": e["quote"],
+             "documents": total.get(e["id"], 0), "in": by.get(e["id"], [])} for e in here]
 
 
 async def similar(repo, doc_id: int, idx: int, limit: int = SIMILAR) -> list[dict]:

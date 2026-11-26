@@ -1,7 +1,8 @@
 """Token and latency accounting for every model call.
 
-Calls report through `record()`. The app installs a sink that writes to Postgres; with no sink
-(tests, scripts) records are dropped. Recording never raises into the caller.
+Calls report through `record()`. The app, the CLI and job scripts call `attach(repo)`, which installs a sink
+that writes to Postgres and loads the model prices from the aliases. With no sink (tests) records are dropped,
+with a one-time warning so a script that forgot `attach` is noticed. Recording never raises into the caller.
 """
 from __future__ import annotations
 
@@ -53,9 +54,33 @@ def from_usage(usage, model: str, kind: str, agent: str | None, task_id: int | N
     return rec
 
 
+_warned = False
+
+
+async def load_prices(repo) -> None:
+    """USD per 1M tokens for each model that has prices on its alias (cost_usd on every record)."""
+    PRICES.clear()
+    for a in await repo.list_aliases():
+        if a.price_in is not None or a.price_out is not None:
+            PRICES[a.model] = (a.price_in or 0.0, a.price_out or 0.0)
+
+
+async def attach(repo) -> None:
+    """Record every model call in this process to repo's database, with costs. Call once after connecting."""
+    global SINK
+    SINK = repo.record_usage
+    await load_prices(repo)
+
+
 async def record(rec: UsageRecord) -> None:
+    global _warned
     sink = SINK_CTX.get() or SINK
     if sink is None:
+        if not _warned:
+            _warned = True
+            import logging
+            logging.getLogger("dixie.usage").warning(
+                "model calls are not being recorded (no usage sink): call usage.attach(repo) after connecting")
         return
     try:
         await sink(rec)

@@ -214,8 +214,24 @@ header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding
 header .t { flex: 1; min-width: 220px } header .t b { display: block; font-size: 15px; line-height: 1.25 }
 header .t span { font-size: 12px; color: var(--ink-2) }
 .nav { display: flex; gap: 6px; align-items: center } .nav input { width: 64px; text-align: center }
-#split { display: grid; grid-template-columns: var(--left, 58%) 6px 1fr var(--side, 360px); min-height: 0 }
-body.noside #split { grid-template-columns: var(--left, 58%) 6px 1fr } body.noside #side { display: none }
+#split { --side: 360px; --textmin: 260px; display: grid; min-height: 0; min-width: 0;
+  /* the page column gives way first, so the text keeps --textmin and the panel stays whole */
+  grid-template-columns: minmax(0, min(var(--left, 58%), calc(100% - 6px - var(--textmin) - var(--side)))) 6px
+    minmax(var(--textmin), 1fr) var(--side) }
+body.noside #split { grid-template-columns: minmax(0, min(var(--left, 58%), calc(100% - 6px - var(--textmin)))) 6px
+  minmax(var(--textmin), 1fr) } body.noside #side { display: none }
+#right { min-width: 0 }
+body.notext #split { grid-template-columns: minmax(0, 1fr) var(--side) } body.notext #drag, body.notext #right { display: none }
+body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
+#b-text.on { border-color: var(--accent); color: var(--accent) }
+#xref .card { margin-bottom: 10px } #xref .card ul { padding-left: 16px }
+.etype { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin: 8px 0 3px }
+.chips { display: flex; flex-wrap: wrap; gap: 5px }
+.chip { font-size: 13px; padding: 1px 8px; border: 1px solid var(--rule); border-radius: 11px; background: var(--paper);
+  color: var(--ink); cursor: pointer; line-height: 1.6 } .chip:hover { border-color: var(--accent) }
+.chip.sel { border-color: var(--accent); background: var(--mark-2) } .chip b { font-weight: 400; color: var(--ink-3); font-size: 11px }
+#entdetail { margin-top: 8px } #entdetail:empty { display: none }
+@media (max-width: 1250px) { #split { --side: 300px; --textmin: 240px } }
 #side { border-left: 1px solid var(--rule); background: var(--surface); display: grid; grid-template-rows: auto 1fr;
   min-height: 0; min-width: 0 }
 #side .tabs { display: flex; border-bottom: 1px solid var(--rule) }
@@ -275,6 +291,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
 #zoomimg { position: fixed; inset: 0; background: #000d; display: none; place-items: center; z-index: 9; cursor: zoom-out }
 #zoomimg img { max-width: 96vw; max-height: 96vh }
 @media (max-width: 800px) { body { height: auto; overflow: auto } #split, body.noside #split { grid-template-columns: 1fr }
+  body.notext #split, body.notext.noside #split { grid-template-columns: 1fr }
   #drag { display: none } #left { max-height: 70vh } #side { border-left: 0; border-top: 1px solid var(--rule) }
   .pane { max-height: 80vh } }
 </style>
@@ -292,7 +309,8 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
   </div>
   <form id="findf" class="nav"><input id="find" type="search" placeholder="find in document" style="width:180px">
   </form>
-  <button id="b-side" title="cross-references and Ask (x)">⇥ panel</button>
+  <button id="b-text" title="show the stored text beside the page (t)">Text</button>
+  <button id="b-side" title="this page's details, cross-references and Ask (x)">⇥ panel</button>
 </header>
 <div id="split">
   <div id="left"></div><div id="drag" title="drag to resize"></div>
@@ -300,12 +318,11 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
     <div class="src" id="src"></div>
     <div id="editmsg" role="status"></div>
     <pre id="text"></pre>
-    <div id="extra"></div>
-    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · x side panel · a ask · drag the divider to resize</div>
+    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · drag the divider to resize</div>
   </div>
   <aside id="side">
-    <div class="tabs" role="tablist"><button data-tab="xref" class="on">Cross-references</button><button data-tab="ask">Ask</button></div>
-    <div id="xref" class="pane"></div>
+    <div class="tabs" role="tablist"><button data-tab="xref" class="on">This page</button><button data-tab="ask">Ask</button></div>
+    <div id="xref" class="pane"><div id="extra"></div><div id="xrefs"></div></div>
     <div id="ask" class="pane" hidden>
       <div id="msgs" aria-live="polite"></div>
       <div class="quick">
@@ -417,9 +434,10 @@ async function show(i, push = true) {
   if (push) history.replaceState(null, "", q(`/doc/${DOC.id}`, {p: page.idx, ...(find ? {q: find} : {}), ...(HL.s ? {s: HL.s} : {})}));
   left(page);
   xref(page);
-  const ents = fetch(q(`/doc/${DOC.id}/entities/${page.idx}`)).then(r => r.ok ? r.json() : null).catch(() => null);
   const r = await fetch(q(`/doc/${DOC.id}/text/${page.idx}`));
   const d = await r.json();
+  textAuto = !(DOC.view === "pdf" && d.source === "the PDF's own text layer");   // scans, OCR, images, video: show it
+  applyText();
   $("#src").innerHTML = `<span>page <b>${esc(d.label)}</b></span><span>text from <b>${esc(d.source)}</b></span>` +
     (d.history ? `<span>${d.history} earlier version(s) kept</span>` : "") +
     `<span class="tools"><button id="b-edit" title="correct the stored text by hand (e)">Edit text</button>` +
@@ -445,13 +463,6 @@ async function show(i, push = true) {
   if (d.notes.length) extra += `<div class="card"><h3>Marks</h3><ul>` + d.notes.map(n =>
     `<li><b>${esc(n.kind)}</b> “${esc(n.quote.slice(0, 160))}”${n.note ? " · " + esc(n.note) : ""}</li>`).join("") + `</ul></div>`;
   $("#extra").innerHTML = extra + ($("#extra").dataset.hits || "");
-  const shown = pos, e = await ents;
-  if (shown === pos && e && e.entities.length)
-    $("#extra").insertAdjacentHTML("afterbegin", `<div class="card" id="ents"><h3>On this page · ${e.total} in the graph</h3><ul>` +
-      e.entities.map(x => `<li><a href="${q(`/graph/entity/${x.id}`)}" title="${esc(x.quote)}">${esc(x.name)}</a>` +
-        ` <span class="k">${esc(x.type)} · ${x.cites} cite${x.cites === 1 ? "" : "s"}</span>` +
-        (x.quote ? ` · <a data-quote="${esc(x.quote)}" class="hlq" href="#">show</a>` : "") + `</li>`).join("") +
-      (e.total > e.entities.length ? `<li class="k">and ${e.total - e.entities.length} more</li>` : "") + `</ul></div>`);
   document.querySelectorAll(".hlq").forEach(a => a.onclick = ev => { ev.preventDefault(); quote = a.dataset.quote; show(pos, false); });
   wireHits();
 }
@@ -471,6 +482,7 @@ function anchors(res) {
 }
 function editText() {
   const page = DOC.pages[pos]; if (!current || $("#editor")) return;
+  if (document.body.classList.contains("notext")) { document.body.classList.remove("notext"); size(); }
   $("#text").style.display = "none";
   $("#text").insertAdjacentHTML("afterend", `<div id="editor"><textarea id="edtext" spellcheck="true"></textarea>
     <div class="edbar"><button id="ed-save">Save <b>ctrl+enter</b></button><button id="ed-cancel">Cancel <b>esc</b></button>
@@ -531,6 +543,7 @@ addEventListener("keydown", e => {
   else if (e.key === "+" || e.key === "=") $("#zin").click(); else if (e.key === "-") $("#zout").click();
   else if (e.key === "0") setZoom(0); else if (e.key === "/") { e.preventDefault(); $("#find").focus(); }
   else if (e.key === "e") editText();
+  else if (e.key === "t") toggleText();
   else if (e.key === "x") togglePanel();
   else if (e.key === "a") { if (document.body.classList.contains("noside")) togglePanel(); tab("ask"); }
   else return; e.preventDefault();
@@ -543,31 +556,82 @@ addEventListener("keydown", e => {
 // ---------------------------------------------------------------- side panel
 const docLink = (doc, idx, hq) => q(`/doc/${doc}`, {p: idx, ...(hq ? {hq: hq.replace(/…$/, "").slice(0, 300)} : {})});
 const pg = (label, idx) => `p. ${esc(label ?? (idx + 1))}`;
+let textAuto = true, ents = [], selEnt = null;
+const textMode = () => { try { return localStorage.getItem("pv-text"); } catch (e) { return null; } };
+function applyText() {
+  const m = textMode(), on = m === "on" || (m !== "off" && textAuto);
+  const was = !document.body.classList.contains("notext");
+  document.body.classList.toggle("notext", !on);
+  $("#b-text").classList.toggle("on", on);
+  $("#b-text").title = (on ? "hide" : "show") + " the stored text (t)" + (m ? " · your choice" : textAuto ? " · shown: this page's text came from OCR, vision or a transcript" : " · hidden: the page image has the same text");
+  if (was !== on) size();
+}
+function toggleText() {
+  const on = !document.body.classList.contains("notext"), want = !on;
+  try { if (want === textAuto) localStorage.removeItem("pv-text"); else localStorage.setItem("pv-text", want ? "on" : "off"); } catch (e) {}
+  applyText();
+}
+$("#b-text").onclick = toggleText;
+const TYPES = [["person", "People"], ["org", "Organisations"], ["organization", "Organisations"],
+  ["organisation", "Organisations"], ["place", "Places"], ["location", "Places"], ["event", "Events"], ["craft", "Objects"],
+  ["object", "Objects"], ["artifact", "Objects"], ["uap", "Objects"], ["document", "Documents"], ["program", "Programs"],
+  ["project", "Programs"], ["concept", "Concepts"], ["date", "Dates"], ["claim", "Claims"]];
+function entDetail() {
+  const e = ents.find(x => x.id === selEnt), D = $("#entdetail"); if (!D) return;
+  document.querySelectorAll(".chip").forEach(c => c.classList.toggle("sel", +c.dataset.id === selEnt));
+  if (!e) { D.innerHTML = ""; return; }
+  D.innerHTML = `<div class="k"><a href="${q(`/graph/entity/${e.id}`)}">${esc(e.name)} in the graph ↗</a> · ${esc(e.type)} · ` +
+    `${e.cites} cite${e.cites === 1 ? "" : "s"} on this page</div>` +
+    (e.in.length ? e.in.map(r => `<div class="it"><a href="${docLink(r.doc, r.idx, r.quote)}">${esc(r.title)}</a>` +
+      ` <span class="k">${pg(r.label, r.idx)} · ${r.cites} cite${r.cites === 1 ? "" : "s"}</span>` +
+      (r.quote ? `<div class="qt">“${esc(r.quote)}”</div>` : "") + `</div>`).join("") +
+      (e.documents > e.in.length ? `<div class="k">and ${e.documents - e.in.length} more document(s): see the graph page</div>` : "")
+    : `<p class="empty">Not named in any other document.</p>`);
+}
 async function xref(page) {
-  const shown = pos, X = $("#xref");
+  const shown = pos, X = $("#xrefs");
   X.innerHTML = `<p class="empty">Looking for cross-references…</p>`;
   let d; try { const r = await fetch(q(`/doc/${DOC.id}/xref/${page.idx}`)); d = await r.json(); } catch (e) { d = null; }
   if (shown !== pos) return;
   if (!d) { X.innerHTML = `<p class="empty">Cross-references could not be loaded.</p>`; return; }
-  let h = `<h3>Same incident elsewhere</h3>`;
+  ents = d.entities; if (!ents.some(e => e.id === selEnt)) selEnt = null;
+  let h = `<h3>Named on this page</h3>`;
+  if (ents.length) {
+    const groups = {};
+    for (const e of ents) { const t = (TYPES.find(([k]) => k === (e.type || "").toLowerCase()) || [0, "Other"])[1]; (groups[t] = groups[t] || []).push(e); }
+    const order = ["People", "Organisations", "Places", "Dates", "Events", "Objects", "Programs", "Concepts", "Documents", "Other"];
+    const claims = groups.Claims || [];
+    h += order.filter(t => groups[t]).map(t => `<div class="etype">${t}</div><div class="chips">` + groups[t].map(e =>
+      `<span class="chip" data-id="${e.id}" title="${esc(e.quote || e.name)}">${esc(e.name)}` +
+      (e.documents ? ` <b>+${e.documents}</b>` : "") + `</span>`).join("") + `</div>`).join("") +
+      (claims.length ? `<div class="etype">Claims</div>` + claims.map(e => `<div class="it"><span class="chip" data-id="${e.id}" ` +
+        `style="border-radius:4px;display:inline">${esc(e.name)}${e.documents ? ` <b>+${e.documents}</b>` : ""}</span></div>`).join("") : "") +
+      `<div class="k" style="margin-top:4px">+N: other documents naming it. Click a name to mark it on the page.</div><div id="entdetail"></div>`;
+  } else h += `<p class="empty">No graph entities cited on this page${DOC.kind === "book" ? " (books are graphed from your highlights and notes)" : ""}.</p>`;
+  h += `<h3>Same incident elsewhere</h3>`;
   h += d.incidents.length ? d.incidents.map(ev => `<div class="k">${esc(ev.date || "undated")} · ${esc(ev.place || "")} · ` +
       `${ev.documents} document(s) · <a href="${q("/atlas", {s: ev.reports[0].sighting})}">atlas</a></div>` +
       ev.reports.map(r => `<div class="it"><a href="${q(`/doc/${r.doc}`, {p: r.idx, s: r.sighting})}">${esc(r.title)}</a>` +
         ` <span class="k">${pg(r.label, r.idx)}${r.date ? " · " + esc(r.date) : ""}</span>` +
         (r.quote ? `<div class="qt">“${esc(r.quote)}”</div>` : "") + `</div>`).join("")).join("")
     : `<p class="empty">${current && current.sightings && current.sightings.length ? "The sightings on this page aren't joined to reports in other documents." : "No sightings on this page."}</p>`;
-  h += `<h3>Named here, also in</h3>`;
-  h += d.entities.length ? d.entities.map(e => `<div class="ent"><a href="${q(`/graph/entity/${e.id}`)}">${esc(e.name)}</a>` +
-      ` <span class="k">${esc(e.type)} · ${e.documents} other document(s)</span></div>` +
-      e.in.map(r => `<div class="it"><a href="${docLink(r.doc, r.idx, r.quote)}">${esc(r.title)}</a>` +
-        ` <span class="k">${pg(r.label, r.idx)} · ${r.cites} cite${r.cites === 1 ? "" : "s"}</span>` +
-        (r.quote ? `<div class="qt">“${esc(r.quote)}”</div>` : "") + `</div>`).join("")).join("")
-    : `<p class="empty">No graph entities cited on this page${DOC.kind === "book" ? " (books are graphed from your highlights and notes)" : ""}.</p>`;
   h += `<h3>Similar passages</h3>`;
   h += d.similar.length ? d.similar.map(r => `<div class="it"><a href="${docLink(r.doc, r.idx, r.quote)}">${esc(r.title)}</a>` +
       ` <span class="k">${pg(r.label, r.idx)} · ${Math.round(r.score * 100)}%</span><div class="qt">${esc(r.quote)}</div></div>`).join("")
     : `<p class="empty">No indexed text on this page to compare.</p>`;
   X.innerHTML = h;
+  X.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    const e = ents.find(x => x.id === +c.dataset.id);
+    selEnt = selEnt === e.id ? null : e.id;
+    if (selEnt && e.quote) { quote = e.quote; markPage(); }
+    entDetail();
+  });
+  entDetail();
+}
+function markPage() {          // re-mark the current page (text and image boxes) without reloading the panel
+  if (current) { $("#text").innerHTML = highlight(current.text || ""); const m = $("#text mark"); if (m) m.scrollIntoView({block: "center"}); }
+  document.querySelectorAll(".imgwrap .box").forEach(b => b.remove());
+  boxes(DOC.pages[pos]);
 }
 function tab(name) {
   document.querySelectorAll("#side .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));

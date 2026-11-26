@@ -63,7 +63,7 @@ async def test_page_entities_web(dsn, monkeypatch, tmp_path):
                 r = await h.get(f"/doc/{doc_id}/entities/0", params={"t": "tok"})
                 assert r.status_code == 200 and [e["name"] for e in r.json()["entities"]] == ["J. Allen Hynek", "Jacques Vallee"]
                 page = await h.get(f"/doc/{doc_id}", params={"t": "tok"})
-                assert page.status_code == 200 and "/entities/" in page.text and "On this page" in page.text
+                assert page.status_code == 200 and "/xref/" in page.text and "Named on this page" in page.text   # chips in the panel
                 assert (await h.get(f"/graph/entity/{hy}", params={"t": "tok"})).status_code == 200
         finally:
             w.stop()
