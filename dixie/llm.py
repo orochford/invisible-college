@@ -19,7 +19,7 @@ HF_PREFIX = "huggingface/"
 # (env var, LiteLLM prefix, label, example model strings)
 PROVIDERS: list[tuple[str | None, str, str, list[str]]] = [
     ("HF_TOKEN", "huggingface/", "HuggingFace Inference", ["huggingface/zai-org/GLM-5.3", "huggingface/zai-org/GLM-5.3-Flash", "huggingface/zai-org/GLM-4.7"]),
-    ("ANTHROPIC_API_KEY", "", "Anthropic", ["claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]),
+    ("ANTHROPIC_API_KEY", "", "Anthropic", ["anthropic/claude-fable-5-2", "anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]),
     ("OPENAI_API_KEY", "", "OpenAI", ["gpt-4o", "gpt-4o-mini", "o3-mini"]),
     ("GEMINI_API_KEY", "gemini/", "Google Gemini", ["gemini/gemini-2.5-pro", "gemini/gemini-2.5-flash"]),
     ("GROQ_API_KEY", "groq/", "Groq", ["groq/llama-3.3-70b-versatile"]),

@@ -143,12 +143,14 @@ TAGS_PARAM = {"type": "array", "items": {"type": "string"}}
        "top_k": {"type": "integer", "description": "Number of chunks, default 5", "minimum": 1, "maximum": 20},
        "tags": {**TAGS_PARAM, "description": "Only search documents with at least one of these tags"},
        "collections": {"type": "array", "items": {"type": "string"},
-                       "description": "Only these collections (names); ['*'] = everything"}},
-      ["query"], summary_keys=("query", "tags", "collections"))
+                       "description": "Only these collections (names); ['*'] = everything"},
+       "document_id": {"type": "integer", "description": "Only this document"}},
+      ["query"], summary_keys=("query", "tags", "collections", "document_id"))
 async def search_knowledge(ctx: ToolContext, query: str, top_k: int = 5, tags: list[str] | None = None,
-                           collections: list[str] | None = None) -> str:
+                           collections: list[str] | None = None, document_id: int | None = None) -> str:
     ids = None
-    if collections:
+    docs = [int(document_id)] if document_id else ([] if collections else None)   # naming collections lifts a
+    if collections:                                                                   # document default
         if collections == ["*"]:
             ids = []
         else:
@@ -158,9 +160,10 @@ async def search_knowledge(ctx: ToolContext, query: str, top_k: int = 5, tags: l
                 if not c:
                     raise ToolError(f"no collection '{name}'; see list_collections")
                 ids.append(c.id)
-    chunks = await _kb(ctx).search(query, top_k, tags, ids)
+    chunks = await _kb(ctx).search(query, top_k, tags, ids, docs)
     if not chunks:
-        return "No matches." + (" Try without the filters." if tags or collections else " The knowledge base may be empty.")
+        return "No matches." + (" Try without the filters." if tags or collections or document_id
+                                else " The knowledge base may be empty.")
     kb = _kb(ctx)
     note = f"(reranker unavailable, results in fused order: {kb.last_rerank_error})\n\n" \
         if getattr(kb, "last_rerank_error", None) else ""

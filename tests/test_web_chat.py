@@ -145,3 +145,69 @@ def test_every_page_slug_is_relative():
     from dixie.webui import extra_pages
     for slug, name, _ in extra_pages():
         assert slug and not slug.startswith("/") and "/" not in slug, (slug, name)
+
+
+async def test_reader_ask_panel_turn(dsn, monkeypatch, tmp_path):
+    """The reader's Ask panel: document + page context, this document's passages only, read-only tools."""
+    import pymupdf
+    import dixie.agent_loop as al
+    import dixie.llm as llm
+    import dixie.runner as runner
+    from dixie.profile import Profile
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    seen: list = []
+
+    async def fake_resolve(repo, agent, default):
+        return llm.ModelRef("fake/model")
+
+    async def fake_step(model, messages, temperature, tools, meta=None, max_tokens=None):
+        seen.append({"messages": messages, "tools": [t["function"]["name"] for t in tools or []]})
+        yield al.TextDelta("Zamora saw it [p. 1].")
+        yield SimpleNamespace(content="Zamora saw it [p. 1].", tool_calls=None)
+    monkeypatch.setattr(runner, "resolve_model", fake_resolve)
+    monkeypatch.setattr(al, "_stream_step", fake_step)
+    try:
+        ids = []
+        for name, text in (("book.pdf", "Lonnie Zamora saw a craft at Socorro"), ("other.pdf", "Lonnie Zamora at Socorro, elsewhere")):
+            d = pymupdf.open()
+            d.new_page().insert_text((72, 100), text, fontsize=14)
+            d.save(tmp_path / name)
+            ids.append((await rag.ingest_target(str(tmp_path / name)))[0])
+        book, other = ids
+        await repo.create_agent("scribe", None, "You help.", tools=["write_file", "read_file", "search_knowledge"])
+        await repo.set_setting("current_agent", "scribe")
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                assert (await h.post("/chat/new", params={"t": "tok"}, headers=ORIGIN,
+                                     json={"doc_id": 999999})).status_code == 404
+                new = (await h.post("/chat/new", params={"t": "tok"}, headers=ORIGIN, json={"doc_id": book})).json()
+                assert new["title"].startswith("📖 ")
+                bad = await h.post("/chat/send", params={"t": "tok"}, headers=ORIGIN,
+                                   json={"conversation_id": new["id"], "text": "q", "doc": {"id": "x"}})
+                assert bad.status_code == 400
+                events = []
+                async with h.stream("POST", "/chat/send", params={"t": "tok"}, headers=ORIGIN,
+                                    json={"conversation_id": new["id"], "text": "Who saw it?",
+                                          "doc": {"id": book, "page": 0}}) as r:
+                    async for line in r.aiter_lines():
+                        if line.strip():
+                            events.append(json.loads(line))
+                assert events[-1]["t"] == "final"
+                system = seen[0]["messages"][0]["content"]
+                assert f"reading document {book}" in system and "Lonnie Zamora saw a craft" in system   # page text
+                assert "[p. LABEL]" in system and "collections=['*']" in system
+                # auto-retrieval came from this document only
+                assert f"(doc {book}:" in system and f"(doc {other}:" not in system
+                # read-only tools: no write_file, even though the agent has it
+                assert "write_file" not in seen[0]["tools"] and "search_knowledge" in seen[0]["tools"]
+                got = (await h.get(f"/doc/{book}/chat", params={"t": "tok"})).json()
+                assert got["id"] == new["id"] and [m["role"] for m in got["messages"]] == ["user", "assistant"]
+                assert (await h.get(f"/doc/{other}/chat", params={"t": "tok"})).json()["id"] is None
+        finally:
+            w.stop()
+        assert rag.documents == []            # the shared RAG was not narrowed
+    finally:
+        await db.close()

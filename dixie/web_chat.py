@@ -7,6 +7,11 @@ POST /chat/new                   {title?} -> {id}
 POST /chat/send                  {conversation_id, text} -> the turn as a stream of JSON lines
 GET  /chat/c/<id>/live?from=N    re-attach to a turn still running (after a page reload)
 POST /chat/approve               {id, allow}: answer a tool approval
+GET  /doc/<id>/chat              the reader's Ask panel: that document's latest conversation (or none yet)
+
+The reader's Ask panel uses the same send/stream routes with `doc: {id, page}`: the turn gets the document and
+the page being read as context, searches that document by default (the whole library when asked), and runs
+with read-only tools only, so it never asks for approval. Those conversations carry conversations.document_id.
 
 The turn runs the same agent loop as the terminal chat (runner.build_messages + agent_loop.run_agent) with
 the profile's current agent, model, library scope and settings, and saves to the same conversations table, so
@@ -134,8 +139,55 @@ async def model_command(repo, cfg: dict, arg: str) -> str:
     return "\n".join(lines)
 
 
-async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn: Turn, approve) -> None:
-    """One chat turn through the terminal's agent loop; events go to `turn`, messages to the database."""
+DOC_PAGE_CHARS = 6000
+
+
+async def doc_context(repo, doc_id: int, page_idx: int | None) -> dict | None:
+    """What the Ask panel tells the model about the open document and the page on screen."""
+    async with repo.db.acquire() as c:
+        d = await c.fetchrow("SELECT d.id, d.title, d.author, d.published, d.kind, c.name AS collection, "
+                             "(SELECT count(*) FROM doc_pages p WHERE p.document_id=d.id) AS pages "
+                             "FROM documents d LEFT JOIN collections c ON c.id=d.collection_id WHERE d.id=$1", doc_id)
+        if d is None:
+            return None
+        p = None
+        if page_idx is not None:
+            p = await c.fetchrow("SELECT idx, label, text FROM doc_pages WHERE document_id=$1 AND idx=$2",
+                                 doc_id, page_idx)
+    return {**dict(d), "page": dict(p) if p else None}
+
+
+def doc_note(d: dict) -> str:
+    who = ", ".join(str(x) for x in (d.get("author"), d.get("published")) if x)
+    head = (f"The user is reading document {d['id']}: \"{d['title']}\"" + (f" ({who})" if who else "")
+            + f", {d['pages']} page(s), in {d.get('collection') or 'no collection'}.")
+    page = ""
+    if d.get("page"):
+        text = (d["page"]["text"] or "").strip()
+        if len(text) > DOC_PAGE_CHARS:
+            text = text[:DOC_PAGE_CHARS] + "\n[… page continues]"
+        page = (f"\n\nThe page on screen is p. {d['page']['label']} (page index {d['page']['idx']}):\n"
+                f"<page>\n{text}\n</page>")
+    return (f"{head}{page}\n\nAnswer from this document first. search_knowledge searches this document by "
+            f"default; read_pages(document_id={d['id']}, start=<page number>) reads other parts of it. Cite the "
+            "pages you use as [p. LABEL] with the page label exactly as shown, e.g. [p. 12]. When the document "
+            "doesn't answer, or the user asks about the wider library, search everything with "
+            "search_knowledge(collections=['*']) and say plainly that the answer comes from other documents, "
+            "citing them as [doc ID p. LABEL]. If neither has it, say so.")
+
+
+def reader_agent(agent):
+    """The Ask panel's agent: the current agent's prompt and model with read-only tools that need no approval."""
+    from . import tools as toolkit
+    keep = [n for n in toolkit.READ_ONLY if n in toolkit.REGISTRY
+            and not toolkit.needs_approval(n, toolkit.REGISTRY[n].approval)]
+    return dataclasses.replace(agent, tools=keep)
+
+
+async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn: Turn, approve,
+                   doc: dict | None = None) -> None:
+    """One chat turn through the terminal's agent loop; events go to `turn`, messages to the database.
+    With doc ({id, page}) it is the reader's Ask panel: document context, document-first search, read-only."""
     from . import llm
     from . import tools as toolkit
     from .agent_loop import Final, ReasoningDelta, TextDelta, ToolCall, ToolResult, run_agent
@@ -151,7 +203,18 @@ async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn:
         await turn.emit({"t": "text", "v": await model_command(repo, cfg, text.strip()[6:].strip())})
         return
     agent, dropped = web_agent(cfg["agent"])
-    rag.scope = cfg["library_scope"]
+    dctx = None
+    if doc:
+        from .rag import RAG
+        dctx = await doc_context(repo, int(doc["id"]), doc.get("page"))
+        if dctx is None:
+            await turn.emit({"t": "error", "v": f"No document {doc['id']}."})
+            return
+        agent, dropped = reader_agent(agent), []
+        rag = RAG(repo, workspace)          # this turn's own: the shared one keeps the terminal's scope
+        rag.scope, rag.documents = [], [dctx["id"]]
+    else:
+        rag.scope = cfg["library_scope"]
     conv = await repo.get_conversation(conv_id)
     history = history_from(conv.messages)
     await repo.add_message(conv_id, "user", text)
@@ -164,6 +227,8 @@ async def run_turn(repo, rag, workspace, profile, conv_id: int, text: str, turn:
                      "note": (f"MCP tools ({', '.join(dropped)}) only work in the terminal." if dropped else "")})
     messages, n_ctx = await build_messages(agent, text, history, rag, True, workspace=workspace,
                                            scope=cfg["scope"])
+    if dctx:
+        messages[0]["content"] += "\n\n" + doc_note(dctx)
     ctx = toolkit.ToolContext(repo=repo, rag=rag, workspace=workspace, agent=agent,
                               default_model=cfg["default_model"], approve=approve, max_steps=cfg["max_steps"],
                               scope=cfg["scope"])
@@ -282,7 +347,7 @@ def routes(env) -> list:
         repo, _, _ = await ctx()
         async with repo.db.acquire() as c:
             rows = await c.fetch(
-                "SELECT c.id, c.title, c.created_at, count(m.id) AS n, max(m.created_at) AS last, "
+                "SELECT c.id, c.title, c.document_id, c.created_at, count(m.id) AS n, max(m.created_at) AS last, "
                 "(SELECT content FROM messages u WHERE u.conversation_id=c.id AND u.role='user' "
                 " ORDER BY u.id DESC LIMIT 1) AS last_user "
                 "FROM conversations c LEFT JOIN messages m ON m.conversation_id=c.id "
@@ -315,9 +380,37 @@ def routes(env) -> list:
             return bad("needs the token, JSON and this page's origin", 403)
         title = str(data.get("title") or "").strip()[:120] or f"web {time.strftime('%d %b %H:%M')}"
         repo, _, _ = await ctx()
+        doc_id = None
+        if data.get("doc_id") is not None:
+            try:
+                doc_id = int(data["doc_id"])
+            except (TypeError, ValueError):
+                return bad("bad doc_id")
+            async with repo.db.acquire() as c:
+                dtitle = await c.fetchval("SELECT title FROM documents WHERE id=$1", doc_id)
+            if dtitle is None:
+                return bad("no such document", 404)
+            title = f"📖 {dtitle}"[:120]
         async with repo.db.acquire() as c:
-            cid = await c.fetchval("INSERT INTO conversations(title) VALUES($1) RETURNING id", title)
+            cid = await c.fetchval("INSERT INTO conversations(title, document_id) VALUES($1, $2) RETURNING id",
+                                   title, doc_id)
         return JSONResponse({"id": cid, "title": title}, headers=env.headers)
+
+    async def doc_chat(request):
+        if not env.authorized(request):
+            return env.denied()
+        repo, _, _ = await ctx()
+        async with repo.db.acquire() as c:
+            cid = await c.fetchval("SELECT id FROM conversations WHERE document_id=$1 ORDER BY id DESC LIMIT 1",
+                                   request.path_params["doc_id"])
+        if cid is None:
+            return JSONResponse({"id": None, "messages": [], "running": False}, headers=env.headers)
+        conv = await repo.get_conversation(cid)
+        t = state["turns"].get(cid)
+        msgs = [{"id": m.id, "role": m.role, "content": m.content, "model": m.model, "at": m.created_at}
+                for m in conv.messages[-200:] if m.role in ("user", "assistant", "tool", "system")]
+        return JSONResponse(_jsonable({"id": cid, "messages": msgs, "running": bool(t and not t.done)}),
+                            headers=env.headers)
 
     def stream(turn: Turn, start: int = 0):
         return StreamingResponse(turn.stream(start), media_type="application/x-ndjson",
@@ -337,6 +430,12 @@ def routes(env) -> list:
         repo, rag, ws = await ctx()
         if await repo.get_conversation(cid) is None:
             return bad("no such conversation", 404)
+        doc = data.get("doc")
+        if doc is not None:
+            try:
+                doc = {"id": int(doc["id"]), "page": None if doc.get("page") is None else int(doc["page"])}
+            except (TypeError, ValueError, KeyError):
+                return bad("doc must be {id, page}")
         old = state["turns"].get(cid)
         if old and not old.done:
             return bad("a reply is still being written in this conversation", 409)
@@ -345,6 +444,8 @@ def routes(env) -> list:
 
         async def approve(agent, tool_name: str, args: dict) -> bool:
             from . import tools as toolkit
+            if doc is not None:          # the Ask panel only has read-only tools; never approve anything else
+                return False
             aid = secrets.token_urlsafe(9)
             fut = asyncio.get_running_loop().create_future()
             state["approvals"][aid] = (fut, cid)
@@ -365,7 +466,7 @@ def routes(env) -> list:
         async def go():
             usage.SINK_CTX.set(repo.record_usage)      # this loop's pool, not the terminal's
             try:
-                await run_turn(repo, rag, ws, profile(), cid, text, turn, approve)
+                await run_turn(repo, rag, ws, profile(), cid, text, turn, approve, doc=doc)
             finally:
                 await turn.finish()
 
@@ -398,7 +499,8 @@ def routes(env) -> list:
 
     return [Route("/chat", page), Route("/chat/list", conv_list), Route("/chat/c/{cid}", conv_get),
             Route("/chat/c/{cid}/live", live), Route("/chat/new", conv_new, methods=["POST"]),
-            Route("/chat/send", send, methods=["POST"]), Route("/chat/approve", answer, methods=["POST"])]
+            Route("/chat/send", send, methods=["POST"]), Route("/chat/approve", answer, methods=["POST"]),
+            Route("/doc/{doc_id:int}/chat", doc_chat)]
 
 
 def _h(s: str) -> str:

@@ -214,7 +214,32 @@ header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding
 header .t { flex: 1; min-width: 220px } header .t b { display: block; font-size: 15px; line-height: 1.25 }
 header .t span { font-size: 12px; color: var(--ink-2) }
 .nav { display: flex; gap: 6px; align-items: center } .nav input { width: 64px; text-align: center }
-#split { display: grid; grid-template-columns: var(--left, 58%) 6px 1fr; min-height: 0 }
+#split { display: grid; grid-template-columns: var(--left, 58%) 6px 1fr var(--side, 360px); min-height: 0 }
+body.noside #split { grid-template-columns: var(--left, 58%) 6px 1fr } body.noside #side { display: none }
+#side { border-left: 1px solid var(--rule); background: var(--surface); display: grid; grid-template-rows: auto 1fr;
+  min-height: 0; min-width: 0 }
+#side .tabs { display: flex; border-bottom: 1px solid var(--rule) }
+#side .tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2);
+  padding: 8px 6px; font: inherit; font-size: 13px; cursor: pointer }
+#side .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600 }
+.pane { overflow: auto; padding: 10px 12px; min-height: 0 } .pane[hidden] { display: none }
+#xref h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
+#xref h3:first-child { margin-top: 0 }
+#xref .it { padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13px }
+#xref .it:last-child { border-bottom: 0 } #xref .it a { text-decoration: none } #xref .it a:hover { text-decoration: underline }
+#xref .qt { color: var(--ink-2); font: 13px/1.45 Georgia, "Times New Roman", serif; margin-top: 2px }
+#xref .ent { margin: 6px 0 2px; font-weight: 600; font-size: 13px } #xref .ent .k { font-weight: 400 }
+#xref .empty { color: var(--ink-3); font-size: 13px; margin: 4px 0 }
+#ask:not([hidden]) { display: grid; grid-template-rows: 1fr auto auto; gap: 8px; padding-bottom: 10px }
+#msgs { overflow: auto; display: grid; align-content: start; gap: 10px; min-height: 0 }
+.msg { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere } .msg p { margin: 0 0 8px } .msg ul { margin: 0 0 8px; padding-left: 18px }
+.msg.user { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; justify-self: end; max-width: 92% }
+.msg.tool, .msg.meta { font-size: 12px; color: var(--ink-3) } .msg.err { color: #b03a2e; font-size: 13px }
+.msg a.cite { font-size: 12px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; white-space: nowrap }
+.quick { display: flex; gap: 6px; flex-wrap: wrap } .quick button { font-size: 12px; padding: 2px 8px }
+#askf { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end }
+#askt { width: 100%; resize: vertical; min-height: 54px; font: inherit; font-size: 14px; padding: 6px 8px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink) }
 #left { overflow: auto; background: #6b7378; position: relative; padding: 14px }
 @media (prefers-color-scheme: dark) { #left { background: #0a0f13 } }
 #drag { background: var(--rule); cursor: col-resize } #drag:hover { background: var(--accent) }
@@ -249,8 +274,9 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
 .edbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .edbar b { font: 11px ui-monospace, monospace; opacity: .6 }
 #zoomimg { position: fixed; inset: 0; background: #000d; display: none; place-items: center; z-index: 9; cursor: zoom-out }
 #zoomimg img { max-width: 96vw; max-height: 96vh }
-@media (max-width: 800px) { body { height: auto; overflow: auto } #split { grid-template-columns: 1fr }
-  #drag { display: none } #left { max-height: 70vh } }
+@media (max-width: 800px) { body { height: auto; overflow: auto } #split, body.noside #split { grid-template-columns: 1fr }
+  #drag { display: none } #left { max-height: 70vh } #side { border-left: 0; border-top: 1px solid var(--rule) }
+  .pane { max-height: 80vh } }
 </style>
 <header>
   <a href="/library?t=__T__" title="Library">☰</a>
@@ -266,6 +292,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
   </div>
   <form id="findf" class="nav"><input id="find" type="search" placeholder="find in document" style="width:180px">
   </form>
+  <button id="b-side" title="cross-references and Ask (x)">⇥ panel</button>
 </header>
 <div id="split">
   <div id="left"></div><div id="drag" title="drag to resize"></div>
@@ -274,8 +301,21 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
     <div id="editmsg" role="status"></div>
     <pre id="text"></pre>
     <div id="extra"></div>
-    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · drag the divider to resize</div>
+    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · x side panel · a ask · drag the divider to resize</div>
   </div>
+  <aside id="side">
+    <div class="tabs" role="tablist"><button data-tab="xref" class="on">Cross-references</button><button data-tab="ask">Ask</button></div>
+    <div id="xref" class="pane"></div>
+    <div id="ask" class="pane" hidden>
+      <div id="msgs" aria-live="polite"></div>
+      <div class="quick">
+        <button data-q="Summarise this page.">Summarise this page</button>
+        <button data-q="Who and what is mentioned on this page, and what does the rest of the document say about them?">Who is mentioned here</button>
+        <button data-q="What else does the library say about what this page describes? Search the whole library.">Elsewhere in the library</button>
+      </div>
+      <form id="askf"><textarea id="askt" placeholder="Ask about this document… (Enter sends, Shift+Enter new line; /model to change the model)"></textarea><button id="askb">Ask</button></form>
+    </div>
+  </aside>
 </div>
 <div id="zoomimg"><img alt=""></div>
 <script>
@@ -376,6 +416,7 @@ async function show(i, push = true) {
   $("#prev").disabled = pos === 0; $("#next").disabled = pos === DOC.pages.length - 1;
   if (push) history.replaceState(null, "", q(`/doc/${DOC.id}`, {p: page.idx, ...(find ? {q: find} : {}), ...(HL.s ? {s: HL.s} : {})}));
   left(page);
+  xref(page);
   const ents = fetch(q(`/doc/${DOC.id}/entities/${page.idx}`)).then(r => r.ok ? r.json() : null).catch(() => null);
   const r = await fetch(q(`/doc/${DOC.id}/text/${page.idx}`));
   const d = await r.json();
@@ -490,6 +531,8 @@ addEventListener("keydown", e => {
   else if (e.key === "+" || e.key === "=") $("#zin").click(); else if (e.key === "-") $("#zout").click();
   else if (e.key === "0") setZoom(0); else if (e.key === "/") { e.preventDefault(); $("#find").focus(); }
   else if (e.key === "e") editText();
+  else if (e.key === "x") togglePanel();
+  else if (e.key === "a") { if (document.body.classList.contains("noside")) togglePanel(); tab("ask"); }
   else return; e.preventDefault();
 });
 (() => { const d = $("#drag"), s = $("#split"); let on = false;
@@ -497,6 +540,122 @@ addEventListener("keydown", e => {
   d.onpointermove = e => { if (!on) return; const pct = Math.min(85, Math.max(20, e.clientX / innerWidth * 100));
     s.style.setProperty("--left", pct + "%"); size(); };
   d.onpointerup = () => { on = false; localStorage.setItem("pv-left", s.style.getPropertyValue("--left")); }; })();
+// ---------------------------------------------------------------- side panel
+const docLink = (doc, idx, hq) => q(`/doc/${doc}`, {p: idx, ...(hq ? {hq: hq.replace(/…$/, "").slice(0, 300)} : {})});
+const pg = (label, idx) => `p. ${esc(label ?? (idx + 1))}`;
+async function xref(page) {
+  const shown = pos, X = $("#xref");
+  X.innerHTML = `<p class="empty">Looking for cross-references…</p>`;
+  let d; try { const r = await fetch(q(`/doc/${DOC.id}/xref/${page.idx}`)); d = await r.json(); } catch (e) { d = null; }
+  if (shown !== pos) return;
+  if (!d) { X.innerHTML = `<p class="empty">Cross-references could not be loaded.</p>`; return; }
+  let h = `<h3>Same incident elsewhere</h3>`;
+  h += d.incidents.length ? d.incidents.map(ev => `<div class="k">${esc(ev.date || "undated")} · ${esc(ev.place || "")} · ` +
+      `${ev.documents} document(s) · <a href="${q("/atlas", {s: ev.reports[0].sighting})}">atlas</a></div>` +
+      ev.reports.map(r => `<div class="it"><a href="${q(`/doc/${r.doc}`, {p: r.idx, s: r.sighting})}">${esc(r.title)}</a>` +
+        ` <span class="k">${pg(r.label, r.idx)}${r.date ? " · " + esc(r.date) : ""}</span>` +
+        (r.quote ? `<div class="qt">“${esc(r.quote)}”</div>` : "") + `</div>`).join("")).join("")
+    : `<p class="empty">${current && current.sightings && current.sightings.length ? "The sightings on this page aren't joined to reports in other documents." : "No sightings on this page."}</p>`;
+  h += `<h3>Named here, also in</h3>`;
+  h += d.entities.length ? d.entities.map(e => `<div class="ent"><a href="${q(`/graph/entity/${e.id}`)}">${esc(e.name)}</a>` +
+      ` <span class="k">${esc(e.type)} · ${e.documents} other document(s)</span></div>` +
+      e.in.map(r => `<div class="it"><a href="${docLink(r.doc, r.idx, r.quote)}">${esc(r.title)}</a>` +
+        ` <span class="k">${pg(r.label, r.idx)} · ${r.cites} cite${r.cites === 1 ? "" : "s"}</span>` +
+        (r.quote ? `<div class="qt">“${esc(r.quote)}”</div>` : "") + `</div>`).join("")).join("")
+    : `<p class="empty">No graph entities cited on this page${DOC.kind === "book" ? " (books are graphed from your highlights and notes)" : ""}.</p>`;
+  h += `<h3>Similar passages</h3>`;
+  h += d.similar.length ? d.similar.map(r => `<div class="it"><a href="${docLink(r.doc, r.idx, r.quote)}">${esc(r.title)}</a>` +
+      ` <span class="k">${pg(r.label, r.idx)} · ${Math.round(r.score * 100)}%</span><div class="qt">${esc(r.quote)}</div></div>`).join("")
+    : `<p class="empty">No indexed text on this page to compare.</p>`;
+  X.innerHTML = h;
+}
+function tab(name) {
+  document.querySelectorAll("#side .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $("#xref").hidden = name !== "xref"; $("#ask").hidden = name !== "ask";
+  try { localStorage.setItem("pv-tab", name); } catch (e) {}
+  if (name === "ask") { loadChat(); $("#askt").focus(); }
+}
+document.querySelectorAll("#side .tabs button").forEach(b => b.onclick = () => tab(b.dataset.tab));
+function togglePanel() {
+  document.body.classList.toggle("noside");
+  try { localStorage.setItem("pv-side", document.body.classList.contains("noside") ? "off" : "on"); } catch (e) {}
+  size();
+}
+$("#b-side").onclick = togglePanel;
+try { if (localStorage.getItem("pv-side") === "off") document.body.classList.add("noside"); } catch (e) {}
+
+// Ask: a conversation per document, through the web chat's routes
+let conv = null, chatLoaded = false, busy = false;
+function md(text) {        // a little markdown: paragraphs, bullets, **bold**, *italic*, page citations
+  const blocks = esc(text).split(/\\n{2,}/);
+  return blocks.map(b => {
+    const lines = b.split("\\n");
+    if (lines.every(l => /^\\s*[-*] /.test(l))) return "<ul>" + lines.map(l => "<li>" + l.replace(/^\\s*[-*] /, "") + "</li>").join("") + "</ul>";
+    return "<p>" + lines.join("<br>") + "</p>";
+  }).join("").replace(/\\*\\*([^*]+)\\*\\*/g, "<b>$1</b>").replace(/(^|[^*])\\*([^*\\n]+)\\*/g, "$1<i>$2</i>")
+    .replace(/\\[doc (\\d+),? p\\. ?([^\\]]+)\\]/g, (m, d, l) => `<a class="cite" href="${q(`/doc/${d}`, {label: l.trim()})}" title="document ${d}">doc ${d} p. ${l}</a>`)
+    .replace(/\\[pp?\\. ?([^\\]]+)\\]/g, (m, l) => l.split(/[,;] ?/).map(x => { const lab = x.trim().split(/[–-]/)[0].trim();
+      const i = DOC.pages.findIndex(p => p.label === lab);
+      return i < 0 ? `[p. ${x}]` : `<a class="cite" href="#" data-pos="${i}">p. ${x}</a>`; }).join(" "));
+}
+function wireCites(el) { el.querySelectorAll("a.cite[data-pos]").forEach(a => a.onclick = e => { e.preventDefault(); show(+a.dataset.pos); }); }
+function addMsg(role, html) {
+  const el = document.createElement("div"); el.className = "msg " + role; el.innerHTML = html;
+  $("#msgs").appendChild(el); $("#msgs").scrollTop = $("#msgs").scrollHeight; wireCites(el); return el;
+}
+async function loadChat() {
+  if (chatLoaded) return; chatLoaded = true;
+  try {
+    const d = await (await fetch(q(`/doc/${DOC.id}/chat`))).json();
+    conv = d.id;
+    if (!d.messages.length) addMsg("meta", `Ask anything about <b>${esc(DOC.title)}</b>. Answers come from this document first, with page links; ask for the wider library when you want it. The page you're on is sent with each question.`);
+    for (const m of d.messages) {
+      if (m.role === "user") addMsg("user", esc(m.content));
+      else if (m.role === "assistant") addMsg("assistant", md(m.content));
+      else if (m.role === "tool") addMsg("tool", "⚙ " + esc((m.content.split("\\n")[0] || "").replace(/\\*\\*/g, "")));
+      else if (m.role === "system") addMsg("err", esc(m.content.replace(/\\*\\*|`/g, "")));
+    }
+    if (d.running) { addMsg("meta", "A reply is still being written…"); follow(fetch(q(`/chat/c/${conv}/live`, {from: 0}))); }
+  } catch (e) { addMsg("err", "Couldn't load the conversation: " + esc(e.message)); }
+}
+async function follow(respPromise) {
+  busy = true; $("#askb").disabled = true;
+  let cur = null, text = "";
+  try {
+    const resp = await respPromise;
+    if (!resp.ok) { const j = await resp.json().catch(() => ({})); throw new Error(j.error || `HTTP ${resp.status}`); }
+    const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const {value, done} = await rd.read(); if (done) break;
+      buf += dec.decode(value, {stream: true}); let nl;
+      while ((nl = buf.indexOf("\\n")) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1); if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.t === "meta") addMsg("meta", `${esc(ev.model)}${ev.note ? " · " + esc(ev.note) : ""}`);
+        else if (ev.t === "text") { if (!cur) { cur = addMsg("assistant", ""); text = ""; } text += ev.v; cur.innerHTML = md(text); wireCites(cur);
+          $("#msgs").scrollTop = $("#msgs").scrollHeight; }
+        else if (ev.t === "call") { cur = null; addMsg("tool", "⚙ " + esc(ev.label)); }
+        else if (ev.t === "result" && !ev.ok) addMsg("tool", "✗ " + esc((ev.v || "").split("\\n")[0]));
+        else if (ev.t === "error") addMsg("err", esc(ev.v));
+        else if (ev.t === "final" && ev.budget_hit) addMsg("meta", `Stopped after ${ev.steps} tool steps.`);
+      }
+    }
+  } catch (e) { addMsg("err", esc(e.message)); }
+  finally { busy = false; $("#askb").disabled = false; }
+}
+async function ask(text) {
+  text = text.trim(); if (!text || busy) return;
+  tab("ask");
+  if (!conv) { try { conv = (await post("/chat/new", {doc_id: DOC.id})).id; } catch (e) { addMsg("err", esc(e.message)); return; } }
+  addMsg("user", esc(text) + ` <span class="k">· on p. ${esc(DOC.pages[pos] ? DOC.pages[pos].label : "")}</span>`);
+  $("#askt").value = "";
+  await follow(fetch(q("/chat/send"), {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({conversation_id: conv, text, doc: {id: DOC.id, page: DOC.pages[pos] ? DOC.pages[pos].idx : null}})}));
+}
+$("#askf").onsubmit = e => { e.preventDefault(); ask($("#askt").value); };
+$("#askt").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("#askt").value); } });
+document.querySelectorAll(".quick button").forEach(b => b.onclick = () => ask(b.dataset.q));
+try { if (localStorage.getItem("pv-tab") === "ask") tab("ask"); } catch (e) {}
 find ? search(find) : show(pos);
 </script>"""
 

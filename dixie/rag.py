@@ -73,6 +73,7 @@ class RAG:
         self.workspace = workspace          # keyframes and import logs go under it
         self.media_defaults: dict = {}      # MediaOptions overrides (ocr, vision, transcribe)
         self.scope: list[int] = []          # collection ids that searches default to ([] = everything)
+        self.documents: list[int] = []      # document ids searches default to (the reader's Ask panel); [] = any
         self.last_rerank_error: str | None = None   # set when a search couldn't rerank
 
     async def ingest_text(self, title: str, source: str, text: str, tags: list[str] | None = None,
@@ -271,20 +272,22 @@ class RAG:
         return len(files), total_chunks
 
     async def search(self, query: str, top_k: int | None = None, tags: list[str] | None = None,
-                     collections: list[int] | None = None) -> list[Chunk]:
+                     collections: list[int] | None = None, documents: list[int] | None = None) -> list[Chunk]:
         """Hybrid search: embedding hits and keyword (full-text) hits fused by reciprocal rank, then re-scored
         by the local reranker. collections=None uses the current scope (/use); [] searches everything.
+        documents=None uses self.documents (normally none); [] lifts it.
         Chunk.score stays the cosine similarity; Chunk.relevance is the reranker's judgement when it ran."""
         top_k = top_k or settings.dixie_rag_top_k
         [vec] = await llm.embed(settings.dixie_embedding_model, [query])
         scope = self.scope if collections is None else collections
         scope = scope or None
+        docs = (self.documents if documents is None else documents) or None
         pool = max(top_k, settings.dixie_rag_candidates)
-        dense = await self.repo.search_chunks(vec, pool, tags, scope)
+        dense = await self.repo.search_chunks(vec, pool, tags, scope, docs)
         lists = [dense]
         if settings.dixie_rag_hybrid and query.strip():
             await self.ensure_lexemes()
-            lists.append(await self.repo.keyword_chunks(query, vec, pool, tags, scope))
+            lists.append(await self.repo.keyword_chunks(query, vec, pool, tags, scope, documents=docs))
         fused = fuse(lists)[:pool]
         self.last_rerank_error = None
         if settings.dixie_rerank_model and len(fused) > 1:

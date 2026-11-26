@@ -58,7 +58,7 @@ a.page b { font-size: 17px } a.page span { color: var(--ink-2); font-size: 14px 
 
 # Extra page modules: each defines PAGE = (slug, name, blurb) or None, and routes(env) -> list[Route], where env
 # is a WebEnv (repo(), authorized(request), denied(), headers, title, skeleton(page_html)). Missing modules are skipped.
-EXTRA_MODULES = ("web_trends", "web_graph", "web_review", "web_pagelinks", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance")
+EXTRA_MODULES = ("web_trends", "web_graph", "web_review", "web_pagelinks", "web_crossref", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance")
 
 PAGES = [("atlas", "Atlas", "Sightings on a world map with a year timeline: outcome, corroboration, the sky at the "
                              "time, and case cards linked to their source pages."),
@@ -201,7 +201,11 @@ class WebUI:
                 return not_found(f"no document {doc_id}")
             qp = request.query_params
             hl: dict = {"q": qp.get("q", "")}
+            if qp.get("hq"):                      # a passage to highlight (the reader's cross-reference links)
+                hl["quote"] = qp["hq"][:400]
             start = _int(qp.get("p"), info["pages"][0]["idx"] if info["pages"] else 0)
+            if qp.get("p") is None and qp.get("label"):      # [doc N p. LABEL] citations from the Ask panel
+                start = next((p["idx"] for p in info["pages"] if p["label"] == qp["label"]), start)
             if sid := _int(qp.get("s"), 0):
                 async with r.db.acquire() as c:
                     srow = await c.fetchrow("SELECT quote, page_idx FROM sightings WHERE id=$1 AND document_id=$2",

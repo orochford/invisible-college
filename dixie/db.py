@@ -284,6 +284,7 @@ CREATE TABLE IF NOT EXISTS geocache (
     at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE geocache ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS document_id INTEGER;   -- the reader's Ask panel
 CREATE TABLE IF NOT EXISTS sky_checks (
     sighting_id INTEGER PRIMARY KEY REFERENCES sightings(id) ON DELETE CASCADE,
     at          TIMESTAMPTZ NOT NULL DEFAULT now(),

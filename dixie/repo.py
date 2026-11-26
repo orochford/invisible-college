@@ -718,7 +718,8 @@ class Repo:
     CHUNK_FROM = ("FROM chunks ch JOIN documents d ON d.id=ch.document_id "
                   "LEFT JOIN doc_pages pg ON pg.document_id=ch.document_id AND pg.idx=ch.page_idx "
                   "WHERE ($3::text[] IS NULL OR d.tags && $3::text[]) "
-                  "AND ($4::int[] IS NULL OR d.collection_id = ANY($4::int[]))")
+                  "AND ($4::int[] IS NULL OR d.collection_id = ANY($4::int[])) "
+                  "AND ($D::int[] IS NULL OR ch.document_id = ANY($D::int[]))")     # $D: set per query
 
     @staticmethod
     def _chunk(r) -> Chunk:
@@ -727,33 +728,38 @@ class Repo:
                      tags=list(r["tags"] or []), page_label=r["page_label"])
 
     async def search_chunks(self, embedding: list[float], top_k: int = 5,
-                            tags: list[str] | None = None, collections: list[int] | None = None) -> list[Chunk]:
+                            tags: list[str] | None = None, collections: list[int] | None = None,
+                            documents: list[int] | None = None) -> list[Chunk]:
         """Cosine search. With tags, only documents carrying at least one of them; with collections, only
-        documents in one of them. Filtered searches scan the index iteratively so they still fill top_k."""
+        documents in one of them; with documents, only those documents. Filtered searches scan the index
+        iteratively so they still fill top_k."""
         vec = Vector(embedding)
         tag_filter = normalize_tags(tags or []) or None
         coll_filter = list(collections) if collections else None
+        doc_filter = list(documents) if documents else None
         async with self.db.acquire() as c:
             async with c.transaction():
-                if tag_filter or coll_filter:
+                if tag_filter or coll_filter or doc_filter:
                     await c.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
                     await c.execute("SET LOCAL hnsw.ef_search = 200")
                 rows = await c.fetch(
-                    f"SELECT * FROM (SELECT {self.CHUNK_COLS} {self.CHUNK_FROM} "
+                    f"SELECT * FROM (SELECT {self.CHUNK_COLS} {self.CHUNK_FROM.replace('$D', '$5')} "
                     "ORDER BY ch.embedding <=> $1 LIMIT $2) s ORDER BY distance",
-                    vec, top_k, tag_filter, coll_filter,
+                    vec, top_k, tag_filter, coll_filter, doc_filter,
                 )
         return [self._chunk(r) for r in rows]
 
     async def keyword_chunks(self, query: str, embedding: list[float], top_k: int = 20,
                              tags: list[str] | None = None, collections: list[int] | None = None,
-                             max_share: float = 0.05, max_terms: int = 8) -> list[Chunk]:
+                             max_share: float = 0.05, max_terms: int = 8,
+                             documents: list[int] | None = None) -> list[Chunk]:
         """Full-text half of hybrid search, ranked BM25-style by the summed rarity (idf) of the query's
         stemmed terms each chunk contains. Terms in more than max_share of all chunks ("ufo", "report")
         are left to the embedding search; a query of only common terms returns []. Chunk.score is still
         the cosine similarity to `embedding`, so scores stay comparable with search_chunks."""
         tag_filter = normalize_tags(tags or []) or None
         coll_filter = list(collections) if collections else None
+        doc_filter = list(documents) if documents else None
         async with self.db.acquire() as c:
             n = await c.fetchval("SELECT chunks FROM chunk_lexeme_meta WHERE id=1") or \
                 await c.fetchval("SELECT count(*) FROM chunks")
@@ -765,9 +771,10 @@ class Repo:
                 "  WHERE ndoc <= greatest($6::float8 * $7, 1) ORDER BY ndoc LIMIT $8), "
                 "hit AS (SELECT ch.id, sum(k.idf) AS kw FROM k JOIN chunks ch ON ch.tsv @@ quote_literal(k.word)::tsquery "
                 "  GROUP BY ch.id ORDER BY kw DESC LIMIT 2000) "
-                f"SELECT {self.CHUNK_COLS}, hit.kw {self.CHUNK_FROM.replace('FROM chunks ch', 'FROM hit JOIN chunks ch ON ch.id=hit.id')} "
+                f"SELECT {self.CHUNK_COLS}, hit.kw {self.CHUNK_FROM.replace('FROM chunks ch', 'FROM hit JOIN chunks ch ON ch.id=hit.id').replace('$D', '$9')} "
                 "ORDER BY hit.kw DESC, distance LIMIT $2",
-                Vector(embedding), top_k, tag_filter, coll_filter, query, float(n), max_share, max_terms)
+                Vector(embedding), top_k, tag_filter, coll_filter, query, float(n), max_share, max_terms,
+                doc_filter)
         return [self._chunk(r) for r in rows]
 
     async def lexemes_stale(self, drift: float = 0.1) -> bool:
