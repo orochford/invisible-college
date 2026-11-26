@@ -48,6 +48,14 @@ svg.map text { font: 10.5px "Helvetica Neue", Arial, sans-serif; fill: var(--ink
 details summary { cursor: pointer; font-weight: 600 }
 nav.pager { display: flex; gap: 12px }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+tr.kind td { background: var(--paper); font-weight: 600; border-top: 2px solid var(--rule) }
+tr.kind td .k { font-weight: 400 }
+.stab { font-size: 11px; border-radius: 9px; padding: 0 6px; border: 1px solid var(--rule); white-space: nowrap }
+.stab.hi { color: #2e8b57; border-color: #2e8b57 } .stab.lo { color: #b03a2e; border-color: #b03a2e }
+svg.tl { width: 100%; height: auto; display: block } svg.tl rect { fill: var(--accent) } svg.tl rect.base { fill: var(--rule) }
+svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3) }
+.sig { margin: 4px 0 } .sig b { font-weight: 600 } .sig.notable { color: #8a5a00 }
+.nb { margin: 4px 0 0 0; padding-left: 16px; font-size: 12.5px } .nb li { margin: 2px 0 }
 """
 
 
@@ -75,6 +83,63 @@ def _readable(t: str) -> str:
     return t
 
 
+def _stab(v) -> str:
+    if v is None:
+        return ""
+    cls = "hi" if v >= .6 else "lo" if v < .35 else ""
+    word = "robust" if v >= .6 else "unstable" if v < .35 else "fairly stable"
+    return (f'<span class="stab {cls}" title="comes back {100 * v:.0f}% the same when refitted with other random '
+            f'seeds (best overlap, averaged)">{word} {100 * v:.0f}%</span>')
+
+
+def _chart(counts: dict, keys: list, label, width: int = 560, height: int = 90, tick=None) -> str:
+    """Bars for counts over keys (years, months, hours), server-drawn; tick(k) gives the label shown under a bar."""
+    vals = [counts.get(str(k), 0) for k in keys]
+    top = max(vals) or 1
+    n = len(keys)
+    bw = width / max(1, n)
+    bars, ticks = [], []
+    for i, (k, v) in enumerate(zip(keys, vals)):
+        h = (height - 16) * v / top
+        bars.append(f'<rect x="{i * bw + .5:.1f}" y="{height - 14 - h:.1f}" width="{max(1, bw - 1):.1f}" '
+                    f'height="{h:.1f}"><title>{_h(label(k))}: {v:,}</title></rect>')
+        t = tick(k) if tick else None
+        if t:
+            ticks.append(f'<text x="{i * bw + bw / 2:.1f}" y="{height - 2}" text-anchor="middle">{_h(t)}</text>')
+    total = sum(vals)
+    return (f'<svg class="tl" viewBox="0 0 {width} {height}" role="img" aria-label="{total:,} dated reports">'
+            + "".join(bars) + "".join(ticks) + "</svg>")
+
+
+def timelines_html(st: dict) -> str:
+    years = st.get("years") or {}
+    if not years and not st.get("months") and not st.get("hours"):
+        return '<p class="k">No dated reports.</p>'
+    out = []
+    if years:
+        y0, y1 = max(1940, min(int(y) for y in years)), max(int(y) for y in years)
+        ks = list(range(y0, y1 + 1))
+        out.append("<h3 class='k'>By year</h3>" + _chart(years, ks, lambda k: str(k),
+                                                         tick=lambda k: str(k) if k % 10 == 0 else None))
+    mn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    if st.get("months"):
+        out.append("<h3 class='k'>By month</h3>" + _chart(st["months"], list(range(1, 13)), lambda k: mn[k - 1],
+                                                          width=280, tick=lambda k: mn[k - 1][0]))
+    if st.get("hours"):
+        out.append("<h3 class='k'>By hour (local time as reported)</h3>" + _chart(
+            st["hours"], list(range(24)), lambda k: f"{k:02d}:00", width=280, tick=lambda k: str(k) if k % 6 == 0 else None))
+    if st.get("top_dates"):
+        out.append('<p class="k">Busiest dates: ' + ", ".join(f"{_h(d)} ({n})" for d, n in st["top_dates"]) + "</p>")
+    sig = st.get("signatures") or []
+    if sig:
+        out.append('<div><h3 class="k">Prosaic signatures (signs to check, never verdicts)</h3>' + "".join(
+            f'<div class="sig{" notable" if x["notable"] else ""}">{"<b>" if x["notable"] else ""}'
+            f'{100 * x["share"]:.0f}% of its dated reports fall {_h(x["label"])}'
+            f'{"</b>" if x["notable"] else ""} <span class="k">· all reports: {100 * x["baseline"]:.0f}% · '
+            f'×{x["ratio"]:.1f}</span></div>' for x in sig) + "</div>")
+    return "".join(out)
+
+
 class Pages:
     def __init__(self, env, token: str):
         self.env, self.t = env, token
@@ -89,6 +154,8 @@ class Pages:
                f'<a href="{self.q("/atlas")}">Atlas</a></div>')
         return self.env.skeleton(f"<title>{_h(title)} · {_h(self.env.title)}</title><style>{STYLE}{CSS}</style>"
                                  f"<main>{nav}{body}</main>")
+
+    nbs: dict = {}
 
     def report_rows(self, rows: list[dict], show_family: bool = False) -> str:
         from .web_trends import outcome_norm, verdict
@@ -109,8 +176,19 @@ class Pages:
                        f'{fam}<td class="summary">{_h((r["summary"] or "")[:320])}<div class="k">'
                        f'<a href="{self.q("/atlas", s=r["id"])}">case card</a>{page} · {_h(v)}'
                        f'{(" (" + _h(r["explanation"]) + ")") if r["explanation"] and v == "explained" else ""}'
-                       f'</div></td><td>{flags}</td><td class="n">{r["typicality"]:.2f}</td></tr>')
+                       f'</div>{self.neighbors(r["id"])}</td><td>{flags}</td><td class="n">{r["typicality"]:.2f}</td></tr>')
         return out
+
+    def neighbors(self, sid: int) -> str:
+        from .web_trends import explanation_family
+        lst = self.nbs.get(sid)
+        if not lst:
+            return ""
+        return ('<div class="k" style="margin-top:4px">Most like these explained reports:</div><ul class="nb">' + "".join(
+            f'<li><a href="{self.q("/atlas", s=n["id"])}">{_h(n["date"] or n["year"] or "undated")} · '
+            f'{_h(", ".join(x for x in (n["location"], n["country"]) if x)[:50])}</a> '
+            f'<span class="k">{100 * n["sim"]:.0f}% alike · explained as <b>{_h(explanation_family(n["explanation"]) or n["explanation"] or n["outcome"])}</b></span>'
+            f'<div class="k">{_h((n["summary"] or "")[:160])}</div></li>' for n in lst) + "</ul>")
 
     def table(self, rows: list[dict], show_family: bool = False) -> str:
         head = ("<tr><th>Date</th><th>Place · source</th>" + ("<th>Family</th>" if show_family else "")
@@ -154,18 +232,30 @@ def index_html(p: Pages, run: dict | None, fams: list[dict]) -> str:
     n_out = sum(f["stats"].get("n_outliers", 0) for f in fams)
     n_res = sum(f["stats"].get("n_resembles", 0) for f in fams)
     rows = []
-    for f in fams:
-        st = f["stats"]
-        verdicts = {**{k: v for k, v in st.get("verdicts", {}).items()}}
-        terms = [t for t in f["top_terms"]][:10]
-        rows.append(
-            f'<tr><td><a href="{p.q(f"/families/{f["id"]}")}"><b>{_h(f["name"])}</b></a>'
-            f'<div class="terms">{" · ".join(f"<code>{_h(_readable(t))}</code>" for t in terms)}</div></td>'
-            f'<td class="n">{f["size"]:,}</td>'
-            f'<td>{_bar(st.get("sources", {}), SOURCES, SOURCE_COLOR, "sources")}</td>'
-            f'<td>{_bar(verdicts, VERDICTS, VERDICT_COLOR, "verdicts")}<div class="k">{st.get("adjudicated", 0):,} '
-            f'adjudicated{" · mostly explained" if st.get("mostly_explained") else ""}</div></td>'
-            f'<td class="n">{st.get("n_outliers", 0):,}</td><td class="n">{st.get("n_resembles", 0):,}</td></tr>')
+    groups = run.get("groups") or {}
+    order = sorted({f.get("group_idx") for f in fams}, key=lambda g: -(groups.get(g) or {}).get("size", 0))
+    for g in order:
+        members = [f for f in fams if f.get("group_idx") == g]
+        gi = groups.get(g)
+        if gi and len(groups) > 1:
+            rows.append(f'<tr class="kind"><td colspan="6">{_h(gi["name"])} <span class="k">· {len(members)} '
+                        f'famil{"y" if len(members) == 1 else "ies"} · {gi["size"]:,} reports'
+                        f'{" · " + _h(gi["description"]) if gi.get("description") else ""}</span></td></tr>')
+        for f in members:
+            st = f["stats"]
+            verdicts = {**{k: v for k, v in st.get("verdicts", {}).items()}}
+            terms = [t for t in f["top_terms"]][:10]
+            notable = [x for x in st.get("signatures") or [] if x.get("notable")]
+            rows.append(
+                f'<tr><td><a href="{p.q(f"/families/{f["id"]}")}"><b>{_h(f["name"])}</b></a> {_stab(f.get("stability"))}'
+                + (f' <span class="flag" title="{_h("; ".join(x["label"] for x in notable))}">dates point to a known cause</span>'
+                   if notable else "")
+                + f'<div class="terms">{" · ".join(f"<code>{_h(_readable(t))}</code>" for t in terms)}</div></td>'
+                f'<td class="n">{f.get("now_size") or f["size"]:,}</td>'
+                f'<td>{_bar(st.get("sources", {}), SOURCES, SOURCE_COLOR, "sources")}</td>'
+                f'<td>{_bar(verdicts, VERDICTS, VERDICT_COLOR, "verdicts")}<div class="k">{st.get("adjudicated", 0):,} '
+                f'adjudicated{" · mostly explained" if st.get("mostly_explained") else ""}</div></td>'
+                f'<td class="n">{st.get("n_outliers", 0):,}</td><td class="n">{st.get("n_resembles", 0):,}</td></tr>')
     body = f"""
 <h1>Report families</h1>
 <p class="lead">Reports grouped by what they describe: the words of each summary, plus its shape, part of day,
@@ -185,7 +275,10 @@ descriptions. · <a href="{p.q('/atlas', fam='', fl='outliers')}">on the atlas</
 <p class="k" style="margin:4px 0 6px">Families placed by how similar their centres are (first two principal axes);
 circle area is the number of reports. Green: mostly explained (60%+ of 30+ adjudicated); orange: under 20%
 explained; blue: neither or too few adjudicated. Select a circle to open the family.</p>{_map(p, fams)}</div>
-<div class="panel"><h2>{len(fams)} families</h2>
+<div class="panel"><h2>{len(fams)} families in {len(groups) or len(fams)} kinds</h2>
+<p class="k" style="margin:4px 0 8px">{run.get("assigned_later", 0):,} reports added since the build were placed into these
+families without refitting (the counts include them). Stability: how much of each family comes back when the
+clustering is refitted with other random seeds.</p>
 {_legend(SOURCES, SOURCE_COLOR)}{_legend(VERDICTS, VERDICT_COLOR)}
 <table><tr><th>Family (named by the model from its terms and most typical reports) · top terms</th><th>Reports</th>
 <th>Sources</th><th>Verdicts</th><th>Fit no family</th><th>Resemble explained</th></tr>{''.join(rows)}</table></div>
@@ -206,7 +299,7 @@ couldn't name shows its top terms instead, marked as such.</p>
     return p.shell("Report families", body)
 
 
-def family_html(p: Pages, f: dict, total: int, rows: list[dict], offset: int) -> str:
+def family_html(p: Pages, f: dict, total: int, rows: list[dict], offset: int, siblings: list | None = None) -> str:
     st = f["stats"]
 
     def kv(d: dict, n: int = 8) -> str:
@@ -218,8 +311,11 @@ def family_html(p: Pages, f: dict, total: int, rows: list[dict], offset: int) ->
     if offset + PAGE_SIZE < total:
         nav.append(f'<a href="{p.q(f"/families/{f["id"]}", o=offset + PAGE_SIZE)}">less typical →</a>')
     body = f"""
-<h1>{_h(f['name'])}</h1>
+<h1>{_h(f['name'])} {_stab(f.get('stability'))}</h1>
 <p class="lead">{_h(f['description'])}</p>
+{('<p class="k" style="margin:0">Kind: <b>' + _h(f.get('kind') or '') + '</b>' + (' · related families: ' + ' · '.join(
+    f'<a href="{p.q(f"/families/{s_["id"]}")}">{_h(s_["name"])}</a>' for s_ in (siblings or [])) if siblings else '')
+  + '</p>') if f.get('kind') else ''}
 <p class="k" style="margin:0">{f['size']:,} reports · named by {_h(f['named_by'])} ·
 <a href="{p.q('/atlas', fam=f['id'])}">all on the atlas</a> ·
 <a href="{p.q('/atlas', fam=f['id'], fl='outliers')}">its {st.get('n_outliers', 0):,} that fit no family</a> ·
@@ -234,6 +330,7 @@ def family_html(p: Pages, f: dict, total: int, rows: list[dict], offset: int) ->
 <tr><th>Decades</th><td class="k">{kv(st.get('decades', {}), 20)}</td></tr>
 <tr><th>Countries</th><td class="k">{kv(st.get('countries', {}))}</td></tr>
 </table></div>
+<div class="panel"><h2>When</h2>{timelines_html(st)}</div>
 <div class="panel"><h2>Reports, most typical first</h2>
 <p class="k">{offset + 1:,}–{min(total, offset + PAGE_SIZE):,} of {total:,}. "Typical" is 1 at the family's centre and 0 at
 its edge.</p>{p.table(rows)}<nav class="pager">{' '.join(nav)}</nav></div>"""
@@ -290,7 +387,10 @@ def routes(env) -> list:
             return PlainTextResponse("no such family", 404)
         off = _off(request)
         total, rows = await fm.members(repo, family=fid, limit=PAGE_SIZE, offset=off)
-        return HTMLResponse(family_html(Pages(env, request.query_params["t"]), f, total, rows, off), headers=env.headers)
+        pg = Pages(env, request.query_params["t"])
+        pg.nbs = await fm.neighbors(repo, [r["id"] for r in rows if r["resembles_explained"]])
+        sib = [x for x in fams if x["id"] != fid and x.get("group_idx") == f.get("group_idx")]
+        return HTMLResponse(family_html(pg, f, total, rows, off, sib), headers=env.headers)
 
     async def lists(request):
         if not env.authorized(request):
@@ -299,8 +399,11 @@ def routes(env) -> list:
         if which not in ("outliers", "resembles"):
             return PlainTextResponse("no such list", 404)
         off = _off(request)
-        total, rows = await fm.members(await env.repo(), flag=which, limit=PAGE_SIZE, offset=off)
-        return HTMLResponse(list_html(Pages(env, request.query_params["t"]), which, total, rows, off),
-                            headers=env.headers)
+        repo = await env.repo()
+        total, rows = await fm.members(repo, flag=which, limit=PAGE_SIZE, offset=off)
+        pg = Pages(env, request.query_params["t"])
+        if which == "resembles":
+            pg.nbs = await fm.neighbors(repo, [r["id"] for r in rows])
+        return HTMLResponse(list_html(pg, which, total, rows, off), headers=env.headers)
 
     return [Route("/families", index), Route("/families/list/{which}", lists), Route("/families/{fid}", one)]

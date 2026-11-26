@@ -121,6 +121,17 @@ def check_entity(e: dict) -> list[dict]:
         if all(difflib.SequenceMatcher(None, fold(n), fold(d)).ratio() < 0.6 for d in distinct):
             distinct.append(n)
     many = len(names) >= 40 and len(distinct) >= 10 and e["type"] in ("person", "event", "artifact", "document")
+    # a named thing (not a person) whose aliases mostly don't share a word with its name: other things merged in
+    if e["type"] not in ("person", "claim", "concept", "date") and not re.fullmatch(r"[A-Z][A-Z0-9.&-]{1,7}", e["name"].strip()):
+        keys = _keys(e["name"])
+        if keys:
+            rx = re.compile("|".join(re.escape(k) for k in keys))
+            stray = [n for n in names[1:] if not rx.search(n.lower())
+                     and not re.fullmatch(r"[A-Z][A-Z0-9.&-]{1,7}", n.strip())]
+            if len(stray) >= 8:
+                out.append({"kind": "unrelated aliases", "detail": f"{len(stray)} of {len(names) - 1} aliases don't "
+                            f"mention {', '.join(keys[:3])}: " + ", ".join(stray[:6]) + (" …" if len(stray) > 6 else ""),
+                            "names": [stray]})
     if (generic and len(distinct) >= 2) or many:
         why = "generic name holding" if generic else f"{len(names) - 1} aliases spanning"
         out.append({"kind": "catch-all", "detail": f"{why} {len(distinct)} different names: "
@@ -141,7 +152,7 @@ async def audit(db, limit: int = 40, types: list[str] | None = None) -> list[dic
     for r in rows:
         probs = check_entity(dict(r))
         if probs:
-            weight = {"different surnames": 3, "catch-all": 3, "descriptions as aliases": 1}
+            weight = {"different surnames": 3, "catch-all": 3, "unrelated aliases": 3, "descriptions as aliases": 1}
             score = r["degree"] * max(weight.get(p["kind"], 2) for p in probs)
             found.append({"id": r["id"], "name": r["name"], "type": r["type"], "degree": r["degree"],
                           "sources": r["sources"], "n_aliases": len(r["aliases"]), "problems": probs, "score": score})
@@ -428,6 +439,69 @@ def _distinctive(name: str) -> bool:
     words = re.findall(r"[A-Za-zÀ-ÿ'-]+", name)
     return any(w[:1].isupper() and len(w) >= 5 and w.lower() not in GENERIC_WORDS for w in words) and \
         not is_description(name)
+
+
+KEY_GENERIC = GENERIC_WORDS | {"sighting", "sightings", "incident", "encounter", "object", "objects", "craft",
+                               "light", "lights", "report", "case", "resolution", "event", "events", "video",
+                               "photo", "unidentified", "anomalous", "phenomena", "phenomenon", "flying"}
+
+
+def _keys(name: str) -> list[str]:
+    """The words a quote must contain to be about this entity: the distinctive words of its own name (5+ letters,
+    not generic) and acronyms. Aliases are left out on purpose: in a bad merge they are the damage."""
+    out = set()
+    for w in re.findall(r"[A-Za-zÀ-ÿ0-9'-]+", name or ""):
+        if re.fullmatch(r"[A-Z][A-Z0-9-]{2,}", w) or (len(w) >= 5 and w.lower() not in KEY_GENERIC):
+            out.add(w.lower())
+    return sorted(out)
+
+
+async def ungrounded(db, min_cites: int = 20, limit: int = 40, sample: int = 4) -> list[dict]:
+    """Entities whose evidence quotes often don't name them at all: the mark of an over-merged entity (a
+    specific case that soaked up generic mentions, e.g. 'The Al Taqaddum Object' cited for every object in an
+    encyclopedia). Ranked by the number of quotes that name none of the entity's distinctive words."""
+    async with db.acquire() as c:
+        ents = await c.fetch(
+            "SELECT e.id, e.name, e.type, e.aliases, count(*) AS cites, count(DISTINCT v.document_id) AS docs "
+            "FROM entities e JOIN evidence v ON v.entity_id = e.id "
+            "GROUP BY e.id HAVING count(*) >= $1", min_cites)
+        found = []
+        for e in ents:
+            keys = _keys(e["name"])
+            if not keys:
+                continue                    # nothing distinctive to look for ("the object"): can't judge
+            rx = "(" + "|".join(re.escape(k) for k in keys) + ")"
+            r = await c.fetchrow(
+                "SELECT count(*) FILTER (WHERE NOT (lower(v.quote) ~ $2)) AS bad, "
+                "count(DISTINCT v.document_id) FILTER (WHERE NOT (lower(v.quote) ~ $2)) AS bad_docs, "
+                "count(*) FILTER (WHERE coalesce(v.quote, '') = '') AS empty, "
+                "(array_agg(v.quote ORDER BY random()) FILTER (WHERE NOT (lower(v.quote) ~ $2) AND v.quote <> ''))[1:$3] AS samples, "
+                "(array_agg(DISTINCT d.title) FILTER (WHERE NOT (lower(v.quote) ~ $2)))[1:5] AS titles "
+                "FROM evidence v JOIN documents d ON d.id = v.document_id WHERE v.entity_id = $1",
+                e["id"], rx, sample)
+            if r["bad"] and r["bad"] / e["cites"] >= 0.3:
+                found.append({"id": e["id"], "name": e["name"], "type": e["type"], "cites": e["cites"],
+                              "empty": r["empty"], "aliases": len(e["aliases"] or []),
+                              "docs": e["docs"], "ungrounded": r["bad"], "ungrounded_docs": r["bad_docs"],
+                              "share": round(r["bad"] / e["cites"], 2), "keys": keys,
+                              "samples": [q[:200] for q in (r["samples"] or [])], "titles": list(r["titles"] or [])})
+    found.sort(key=lambda f: -f["ungrounded"])
+    return found[:limit]
+
+
+def describe_ungrounded(found: list[dict]) -> str:
+    lines = ["# Entities with evidence that doesn't name them", "",
+             "Each quote below is cited as evidence for the entity but contains none of its distinctive words. "
+             "Usually a specific entity has absorbed generic mentions. Fix with `graph-audit --assign IDS` "
+             "(the model reads each link and says who it is really about; nothing changes until "
+             "`--apply-assign`).", ""]
+    for f in found:
+        lines += [f"## {f['id']} · {f['name']} ({f['type']})",
+                  f"{f['ungrounded']:,} of {f['cites']:,} citations ({100 * f['share']:.0f}%) in {f['ungrounded_docs']} "
+                  f"document(s) don't name it ({f['empty']:,} have no quote at all; looked for: "
+                  f"{', '.join(f['keys'][:8])}) · {f['aliases']} aliases",
+                  f"Documents: {'; '.join(f['titles'])}", ""] + [f"> {q}" for q in f["samples"]] + [""]
+    return "\n".join(lines)
 
 
 async def reassign_links(repo, p: dict, progress=None, dry_run: bool = False) -> dict:

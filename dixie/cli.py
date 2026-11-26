@@ -510,6 +510,8 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--sample", type=int, help="fit the centres on at most this many reports (all are assigned)")
     p.add_argument("--rebuild", action="store_true", help="replace the stored families (otherwise list them)")
     p.add_argument("--model", default="small", help="model that names the families (default small)")
+    p.add_argument("--assign", action="store_true", help="place reports added since the last build into the "
+                                                         "existing families (no refit)")
     p = sub.add_parser("backup", help="back up the graph to <workspace>/graph/backups (keeps the newest 14), "
                                       "list backups, or restore one")
     p.add_argument("--keep", type=int, default=14, help="how many scheduled backups to keep (default 14)")
@@ -974,9 +976,15 @@ async def job_resemblance(repo, rag, ws: Path, a, progress=_say, stop=None):
 
 async def job_families(repo, rag, ws: Path, a, progress=_say, stop=None):
     from . import families as fm
+    if getattr(a, "assign", False):
+        r = await fm.assign_new(repo, progress)
+        await progress(r.get("note") or f"{r['assigned']:,} report(s) placed; {r.get('outliers', 0):,} fit no family; "
+                                         f"{r.get('resembles_explained', 0):,} resemble explained ones")
+        return r
     if a.rebuild or not (await fm.families(repo))[0]:
         r = await fm.build(repo, a.k, a.sample, a.model, progress)
-        await progress(f"{r['k']} families from {r['n_clustered']:,} of {r['n_rows']:,} reports in {r['seconds']} s; "
+        await progress(f"{r['k']} families ({r['merged']} near-duplicates merged) in {r['groups']} kinds, from "
+                       f"{r['n_clustered']:,} of {r['n_rows']:,} reports in {r['seconds']} s; "
                        f"{r['outliers']:,} fit no family; {r['resembles_explained']:,} unexplained reports resemble "
                        f"explained ones. See /families in the web UI.")
         return r

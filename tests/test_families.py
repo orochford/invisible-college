@@ -117,3 +117,75 @@ async def test_build_store_pages_and_atlas(dsn, monkeypatch, tmp_path):
         assert got["ids"] and "fit no family" in got["label"]
     finally:
         await db.close()
+
+
+def test_features_drop_places_institutions_directions():
+    r = {"summary": "Bright orange lights moved north to south over Roswell, New Mexico near the Air Force base",
+         "location": "Roswell, NM", "country": "USA", "coll": "x"}
+    w = fm.text_tokens(r)
+    assert {"bright", "orange", "lights"} <= set(w)
+    assert not {"north", "south", "roswell", "new", "mexico", "air", "force"} & set(w)
+
+
+def test_merge_groups_stability_neighbors_and_timeline():
+    rows = _rows()
+    for i, r in enumerate(rows):
+        r["date"] = f"{2020 if i < 35 else 1975}-07-04"          # the orange family: all after 2019, on 4 July
+        r["year"] = int(r["date"][:4])
+        r["time_of_day"] = "21:30"
+    res = fm.mark(fm.fit(rows, k=3))
+    assert len(res["groups"]) == res["k"] and len(res["stability"]) == res["k"]
+    assert all(0 <= s <= 1 for s in res["stability"]) and max(res["stability"]) > .5
+    orange = res["labels"][0]
+    st = res["stats"][orange]
+    assert st["years"] == {"2020": 35} and st["hours"] == {"21": 35} and st["top_dates"][0] == ("2020-07-04", 35)
+    sig = {x["key"]: x for x in st["signatures"]}
+    assert sig["after_2019"]["notable"] and sig["after_2019"]["share"] == 1.0
+    # the unexplained reports deep in the mostly-explained family get their explained neighbours
+    flagged = [i for i, f in enumerate(res["flags"]) if f["resembles_explained"]]
+    assert flagged and all(res["neighbors"][i] for i in flagged)
+    assert all(rows[j]["outcome"] == "resolved" for i in flagged for j, _ in res["neighbors"][i])
+
+
+async def test_saved_model_assigns_new_reports_and_finds_similar(dsn, monkeypatch, tmp_path):
+    import dixie.llm as llm
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    monkeypatch.setattr(fm, "MODEL_DIR", tmp_path / "fam")
+    fm._models.clear()
+    try:
+        coll = await repo.ensure_collection("UFO books", "books")
+        async with db.acquire() as c:
+            doc = await c.fetchval("INSERT INTO documents(title,source,collection_id) VALUES('b','s',$1) RETURNING id",
+                                   coll.id)
+            for r in _rows():
+                await c.execute("INSERT INTO sightings(document_id,page_idx,summary,outcome,explanation,country,year,"
+                                "location) VALUES($1,0,$2,$3,$4,$5,$6,$7)", doc, r["summary"], r["outcome"],
+                                r["explanation"], r["country"], r["year"], r["location"])
+
+        async def fake(ref, messages, **kw):
+            return json.dumps({"name": "a family", "description": "what they share"})
+        monkeypatch.setattr(llm, "complete", fake)
+        await fm.build(repo, k=3)
+        assert list((tmp_path / "fam").glob("*.joblib"))
+        run, fams = await fm.families(repo)
+        assert all(f["stability"] is not None for f in fams) and run["groups"]
+        async with db.acquire() as c:
+            assert await c.fetchval("SELECT count(*) FROM sighting_family_neighbors") >= 1
+            new = await c.fetchval(
+                "INSERT INTO sightings(document_id,page_idx,summary,outcome,country,year,location) VALUES($1,1,"
+                "'orange lights drifting slowly in formation over the river while neighbours watched','unresolved',"
+                "'USA',2024,'elsewhere') RETURNING id", doc)
+        r = await fm.assign_new(repo)
+        assert r["assigned"] == 1
+        async with db.acquire() as c:
+            got = await c.fetchrow("SELECT f.*, rf.idx FROM sighting_family f JOIN report_families rf ON rf.id=f.family_id "
+                                   "WHERE sighting_id=$1", new)
+            orange_idx = await c.fetchval("SELECT rf.idx FROM sighting_family f JOIN report_families rf ON "
+                                          "rf.id=f.family_id JOIN sightings s ON s.id=f.sighting_id "
+                                          "WHERE s.summary LIKE 'orange%' AND NOT f.assigned_later LIMIT 1")
+        assert got["assigned_later"] and got["idx"] == orange_idx          # joined the orange family
+        assert (await fm.assign_new(repo))["assigned"] == 0                 # nothing left to place
+        sim = await fm.similar_reports(repo, [new], 3)
+        assert len(sim[new]["similar"]) == 3 and all("orange" in x["summary"] for x in sim[new]["similar"])
+    finally:
+        await db.close()

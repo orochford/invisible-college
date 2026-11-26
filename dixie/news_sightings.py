@@ -303,6 +303,8 @@ async def place_rows(repo, progress=None) -> dict:
         out["geocode"] = await geocode_sightings(repo, COLLECTION)
         out["sky"] = await run_sky_checks(repo, COLLECTION)
         out["context"] = (await run_context(repo, CHECKS, False, COLLECTION)).get("done")
+        from .families import assign_new
+        out["families"] = (await assign_new(repo)).get("assigned")
     except Exception as exc:              # placing is a follow-up; the rows are stored either way
         out["error"] = f"{type(exc).__name__}: {exc}"
         if progress:

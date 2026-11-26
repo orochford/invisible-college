@@ -58,7 +58,7 @@ async def test_crossrefs(dsn, monkeypatch, tmp_path):
         # a page with nothing on it
         y = await wx.crossrefs(repo, a, 1)
         assert y["incidents"] == [] and y["entities"] == []
-        assert (await wx.crossrefs(repo, a, 9)) == {"incidents": [], "entities": [], "similar": []}
+        assert (await wx.crossrefs(repo, a, 9)) == {"incidents": [], "entities": [], "similar": [], "families": []}
     finally:
         await db.close()
 

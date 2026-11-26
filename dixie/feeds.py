@@ -167,6 +167,12 @@ async def run_chain(repo, rag, workspace: Path, collection: str, say) -> list[st
     out.append(f"{geo['rows']} placed")
     sky = await run_sky_checks(repo, progress=None)
     out.append(f"{sky['done']} sky check(s)")
+    try:
+        from .families import assign_new
+        fa = await assign_new(repo)
+        out.append(f"{fa.get('assigned', 0)} placed in report families")
+    except Exception as exc:                 # placing is a follow-up; never fail the chain over it
+        out.append(f"report families: {type(exc).__name__}: {exc}")
     rv = await review_near_misses(repo, progress=None)
     ev = rv if "events" in rv else await build_events(repo)
     out.append(f"{ev.get('multi_document', '?')} incidents in 2+ documents")

@@ -8,6 +8,7 @@ GET /doc/<id>/xref/<idx>   where else in the library this page's content comes u
              other documents whose evidence cites it directly (not through a relation); [] when none
   similar    passages in other documents closest to this page (the page's stored chunk vectors, averaged;
              no embedding call), best passage per document
+  families   the report family of each sighting on the page, and the most similar reports in that family
 
 Each item carries the document id, page index and a short quote, so the panel can link to
 /doc/<id>?p=<idx>&q=<words> (or &s=<sighting id>), which opens the page with the passage highlighted.
@@ -123,6 +124,32 @@ async def similar(repo, doc_id: int, idx: int, limit: int = SIMILAR) -> list[dic
     return out
 
 
+async def page_families(repo, doc_id: int, idx: int) -> list[dict]:
+    """The report family of each sighting on the page, with the most similar reports in that family."""
+    from . import families as fm
+    async with repo.db.acquire() as c:
+        if not await c.fetchval("SELECT to_regclass('sighting_family') IS NOT NULL"):
+            return []
+        ids = [r["id"] for r in await c.fetch("SELECT id FROM sightings WHERE document_id=$1 AND page_idx=$2 "
+                                             "AND coalesce(review, '') <> 'dropped' ORDER BY id", doc_id, idx)]
+    if not ids:
+        return []
+    try:
+        got = await fm.similar_reports(repo, ids, 3)
+    except Exception:
+        return []
+    out = []
+    for sid in ids:
+        g = got.get(sid)
+        if g:
+            out.append({"sighting": sid, "family_id": g["family_id"], "family": g["family"], "kind": g["kind"],
+                        "similar": [{"sighting": x["id"], "doc": x["document_id"], "idx": x["page_idx"],
+                                     "title": x["title"], "date": x["date"], "place": ", ".join(
+                                         v for v in (x["location"], x["country"]) if v), "quote": _short(x["summary"])}
+                                    for x in g["similar"]]})
+    return out
+
+
 async def crossrefs(repo, doc_id: int, idx: int) -> dict:
     key = (id(repo.db), doc_id, idx)
     if key in _cache:
@@ -130,7 +157,8 @@ async def crossrefs(repo, doc_id: int, idx: int) -> dict:
         return _cache[key]
     res = {"incidents": await incidents(repo, doc_id, idx),
            "entities": await entities_elsewhere(repo, doc_id, idx),
-           "similar": await similar(repo, doc_id, idx)}
+           "similar": await similar(repo, doc_id, idx),
+           "families": await page_families(repo, doc_id, idx)}
     _cache[key] = res
     while len(_cache) > CACHE_SIZE:
         _cache.popitem(last=False)

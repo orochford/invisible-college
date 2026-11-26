@@ -612,6 +612,12 @@ async function xref(page) {
         `style="border-radius:4px;display:inline">${esc(e.name)}${e.documents ? ` <b>+${e.documents}</b>` : ""}</span></div>`).join("") : "") +
       `<div class="k" style="margin-top:4px">+N: other documents naming it. Click a name to mark it on the page.</div><div id="entdetail"></div>`;
   } else h += `<p class="empty">No graph entities cited on this page${DOC.kind === "book" ? " (books are graphed from your highlights and notes)" : ""}.</p>`;
+  if (d.families && d.families.length) {
+    h += `<h3>Report family</h3>` + d.families.map(f => `<div class="k">sighting ${f.sighting}: ` +
+      `<a href="${q(`/families/${f.family_id}`)}">${esc(f.family)}</a>${f.kind ? ` · ${esc(f.kind)}` : ""}</div>` +
+      f.similar.map(r => `<div class="it"><a href="${q(`/doc/${r.doc}`, {p: r.idx, s: r.sighting})}">${esc(r.date || "undated")} · ${esc(r.place || r.title)}</a>` +
+        ` <span class="k">${esc(r.title)}</span><div class="qt">${esc(r.quote)}</div></div>`).join("")).join("");
+  }
   h += `<h3>Same incident elsewhere</h3>`;
   h += d.incidents.length ? d.incidents.map(ev => `<div class="k">${esc(ev.date || "undated")} · ${esc(ev.place || "")} · ` +
       `${ev.documents} document(s) · <a href="${q("/atlas", {s: ev.reports[0].sighting})}">atlas</a></div>` +
