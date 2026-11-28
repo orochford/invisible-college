@@ -114,8 +114,8 @@ print(json.dumps(out))
 }
 
 func TestRoute(t *testing.T) {
-	for argv, goes := range map[string]bool{"events": true, "events --show 5": true, "events --review": false,
-		"events --rev": false, "backup": true, "backup --restore f --yes": false, "geocode -c X --redo": true,
+	for argv, goes := range map[string]bool{"events": true, "events --show 5": true, "events --review": true,
+		"events --rev": true, "backup": true, "backup --restore f --yes": false, "geocode -c X --redo": true,
 		"refcounts --list": true, "import /x": false, "sightings -c X": false, "nosuch": false, "": false,
 		"events --show x": true} {
 		if got := Route(PyFields(argv)); got != goes {

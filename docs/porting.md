@@ -10,10 +10,12 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
   `internal/agent.Bridge`), `GET /agent-defaults` and `GET /mcp-servers` (the System pages). The tool routes open
   the `DIXIE_PROFILE` database on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
   set; without a worker token, the tool routes want the web token as `X-Dixie-Web-Token`.
-- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feeds, news scoring, news
-  saves, dossier builds and the headless commands not yet ported (`dixie job …`, kind `cli`, `dixie/cli.py`).
-  Graph backups and the ported commands (events, geocode, backup, refcounts, timeline, retellings, the
-  listings of claims, disputes and graph-audit) run in the Go server (`internal/clijobs`).
+- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feeds, news saves and the
+  embedding half of news processing (`news.sightings`), dossier builds and the headless commands not yet ported
+  (`dixie job …`, kind `cli`, `dixie/cli.py`). Graph backups, `news.process` and the ported commands (events
+  incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads`, the
+  `disputes` listing, every mode of `graph-audit`, `graph-clean`) run in the Go server (`internal/clijobs`; the
+  sky check's astronomy and time zones are `internal/sky`).
 
 ## Porting a tool
 
@@ -49,6 +51,31 @@ and the rows written identical. `pyfmt.go` has Python's padding, slicing, repr a
 `json.dumps(default=str)` would. Parity tests run the Python command as a subprocess against a throwaway
 database (`parity_test.go`: `runPython` blocks the checkout's `.env`, which would otherwise point Python at the
 real database, and refuses to run on anything but a `dixie_gotest_` database).
+
+## Porting a command or job that asks a model
+
+Use `Env.complete` / `retry` / `jsonObject` (`internal/clijobs/llmcall.go`): the alias is resolved from
+`model_aliases` (`llm.Resolve`), the call goes through `internal/llm` with the Python call's temperature,
+max_tokens and usage kind (one `llm_usage` row per attempt), `retry` is `llm._retry` (transient errors only),
+and `jsonObject` reads replies at least as tolerantly as `graph_tools._json_object`. There is no fallback model:
+where Python lets a failed call fail the job, so does Go; where Python swallows it (a batch left unanswered),
+Go does the same and, where it can, says so in the summary. Prompts are copied verbatim.
+
+Tests never call a model: `newFakeModel` (`llmfake_test.go`) is an OpenAI-compatible httptest server behind the
+alias, with canned replies picked by a needle in the prompt, or computed from the prompt (`Rule`) where Python
+batches in hash order; `runPythonScript` gives Python the same replies by replacing `litellm.acompletion`
+(below `llm.complete`, so Python's usage rows are recorded too), and the tests compare rows, printed lines,
+written files and `llm_usage`. `dixie debug score-news ID,…|recent:N` scores stored news items with the Go
+scoring on a read-only connection beside Python's stored scores (real model calls, nothing written).
+
+Anthropic models that removed sampling parameters (Opus 4.7+, Fable/Mythos, Opus/Sonnet 5.x, Haiku 5.5) get no
+temperature unless it is 1, as LiteLLM's `drop_params` did (`internal/llm/anthropic.go`).
+
+## Job leases
+
+The executor renews a job's lease on its own goroutine (`jobs.Lease`, `jobs.HeartbeatEvery`), so a handler in a
+long CPU-bound step keeps it (`TestLongCPUStepKeepsTheLease`). Python's asyncio heartbeat can't: that is how a
+big `graph-audit --assign` got reaped while it kept running.
 
 ## Preview
 

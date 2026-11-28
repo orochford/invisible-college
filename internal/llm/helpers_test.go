@@ -142,3 +142,16 @@ func get(m map[string]any, path ...string) any {
 	}
 	return cur
 }
+
+func TestAnthropicSamplingDroppedAsLiteLLMDid(t *testing.T) {
+	for model, want := range map[string]bool{"claude-haiku-5-5": false, "claude-sonnet-5-5": false, "claude-opus-5-5": false,
+		"claude-fable-5-2": false, "claude-opus-4-8": false, "claude-opus-4-7-20260416": false, "claude-sonnet-4-6": true,
+		"claude-haiku-4-5": true, "claude-3-7-sonnet-latest": true} {
+		if got := anthropicSampling(model, 0); got != want {
+			t.Errorf("%s: sends temperature 0 = %v, want %v", model, got, want)
+		}
+		if !anthropicSampling(model, 1) {
+			t.Errorf("%s: temperature 1 is always accepted", model)
+		}
+	}
+}

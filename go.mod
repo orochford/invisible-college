@@ -7,9 +7,12 @@ require (
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/klippa-app/go-pdfium v1.21.5
 	github.com/mmcdole/gofeed v1.3.0
+	github.com/ncruces/go-sqlite3 v0.32.0
 	golang.org/x/image v0.44.0
 	golang.org/x/text v0.44.0
 )
+
+require github.com/ncruces/julianday v1.0.0 // indirect
 
 require (
 	github.com/PuerkitoBio/goquery v1.8.0 // indirect

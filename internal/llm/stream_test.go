@@ -270,7 +270,7 @@ func TestAnthropicStream(t *testing.T) {
 	if r.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant-test" || r.Header.Get("anthropic-version") != "2023-06-01" {
 		t.Errorf("request %s %v", r.Path, r.Header)
 	}
-	if r.Body["model"] != "claude-sonnet-5-5" || r.Body["max_tokens"] != 4096.0 || r.Body["stream"] != true || r.Body["temperature"] != 0.7 {
+	if r.Body["model"] != "claude-sonnet-5-5" || r.Body["max_tokens"] != 4096.0 || r.Body["stream"] != true || r.Body["temperature"] != nil { // sonnet-5-5 takes no temperature (LiteLLM dropped it)
 		t.Errorf("body %s", r.Raw)
 	}
 	wantSystem := `[{"text":"You are Dixie.","type":"text"},{"text":"Cite sources.","type":"text"}]`

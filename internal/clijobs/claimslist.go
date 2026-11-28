@@ -7,15 +7,15 @@ import (
 )
 
 // dixie claims (listing) and dixie disputes (listing and --show): reading what claims --threads and
-// disputes --rebuild stored. Building them asks a model (claims --threads, disputes --rebuild) and --claim's
-// lineage uses networkx (cycles, descendants), so those modes stay in Python.
+// disputes --rebuild stored; claims --threads builds the threads (claimsthreads.go). --claim's lineage uses
+// networkx (cycles, descendants) and disputes --rebuild needs it too, so those modes stay in Python.
 
 func init() {
 	register(&Command{
 		Name: "claims",
 		Opts: []Opt{Bool("--threads"), Str("--claim", nil), Str("--list", nil).OneOf("sources", "disputed", "asserted", "oldest"),
 			Str("--model", "small")},
-		Python: func(a Args) bool { return a.Bool("threads") || a.Str("claim") != "" },
+		Python: func(a Args) bool { return !a.Bool("threads") && a.Str("claim") != "" },
 		Run:    runClaimsList,
 	})
 	register(&Command{
@@ -28,6 +28,9 @@ func init() {
 }
 
 func runClaimsList(ctx context.Context, env *Env, a Args) (any, error) {
+	if a.Bool("threads") {
+		return buildClaimThreads(ctx, env, a.Str("model"))
+	}
 	order := a.Str("list")
 	if order == "" {
 		order = "sources"

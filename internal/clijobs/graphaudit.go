@@ -21,14 +21,6 @@ func init() {
 		Opts: []Opt{Int("--limit", 30), Str("--type", nil), Str("--fix", nil), Str("--apply-plan", nil),
 			Str("--reassign", nil), Str("--assign", nil), Int("--sample", nil), Str("--match-names", nil),
 			Str("--apply-match", nil), Bool("--page-candidates"), Str("--apply-assign", nil), Str("--model", "small")},
-		Python: func(a Args) bool {
-			for _, k := range []string{"fix", "apply_plan", "reassign", "assign", "match_names", "apply_match", "apply_assign"} {
-				if a.Str(k) != "" { // Python tests truthiness: an empty value falls through to the listing
-					return true
-				}
-			}
-			return false
-		},
 		Run: runGraphAudit,
 	})
 }
@@ -458,7 +450,34 @@ func graphAudit(ctx context.Context, env *Env, limit int, typ string) ([]auditFi
 	return found, nil
 }
 
+// graphAuditMode is the branch job_graph_audit takes (it tests the options' truthiness in this order, so an
+// empty value falls through). Every mode runs in Go now.
+func graphAuditMode(a Args) string {
+	for _, k := range []string{"assign", "match_names", "apply_match", "apply_assign", "reassign", "apply_plan", "fix"} {
+		if a.Str(k) != "" {
+			return k
+		}
+	}
+	return "list"
+}
+
 func runGraphAudit(ctx context.Context, env *Env, a Args) (any, error) {
+	switch graphAuditMode(a) {
+	case "assign":
+		return graphAuditAssign(ctx, env, a)
+	case "match_names":
+		return graphAuditMatchNames(ctx, env, a)
+	case "apply_match":
+		return graphAuditApplyMatch(ctx, env, a.Str("apply_match"))
+	case "apply_assign":
+		return graphAuditApplyAssign(ctx, env, a.Str("apply_assign"))
+	case "reassign":
+		return graphAuditReassign(ctx, env, a.Str("reassign"))
+	case "apply_plan":
+		return graphAuditApplyPlan(ctx, env, a.Str("apply_plan"))
+	case "fix":
+		return graphAuditFix(ctx, env, a)
+	}
 	found, err := graphAudit(ctx, env, a.Int("limit"), a.Str("type"))
 	if err != nil {
 		return nil, err

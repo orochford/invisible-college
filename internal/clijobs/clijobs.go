@@ -24,8 +24,11 @@ type Env struct {
 	Repo      string // the checkout (dixie/data/reference_counts.json)
 	DSN       string // for pg_dump
 	HTTP      *http.Client
+	LLM       Completer // model calls (nil = an llm.Client recording usage in llm_usage)
+	Graph     GraphOps  // graph-audit --fix / --apply-plan (internal/web.GraphFix)
 	say       func(string)
 	stop      func() bool
+	scoreSink func(id int64, score int, why string) // ScoreNewsDry
 }
 
 // Say adds one line to the job's output (Python's `await progress(msg)`).

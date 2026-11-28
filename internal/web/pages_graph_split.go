@@ -174,6 +174,11 @@ var gsRetryBase = 10 * time.Second
 
 // gsPlanFix is graph_audit.plan_fix(repo, id, model="small", batch=60).
 func (s *Server) gsPlanFix(ctx context.Context, id int64) (grObj, error) {
+	return s.gsPlanFixModel(ctx, id, "small")
+}
+
+// gsPlanFixModel is plan_fix with its model argument (graph-audit --fix --model).
+func (s *Server) gsPlanFixModel(ctx context.Context, id int64, model string) (grObj, error) {
 	var e gsEntity
 	var desc string
 	err := s.Pool.QueryRow(ctx, "SELECT id, name, type, aliases, description FROM entities WHERE id=$1", id).
@@ -199,7 +204,7 @@ func (s *Server) gsPlanFix(ctx context.Context, id int64) (grObj, error) {
 			rest = append(rest, a)
 		}
 	}
-	ref, err := llm.Resolve(ctx, s.Pool, "small", "")
+	ref, err := llm.Resolve(ctx, s.Pool, model, "")
 	if err != nil {
 		return nil, err
 	}

@@ -12,18 +12,20 @@ import (
 )
 
 // dixie events (dixie/events.py): group sightings that describe the same incident into events, replacing the
-// events table; --show N lists the best-corroborated. --review (a model checks near-miss pairs) stays in Python.
+// events table; --show N lists the best-corroborated. --review (a model checks near-miss pairs, eventsreview.go).
 
 func init() {
 	register(&Command{
 		Name:   "events",
 		Opts:   []Opt{Int("--show", nil), Bool("--cross"), Bool("--review"), Int("--max-pairs", 1500)},
-		Python: func(a Args) bool { return a.Bool("review") },
 		Run:    runEvents,
 	})
 }
 
 func runEvents(ctx context.Context, env *Env, a Args) (any, error) {
+	if a.Bool("review") {
+		return reviewNearMisses(ctx, env, a.Int("max_pairs"))
+	}
 	if a.Int("show") == 0 {
 		return buildEvents(ctx, env)
 	}

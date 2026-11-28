@@ -35,8 +35,17 @@ func (q Queue) Execute(ctx context.Context, handlers map[string]Handler) {
 	}
 }
 
+// Lease is how long a claimed job stays ours without a heartbeat; HeartbeatEvery is how often it is renewed.
+// The heartbeat runs on its own goroutine, so a handler busy in a long CPU-bound step (graph-audit --assign
+// preparing a big entity) can't starve it the way a blocked asyncio loop starves Python's heartbeat: the Go
+// scheduler preempts the busy goroutine. Tests shorten both.
+var (
+	Lease          = 2 * time.Minute
+	HeartbeatEvery = 30 * time.Second
+)
+
 func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers map[string]Handler) bool {
-	const lease = 2 * time.Minute
+	lease := Lease
 	j, ok, err := q.Claim(ctx, me, kinds, lease)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -49,7 +58,7 @@ func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers m
 	}
 	hctx, stop := context.WithCancel(ctx)
 	go func() { // keep the lease; stop on cancel requests
-		t := time.NewTicker(30 * time.Second)
+		t := time.NewTicker(HeartbeatEvery)
 		defer t.Stop()
 		for {
 			select {

@@ -22,7 +22,8 @@ type Schedule struct {
 
 // Default mirrors dixie/app.py on_mount: feeds every 10 min (first after 90 s), news every 5 min (first after
 // 20 s), graph backup checked hourly (first after 2 min). News is fetched in Go (news.fetch), which then queues
-// news.process for the Python runner (scoring, watchlist, sighting checks).
+// news.process (Go: scoring, entity links, watchlist, sighting classification), which queues news.sightings
+// for the Python runner (saves and sighting extraction, which need embeddings).
 var Default = []Schedule{
 	{Kind: "feeds.check", Every: 10 * time.Minute, First: 90 * time.Second, Switch: "feeds_schedule"},
 	{Kind: "news.fetch", Every: 5 * time.Minute, First: 20 * time.Second, Switch: "news_schedule"},

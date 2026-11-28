@@ -20,10 +20,11 @@ type Setup struct {
 	Workspace string
 	Repo      string
 	DSN       string
+	Graph     GraphOps // internal/web.GraphFix, for graph-audit --fix / --apply-plan
 }
 
 func (s Setup) env() *Env {
-	return &Env{Pool: s.Pool, Workspace: s.Workspace, Repo: s.Repo, DSN: s.DSN,
+	return &Env{Pool: s.Pool, Workspace: s.Workspace, Repo: s.Repo, DSN: s.DSN, Graph: s.Graph,
 		HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
@@ -66,7 +67,7 @@ func (o *output) flushLocked() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if c, err := o.q.Heartbeat(ctx, o.id, o.me, 2*time.Minute, map[string]any{"lines": last}); err == nil && c {
+	if c, err := o.q.Heartbeat(ctx, o.id, o.me, jobs.Lease, map[string]any{"lines": last}); err == nil && c {
 		o.cancel = true
 	}
 }

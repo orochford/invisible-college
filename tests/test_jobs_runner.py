@@ -59,6 +59,36 @@ async def test_news_process_scores_saves_and_reports(dsn, monkeypatch, tmp_path)
         await db.close()
 
 
+async def test_news_sightings_saves_then_extracts_without_classifying(dsn, monkeypatch, tmp_path):
+    """news.sightings is the Python half of news.process (which runs in Go now): the auto-collection saves and the
+    sighting extraction, skipping the classification Go has done. news.process and news.refresh are not claimed."""
+    from dixie import news_sightings, rss
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        seen = {}
+
+        async def save_item(repo, rag, item_id, collection, created_by="you"):
+            if item_id == 7:
+                raise ValueError("paywalled")
+            seen.setdefault("saved", []).append((item_id, collection))
+            return 1
+
+        async def run(repo, rag, limit=5, classify_first=True, **kw):
+            seen["run"] = (limit, classify_first)
+            return {"classified": 0, "processed": 2, "rows": 3, "queued": 4, "results": [], "placed": None}
+        monkeypatch.setattr(rss, "save_item", save_item)
+        monkeypatch.setattr(news_sightings, "run", run)
+        res = await jobs_runner.run_news_sightings(repo, rag, tmp_path, {
+            "auto": [{"feed": "F", "collection": "News reports", "ids": [6, 7]}], "limit": 5})
+        assert seen == {"saved": [(6, "News reports")], "run": (5, False)}
+        assert res["summary"] == ("news sightings: news: 1 saved to the library; 3 new sighting(s) from 2 item(s) "
+                                  "(4 item(s) queued); 1 failed: F: could not save item 7: ValueError: paywalled")
+        assert "news.sightings" in jobs_runner.KINDS
+        assert "news.process" not in jobs_runner.KINDS and "news.refresh" not in jobs_runner.KINDS
+    finally:
+        await db.close()
+
+
 async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
     from dixie import cli
     db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)

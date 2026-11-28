@@ -149,7 +149,7 @@ func anBody(ep endpoint, messages []Message, tools []Tool, opts Options, stream 
 	}
 	if opts.ThinkingBudget > 0 {
 		body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": opts.ThinkingBudget}
-	} else {
+	} else if anthropicSampling(ep.model, opts.temperature()) {
 		body["temperature"] = opts.temperature()
 	}
 	var atools []map[string]any
@@ -169,7 +169,9 @@ func anBody(ep endpoint, messages []Message, tools []Tool, opts Options, stream 
 			"input_schema": schema})
 		body["tool_choice"] = map[string]any{"type": "tool", "name": jsonToolName}
 		delete(body, "thinking") // a forced tool can't be combined with extended thinking
-		body["temperature"] = opts.temperature()
+		if anthropicSampling(ep.model, opts.temperature()) {
+			body["temperature"] = opts.temperature()
+		}
 	}
 	if len(atools) > 0 {
 		body["tools"] = atools
@@ -429,4 +431,25 @@ func (c *Client) anthropicComplete(ctx context.Context, ep endpoint, ref ModelRe
 	}
 	res.Message = Message{Role: "assistant", Content: res.Text, ToolCalls: res.ToolCalls, ThinkingBlocks: thinking}
 	return res, nil
+}
+
+// anthropicNoSampling are the models that removed sampling parameters: the API answers any temperature but 1
+// with a 400 ("`temperature` is deprecated for this model"). LiteLLM (drop_params=True, as Dixie set it) left
+// temperature out for them (AnthropicModelInfo._supports_sampling_params: the model map's
+// supports_sampling_params=false, else these name parts).
+var anthropicNoSampling = []string{"fable", "mythos", "opus-4-7", "opus-4.7", "opus_4_7", "opus-4-8", "opus-4.8",
+	"opus_4_8", "opus-5", "sonnet-5", "haiku-5"}
+
+// anthropicSampling reports whether a request to this model carries the temperature t.
+func anthropicSampling(model string, t float64) bool {
+	if t == 1 {
+		return true
+	}
+	m := strings.ToLower(model)
+	for _, v := range anthropicNoSampling {
+		if strings.Contains(m, v) {
+			return false
+		}
+	}
+	return true
 }

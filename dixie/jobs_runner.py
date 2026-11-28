@@ -3,7 +3,7 @@
     python -m dixie.jobs_runner --profile invisible-college
 
 The Go server's scheduler enqueues feeds.check, news.fetch and backup.graph (as the TUI's timers used to run
-them); news.fetch, backup.graph and the cli commands ported to Go run in the Go server's executor. This loop claims
+them); news.fetch, news.process, backup.graph and the cli commands ported to Go run in the Go server's executor. This loop claims
 the rest with FOR UPDATE SKIP LOCKED, keeps the lease alive while working, and stores the result. It wakes on NOTIFY dixie_jobs and also polls every 30 s. Same claim contract as internal/jobs (Go).
 """
 from __future__ import annotations
@@ -75,6 +75,40 @@ async def run_news_process(repo, rag, ws, args) -> dict:
         res["sightings"] = news_sightings.describe(sg)
     if out.get("hits"):
         res["watchlist"] = news_intel.describe_hits(out["hits"])
+    res["raw"] = json.loads(json.dumps(out, default=str))
+    return res
+
+
+async def run_news_sightings(repo, rag, ws, args) -> dict:
+    """Job news.sightings, queued by the Go job news.process (internal/clijobs/newsprocess.go) for the part of
+    run_news_process that needs embeddings: save the new items of feeds with an auto-collection, then turn up to
+    `limit` sighting items (already classified in Go) into documents with their sightings, placed and checked."""
+    from . import news_sightings, rss
+    out = {"saved": 0, "errors": []}
+    for a in args.get("auto") or []:
+        for item_id in a.get("ids") or []:
+            try:
+                await rss.save_item(repo, rag, int(item_id), a["collection"])
+                out["saved"] += 1
+            except Exception as exc:
+                out["errors"].append([a.get("feed", "?"), f"could not save item {item_id}: {type(exc).__name__}: {exc}"])
+    try:
+        if await news_sightings.enabled(repo):
+            out["sightings"] = await news_sightings.run(repo, rag, limit=int(args.get("limit") or news_sightings.PER_REFRESH),
+                                                        classify_first=False)
+    except Exception as exc:
+        out["sightings_error"] = f"{type(exc).__name__}: {exc}"
+    parts = [f"news: {out['saved']} saved to the library"] if out["saved"] else []
+    sg = out.get("sightings") or {}
+    parts.append(f"{sg.get('rows', 0)} new sighting(s) from {sg.get('processed', 0)} item(s)"
+                 + (f" ({sg['queued']} item(s) queued)" if sg.get("queued") else ""))
+    if out.get("sightings_error"):
+        parts.append(f"sightings from news failed: {out['sightings_error'][:80]}")
+    if out["errors"]:
+        parts.append(f"{len(out['errors'])} failed: " + "; ".join(f"{t}: {e[:80]}" for t, e in out["errors"][:5]))
+    res = {"summary": "news sightings: " + "; ".join(parts)}
+    if sg.get("rows"):
+        res["sightings"] = news_sightings.describe(sg)
     res["raw"] = json.loads(json.dumps(out, default=str))
     return res
 
@@ -178,8 +212,12 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
     return {"summary": f"graph backed up ({r['rows']} rows)", **json.loads(json.dumps(r, default=str))}
 
 
-KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
+KINDS = {"feeds.check": run_feeds_check, "news.sightings": run_news_sightings,
          "news.save": run_news_save, "dossier.build": run_dossier_build, "cli": run_cli}
+# Kept for a rollback, not claimed: news.process runs in the Go server (internal/clijobs/newsprocess.go), which
+# queues news.sightings for the part that needs embeddings; news.refresh is queued by nothing any more (the Go
+# scheduler queues news.fetch). Add them back to KINDS (and drop news.process from the Go executor) to roll back.
+ROLLBACK_KINDS = {"news.refresh": run_news_refresh, "news.process": run_news_process}
 # Not run unless asked for with --kinds: cli and dossier.build have their own lane (jobs-heavy). agent.run (trigger
 # turns) and backup.graph run in the Go server's job executor, and so do the cli jobs queued for Go (below).
 NOT_DEFAULT = {"cli", "dossier.build"}

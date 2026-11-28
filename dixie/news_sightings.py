@@ -248,19 +248,23 @@ ITEM_COLS = ("SELECT i.id, i.title, i.summary, i.content, i.link, i.resolved_lin
 
 
 async def run(repo, rag, item_ids: list[int] | None = None, limit: int = PER_REFRESH, redo: bool = False,
-              model: str = "small", min_relevance: int = 2, progress=None, place: bool = True) -> dict:
+              model: str = "small", min_relevance: int = 2, progress=None, place: bool = True,
+              classify_first: bool = True) -> dict:
     """Classify relevant items not asked yet, then process up to `limit` sighting items not done yet (oldest
-    first; the rest wait for the next run). With item_ids, only those items; with redo, process them again."""
+    first; the rest wait for the next run). With item_ids, only those items; with redo, process them again.
+    classify_first=False skips the classification (job news.sightings: the Go job news.process has done it)."""
     async def say(m):
         if progress:
             await progress(m)
     await ensure_tables(repo)
     where = "i.relevance >= $1" + (" AND i.id = ANY($2::int[])" if item_ids else "")
     args = [min_relevance] + ([item_ids] if item_ids else [])
-    async with repo.db.acquire() as c:
-        ask = [dict(r) for r in await c.fetch(
-            ITEM_COLS + f"WHERE {where} AND (i.sighting_kind IS NULL{' OR true' if redo and item_ids else ''}) "
-            "ORDER BY i.published NULLS LAST, i.id", *args)]
+    ask = []
+    if classify_first:
+        async with repo.db.acquire() as c:
+            ask = [dict(r) for r in await c.fetch(
+                ITEM_COLS + f"WHERE {where} AND (i.sighting_kind IS NULL{' OR true' if redo and item_ids else ''}) "
+                "ORDER BY i.published NULLS LAST, i.id", *args)]
     if ask:
         n = await classify(repo, ask, model)
         await say(f"news sightings: {n} of {len(ask)} relevant item(s) classified")

@@ -1,5 +1,5 @@
 // Package news is the RSS/Atom reader (port of dixie/rss.py): fetch feeds that are due, parse them, and store
-// items not seen before. Scoring and sighting checks stay in the Python job runner (job kind news.process).
+// items not seen before. Scoring and sighting classification are job news.process (internal/clijobs).
 package news
 
 import (

@@ -25,6 +25,7 @@ import (
 	"dixie/internal/config"
 	"dixie/internal/db"
 	"dixie/internal/jobs"
+	"dixie/internal/llm"
 	"dixie/internal/news"
 	"dixie/internal/profile"
 	"dixie/internal/web"
@@ -67,7 +68,11 @@ func main() {
 	case "serve":
 		err = runServe(cfg, *prof, args[1:])
 	case "debug":
-		err = runDebug(args[1:])
+		if len(args) > 1 && args[1] == "score-news" {
+			err = runScoreNews(cfg, *prof, args[2:])
+		} else {
+			err = runDebug(args[1:])
+		}
 	case "job":
 		err = runJob(cfg, *prof, args[1:])
 	default:
@@ -133,7 +138,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
 	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL (models, PDF pages, tools)")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
-	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
+	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, news.process, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
 	fs.Parse(args)
 
 	p, err := profile.Load(cfg, name)
@@ -166,10 +171,14 @@ func runServe(cfg config.Config, name string, args []string) error {
 	q := jobs.Queue{Pool: pool}
 	// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
 	if !*noJobs {
+		cs := clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg), Graph: web.NewGraphFix(pool, nil)}
+		// news.process: scoring, entity links, watchlist and sighting classification of new items (the saves and
+		// sighting extraction, which need embeddings, go on to a news.sightings job for the Python runner); model
+		// calls take minutes, so in a lane of its own, apart from news fetches and trigger turns
 		go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool), "agent.run": srv.AgentRunJob})
+		go q.Execute(ctx, map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs)})
 		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
 		// they never hold up news fetches or trigger turns
-		cs := clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg)}
 		go q.Execute(ctx, map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs)})
 	}
 	if !*noSchedule {
@@ -248,8 +257,105 @@ func runDebug(args []string) error {
 	return fmt.Errorf("usage: dixie debug parse-feed FILE")
 }
 
-// newsFetch is job news.fetch: fetch due feeds in Go, then queue news.process so the Python runner scores the
-// new items, saves auto-collection items and runs a few sighting checks (as rss.refresh did after fetching).
+// runScoreNews is `debug score-news ID,ID...`: score these news items with the Go scoring (news.process's
+// prompt, alias "small" and options) on a read-only connection, and print them beside the stored scores. Nothing
+// is written, not even llm_usage rows.
+func runScoreNews(cfg config.Config, name string, args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: dixie debug score-news ID,ID,... | recent:N")
+	}
+	var ids []int64
+	recent := 0
+	if n, ok := strings.CutPrefix(args[0], "recent:"); ok { // the N newest items Python has scored
+		recent, _ = strconv.Atoi(n)
+	} else {
+		for _, s := range splitComma(args[0]) {
+			n, err := strconv.ParseInt(s, 10, 64)
+			if err != nil {
+				return err
+			}
+			ids = append(ids, n)
+		}
+	}
+	p, err := profile.Load(cfg, name)
+	if err != nil {
+		return err
+	}
+	pcfg, err := pgxpool.ParseConfig(p.DSN(cfg))
+	if err != nil {
+		return err
+	}
+	pcfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	pcfg.MaxConns = 2
+	ctx := context.Background()
+	pool, err := pgxpool.NewWithConfig(ctx, pcfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if recent > 0 {
+		rs, err := pool.Query(ctx, "SELECT id FROM rss_items WHERE relevance IS NOT NULL ORDER BY id DESC LIMIT $1", recent)
+		if err != nil {
+			return err
+		}
+		for rs.Next() {
+			var id int64
+			rs.Scan(&id)
+			ids = append(ids, id)
+		}
+		rs.Close()
+	}
+	scores, fails, err := clijobs.ScoreNewsDry(ctx, pool, llm.New(nil), ids)
+	if err != nil {
+		return err
+	}
+	for _, f := range fails {
+		fmt.Println("failed batch:", f)
+	}
+	got := map[int64]clijobs.NewsScore{}
+	for _, s := range scores {
+		got[s.ID] = s
+	}
+	same := 0
+	for _, id := range ids {
+		var stored *int
+		var why, title *string
+		pool.QueryRow(ctx, "SELECT relevance, relevance_why, title FROM rss_items WHERE id=$1", id).Scan(&stored, &why, &title)
+		g, ok := got[id]
+		st, gs := "-", "-"
+		if stored != nil {
+			st = strconv.Itoa(*stored)
+		}
+		if ok {
+			gs = strconv.Itoa(g.Score)
+		}
+		if st == gs {
+			same++
+		}
+		fmt.Printf("%d\tstored %s\tgo %s\t%s\n\t  py why: %s\n\t  go why: %s\n", id, st, gs, clip(deref(title), 70), deref(why), g.Why)
+	}
+	fmt.Printf("agreement: %d of %d\n", same, len(ids))
+	return nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// newsFetch is job news.fetch: fetch due feeds in Go, then queue news.process (clijobs.NewsProcessJob) to score
+// the new items and classify sighting reports; it queues news.sightings for the Python runner, which saves
+// auto-collection items and extracts sightings (as rss.refresh did after fetching).
 func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var args struct {
@@ -314,7 +420,8 @@ func runJob(cfg config.Config, name string, args []string) error {
 			return err
 		}
 		defer pool.Close()
-		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg)}, argv)
+		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg),
+			Graph: web.NewGraphFix(pool, nil)}, argv)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "failed:", err)
 			os.Exit(1)

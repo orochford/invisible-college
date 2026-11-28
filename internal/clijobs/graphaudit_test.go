@@ -112,9 +112,9 @@ func TestGraphAuditParityRealSample(t *testing.T) {
 
 func TestGraphAuditRouting(t *testing.T) {
 	for argv, goSide := range map[string]bool{"graph-audit": true, "graph-audit --limit 5 --type person": true,
-		"graph-audit --fix top": false, "graph-audit --apply-plan f.json": false, "graph-audit --assign 1,2": false,
-		"graph-audit --match-names a.json": false, "graph-audit --apply-match m.json": false,
-		"graph-audit --apply-assign a.json": false, "graph-audit --reassign p.json": false, "graph-audit --fix=": true} {
+		"graph-audit --fix top": true, "graph-audit --apply-plan f.json": true, "graph-audit --assign 1,2": true,
+		"graph-audit --match-names a.json": true, "graph-audit --apply-match m.json": true,
+		"graph-audit --apply-assign a.json": true, "graph-audit --reassign p.json": true, "graph-audit --fix 3 --assign 1": true, "graph-audit --fix=": true} {
 		if Route(strings.Fields(argv)) != goSide {
 			t.Errorf("Route(%q) = %v", argv, !goSide)
 		}

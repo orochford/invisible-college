@@ -33,11 +33,13 @@ type Opt struct {
 	Choices []string
 }
 
-// Pos is a positional argument (one value, or optional with Optional).
+// Pos is a positional argument (one value, or optional with Optional; Rest: nargs="*", every positional left,
+// as a []string).
 type Pos struct {
 	Dest     string
 	Optional bool
 	Choices  []string
+	Rest     bool
 }
 
 func Bool(long string) Opt                { return Opt{Long: long, Kind: kBool} }
@@ -93,6 +95,7 @@ func (a Args) Int(k string) int {
 func (a Args) IntPtr(k string) *int { p, _ := a[k].(*int); return p }
 func (a Args) Float(k string) float64 { f, _ := a[k].(float64); return f }
 func (a Args) Ints(k string) []int   { v, _ := a[k].([]int); return v }
+func (a Args) Strs(k string) []string { v, _ := a[k].([]string); return v }
 
 // ArgError is a bad command line, reported like argparse: "<prog>: <message>".
 type ArgError struct{ Prog, Msg string }
@@ -175,7 +178,11 @@ func parse(cmd string, opts []Opt, pos []Pos, argv []string) (Args, error) {
 		}
 	}
 	for _, p := range pos {
-		a[p.Dest] = (*string)(nil)
+		if p.Rest {
+			a[p.Dest] = []string{}
+		} else {
+			a[p.Dest] = (*string)(nil)
+		}
 	}
 	find := func(tok string) (*Opt, string, bool, error) { // option, attached value, has value
 		if strings.HasPrefix(tok, "--") {
@@ -254,11 +261,16 @@ func parse(cmd string, opts []Opt, pos []Pos, argv []string) (Args, error) {
 		}
 	}
 	for _, p := range pos {
+		if p.Rest {
+			a[p.Dest] = append([]string{}, positional...)
+			positional = nil
+			continue
+		}
 		if len(positional) == 0 {
 			if !p.Optional {
 				var missing []string
 				for _, q := range pos {
-					if !q.Optional && a[q.Dest].(*string) == nil {
+					if v, ok := a[q.Dest].(*string); ok && !q.Optional && v == nil {
 						missing = append(missing, q.Dest)
 					}
 				}
