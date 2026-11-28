@@ -106,12 +106,14 @@ type CallRequest struct {
 	Approved     bool            `json:"approved"`
 	Tools        []string        `json:"tools"`         // the loop's effective grants
 	LibraryScope []int64         `json:"library_scope"` // null = the Python RAG's default (everything)
-	Scope        *string         `json:"scope"`
-	TaskID       *int            `json:"task_id"`
-	DefaultModel *string         `json:"default_model"`
-	MaxSteps     int             `json:"max_steps,omitempty"`
-	Depth        int             `json:"depth"`
-	Kind         string          `json:"kind,omitempty"`
+	// LibraryDocuments limits searches to these documents (the reader's Ask panel); omitted = no limit.
+	LibraryDocuments []int64 `json:"library_documents,omitempty"`
+	Scope            *string `json:"scope"`
+	TaskID           *int    `json:"task_id"`
+	DefaultModel     *string `json:"default_model"`
+	MaxSteps         int     `json:"max_steps,omitempty"`
+	Depth            int     `json:"depth"`
+	Kind             string  `json:"kind,omitempty"`
 }
 
 // Call runs one tool in Python.
@@ -145,7 +147,7 @@ type bridgeExec struct{ b *Bridge }
 
 func (e bridgeExec) Exec(ctx context.Context, c Call) (Output, error) {
 	req := CallRequest{AgentID: c.Agent.ID, Name: c.Name, Args: c.Args, Approved: c.Approved, Tools: c.Agent.Tools,
-		LibraryScope: c.Turn.Collections, MaxSteps: c.Turn.MaxSteps, Depth: c.Turn.Depth, Kind: c.Turn.Kind}
+		LibraryScope: c.Turn.Collections, LibraryDocuments: c.Turn.Documents, MaxSteps: c.Turn.MaxSteps, Depth: c.Turn.Depth, Kind: c.Turn.Kind}
 	if c.Turn.Scope != "" {
 		req.Scope = &c.Turn.Scope
 	}

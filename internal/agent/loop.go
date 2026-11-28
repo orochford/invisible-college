@@ -29,6 +29,7 @@ type ToolCall struct {
 	ID, Name string
 	Args     map[string]any
 	Label    string
+	Raw      string // the arguments as the model sent them ("{}" when it sent none)
 }
 
 // ToolResult is a tool's output as the model sees it.
@@ -118,7 +119,7 @@ type Options struct {
 	TaskID       int
 	Scope        string  // engagement scope, passed to tools
 	Collections  []int64 // the library scope, for tools and the offline answer
-	Documents    []int64 // documents the offline answer's search is limited to
+	Documents    []int64 // documents searches are limited to (the reader's Ask panel): tools and the offline answer
 	DefaultModel string
 	Depth        int
 	// Overrides; nil = read tool_settings fresh from DB (or the catalog's, without a DB).
@@ -231,7 +232,7 @@ func (r *run) run(ctx context.Context) error {
 	jsonMode := ref.JSONMode() && len(schemas) > 0
 	exec := Executing{Registry: r.deps.Registry, Overrides: r.ov, Approve: r.deps.Approve, SelfApprovals: r.deps.SelfApprovals,
 		Turn: TurnContext{Kind: r.opts.Kind, TaskID: r.opts.TaskID, Scope: r.opts.Scope, Collections: r.opts.Collections,
-			DefaultModel: r.opts.DefaultModel, MaxSteps: r.maxSteps, Depth: r.opts.Depth}}
+			Documents: r.opts.Documents, DefaultModel: r.opts.DefaultModel, MaxSteps: r.maxSteps, Depth: r.opts.Depth}}
 	if r.deps.DB != nil {
 		exec.DB = r.deps.DB
 	}
@@ -294,7 +295,7 @@ func (r *run) run(ctx context.Context) error {
 			if t, ok := r.deps.Registry.Get(name); ok {
 				label = t.DescribeCall(ordered)
 			}
-			if err := r.emit(ToolCall{ID: tc.ID, Name: name, Args: preview, Label: label}); err != nil {
+			if err := r.emit(ToolCall{ID: tc.ID, Name: name, Args: preview, Label: label, Raw: raw}); err != nil {
 				return err
 			}
 			ok, output, _ := Execute(ctx, exec, r.agent, name, raw)

@@ -118,6 +118,7 @@ type TurnContext struct {
 	TaskID       int     // 0 = none
 	Scope        string  // the engagement scope
 	Collections  []int64 // the library scope (nil = everything)
+	Documents    []int64 // only these documents (the reader's Ask panel; nil = no limit)
 	DefaultModel string
 	MaxSteps     int
 	Depth        int

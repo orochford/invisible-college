@@ -87,7 +87,8 @@ PROFILE = None      # the runner's profile (set by serve), for agent runs
 
 async def run_agent_run(repo, rag, ws, args) -> dict:
     """Job agent.run, queued by an agent trigger (internal/web/triggers.go): one chat turn by the trigger's
-    agent, written into the trigger's conversation (or a new one), with no one there to approve tools."""
+    agent, written into the trigger's conversation (or a new one), with no one there to approve tools.
+    The Go server runs this kind now (Server.AgentRunJob); the runner only takes it with --kinds agent.run."""
     from datetime import datetime, timezone
 
     from .web_chat import Turn, run_turn
@@ -191,6 +192,9 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
 
 KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
          "backup.graph": run_backup_graph, "agent.run": run_agent_run, "cli": run_cli}
+# Not run unless asked for with --kinds: cli has its own lane, and agent.run (trigger turns) moved to the Go server's
+# job executor (internal/web/chat_trigger.go); run_agent_run stays for a Python-only setup.
+NOT_DEFAULT = {"cli", "agent.run"}
 
 
 async def claim(conn, me: str, kinds: list[str]):
@@ -279,8 +283,9 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
     p = argparse.ArgumentParser(prog="dixie-jobs")
     p.add_argument("--profile", "-p", default=os.environ.get("DIXIE_PROFILE"))
-    p.add_argument("--kinds", default=",".join(k for k in KINDS if k != "cli"),
-                   help="comma-separated job kinds to run (long shell commands, kind cli, run in their own lane)")
+    p.add_argument("--kinds", default=",".join(k for k in KINDS if k not in NOT_DEFAULT),
+                   help="comma-separated job kinds to run (long shell commands, kind cli, run in their own lane; "
+                        "agent.run runs in the Go server)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     kinds = [k for k in a.kinds.split(",") if k in KINDS]

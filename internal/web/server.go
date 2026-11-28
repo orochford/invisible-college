@@ -81,6 +81,7 @@ func New(pool *pgxpool.Pool, title string, upstream *url.URL, version, worker st
 	s.registerAdd()
 	s.registerTrends()
 	s.registerAtlas()
+	s.registerChat() // after registerReader: it fronts /doc/<id>/chat and /doc/<id>/note
 	return s
 }
 

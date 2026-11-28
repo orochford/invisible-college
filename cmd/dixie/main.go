@@ -38,7 +38,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `dixie %s
 
 usage:
-  dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL] [--no-schedule]
+  dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL] [--no-schedule] [--no-jobs]
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
   dixie version
@@ -134,6 +134,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	py := fs.String("python", envStr("DIXIE_PY_WEB", "http://127.0.0.1:8767"), "Python web UI for routes not yet in Go (\"\" = none)")
 	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
+	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, agent.run) in this process: for previews on a live database")
 	fs.Parse(args)
 
 	p, err := profile.Load(cfg, name)
@@ -158,13 +159,6 @@ func runServe(cfg config.Config, name string, args []string) error {
 	}
 	defer pool.Close()
 
-	q := jobs.Queue{Pool: pool}
-	go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool)})
-	if !*noSchedule {
-		q.Run(ctx, jobs.Default)
-		go web.RunTriggers(ctx, pool)
-	}
-
 	var upstream *url.URL
 	if *py != "" {
 		if upstream, err = url.Parse(*py); err != nil {
@@ -174,6 +168,17 @@ func runServe(cfg config.Config, name string, args []string) error {
 	srv := web.New(pool, p.WebTitle(), upstream, version, *worker)
 	srv.Profile = web.ProfileInfo{Conversation: p.Conversation, DefaultAgent: p.DefaultAgent,
 		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim, Workspace: p.Workspace}
+	srv.SetChat(web.ChatOptions{DefaultModel: p.DefaultModel})
+
+	q := jobs.Queue{Pool: pool}
+	// agent.run: a trigger's headless chat turn (tools still run in Python, through the web UI's tool bridge)
+	if !*noJobs {
+		go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool), "agent.run": srv.AgentRunJob})
+	}
+	if !*noSchedule {
+		q.Run(ctx, jobs.Default)
+		go web.RunTriggers(ctx, pool)
+	}
 	host := "127.0.0.1"
 	if *lan {
 		host = "0.0.0.0"

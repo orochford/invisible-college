@@ -541,3 +541,25 @@ async def test_mentions_search_and_expansion(dsn, monkeypatch, tmp_path):
             w.stop()
     finally:
         await db.close()
+
+
+async def test_tool_bridge_keeps_the_ask_panel_to_its_document(dsn, monkeypatch, tmp_path):
+    """The Go chat runs the Ask panel's tools through the bridge: library_documents limits searches to the
+    document, as run_turn's own RAG does (rag.documents)."""
+    from dixie import web_api
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    seen = {}
+
+    async def fake_search(self, query, top_k=None, tags=None, collections=None, documents=None):
+        seen["documents"], seen["scope"] = list(self.documents), list(self.scope)
+        return []
+    monkeypatch.setattr(type(rag), "search", fake_search)
+    try:
+        async with db.acquire() as c:
+            aid = await c.fetchval("INSERT INTO agents(name, tools) VALUES('reader', ARRAY['search_knowledge']) RETURNING id")
+        out = await web_api.call_tool(repo, rag, tmp_path, {"agent_id": aid, "name": "search_knowledge",
+                                                           "args": {"query": "lights"}, "library_scope": [],
+                                                           "library_documents": [12]})
+        assert seen == {"documents": [12], "scope": []}, out
+    finally:
+        await db.close()

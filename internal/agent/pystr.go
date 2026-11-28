@@ -117,6 +117,9 @@ func decodeValue(dec *json.Decoder) (any, error) {
 	}
 }
 
+// PyStr is Python's str() of a decoded JSON value (string, json.Number, bool, nil, []any, OrderedArgs).
+func PyStr(v any) string { return pyStr(v) }
+
 // pyStr is Python's str() of a decoded JSON value.
 func pyStr(v any) string {
 	if s, ok := v.(string); ok {

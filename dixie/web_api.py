@@ -94,6 +94,8 @@ async def call_tool(repo, rag, workspace, body: dict) -> dict:
 
     if rag is not None and body.get("library_scope") is not None:
         rag.scope = [int(x) for x in body["library_scope"]]
+    if rag is not None and body.get("library_documents") is not None:   # the reader's Ask panel: one document
+        rag.documents = [int(x) for x in body["library_documents"]]
     ctx = toolkit.ToolContext(repo=repo, rag=rag, workspace=workspace, agent=agent,
                               default_model=body.get("default_model"), approve=approve,
                               depth=int(body.get("depth") or 0), task_id=body.get("task_id"),
@@ -128,7 +130,7 @@ def routes(env) -> list:
         return JSONResponse({"servers": mcp_servers()})
 
     async def tool_call(request):
-        """POST /api/tools/call?t= {agent_id, name, args, approved, tools?, library_scope?, scope?, task_id?,
+        """POST /api/tools/call?t= {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
         default_model?, max_steps?, depth?, kind?}: the Go agent loop's bridge to tools still written in Python.
         Only from this machine (the Go server), with the token."""
         if not env.authorized(request):
