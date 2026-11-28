@@ -1,0 +1,1061 @@
+[
+ {
+  "reader": "docx",
+  "path": "internal/extract/testdata/sample.docx",
+  "result": {
+   "title": "Fixture Report",
+   "kind": "docx",
+   "pages": [
+    {
+     "label": "part 1",
+     "text": "## Findings\n\nThe first para-\ngraph has a hyphen across a line and trailing spaces.\n\nTab\there, break\nafter line break after page break linked text-dash\n\n## Sub heading\n\nQuoted\n\nTitle style is not a heading\n\nFiller paragraph 0: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 1: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 2: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 3: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 4: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 5: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 6: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 7: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 8: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 9: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 10: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 11: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 12: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 13: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 14: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 15: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 16: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 17: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 18: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 19: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 20: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 21: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 22: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 23: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 24: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 25: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 26: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 27: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 28: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet"
+    },
+    {
+     "label": "part 2",
+     "text": "Filler paragraph 29: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 30: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 31: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 32: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 33: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 34: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 35: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 36: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 37: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 38: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 39: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 40: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 41: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 42: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 43: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 44: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 45: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 46: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 47: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 48: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 49: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 50: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 51: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 52: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 53: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 54: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 55: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 56: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 57: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nFiller paragraph 58: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet"
+    },
+    {
+     "label": "part 3",
+     "text": "Filler paragraph 59: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet\n\nDate | Place | Notes\n1952 | two\nlines | two\nlines\n1952 | Washington | radar\n\nSecond |"
+    }
+   ],
+   "author": "A. Writer",
+   "published": "2021-03-04",
+   "url": null,
+   "path": "internal/extract/testdata/sample.docx",
+   "meta": {
+    "office": {
+     "last_modified_by": "B. Editor",
+     "modified": "2021-03-05 05:06:07+00:00"
+    }
+   }
+  }
+ },
+ {
+  "reader": "epub",
+  "path": "internal/extract/testdata/sample.epub",
+  "result": {
+   "title": "Lights Over the Lake",
+   "kind": "epub",
+   "pages": [
+    {
+     "label": "ch. 1",
+     "text": "Text outside the nav element, long enough to count as a chapter of its own."
+    },
+    {
+     "label": "Chapter\n  One",
+     "text": "Chapter One\n\nIt was a clear night; the lights hovered over the water for an hour.\n\nCopyright © 1974 by Jane Observer. ISBN 0-306-40615-2\n\nnested paragraph in a list item\n\nnested paragraph in a list item\n\na quoted line\n\npre formatted\n\nsmall heading"
+    },
+    {
+     "label": "ch. 3",
+     "text": "No heading in this chapter, so it is labelled by number; it re-joins hyphen- ated words.\n\nSecond paragraph with entities & marks."
+    },
+    {
+     "label": "ch. 4",
+     "text": "Only spans and divs here, no block elements, so the whole text is used instead.\n      Second   line\twith  spacing."
+    }
+   ],
+   "author": "Jane Observer",
+   "published": "1974",
+   "url": null,
+   "path": "internal/extract/testdata/sample.epub",
+   "meta": {
+    "chapters": 4,
+    "publisher": "  Small & Press  ",
+    "language": "en",
+    "book": {
+     "isbn": "9780306406157",
+     "copyright_year": "1974",
+     "publisher": "Small & Press",
+     "language": "en",
+     "description": "An  account  of sightings.",
+     "subjects": [
+      "UFOs",
+      "Lakes"
+     ],
+     "authors": [
+      "Jane Observer",
+      "John Second"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "reader": "pptx",
+  "path": "internal/extract/testdata/sample.pptx",
+  "result": {
+   "title": "Fixture Deck",
+   "kind": "pptx",
+   "pages": [
+    {
+     "label": "slide 1",
+     "text": "Opening\nSubtitle line one\nline two\nNOTES: Speaker notes here."
+    },
+    {
+     "label": "slide 2",
+     "text": "Shapes\nBox text\nwith a\u000bsoft break"
+    },
+    {
+     "label": "slide 3",
+     "text": ""
+    },
+    {
+     "label": "slide 4",
+     "text": "Padded title"
+    }
+   ],
+   "author": "C. Presenter",
+   "published": "2021-03-04",
+   "url": null,
+   "path": "internal/extract/testdata/sample.pptx",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "xlsx",
+  "path": "internal/extract/testdata/sample.xlsx",
+  "result": {
+   "title": "Fixture Book",
+   "kind": "xlsx",
+   "pages": [
+    {
+     "label": "sheet Data",
+     "text": "id\tdate\tvalue\tflag\tnote\t\t\n1\t1952-07-19 21:40:00\t1.5\tTrue\tfirst\t\t\n2\t1947-06-24 00:00:00\t1e+16\tFalse\t\t\t\n3\t12:30:15\t0.3\t\t  spaced  \t\t\n4\t1 day, 3:05:00\t0\t1.234567890123457e+19\t\t\t\n5\t2023-03-15 12:00:00\t1e-07\t3\ttab\tin\t\t\n6\t30\t2.5\t7\tx\t\t\n\t\t\t\t\t\tfar cell"
+    },
+    {
+     "label": "sheet Second sheet",
+     "text": "row 0\t0\nrow 1\t1.25\nrow 2\t2.5\nrow 3\t3.75\nrow 4\t5\nrow 5\t6.25\nrow 6\t7.5\nrow 7\t8.75\nrow 8\t10\nrow 9\t11.25\nrow 10\t12.5\nrow 11\t13.75\nrow 12\t15\nrow 13\t16.25\nrow 14\t17.5\nrow 15\t18.75\nrow 16\t20\nrow 17\t21.25\nrow 18\t22.5\nrow 19\t23.75\nrow 20\t25\nrow 21\t26.25\nrow 22\t27.5\nrow 23\t28.75\nrow 24\t30\nrow 25\t31.25\nrow 26\t32.5\nrow 27\t33.75\nrow 28\t35\nrow 29\t36.25"
+    },
+    {
+     "label": "sheet Empty",
+     "text": ""
+    }
+   ],
+   "author": "D. Counter",
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/sample.xlsx",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "docx",
+  "path": "internal/extract/testdata/untitled.docx",
+  "result": {
+   "title": "untitled",
+   "kind": "docx",
+   "pages": [
+    {
+     "label": "part 1",
+     "text": "Only a paragraph."
+    }
+   ],
+   "author": null,
+   "published": "2021-03-04",
+   "url": null,
+   "path": "internal/extract/testdata/untitled.docx",
+   "meta": {
+    "office": {
+     "last_modified_by": "",
+     "modified": "2013-12-23 23:15:00+00:00"
+    }
+   }
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/article.html",
+  "result": {
+   "title": "The  Headline",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "The Headline\n\nFirst paragraph with a link and bold.\n\nSecond para- graph.\n\nloose list item"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/article.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/bad_utf8.txt",
+  "result": {
+   "title": "bad_utf8.txt",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "café and broken � bytes � end"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/bad_utf8.txt",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/bom.html",
+  "result": {
+   "title": "bom",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "bom para"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/bom.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/empty.html",
+  "error": "ParserError: Document is empty"
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/fragment.htm",
+  "result": {
+   "title": "Fragment heading",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "Fragment heading\n\na\n\nb"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/fragment.htm",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/hash_no_space.md",
+  "result": {
+   "title": "hash_no_space.md",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "#NotATitle\ntext"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/hash_no_space.md",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/lone_cr.html",
+  "result": {
+   "title": "lone_cr",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "old mac line"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/lone_cr.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/nested.html",
+  "result": {
+   "title": "nested",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "oneinner\n\ninner\n\nquoted para\n\nquoted para"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/nested.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/nohead_blocks.html",
+  "result": {
+   "title": "nohead_blocks",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "just a div and a span"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/nohead_blocks.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/noscript.html",
+  "result": {
+   "title": "noscript",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "enable js\n\ncontent"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/noscript.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/notes.md",
+  "result": {
+   "title": "Markdown Title",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "#   Markdown Title\n\nSome textwith a hyphen.\n\nAnd\nspaces.\nCRLF line\nCR line"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/notes.md",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/plain.txt",
+  "result": {
+   "title": "plain.txt",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "no title here\n\nsecond\nthird"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/plain.txt",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/quirks.html",
+  "result": {
+   "title": "quirks",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "para with table\n\nnext"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/quirks.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/selfclose.html",
+  "result": {
+   "title": "selfclose",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "real\n\nReal heading"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/selfclose.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/withhead_noblocks.html",
+  "result": {
+   "title": "withhead_noblocks",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "The titlediv text only"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/withhead_noblocks.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "text",
+  "path": "internal/extract/testdata/html/xmldecl.html",
+  "result": {
+   "title": "xmldecl",
+   "kind": "text",
+   "pages": [
+    {
+     "label": "1",
+     "text": "Tbody textno blocks"
+    }
+   ],
+   "author": null,
+   "published": null,
+   "url": null,
+   "path": "internal/extract/testdata/html/xmldecl.html",
+   "meta": {}
+  }
+ },
+ {
+  "reader": "epub",
+  "path": "tests/fixtures/skies.epub",
+  "result": {
+   "title": "Skies Unknown",
+   "kind": "epub",
+   "pages": [
+    {
+     "label": "The Nimitz Incident",
+     "text": "The Nimitz Incident\n\nUSS Princeton radar operators tracked objects for days before the Fravor intercept.\n\nUSS Princeton radar operators tracked objects for days before the Fravor intercept."
+    },
+    {
+     "label": "Project Blue Book",
+     "text": "Project Blue Book\n\nThe US Air Force ran Project Blue Book from 1952 to 1969, investigating 12,618 sightings.\n\nThe US Air Force ran Project Blue Book from 1952 to 1969, investigating 12,618 sightings."
+    }
+   ],
+   "author": "B. Writer",
+   "published": "2022",
+   "url": null,
+   "path": "tests/fixtures/skies.epub",
+   "meta": {
+    "chapters": 2,
+    "publisher": null,
+    "language": null
+   }
+  }
+ },
+ {
+  "reader": "clean",
+  "input": "",
+  "result": ""
+ },
+ {
+  "reader": "clean",
+  "input": "  a  ",
+  "result": "a"
+ },
+ {
+  "reader": "clean",
+  "input": "word-\nwrap",
+  "result": "wordwrap"
+ },
+ {
+  "reader": "clean",
+  "input": "Word-\nWrap",
+  "result": "Word-\nWrap"
+ },
+ {
+  "reader": "clean",
+  "input": "a\r\nb",
+  "result": "a\nb"
+ },
+ {
+  "reader": "clean",
+  "input": "x \t\ny",
+  "result": "x\ny"
+ },
+ {
+  "reader": "clean",
+  "input": "a\n\n\n\nb",
+  "result": "a\n\nb"
+ },
+ {
+  "reader": "clean",
+  "input": " lead and trail　",
+  "result": "lead and trail"
+ },
+ {
+  "reader": "clean",
+  "input": "co-\nop-\nerate",
+  "result": "cooperate"
+ },
+ {
+  "reader": "clean",
+  "input": "\u001cfs\u001d",
+  "result": "fs"
+ },
+ {
+  "reader": "clean",
+  "input": "end-\n",
+  "result": "end-"
+ },
+ {
+  "reader": "clean",
+  "input": "tab\t\n\n\nnext",
+  "result": "tab\n\nnext"
+ },
+ {
+  "reader": "year",
+  "input": "",
+  "result": null
+ },
+ {
+  "reader": "year",
+  "input": "1999",
+  "result": "1999"
+ },
+ {
+  "reader": "year",
+  "input": "c. 1974-05-01",
+  "result": "1974"
+ },
+ {
+  "reader": "year",
+  "input": "D:20010203",
+  "result": "2001"
+ },
+ {
+  "reader": "year",
+  "input": "May 1492",
+  "result": "May 1492"
+ },
+ {
+  "reader": "year",
+  "input": "1500",
+  "result": "1500"
+ },
+ {
+  "reader": "year",
+  "input": "2099",
+  "result": "2099"
+ },
+ {
+  "reader": "year",
+  "input": "2100",
+  "result": "2100"
+ },
+ {
+  "reader": "year",
+  "input": "no year",
+  "result": "no year"
+ },
+ {
+  "reader": "year",
+  "input": "١٩٧٤",
+  "result": "١٩٧٤"
+ },
+ {
+  "reader": "year",
+  "input": "  19 84",
+  "result": "  19 84"
+ },
+ {
+  "reader": "targets",
+  "input": "",
+  "result": {
+   "targets": [],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "",
+  "result": "no such file or folder: "
+ },
+ {
+  "reader": "targets",
+  "input": "   ",
+  "result": {
+   "targets": [],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "   ",
+  "result": "no such file or folder:    "
+ },
+ {
+  "reader": "targets",
+  "input": "#tag only",
+  "result": {
+   "targets": [
+    "only"
+   ],
+   "tags": [
+    "tag"
+   ]
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "#tag only",
+  "result": "no such file or folder: #tag only"
+ },
+ {
+  "reader": "targets",
+  "input": "#a #b",
+  "result": {
+   "targets": [],
+   "tags": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "#a #b",
+  "result": "no such file or folder: #a #b"
+ },
+ {
+  "reader": "targets",
+  "input": "/etc/hostname",
+  "result": {
+   "targets": [
+    "/etc/hostname"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/etc/hostname",
+  "result": "no such file or folder: /etc/hostname"
+ },
+ {
+  "reader": "targets",
+  "input": "'/etc/hostname'",
+  "result": {
+   "targets": [
+    "/etc/hostname"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "'/etc/hostname'",
+  "result": "no such file or folder: '/etc/hostname'"
+ },
+ {
+  "reader": "targets",
+  "input": "/etc/host\\ name",
+  "result": {
+   "targets": [
+    "/etc/host name"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/etc/host\\ name",
+  "result": "no such file or folder: /etc/host\\ name"
+ },
+ {
+  "reader": "targets",
+  "input": "file:///etc/hostname",
+  "result": {
+   "targets": [
+    "/etc/hostname"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "file:///etc/hostname",
+  "result": "no such file or folder: file:///etc/hostname"
+ },
+ {
+  "reader": "targets",
+  "input": "file:///etc/host%20name",
+  "result": {
+   "targets": [
+    "/etc/host name"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "file:///etc/host%20name",
+  "result": "no such file or folder: file:///etc/host%20name"
+ },
+ {
+  "reader": "targets",
+  "input": "https://example.com/a b",
+  "result": {
+   "targets": [
+    "https://example.com/a",
+    "b"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "https://example.com/a b",
+  "result": "no such file or folder: https://example.com/a b"
+ },
+ {
+  "reader": "targets",
+  "input": "http://x.org #t1 /etc/hosts",
+  "result": {
+   "targets": [
+    "http://x.org",
+    "/etc/hosts"
+   ],
+   "tags": [
+    "t1"
+   ]
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "http://x.org #t1 /etc/hosts",
+  "result": "no such file or folder: http://x.org #t1 /etc/hosts"
+ },
+ {
+  "reader": "targets",
+  "input": "~/",
+  "result": {
+   "targets": [
+    "/home/orochford"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "~/",
+  "result": "no such file or folder: ~/"
+ },
+ {
+  "reader": "targets",
+  "input": "~",
+  "result": {
+   "targets": [
+    "/home/orochford"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "~",
+  "result": "no such file or folder: ~"
+ },
+ {
+  "reader": "targets",
+  "input": "~/dixie/README.md",
+  "result": {
+   "targets": [
+    "/home/orochford/dixie/README.md"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "~/dixie/README.md",
+  "result": "no such file or folder: ~/dixie/README.md"
+ },
+ {
+  "reader": "targets",
+  "input": "/tmp/does not exist.pdf",
+  "result": {
+   "targets": [
+    "/tmp/does",
+    "not",
+    "exist.pdf"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/tmp/does not exist.pdf",
+  "result": "no such file or folder: /tmp/does not exist.pdf"
+ },
+ {
+  "reader": "targets",
+  "input": "\"unbalanced",
+  "result": {
+   "targets": [
+    "unbalanced"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "\"unbalanced",
+  "result": "no such file or folder: \"unbalanced"
+ },
+ {
+  "reader": "targets",
+  "input": "/etc/hostname /etc/hosts",
+  "result": {
+   "targets": [
+    "/etc/hostname",
+    "/etc/hosts"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/etc/hostname /etc/hosts",
+  "result": "no such file or folder: /etc/hostname /etc/hosts"
+ },
+ {
+  "reader": "targets",
+  "input": "a\\",
+  "result": {
+   "targets": [
+    "a\\"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "a\\",
+  "result": "no such file or folder: a\\"
+ },
+ {
+  "reader": "targets",
+  "input": "''",
+  "result": {
+   "targets": [
+    "."
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "''",
+  "result": "no such file or folder: ''"
+ },
+ {
+  "reader": "targets",
+  "input": "\"a b\" c",
+  "result": {
+   "targets": [
+    "a b",
+    "c"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "\"a b\" c",
+  "result": "no such file or folder: \"a b\" c"
+ },
+ {
+  "reader": "targets",
+  "input": "/etc//hosts/",
+  "result": {
+   "targets": [
+    "/etc/hosts"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/etc//hosts/",
+  "result": "no such file or folder: /etc//hosts/"
+ },
+ {
+  "reader": "targets",
+  "input": "./x/../y",
+  "result": {
+   "targets": [
+    "x/../y"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "./x/../y",
+  "result": "no such file or folder: ./x/../y"
+ },
+ {
+  "reader": "targets",
+  "input": "#",
+  "result": {
+   "targets": [
+    "#"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "#",
+  "result": "no such file or folder: #"
+ },
+ {
+  "reader": "targets",
+  "input": "/home/someoneelse/file.pdf",
+  "result": {
+   "targets": [
+    "/home/someoneelse/file.pdf"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/home/someoneelse/file.pdf",
+  "result": "/home/someoneelse/file.pdf is not on this machine. A path dragged into an SSH terminal points at your own computer; upload it with /upload (browser), or scp it into the inbox and press u."
+ },
+ {
+  "reader": "targets",
+  "input": "C:\\Users\\me\\a.pdf",
+  "result": {
+   "targets": [
+    "C:Usersmea.pdf"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "C:\\Users\\me\\a.pdf",
+  "result": "C:\\Users\\me\\a.pdf is not on this machine. A path dragged into an SSH terminal points at your own computer; upload it with /upload (browser), or scp it into the inbox and press u."
+ },
+ {
+  "reader": "targets",
+  "input": "/Users/me/a.pdf",
+  "result": {
+   "targets": [
+    "/Users/me/a.pdf"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "/Users/me/a.pdf",
+  "result": "/Users/me/a.pdf is not on this machine. A path dragged into an SSH terminal points at your own computer; upload it with /upload (browser), or scp it into the inbox and press u."
+ },
+ {
+  "reader": "targets",
+  "input": "file://localhost/etc/hosts",
+  "result": {
+   "targets": [
+    "/etc/hosts"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "file://localhost/etc/hosts",
+  "result": "no such file or folder: file://localhost/etc/hosts"
+ },
+ {
+  "reader": "targets",
+  "input": "\"double \\\" quote\" 'single \\ back'",
+  "result": {
+   "targets": [
+    "double \" quote",
+    "single \\ back"
+   ],
+   "tags": []
+  }
+ },
+ {
+  "reader": "missing_hint",
+  "input": "\"double \\\" quote\" 'single \\ back'",
+  "result": "no such file or folder: \"double \\\" quote\" 'single \\ back'"
+ },
+ {
+  "reader": "is_media",
+  "input": "a.docx",
+  "result": true
+ },
+ {
+  "reader": "is_media",
+  "input": "B.MP4",
+  "result": true
+ },
+ {
+  "reader": "is_media",
+  "input": "c.pdf",
+  "result": false
+ },
+ {
+  "reader": "is_media",
+  "input": "d.tar.gz",
+  "result": false
+ },
+ {
+  "reader": "is_media",
+  "input": ".hidden",
+  "result": false
+ },
+ {
+  "reader": "is_media",
+  "input": "noext",
+  "result": false
+ },
+ {
+  "reader": "is_media",
+  "input": "x.jpeg",
+  "result": true
+ }
+]

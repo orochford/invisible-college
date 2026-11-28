@@ -10,7 +10,7 @@ package web
 // worker's /embed, or Hugging Face for huggingface/ models; a failed embedding fails the request, nothing is
 // written), saves page_history and re-anchors the highlights and sighting quotes on the page.
 //
-// Re-reading renders a PDF page through the worker's /render (pageview.render_pdf_page: 220 dpi is snapped to
+// Re-reading renders a PDF page in Go (internal/pdf; the worker's /render if that fails) (pageview.render_pdf_page: 220 dpi is snapped to
 // 200, a JPEG at quality 82) where Python rendered a 220 dpi PNG with PyMuPDF itself; both are then shrunk to at
 // most 2000 px (images: 1800 px) and sent to the 'vision' model as a JPEG at quality 88, so the model sees
 // the same size of image for any page larger than 2000 px at 200 dpi (a US letter page is 1700 x 2200).
@@ -19,6 +19,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"dixie/internal/pdf"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -619,6 +620,15 @@ func (s *Server) fxRenderPDF(ctx context.Context, path string, idx int64, key st
 	body := map[string]any{"path": path, "page": idx, "dpi": 220, "key": nil, "inline": true}
 	if key != "" && rdSafeKey.MatchString(key) {
 		body["key"] = key
+	}
+	if g, rangeErr, ok := pdfRenderLocal(ctx, path, idx, pdf.SnapDPI(220)); ok {
+		if rangeErr != nil {
+			if m := pdfPageOfRe.FindStringSubmatch(rangeErr.Error()); m != nil {
+				return nil, fxErrf("the PDF has %s pages; page %d is not in it", m[2], idx+1)
+			}
+			return nil, rangeErr
+		}
+		return g, nil
 	}
 	var jpg []byte
 	err := s.workerPost(ctx, "/render", body, &jpg, 2*time.Minute)

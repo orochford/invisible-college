@@ -658,7 +658,17 @@ func (s *Server) readerImage(w http.ResponseWriter, r *http.Request, id, idx int
 	}
 	cached, best := rdCachePath(path, idx, dpi, key)
 	jpg, err := os.ReadFile(cached)
-	if err != nil { // not rendered yet: the worker renders it into the cache
+	if err != nil { // not rendered yet: Go renders it into the cache (the worker if Go can't)
+		if g, rangeErr, ok := pdfRenderLocal(r.Context(), path, idx, best); ok {
+			if rangeErr != nil {
+				rdPlain(w, http.StatusNotFound, pdfRangeMsg(rangeErr))
+				return
+			}
+			pdfWriteCache(cached, g)
+			jpg, err = g, nil
+		}
+	}
+	if err != nil { // the worker renders it into the cache
 		var res struct {
 			Path string `json:"path"`
 		}
@@ -700,6 +710,11 @@ func (s *Server) readerBoxes(w http.ResponseWriter, r *http.Request, id, idx int
 	q := cutRunes(pyLastQ(r, "q", ""), 4000)
 	if path == "" || strings.ToLower(filepath.Ext(path)) != ".pdf" || len(pyFields(q)) == 0 {
 		pyWriteJSON(w, r, []any{})
+		return
+	}
+	if raw, ok := pdfBoxesLocal(r.Context(), path, idx, q); ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(raw)
 		return
 	}
 	var raw []byte
