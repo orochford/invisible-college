@@ -2,9 +2,9 @@
 
     python -m dixie.jobs_runner --profile invisible-college
 
-The Go server's scheduler enqueues feeds.check, news.refresh and backup.graph (as the TUI's timers used to run
-them); this loop claims them with FOR UPDATE SKIP LOCKED, keeps the lease alive while working, and stores the
-result. It wakes on NOTIFY dixie_jobs and also polls every 30 s. Same claim contract as internal/jobs (Go).
+The Go server's scheduler enqueues feeds.check, news.fetch and backup.graph (as the TUI's timers used to run
+them); news.fetch, backup.graph and the cli commands ported to Go run in the Go server's executor. This loop claims
+the rest with FOR UPDATE SKIP LOCKED, keeps the lease alive while working, and stores the result. It wakes on NOTIFY dixie_jobs and also polls every 30 s. Same claim contract as internal/jobs (Go).
 """
 from __future__ import annotations
 
@@ -168,6 +168,8 @@ async def run_cli(repo, rag, ws, args) -> dict:
 
 
 async def run_backup_graph(repo, rag, ws, args) -> dict:
+    """Job backup.graph as it ran here before the Go executor took it over (internal/clijobs.BackupGraphJob); not
+    in KINDS. Kept until Level 2 ends, for a rollback."""
     from . import backup
     files = backup.list_backups(ws)
     if files and time.time() - max(f.stat().st_mtime for f in files) < 86400 and not args.get("force"):
@@ -177,17 +179,19 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
 
 
 KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
-         "news.save": run_news_save, "dossier.build": run_dossier_build,
-         "backup.graph": run_backup_graph, "cli": run_cli}
+         "news.save": run_news_save, "dossier.build": run_dossier_build, "cli": run_cli}
 # Not run unless asked for with --kinds: cli and dossier.build have their own lane (jobs-heavy). agent.run (trigger
-# turns) runs in the Go server's job executor (internal/web/chat_trigger.go).
+# turns) and backup.graph run in the Go server's job executor, and so do the cli jobs queued for Go (below).
 NOT_DEFAULT = {"cli", "dossier.build"}
 
 
 async def claim(conn, me: str, kinds: list[str]):
+    """The next ready job of these kinds. cli jobs whose args say "runner": "go" are the Go executor's: the
+    commands ported to Go (internal/clijobs, which decides when the job is queued)."""
     return await conn.fetchrow(
         f"UPDATE jobs SET status='running', locked_by=$1, locked_until=now()+interval '{LEASE}', started_at=now(), "
         "attempts=attempts+1 WHERE id = (SELECT id FROM jobs WHERE status='queued' AND kind = ANY($2) "
+        "AND NOT (kind = 'cli' AND coalesce(args->>'runner', '') = 'go') "
         "AND run_after <= now() ORDER BY priority, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id, kind, args",
         me, kinds)
 

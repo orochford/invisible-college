@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -87,5 +88,41 @@ func TestScheduleHonoursSwitchAndDoesNotPileUp(t *testing.T) {
 	}
 	if id, err := q.tick(ctx, s); id != 0 || err != nil {
 		t.Fatalf("should not pile up: %d %v", id, err)
+	}
+}
+
+// The Go executor takes only the cli jobs queued for Go (args.runner = "go"); the others are the Python runner's.
+func TestClaimTakesOnlyGoCLIJobs(t *testing.T) {
+	ctx := context.Background()
+	q := Queue{Pool: pool(t)}
+	py, _ := q.Enqueue(ctx, "cli", map[string]any{"argv": []string{"import", "x"}}, "test", false)
+	gojob, _ := q.Enqueue(ctx, "cli", map[string]any{"argv": []string{"events"}, "runner": "go"}, "test", false)
+	j, ok, err := q.Claim(ctx, "go", []string{"cli"}, time.Minute)
+	if err != nil || !ok || j.ID != gojob {
+		t.Fatalf("claimed %+v %v %v, want job %d", j, ok, err, gojob)
+	}
+	if j, ok, _ := q.Claim(ctx, "go", []string{"cli"}, time.Minute); ok {
+		t.Fatalf("claimed the Python runner's cli job %d (py job %d)", j.ID, py)
+	}
+}
+
+func TestCurrentJobInHandler(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	q := Queue{Pool: pool(t)}
+	id, _ := q.Enqueue(ctx, "t.cur", nil, "test", false)
+	got := make(chan Current, 1)
+	go q.Execute(ctx, map[string]Handler{"t.cur": func(hctx context.Context, _ json.RawMessage) (any, error) {
+		c, _ := CurrentJob(hctx)
+		got <- c
+		return nil, nil
+	}})
+	select {
+	case c := <-got:
+		if c.ID != id || c.Me == "" {
+			t.Fatalf("current job %+v, want %d", c, id)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("handler not run")
 	}
 }

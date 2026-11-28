@@ -63,7 +63,7 @@ func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers m
 		}
 	}()
 	started := time.Now()
-	result, runErr := safeRun(hctx, handlers[j.Kind], j.Args)
+	result, runErr := safeRun(context.WithValue(hctx, currentKey{}, Current{ID: j.ID, Me: me, Queue: q}), handlers[j.Kind], j.Args)
 	stop()
 	if err := q.Finish(context.WithoutCancel(ctx), j.ID, me, result, runErr); err != nil {
 		log.Printf("jobs: finish %d: %v", j.ID, err)
@@ -74,6 +74,22 @@ func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers m
 	}
 	log.Printf("job %d %s %s in %.1fs", j.ID, j.Kind, status, time.Since(started).Seconds())
 	return true
+}
+
+type currentKey struct{}
+
+// Current is the job a handler is running: its id and the executor holding its lease, for handlers that report
+// progress (Queue.Heartbeat with the job's lines).
+type Current struct {
+	ID    int64
+	Me    string
+	Queue Queue
+}
+
+// CurrentJob returns the job the handler's context belongs to.
+func CurrentJob(ctx context.Context) (Current, bool) {
+	c, ok := ctx.Value(currentKey{}).(Current)
+	return c, ok
 }
 
 func safeRun(ctx context.Context, h Handler, args json.RawMessage) (res any, err error) {

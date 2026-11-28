@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/db"
 	"dixie/internal/jobs"
@@ -39,6 +40,7 @@ usage:
   dixie [--profile NAME] serve [--port 8766] [--lan] [--worker URL] [--no-schedule] [--no-jobs]
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
+                                     (commands ported to Go run here unless --detach; the rest in the Python runner)
   dixie version
 `, version)
 }
@@ -131,7 +133,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
 	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL (models, PDF pages, tools)")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
-	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, agent.run) in this process: for previews on a live database")
+	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
 	fs.Parse(args)
 
 	p, err := profile.Load(cfg, name)
@@ -165,6 +167,10 @@ func runServe(cfg config.Config, name string, args []string) error {
 	// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
 	if !*noJobs {
 		go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool), "agent.run": srv.AgentRunJob})
+		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
+		// they never hold up news fetches or trigger turns
+		cs := clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg)}
+		go q.Execute(ctx, map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs)})
 	}
 	if !*noSchedule {
 		q.Run(ctx, jobs.Default)
@@ -273,8 +279,10 @@ func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 	}
 }
 
-// runJob queues one of the shell commands (the Python CLI's import, sightings, events, ...) as a job of kind
-// cli and follows its output until it ends; Ctrl-C asks it to stop. --detach only queues it.
+// runJob runs one of the shell commands. Commands ported to Go (clijobs.Route) run here and now, their lines
+// printed as they come and kept on a job row (the Jobs page shows it); with --detach they are queued for the Go
+// server's executor instead. The others (import, sightings, ...) are queued as a job of kind cli for the Python
+// runner and followed until they end; Ctrl-C asks them to stop. --detach only queues.
 func runJob(cfg config.Config, name string, args []string) error {
 	detach := false
 	var argv []string
@@ -294,12 +302,35 @@ func runJob(cfg config.Config, name string, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	goCmd := clijobs.Route(argv)
+	if goCmd && !detach {
+		pcfg, err := pgxpool.ParseConfig(p.DSN(cfg))
+		if err != nil {
+			return err
+		}
+		pcfg.MaxConns = 4
+		pool, err := pgxpool.NewWithConfig(context.Background(), pcfg)
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg)}, argv)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "failed:", err)
+			os.Exit(1)
+		}
+		return nil
+	}
 	conn, err := pgx.Connect(context.Background(), p.DSN(cfg))
 	if err != nil {
 		return err
 	}
 	defer conn.Close(context.Background())
-	js, _ := json.Marshal(map[string]any{"argv": argv})
+	jargs := map[string]any{"argv": argv}
+	if goCmd {
+		jargs["runner"] = "go"
+	}
+	js, _ := json.Marshal(jargs)
 	var id int64
 	if err := conn.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by, max_attempts) VALUES('cli', $1, 'cli', 1) RETURNING id`, js).Scan(&id); err != nil {
 		return err
@@ -309,6 +340,11 @@ func runJob(cfg config.Config, name string, args []string) error {
 	if detach {
 		return nil
 	}
+	return followJob(ctx, conn, id)
+}
+
+// followJob prints a queued job's lines until it ends; Ctrl-C asks it to stop.
+func followJob(ctx context.Context, conn *pgx.Conn, id int64) error {
 	shown := 0
 	for {
 		var status string

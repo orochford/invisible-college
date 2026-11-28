@@ -89,6 +89,33 @@ async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
+async def test_cli_jobs_queued_for_go_are_left_to_the_go_executor(dsn, monkeypatch, tmp_path):
+    """internal/clijobs marks the cli jobs Go runs ("runner": "go"); this runner never claims them, nor backup.graph
+    (the Go server's executor runs it now)."""
+    from dixie import cli
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        ran = []
+
+        async def fake_events(repo, rag, ws, a, progress=None, stop=None):
+            ran.append(a.cmd)
+            return 0
+        monkeypatch.setitem(cli.JOBS, "events", fake_events)
+        async with db.acquire() as c:
+            go = await c.fetchval("INSERT INTO jobs(kind, args) VALUES('cli', $1::jsonb) RETURNING id",
+                                  json.dumps({"argv": ["events"], "runner": "go"}))
+            py = await c.fetchval("INSERT INTO jobs(kind, args) VALUES('cli', $1::jsonb) RETURNING id",
+                                  json.dumps({"argv": ["events"]}))
+        assert "backup.graph" not in jobs_runner.KINDS
+        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["cli"])
+        assert not await jobs_runner.run_one(repo, rag, tmp_path, "me", ["cli"])
+        async with db.acquire() as c:
+            st = {r["id"]: r["status"] for r in await c.fetch("SELECT id, status FROM jobs")}
+        assert st == {go: "queued", py: "done"} and ran == ["events"]
+    finally:
+        await db.close()
+
+
 async def test_cli_import_from_a_web_upload(dsn, monkeypatch, tmp_path):
     """The job the Go server's /add/upload queues: import one file with the web's provenance; the FileResults
     come back as fields, so /add/status can read the document id and message."""

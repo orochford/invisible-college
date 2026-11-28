@@ -96,11 +96,13 @@ func (q Queue) EnqueueOpts(ctx context.Context, kind string, args any, createdBy
 	return id, err
 }
 
-// Claim takes the next ready job of the given kinds for executor `me`, or returns ok=false.
+// Claim takes the next ready job of the given kinds for executor `me`, or returns ok=false. A Go executor takes
+// only the cli jobs queued for Go (args.runner = "go", see internal/clijobs); the others are the Python runner's.
 func (q Queue) Claim(ctx context.Context, me string, kinds []string, lease time.Duration) (Job, bool, error) {
 	j, err := scan(q.Pool.QueryRow(ctx, `UPDATE jobs SET status='running', locked_by=$1,
 		locked_until=now()+$3::interval, started_at=now(), attempts=attempts+1
 		WHERE id = (SELECT id FROM jobs WHERE status='queued' AND kind = ANY($2) AND run_after <= now()
+		            AND (kind <> 'cli' OR args->>'runner' = 'go')
 		            ORDER BY priority, id FOR UPDATE SKIP LOCKED LIMIT 1)
 		RETURNING `+cols, me, kinds, lease.String()))
 	if errors.Is(err, pgx.ErrNoRows) {

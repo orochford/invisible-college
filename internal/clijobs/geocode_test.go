@@ -1,0 +1,178 @@
+package clijobs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeNominatim answers by query and records what was asked, by whom.
+type fakeNominatim struct {
+	mu   sync.Mutex
+	asks []string
+	ua   string
+}
+
+var nominatimAnswers = map[string]string{
+	"alice, texas, united states":     `[{"lat": "27.7522", "lon": "-98.0697", "display_name": "Alice, Jim Wells County, Texas, United States", "place_rank": 16, "category": "place"}]`,
+	"cascade, idaho, united states":   `[{"lat": "44.5", "lon": "-116.0", "display_name": "Cascade Street, Boise, Idaho, United States", "place_rank": 26, "category": "highway"}]`,
+	"idaho, united states":            `[{"lat": "44.2", "lon": "-114.6", "display_name": "Idaho, United States", "place_rank": 8, "class": "boundary"}]`,
+	"south of france, france":         `[{"lat": "-35.3", "lon": "149.1", "display_name": "French Embassy, Canberra, Australia", "place_rank": 30, "category": "office"}]`,
+	"france":                          `[{"lat": "46.6", "lon": "1.88", "display_name": "France", "place_rank": 4, "category": "boundary"}]`,
+	"atlantis, united states":         `[]`,
+	"broken, united states":           `oops`,
+	"lubbock, texas, united states":   `[{"lat": "33.5846", "lon": "-101.8456", "display_name": "Lubbock, Lubbock County, Texas, United States", "place_rank": 16, "category": "place"}]`,
+	"münchen, germany":                `[{"lat": "48.137", "lon": "11.575", "display_name": "München, Bayern, Deutschland", "place_rank": 16, "category": "place"}]`,
+	"germany":                         `[{"lat": "51.1", "lon": "10.4", "display_name": "Deutschland", "place_rank": 4, "category": "boundary"}]`,
+	"farmington, new mexico, usa":     `[{"lat": "36.7281", "lon": "-108.2187", "display_name": "Farmington, San Juan County, New Mexico, United States", "place_rank": 16, "category": "place"}]`,
+}
+
+func (f *fakeNominatim) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	f.mu.Lock()
+	f.asks = append(f.asks, q)
+	f.ua = r.Header.Get("User-Agent")
+	f.mu.Unlock()
+	if r.URL.Query().Get("format") != "jsonv2" || r.URL.Query().Get("limit") != "1" {
+		http.Error(w, "bad params", 400)
+		return
+	}
+	if strings.EqualFold(q, "server down, united states") {
+		http.Error(w, "down", 500)
+		return
+	}
+	ans, ok := nominatimAnswers[strings.ToLower(q)]
+	if !ok {
+		ans = "[]"
+	}
+	if ans == "oops" { // a 200 that isn't JSON: Python's r.json() raises; keep it out of the main run
+		ans = "[]"
+	}
+	w.Write([]byte(ans))
+}
+
+func seedGeocode(t *testing.T, d *tdb) {
+	seedLibrary(t, d)
+	d.exec(t, `INSERT INTO sightings(id, document_id, date, location, region, country, quote, geo_precision, geo_source, geo_label, lat, lon) VALUES
+		(1, 1, '1964-04-24', 'near Alice, Texas (the Smith farm)', 'Texas', 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(2, 1, NULL, 'grid 37SFU 271 345 near the wadi', NULL, 'Syria', '', NULL, NULL, NULL, NULL, NULL),
+		(3, 6, NULL, 'at 34°05''N 106°54''W', NULL, NULL, '', NULL, NULL, NULL, NULL, NULL),
+		(4, 6, NULL, 'in orbit', 'low earth orbit', 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(5, 2, NULL, 'Cascade', 'Idaho', 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(6, 2, NULL, 'South of France', NULL, 'France', '', NULL, NULL, NULL, NULL, NULL),
+		(7, 3, NULL, 'Atlantis', NULL, 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(8, 3, NULL, 'Server down', NULL, 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(9, 4, NULL, '5 miles north of Lubbock, Texas', 'Texas', 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(10, 4, NULL, 'München', NULL, 'Germany', '', NULL, NULL, NULL, NULL, NULL),
+		(11, 5, NULL, 'Farmington', 'New Mexico', 'USA', '', NULL, NULL, NULL, NULL, NULL),
+		(12, 5, NULL, '3g Kensington Circle, Uniontown', 'Pennsylvania', 'United States', '', NULL, NULL, NULL, NULL, NULL),
+		(13, 1, NULL, NULL, NULL, NULL, '', NULL, NULL, NULL, NULL, NULL),
+		(14, 1, NULL, 'Washington', NULL, 'United States', '', 'place', 'nominatim', 'Washington, District of Columbia, United States', 38.9, -77.0),
+		(15, 1, NULL, 'Main Street', NULL, 'United States', '', 'place', 'nominatim', 'Joe''s Diner, Main Street, Springfield, United States', 39.8, -89.6),
+		(16, 1, NULL, 'Ottawa', NULL, 'Canada', '', 'place', 'nominatim', 'Ottawa, Illinois, United States', 41.3, -88.8),
+		(17, 6, NULL, '18SUJ2337106519', NULL, 'United States', '', NULL, NULL, NULL, NULL, NULL)`)
+	d.exec(t, `INSERT INTO sky_checks(sighting_id, time_basis, summary) VALUES (16, 'noon', 'x'), (14, 'noon', 'y')`)
+	// earlier lookups: a hit, a miss, and one a later check rejects (a street found for a place name)
+	d.exec(t, `INSERT INTO geocache(query, lat, lon, label, precision, source, category) VALUES
+		('uniontown, pennsylvania, united states', 39.9, -79.72, 'Uniontown, Fayette County, Pennsylvania, United States', 'place', 'nominatim', 'place'),
+		('3g kensington circle, uniontown, pennsylvania, united states', NULL, NULL, NULL, NULL, 'nominatim', NULL),
+		('texas, united states', 31.0, -100.0, 'Texas, United States', 'region', 'nominatim', 'boundary'),
+		('old place, x', 10, 10, 'Oak Lodge, Somewhere', 'place', 'nominatim', NULL)`)
+}
+
+// pyGeocode runs the Python command with its Nominatim URL pointed at the fake server.
+func pyGeocode(t *testing.T, d *tdb, url string, argv ...string) (string, map[string]any) {
+	t.Helper()
+	js, _ := json.Marshal(argv)
+	cmd := pyCmd(context.Background(), t, d, fmt.Sprintf(`
+import dixie.geocode as g
+g.NOMINATIM = %q
+import asyncio, json
+from dixie import cli
+async def main():
+    a = cli._finish(cli.build_parser().parse_args(%s))
+    db, repo, rag, ws = await cli._env(None)
+    try:
+        res = await cli.JOBS[a.cmd](repo, rag, ws, a)
+    finally:
+        await db.close()
+    print("RESULT " + json.dumps(res, default=str))
+asyncio.run(main())
+`, url, js))
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("python %v: %v\n%s\n%s", argv, err, out.String(), errb.String())
+	}
+	text, res, _ := strings.Cut(out.String(), "RESULT ")
+	var m map[string]any
+	json.Unmarshal([]byte(res), &m)
+	return text, m
+}
+
+func geoRows(t *testing.T, d *tdb) ([]map[string]any, []map[string]any) {
+	return rows(t, d, "SELECT id, lat, lon, geo_label, geo_precision, geo_source FROM sightings"),
+		rows(t, d, "SELECT query, lat, lon, label, precision, source, category FROM geocache")
+}
+
+func TestGeocodeParity(t *testing.T) {
+	fake := &fakeNominatim{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	old := nominatimURL
+	nominatimURL = srv.URL + "/search"
+	defer func() { nominatimURL = old }()
+
+	dp, dg := newDB(t), newDB(t)
+	seedGeocode(t, dp)
+	seedGeocode(t, dg)
+	byID := func(r map[string]any) string { return fmt.Sprint(r["id"]) }
+	byQuery := func(r map[string]any) string { return fmt.Sprint(r["query"]) }
+	for _, argv := range [][]string{{"geocode"}, {"geocode", "--recheck"}, {"geocode", "-c", "blue book", "--redo"}} {
+		fake.asks = nil
+		pyOut, pyRes := pyGeocode(t, dp, srv.URL+"/search", argv...)
+		pyAsks, pyUA := fake.asks, fake.ua
+		fake.asks = nil
+		start := time.Now()
+		goOut, res := runGo(t, dg, argv...)
+		goAsks := fake.asks
+		ps, pc := geoRows(t, dp)
+		gs, gc := geoRows(t, dg)
+		sameRows(t, fmt.Sprint(argv, " sightings"), ps, gs, byID)
+		sameRows(t, fmt.Sprint(argv, " geocache"), pc, gc, byQuery, "at")
+		sameLines(t, fmt.Sprint(argv), pyOut, goOut)
+		if fmt.Sprint(pyAsks) != fmt.Sprint(goAsks) {
+			t.Errorf("%v: lookups differ:\n py %v\n go %v", argv, pyAsks, goAsks)
+		}
+		if fake.ua != pyUA || !strings.HasPrefix(fake.ua, "Dixie-InvisibleCollege/1.0 (research workbench") {
+			t.Errorf("User-Agent: py %q, go %q", pyUA, fake.ua)
+		}
+		if n := len(goAsks); n > 1 && time.Since(start) < time.Duration(n-1)*1100*time.Millisecond {
+			t.Errorf("%d lookups in %s: faster than one every 1.1 s", n, time.Since(start))
+		}
+		if !jsonEqual(pyRes, res["result"]) {
+			t.Errorf("%v result:\n py %v\n go %v", argv, pyRes, res["result"])
+		}
+		t.Logf("%v: %d lookups; %s", argv, len(goAsks), strings.TrimSpace(goOut))
+	}
+}
+
+func TestGeoQueries(t *testing.T) {
+	s := func(v string) *string { return &v }
+	got := geoQueries(s("3g Kensington Circle, Uniontown"), s("Pennsylvania"), s("United States"))
+	want := []geoQuery{{"3g Kensington Circle, Uniontown, Pennsylvania, United States", "place"},
+		{"Uniontown, Pennsylvania, United States", "place"}, {"Pennsylvania, United States", "region"}, {"United States", "country"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("queries:\n got  %v\n want %v", got, want)
+	}
+	if q := geoQueries(s("東京都庁"), nil, s("Japan")); len(q) != 2 || q[0].q != "東京都庁, Japan" {
+		t.Errorf("non-ASCII place: %v", q)
+	}
+}
