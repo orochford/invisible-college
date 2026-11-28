@@ -134,5 +134,30 @@ services:
       worker:
         condition: service_started
 
+  # Long shell commands queued with `dixie job ...` (imports, sightings, events, graph...), in their own lane so
+  # they don't hold up news and triggers. Heavier memory cap for imports with OCR.
+  jobs-heavy:
+    image: dixie-worker:dev
+    container_name: dixie_jobs_heavy
+    network_mode: host
+    user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
+    command: ["python", "-m", "dixie.jobs_runner", "--profile", "${DIXIE_PROFILE:-invisible-college}", "--kinds", "cli"]
+    environment:
+      HOME: ${HOME}
+      DIXIE_WORKER_URL: http://127.0.0.1:8770
+      DIXIE_WORKER_TOKEN: ${DIXIE_WORKER_TOKEN:-}
+    volumes:
+      - ${HOME}/dixie/.env:/opt/dixie/.env:ro
+      - ${HOME}/.config/dixie:${HOME}/.config/dixie
+      - ${HOME}/.cache/dixie:${HOME}/.cache/dixie
+      - ${HOME}/dixie-workspace:${HOME}/dixie-workspace
+      - ${HOME}/dixie-osint-workspace:${HOME}/dixie-osint-workspace
+      - ${HOME}/dixie:${HOME}/dixie:ro
+    mem_limit: 3g
+    restart: unless-stopped
+    depends_on:
+      worker:
+        condition: service_started
+
 volumes:
   dixie_pgdata:

@@ -52,6 +52,7 @@ type ProfileInfo struct {
 	DefaultAgent   string
 	EmbeddingModel string
 	EmbeddingDim   int
+	Workspace      string // the profile's workspace (dossiers live in <workspace>/dossiers)
 }
 
 func (s *Server) settingKey(k string) string {

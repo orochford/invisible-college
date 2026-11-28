@@ -1,0 +1,4 @@
+data: {"id":"chatcmpl-2","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Partial"},"finish_reason":null}]}
+
+data: {"error":{"message":"upstream provider overloaded","type":"server_error","code":503}}
+

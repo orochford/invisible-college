@@ -39,6 +39,8 @@ type Server struct {
 	tokenAt  time.Time
 	handlers map[string]http.Handler // path prefix -> Go handler (exact path when no trailing slash)
 	nav      map[string]int64
+	off      []string
+	offAt    time.Time
 	navAt    time.Time
 	proxy    *httputil.ReverseProxy
 }
@@ -64,6 +66,15 @@ func New(pool *pgxpool.Pool, title string, upstream *url.URL, version, worker st
 	s.Handle("/_go/health", http.HandlerFunc(s.health))
 	s.Handle("/_go/nav", http.HandlerFunc(s.navCounts))
 	s.registerSystem()
+	s.registerHome()
+	s.registerFamilies()
+	s.registerFlaps()
+	s.registerResemblance()
+	s.registerClaims()
+	s.registerDisputes()
+	s.registerRetellings()
+	s.registerDossier()
+	s.registerGraph()
 	return s
 }
 
@@ -86,6 +97,29 @@ func (s *Server) Owned() []string {
 	return out
 }
 
+// Routes listed in the setting go_routes_off (comma-separated paths or prefixes ending in "/") go back to
+// the Python web UI without a rebuild: an instant rollback for a route just moved to Go.
+func (s *Server) routesOff(ctx context.Context) []string {
+	s.mu.RLock()
+	off, at := s.off, s.offAt
+	s.mu.RUnlock()
+	if time.Since(at) < 15*time.Second {
+		return off
+	}
+	var v string
+	s.Pool.QueryRow(ctx, "SELECT value FROM settings WHERE key='go_routes_off'").Scan(&v)
+	off = nil
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			off = append(off, p)
+		}
+	}
+	s.mu.Lock()
+	s.off, s.offAt = off, time.Now()
+	s.mu.Unlock()
+	return off
+}
+
 func (s *Server) match(path string) http.Handler {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -94,7 +128,7 @@ func (s *Server) match(path string) http.Handler {
 	}
 	best, bestLen := http.Handler(nil), -1
 	for p, h := range s.handlers {
-		if strings.HasSuffix(p, "/") && strings.HasPrefix(path, p) && len(p) > bestLen {
+		if p != "/" && strings.HasSuffix(p, "/") && strings.HasPrefix(path, p) && len(p) > bestLen { // "/" is exact only
 			best, bestLen = h, len(p)
 		}
 	}
@@ -102,7 +136,16 @@ func (s *Server) match(path string) http.Handler {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h := s.match(r.URL.Path); h != nil {
+	h := s.match(r.URL.Path)
+	if h != nil && s.proxy != nil && !strings.HasPrefix(r.URL.Path, "/_go/") {
+		for _, p := range s.routesOff(r.Context()) {
+			if r.URL.Path == p || (strings.HasSuffix(p, "/") && strings.HasPrefix(r.URL.Path, p)) {
+				h = nil
+				break
+			}
+		}
+	}
+	if h != nil {
 		if !s.Authorized(r) {
 			http.Error(w, "forbidden: this page needs the link's token (?t=...)", http.StatusForbidden)
 			return

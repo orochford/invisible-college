@@ -5,42 +5,12 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from .assets import asset
 from .pageview import STYLE, _h
 
 PAGE = ("retellings", "Retellings", "Incidents told in several documents, and how many accounts are independent.")
 
-CSS = """
-main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 18px;
-  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
-@media (max-width: 640px) { main { padding: 16px 16px 48px } }
-.stat { align-content: start }
-.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h2 .k { font-weight: 400 }
-.k { font-size: 12px; color: var(--ink-2) }
-details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
-details.how p { margin: 8px 0 0; max-width: 92ch; font-size: 13.5px }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2) }
-.legend i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: 0 }
-.empty p { margin: 4px 0 }
-table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
-table.tbl th.n { text-align: right } table.tbl td a { text-decoration: none } table.tbl td a:hover { text-decoration: underline }
-table.tbl .sub { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px }
-table.tbl td.n.ind { color: var(--hue-2); font-weight: 600 }
-@media (max-width: 760px) { table.tbl .sm-hide { display: none } table.tbl th, table.tbl td { padding: 9px 8px } }
-.bar { display: block; height: 8px; border-radius: 4px; background: var(--hue-1); margin: 3px 0 } .bar.ind { background: var(--hue-2) }
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 8px }
-@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr) } }
-.pair blockquote { margin: 0; padding: 8px 10px; border-left: 3px solid var(--rule); font-family: Georgia, serif; font-size: 14px;
-  overflow-wrap: anywhere }
-.edge { border-top: 1px solid var(--rule); padding: 12px 0; overflow-wrap: anywhere } .edge:first-of-type { border-top: 0 }
-.edge > blockquote { margin: 8px 0 0; padding: 4px 10px; border-left: 3px solid var(--rule) }
-.grps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)) }
-.grp { margin: 0; padding: 2px 0 2px 12px; border-left: 4px solid var(--rule); overflow-wrap: anywhere }
-.grp ul { margin: 6px 0 0; padding-left: 18px } .grp li { margin: 2px 0 }
-#dag svg { width: 100%; display: block } #dag text { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2) }
-#dag .n { stroke: var(--ink-2); stroke-width: 1 } #dag .e { fill: none; stroke-width: 1.4 }
-#dag .e.shared { stroke: var(--hue-1) } #dag .e.cites { stroke: var(--hue-3); stroke-dasharray: 4 3 }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-"""
+CSS = asset("retellings.css")
 GROUP_COLOURS = ["#3a6ea5", "#c0603a", "#4f8a4a", "#8a5aa8", "#b08d1a", "#3a8f8f", "#a5475e", "#6b6b6b"]
 
 
@@ -66,18 +36,7 @@ def _stat(label: str, val, hue: str = "", sub: str = "") -> str:
             + (f'<span class="sub">{sub}</span>' if sub else "") + "</div>")
 
 
-METHOD = ("<details class=\"how card\"><summary>How this works</summary><p>For every incident told in two or more "
-          "documents, the page text around each report's quote is compared between documents. Two documents "
-          "<b>share wording</b> when they have a run of at least 12 consecutive words in common (after removing "
-          "case, accents, punctuation and common OCR noise), or 9–11 words when at least 4% of their 5-word "
-          "sequences match (scanned copies of the same file break into shorter runs). On a hand-checked sample of "
-          "20 such pairs from this library, all 20 were real copies or quotations of a common text; shorter runs "
-          "were often stock phrases and are not counted. Shared wording means one copied, quoted or retold the "
-          "other, <i>or both quote a common source</i>; the arrow only follows the dates. <b>Cites</b> means the "
-          "later text names the earlier one (a reference such as “(Keyhoe, 1953)”, its title, or a citation link "
-          "in the graph). Documents joined by either kind of link count as one account; the rest are "
-          "<b>independent accounts</b> — meaning no shared wording or citation was found, not proven "
-          "independence. Records are dated by their own date, books by publication year.</p></details>")
+METHOD = asset("retellings_method.html")
 
 
 def index_html(env, token: str, rows: list[dict], total: dict) -> str:

@@ -8,6 +8,8 @@ removable chips, sorting, and 50 documents per page.
 from __future__ import annotations
 
 import html
+
+from .assets import asset
 import re
 from urllib.parse import urlencode
 
@@ -300,104 +302,4 @@ def _pager(token: str, f: dict, page: int, pages: int) -> str:
     return f'<nav class="pager" aria-label="Pages">{prev_a}{"".join(out)}{next_a}</nav>'
 
 
-PAGE = """<title>Library · __TITLE__</title>
-<style>__STYLE__
-.wrap { max-width: 1320px; margin: 0 auto; padding: 22px 24px 40px; display: grid; gap: 16px }
-.stat { align-content: start }
-.stat.on { border-color: var(--hue, var(--accent)); box-shadow: inset 0 0 0 1px var(--hue, var(--accent)) }
-.mob { display: none } .mob .pill { margin: 4px 5px 0 0 }
-.sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hc); margin-right: 7px; vertical-align: 1px }
-.sw.h1 { --hc: var(--hue-1) } .sw.h2 { --hc: var(--hue-2) } .sw.h3 { --hc: var(--hue-3) } .sw.h4 { --hc: var(--hue-4) }
-.pill.fmt { display: flex; width: fit-content; margin-top: 4px; font-size: 11.5px }
-.kind { color: var(--ink-2) }
-b.sg { color: var(--accent-2); font-weight: 700 } .zero { color: var(--ink-3); opacity: .6 }
-form.search { flex: 1 }
-form.search input[type=search] { flex: 1 1 260px; min-width: 0 }
-.seg label { padding: 4px 10px; border-radius: 7px; color: var(--ink-2); font-size: 13px; cursor: pointer; white-space: nowrap }
-.seg label:has(input:checked) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
-.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
-.seg input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px }
-.filters label.sortl { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2) }
-.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start }
-aside.card { position: sticky; top: calc(var(--bar-h) + 12px); max-height: calc(100vh - var(--bar-h) - 24px); overflow: auto; padding: 6px 14px }
-.facet { padding: 10px 0; border-bottom: 1px solid var(--rule) } .facet:last-of-type { border-bottom: 0 }
-.facet h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--ink-2) }
-.facet ul { list-style: none; margin: 0; padding: 0 }
-.facet li a { display: grid; grid-template-columns: 16px 1fr auto; gap: 7px; align-items: center; padding: 3px 6px;
-  border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13.5px }
-.facet li a:hover { background: var(--paper) }
-.facet li a.on { background: var(--accent-soft); font-weight: 600 }
-.facet .box { width: 14px; height: 14px; border: 1px solid var(--ink-3); border-radius: 4px; font-size: 11px;
-  line-height: 13px; text-align: center; color: var(--surface) }
-.facet a.on .box { background: var(--accent); border-color: var(--accent) }
-.facet .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.facet .n { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums }
-.facet li.more { display: none } .facet:has(details[open]) li.more { display: list-item }
-.facet details summary { font-size: 12.5px; color: var(--accent); cursor: pointer; padding: 4px }
-.years { display: flex; gap: 6px; align-items: center } .years input { width: 64px }
-.k { font-size: 12px; color: var(--ink-3) } .facet p.k { margin: 6px 0 0 }
-main { display: grid; gap: 10px; min-width: 0 }
-.bar { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap }
-.count { font-size: 14px; color: var(--ink-2) } .count b { color: var(--ink); font-size: 16px }
-.chip { font-size: 12.5px; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--accent); text-decoration: none;
-  background: var(--accent-soft) }
-.clear { font-size: 12.5px }
-td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
-table.tbl th.n { text-align: right }
-td.n { color: var(--ink-2) } a.doc { font-weight: 600; text-decoration: none; color: var(--ink) } a.doc:hover { color: var(--accent); text-decoration: underline }
-td .k { margin-top: 2px }
-a.tag { font-size: 11.5px; color: var(--ink-3); margin-right: 6px; text-decoration: none } a.tag:hover { color: var(--accent) }
-td.empty { padding: 36px 20px; text-align: center; color: var(--ink-2); line-height: 1.8 } td.empty b { color: var(--ink) }
-.pager { display: flex; gap: 4px; flex-wrap: wrap; align-items: center }
-.pager a, .pager span { padding: 4px 10px; border-radius: 8px; font-size: 13.5px; text-decoration: none }
-.pager a { border: 1px solid var(--rule); background: var(--surface); color: var(--ink) } .pager a:hover { border-color: var(--accent) }
-.pager .cur { background: var(--ink); color: var(--surface); font-weight: 600 } .pager .gap { color: var(--ink-3) }
-a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-details.side > summary { list-style: none; cursor: pointer; padding: 8px 12px; border: 1px solid var(--rule);
-  border-radius: 10px; background: var(--surface); margin-bottom: 8px; font-weight: 600; font-size: 14px }
-@media (min-width: 981px) { details.side > summary { display: none } }
-@media (max-width: 980px) {
-  .wrap { padding: 16px 16px 32px }
-  .layout { grid-template-columns: 1fr }
-  aside.card { position: static; max-height: none }
-  details.side:not([open]) > aside { display: none }
-  .statgrid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) }
-  td:nth-child(2), td:nth-child(3), td:nth-child(6), th:nth-child(2), th:nth-child(3), th:nth-child(6) { display: none }
-  .mob { display: block } table.tbl th, table.tbl td { padding: 8px }
-  table.tbl { table-layout: fixed } th:nth-child(4), th:nth-child(5) { width: 78px }
-  a.doc { overflow-wrap: anywhere }
-}
-@media (max-width: 480px) { .statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
-  .stat .sub { display: none } .stat .val { font-size: 19px } .stat .lab { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } }
-</style>
-__TOPBAR__
-<div class="wrap">
-  <div class="phead"><div><h1>Library</h1><p>__SUB__</p></div>
-    <a class="btn" href="/add?t=__T__">+ Add documents</a></div>
-  <div class="statgrid">__STATS__</div>
-  <form method="get" action="/library" class="search filters" role="search">
-    <input type="hidden" name="t" value="__T__">__HIDDEN__
-    <input type="search" name="q" value="__Q__" placeholder="Search the library" aria-label="Search the library">
-    <span class="seg" role="radiogroup" aria-label="Search in"><label><input type="radio" name="in" value="title"__INTITLE__>Titles and authors</label><label><input type="radio" name="in" value="text"__INTEXT__>Full text</label></span>
-    <label class="sortl">Sort <select name="sort" onchange="this.form.submit()">__SORTOPTS__</select></label>
-    <button class="btn">Search</button>
-  </form>
-  <div class="layout">
-    <details class="side" open><summary>Filters</summary>
-    <aside class="card" aria-label="Filters">
-      __SIDE__
-      <p class="k" style="margin:10px 0 8px">Elsewhere: <a href="/add?t=__T__">add documents</a> ·
-        <a href="/news?t=__T__">news feeds</a></p>
-    </aside></details>
-    <main>
-      <div class="bar"><div class="count">__COUNT__</div>__CHIPS__</div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Document</th><th>Collection</th><th>Type</th><th class="n">Pages</th>
-        <th class="n">Sightings</th><th class="n">Added</th></tr></thead><tbody>__ROWS__</tbody></table></div>
-      __PAGER__
-    </main>
-  </div>
-</div>
-<script>
-// phones: start with the filters folded unless some are in use
-if (matchMedia("(max-width: 980px)").matches && !document.querySelector(".chip")) document.querySelector("details.side").open = false;
-</script>"""
+PAGE = asset("library.html")

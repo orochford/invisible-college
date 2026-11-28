@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"dixie/internal/db"
 	"dixie/internal/jobs"
 	"dixie/internal/news"
+	"dixie/internal/parity"
 	"dixie/internal/profile"
 	"dixie/internal/web"
 	"dixie/migrations"
@@ -38,6 +40,7 @@ func usage() {
 usage:
   dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL] [--no-schedule]
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
+  dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
   dixie version
 `, version)
 }
@@ -65,6 +68,8 @@ func main() {
 		err = runServe(cfg, *prof, args[1:])
 	case "debug":
 		err = runDebug(args[1:])
+	case "job":
+		err = runJob(cfg, *prof, args[1:])
 	default:
 		usage()
 		os.Exit(2)
@@ -166,7 +171,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	}
 	srv := web.New(pool, p.WebTitle(), upstream, version, *worker)
 	srv.Profile = web.ProfileInfo{Conversation: p.Conversation, DefaultAgent: p.DefaultAgent,
-		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim}
+		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim, Workspace: p.Workspace}
 	host := "127.0.0.1"
 	if *lan {
 		host = "0.0.0.0"
@@ -225,6 +230,9 @@ func envInt(k string, def int) int {
 // runDebug holds developer checks: `debug parse-feed FILE` prints the items Go parses from a saved feed, as
 // JSON, for comparison with dixie/rss.py (parity tests).
 func runDebug(args []string) error {
+	if len(args) >= 1 && args[0] == "parity" {
+		return runParity(args[1:])
+	}
 	if len(args) == 2 && args[0] == "parse-feed" {
 		data, err := os.ReadFile(args[1])
 		if err != nil {
@@ -267,5 +275,118 @@ func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 			summary += fmt.Sprintf("; %d failed", len(res.Errors))
 		}
 		return map[string]any{"summary": summary, "fetch": res, "process_job": id}, err
+	}
+}
+
+// runParity compares paths between the Python web UI and the Go server:
+//
+//	dixie debug parity [--py URL] [--go URL] PATH...      (exit 1 if any differ)
+func runParity(args []string) error {
+	fs := flag.NewFlagSet("parity", flag.ExitOnError)
+	py := fs.String("py", "http://127.0.0.1:8767", "Python web UI")
+	gs := fs.String("go", "http://127.0.0.1:8766", "Go server")
+	prof := fs.String("profile", os.Getenv("DIXIE_PROFILE"), "profile (for the token's database)")
+	fs.Parse(args)
+	cfg := config.Load()
+	p, err := profile.Load(cfg, *prof)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, p.DSN(cfg))
+	if err != nil {
+		return err
+	}
+	var tok string
+	conn.QueryRow(ctx, "SELECT value FROM settings WHERE key='web_token'").Scan(&tok)
+	conn.Close(ctx)
+	bad := 0
+	for _, path := range fs.Args() {
+		r := parity.Compare(ctx, *py, *gs, path, tok)
+		mark := "same"
+		if !r.OK {
+			mark, bad = "DIFFERENT", bad+1
+		}
+		fmt.Printf("%-10s %-5s %s (python %d, go %d)\n", mark, r.Kind, path, r.PyStatus, r.GoStatus)
+		if r.Detail != "" {
+			fmt.Println("   " + strings.ReplaceAll(r.Detail, "\n", "\n   "))
+		}
+	}
+	if bad > 0 {
+		return fmt.Errorf("%d of %d paths differ", bad, len(fs.Args()))
+	}
+	return nil
+}
+
+// runJob queues one of the shell commands (the Python CLI's import, sightings, events, ...) as a job of kind
+// cli and follows its output until it ends; Ctrl-C asks it to stop. --detach only queues it.
+func runJob(cfg config.Config, name string, args []string) error {
+	detach := false
+	var argv []string
+	for _, a := range args {
+		if a == "--detach" {
+			detach = true
+			continue
+		}
+		argv = append(argv, a)
+	}
+	if len(argv) == 0 {
+		return fmt.Errorf("usage: dixie job COMMAND [ARGS...] [--detach]  (commands: import, fetch, sightings, events, graph, news, ...)")
+	}
+	p, err := profile.Load(cfg, name)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	conn, err := pgx.Connect(context.Background(), p.DSN(cfg))
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	js, _ := json.Marshal(map[string]any{"argv": argv})
+	var id int64
+	if err := conn.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by, max_attempts) VALUES('cli', $1, 'cli', 1) RETURNING id`, js).Scan(&id); err != nil {
+		return err
+	}
+	conn.Exec(ctx, "SELECT pg_notify('dixie_jobs', 'cli')")
+	fmt.Printf("queued job %d: %s\n", id, strings.Join(argv, " "))
+	if detach {
+		return nil
+	}
+	shown := 0
+	for {
+		var status string
+		var progress []byte
+		var errText *string
+		bg := context.Background()
+		if err := conn.QueryRow(bg, "SELECT status, progress, error FROM jobs WHERE id=$1", id).Scan(&status, &progress, &errText); err != nil {
+			return err
+		}
+		var pr struct{ Lines []string }
+		json.Unmarshal(progress, &pr)
+		if len(pr.Lines) < shown { // the runner keeps the last 200 lines
+			shown = 0
+		}
+		for _, l := range pr.Lines[shown:] {
+			fmt.Println(l)
+		}
+		shown = len(pr.Lines)
+		switch status {
+		case "done":
+			return nil
+		case "failed", "cancelled":
+			if errText != nil {
+				return fmt.Errorf("job %d %s: %s", id, status, *errText)
+			}
+			return fmt.Errorf("job %d %s", id, status)
+		}
+		select {
+		case <-ctx.Done():
+			conn.Exec(bg, `UPDATE jobs SET cancel_requested=true, status = CASE WHEN status='queued' THEN 'cancelled' ELSE status END WHERE id=$1`, id)
+			fmt.Printf("\nasked job %d to stop; it stops at its next checkpoint (dixie job is detached now)\n", id)
+			return nil
+		case <-time.After(2 * time.Second):
+		}
 	}
 }

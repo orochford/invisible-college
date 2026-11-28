@@ -27,6 +27,8 @@ def tool_catalog(overrides: dict | None = None) -> dict:
         o = ov.get(name, {})
         out.append({"name": name, "group": toolkit.tool_group(name), "description": t.description,
                     "approval_default": bool(t.approval), "source": t.source or "built-in",
+                    "parameters": t.parameters, "summary_keys": list(t.summary_keys),
+                    "self_approves": bool(t.self_approves),
                     "enabled": o.get("enabled", True) is not False, "approval": o.get("approval")})
     return {"tools": out, "presets": {k: list(v) for k, v in toolkit.PRESETS.items()}}
 
@@ -68,6 +70,39 @@ def mcp_servers(config: dict | None = None) -> list[dict]:
     return out
 
 
+async def call_tool(repo, rag, workspace, body: dict) -> dict:
+    """Run one registered tool for the Go agent loop (tool bridge). The caller has already asked the user where
+    the tool needs approval and says so in `approved`; tools that check approval themselves get that answer."""
+    from . import tools as toolkit
+    tool_catalog()                                   # make sure every tool module is imported (registers tools)
+    name = str(body.get("name") or "")
+    agent_id = body.get("agent_id")
+    agents = await repo.list_agents()
+    agent = next((a for a in agents if a.id == agent_id), None)
+    if agent is None:
+        return {"ok": False, "output": f"Error: no agent with id {agent_id}.", "args": {}}
+    if body.get("tools") is not None:                # the loop's effective grants (e.g. read-only reader agent)
+        import dataclasses
+        agent = dataclasses.replace(agent, tools=[str(x) for x in body["tools"]])
+    fresh = await repo.get_tool_settings()
+    toolkit.OVERRIDES.clear()
+    toolkit.OVERRIDES.update(fresh)
+    approved = bool(body.get("approved"))
+
+    async def approve(_agent, _name, _args) -> bool:
+        return approved
+
+    if rag is not None and body.get("library_scope") is not None:
+        rag.scope = [int(x) for x in body["library_scope"]]
+    ctx = toolkit.ToolContext(repo=repo, rag=rag, workspace=workspace, agent=agent,
+                              default_model=body.get("default_model"), approve=approve,
+                              depth=int(body.get("depth") or 0), task_id=body.get("task_id"),
+                              max_steps=int(body.get("max_steps") or 8), scope=body.get("scope"),
+                              kind=str(body.get("kind") or "chat"))
+    ok, output, args = await toolkit.execute(ctx, name, body.get("args") or {})
+    return {"ok": ok, "output": output, "args": args}
+
+
 def routes(env) -> list:
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -92,4 +127,27 @@ def routes(env) -> list:
             return env.denied()
         return JSONResponse({"servers": mcp_servers()})
 
-    return [Route("/api/tools", tools), Route("/api/agent-defaults", defaults), Route("/api/mcp-servers", servers)]
+    async def tool_call(request):
+        """POST /api/tools/call?t= {agent_id, name, args, approved, tools?, library_scope?, scope?, task_id?,
+        default_model?, max_steps?, depth?, kind?}: the Go agent loop's bridge to tools still written in Python.
+        Only from this machine (the Go server), with the token."""
+        if not env.authorized(request):
+            return env.denied()
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "localhost"):
+            return JSONResponse({"error": "the tool bridge only answers on this machine"}, status_code=403)
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "JSON body required"}, status_code=400)
+        if not isinstance(body, dict) or not body.get("name"):
+            return JSONResponse({"error": "want {agent_id, name, args}"}, status_code=400)
+        repo = await env.repo()
+        from .rag import RAG
+        from .config import settings
+        prof = env.profile
+        ws = (prof.workspace_path if prof is not None and prof.workspace else settings.workspace_path)
+        return JSONResponse(await call_tool(repo, RAG(repo, ws), ws, body))
+
+    return [Route("/api/tools", tools), Route("/api/agent-defaults", defaults), Route("/api/mcp-servers", servers),
+            Route("/api/tools/call", tool_call, methods=["POST"])]

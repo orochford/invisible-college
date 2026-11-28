@@ -97,3 +97,31 @@ async def test_agent_run_writes_into_the_trigger_conversation(dsn, monkeypatch, 
             await jobs_runner.run_agent_run(repo, rag, tmp_path, {"trigger_id": tid, "events": [], "reason": "x"})
     finally:
         await db.close()
+
+
+async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
+    from dixie import cli
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        seen = {}
+
+        async def fake_events(repo, rag, ws, a, progress=None, stop=None):
+            seen["stop"] = stop()
+            await progress("grouping sightings")
+            await progress("events: 3 incidents")
+            return {"events": 3}
+        monkeypatch.setitem(cli.JOBS, "events", fake_events)
+        async with db.acquire() as c:
+            jid = await c.fetchval("INSERT INTO jobs(kind, args) VALUES('cli', $1::jsonb) RETURNING id", json.dumps({"argv": ["events"]}))
+        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["cli"])
+        async with db.acquire() as c:
+            r = await c.fetchrow("SELECT status, result, progress FROM jobs WHERE id=$1", jid)
+        res = json.loads(r["result"])
+        assert r["status"] == "done" and res["summary"] == "events: 3 incidents" and res["result"] == {"events": 3}
+        assert json.loads(r["progress"])["lines"] == ["grouping sightings", "events: 3 incidents"] and seen["stop"] is False
+        with __import__("pytest").raises(ValueError, match="not a job command"):
+            await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["web"]})
+        with __import__("pytest").raises(ValueError, match="invalid choice|unrecognized|required"):
+            await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["nosuch"]})
+    finally:
+        await db.close()

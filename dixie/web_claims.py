@@ -5,34 +5,12 @@ from __future__ import annotations
 import json
 from urllib.parse import urlencode
 
+from .assets import asset
 from .pageview import STYLE, _h
 
 PAGE = ("claims", "Claims", "Where a claim comes from: who asserts or disputes it, and who cites whom.")
 
-CSS = """
-main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 18px;
-  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
-@media (max-width: 640px) { main { padding: 16px 16px 48px } }
-.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h2 .k { font-weight: 400 }
-.k { font-size: 12px; color: var(--ink-2) } .stat .sub a { color: inherit }
-details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
-details.how p { margin: 8px 0 0; max-width: 92ch }
-.filters input[type=search] { flex: 1 1 240px; min-width: 0 } .filters .btn { margin-left: auto }
-table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
-table.tbl th.n { text-align: right } table.tbl td a { text-decoration: none } table.tbl td a:hover { text-decoration: underline }
-table.tbl .sub { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px }
-@media (max-width: 640px) { table.tbl .sm-hide { display: none } table.tbl th, table.tbl td { padding: 9px 8px } }
-.bul { margin: 0; padding-left: 18px } .bul li { margin: 3px 0 }
-.tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px }
-.tl li { border-left: 3px solid var(--rule); padding: 2px 0 2px 12px; overflow-wrap: anywhere }
-.tl li.first { border-left-color: var(--accent) } .tl .yr { font-weight: 700; font-variant-numeric: tabular-nums }
-.tl q { font-family: Georgia, "Times New Roman", serif } .tl .who { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 }
-.card.chk { border-left: 3px solid var(--warn) }
-#dag svg { width: 100%; display: block } #dag text { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2) }
-#dag .n { fill: var(--surface); stroke: var(--ink-2) } #dag .n.first { stroke: var(--accent); stroke-width: 2 }
-#dag .e { stroke: var(--ink-3); fill: none } #dag .e.cyc { stroke: var(--bad) }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-"""
+CSS = asset("claims.css")
 
 STANCE_PILL = {"asserts": "ok", "disputes": "bad", "mentions": "muted"}
 
@@ -78,12 +56,7 @@ def _rows(token: str, threads: list[dict]) -> str:
                       for t in threads) + "</tbody></table></div>")
 
 
-HOW = ('<details class="how card"><summary>How this works</summary><p>Pick a claim to see every source that asserts, '
-       'disputes or mentions it, oldest first, and which sources cite which. Reworded versions of '
-       'the same claim are grouped into threads (checked by the model). A source counts as citing another only '
-       'where the evidence shows it (a citation link, a reference such as "Keyhoe, 1953" on the page, or the '
-       'title named); similar wording alone is never taken as copying. Dates are approximate: publication '
-       'years, and for official records the record\'s own date where its first pages give one.</p></details>')
+HOW = asset("claims_how.html")
 
 
 def index_html(env, token: str, q: str, found: list[dict], single: list[dict], top: list[dict],
@@ -192,36 +165,7 @@ def lineage_html(env, token: str, lin: dict) -> str:
     return _shell(env, lin["title"][:80], "".join(parts) + script, token)
 
 
-DAG = """<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
-<script>
-(() => {
-const N = __NODES__, E = __EDGES__, T = __TOKEN__;
-const W = 900, rowH = 34, H = Math.max(120, N.length * rowH + 40), M = {l: 60, r: 240, t: 20, b: 24};
-const years = N.map(n => n.year).filter(Boolean);
-const x = d3.scaleLinear().domain(years.length ? [d3.min(years) - 1, d3.max(years) + 1] : [0, 1]).range([M.l, W - M.r]);
-const order = N.slice().sort((a, b) => (a.year || 9999) - (b.year || 9999));
-const pos = new Map(order.map((n, i) => [n.id, {x: n.year ? x(n.year) : W - M.r, y: M.t + i * rowH + 10}]));
-const svg = d3.select("#dag").append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img")
-  .attr("aria-label", "citation links between the sources of this claim");
-svg.append("defs").append("marker").attr("id", "arr").attr("viewBox", "0 0 10 10").attr("refX", 10).attr("refY", 5)
-  .attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto-start-reverse")
-  .append("path").attr("d", "M0,0L10,5L0,10z").attr("fill", "currentColor");
-svg.append("g").attr("transform", `translate(0,${H - M.b})`).call(d3.axisBottom(x).ticks(8).tickFormat(d3.format("d")));
-const cyc = new Set(N.filter(n => n.cyc).map(n => n.id));
-svg.append("g").selectAll("path").data(E).join("path")
-  .attr("class", e => "e" + (cyc.has(e.from) && cyc.has(e.to) ? " cyc" : ""))
-  .attr("d", e => { const a = pos.get(e.from), b = pos.get(e.to); if (!a || !b) return "";
-    const mx = (a.x + b.x) / 2 - 30; return `M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x + 6},${b.y}`; })
-  .attr("marker-end", "url(#arr)").append("title").text(e => `${e.how} (${e.confidence})`);
-const g = svg.append("g").selectAll("g").data(N).join("a")
-  .attr("href", n => `/doc/${n.id}?t=${encodeURIComponent(T)}`)
-  .attr("aria-label", n => `${n.year || "undated"}: ${n.title}`);
-g.append("circle").attr("class", n => "n" + (n.first ? " first" : "")).attr("r", 6)
-  .attr("cx", n => pos.get(n.id).x).attr("cy", n => pos.get(n.id).y);
-g.append("text").attr("x", n => pos.get(n.id).x + 10).attr("y", n => pos.get(n.id).y + 4)
-  .text(n => `${n.year || "?"} · ${n.title.length > 46 ? n.title.slice(0, 44) + "…" : n.title}`);
-})();
-</script>"""
+DAG = asset("claims_dag.js.html")
 
 
 def routes(env) -> list:

@@ -1,0 +1,98 @@
+
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 16px; min-width: 0 }
+main > * { min-width: 0 }
+a { overflow-wrap: anywhere }
+.phead h1 { overflow-wrap: anywhere } .phead h1 .type { font-size: 12px; vertical-align: 4px; margin-left: 4px }
+.phead .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+h2 { margin: 0 0 10px; font-size: 15px; color: var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+h2 .pill { font-weight: 400 }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; min-width: 0 }
+table { border-collapse: collapse; width: 100% }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
+th { font-size: 13px; color: var(--ink-2); font-weight: 500 }
+table.tbl { border-collapse: separate } table.tbl th, table.tbl td { padding: 10px 12px }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
+table.tbl th.n { text-align: right }
+td.rank { width: 1%; color: var(--ink-3); font-variant-numeric: tabular-nums }
+td a { text-decoration: none; font-weight: 600 } td a:hover { text-decoration: underline }
+.k { font-size: 12px; color: var(--ink-2) }
+/* entity types: one colour each, from the shared hues */
+.tc-person { --tc: var(--hue-1) } .tc-org { --tc: var(--hue-3) } .tc-program { --tc: var(--hue-4) }
+.tc-place { --tc: var(--hue-2) } .tc-event { --tc: var(--bad) }
+.tc-artifact { --tc: color-mix(in srgb, var(--hue-2) 50%, var(--hue-3)) }
+.tc-document { --tc: color-mix(in srgb, var(--hue-3) 55%, var(--ink-2)) }
+.tc-concept { --tc: color-mix(in srgb, var(--hue-4) 55%, var(--ink-2)) }
+.tc-claim { --tc: color-mix(in srgb, var(--hue-1) 50%, var(--ink-2)) } .tc-date { --tc: var(--ink-3) }
+.type { display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 11.5px; line-height: 1.6;
+  font-weight: 400; white-space: nowrap; vertical-align: 1px; color: var(--tc, var(--ink-2));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 45%, transparent);
+  background: color-mix(in srgb, var(--tc, var(--ink-3)) 9%, transparent) }
+.stat { align-content: start }
+.stat.on { border-color: var(--hue, var(--accent)); box-shadow: inset 0 0 0 1px var(--hue, var(--accent)) }
+.stat .val.txt { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere }
+form.s { flex: 1 1 100% } form.s input[type=search] { flex: 1 1 260px; min-width: 0 } form.s select { max-width: 100% }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chips a { font-size: 12.5px; padding: 1px 10px; border-radius: 999px; text-decoration: none; color: var(--tc, var(--ink-2));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 40%, var(--rule)); background: var(--surface); line-height: 1.7 }
+.chips a b { font-weight: 400; color: var(--ink-3); font-size: 11px }
+.chips a.on { background: var(--tc, var(--ink)); color: var(--surface); border-color: transparent }
+.chips a.on b { color: inherit; opacity: .8 }
+.seg label { padding: 4px 10px; border-radius: 7px; color: var(--ink-2); font-size: 13px; cursor: pointer; white-space: nowrap }
+.seg label:has(input:checked) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
+.seg input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px }
+.note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 110ch }
+details.note > summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content }
+#brk td { overflow-wrap: anywhere } #brk td:last-child { min-width: 260px; font-size: 13px }
+.grp h3 .pill { font-size: 11.5px; vertical-align: 1px }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 480px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .val { font-size: 19px } .stat .sub { font-size: 11.5px } table.tbl th, table.tbl td { padding: 8px }
+  .phead .seg { max-width: 100%; overflow-x: auto } }
+.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px }
+.warn { --hue: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 45%, var(--rule)) }
+.warn h2 { color: var(--warn) }
+.warn li { margin: 4px 0 } .warn b { color: var(--ink) }
+.aliases { display: flex; flex-wrap: wrap; gap: 4px 6px; max-height: 9.5em; overflow: auto }
+.aliases span { font-size: 12.5px; background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px }
+.rels { columns: 360px; column-gap: 28px }
+.grp { margin-bottom: 14px; break-inside: avoid } .grp h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500 }
+.grp h3 b { color: var(--accent) } .grp h3 .k { font-weight: 400 }
+.grp ul { margin: 0; padding-left: 18px } .grp li { margin: 2px 0 }
+button.more { font-size: 12px; padding: 2px 8px; margin-top: 4px }
+.ev { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px 24px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)) }
+.ev li { border-left: 3px solid color-mix(in srgb, var(--accent-2) 55%, var(--rule)); padding: 2px 0 2px 10px; min-width: 0 }
+.ev q { font-family: Georgia, "Times New Roman", serif } .ev .k a { color: var(--accent) }
+.grp .ev { grid-template-columns: 1fr }
+.stats-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--ink-2) }
+.stats-line b { color: var(--ink); font-variant-numeric: tabular-nums }
+#hood { position: relative } #hood svg { width: 100%; height: 520px; display: block; touch-action: none }
+@media (max-width: 640px) { #hood svg { height: 400px } }
+#tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.18); display: none; max-width: 280px }
+.node-label { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); pointer-events: none;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 3px }
+.node-label.c { font-weight: 700; fill: var(--ink); font-size: 12px }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--tc); margin-right: 4px }
+.topgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px }
+.topgrid .panel h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tc, var(--ink-3)) }
+.topgrid ol { margin: 0; padding-left: 24px } .topgrid li { margin: 3px 0 } .topgrid li::marker { color: var(--ink-3); font-size: 12px }
+.olist { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px }
+.olist li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline;
+  padding-bottom: 7px; border-bottom: 1px solid var(--rule) } .olist li:last-child { border-bottom: 0; padding-bottom: 0 }
+.olist .num { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--hue); text-align: right; white-space: nowrap }
+.olist .num small { font-weight: 400; color: var(--ink-3); font-size: 11px; margin-left: 3px }
+.olist .why { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2) }
+.olist .why q { font-family: Georgia, serif; color: var(--ink-3) }
+.panel > p.k { margin: -4px 0 10px; font-size: 13px; color: var(--ink-2) }
+.empty { color: var(--ink-3); font-size: 13px }
+.jump { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 0 }
+.jump a { color: var(--hue); text-decoration: none; font-weight: 600 } .cols h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--hue) } .jump a:hover { text-decoration: underline }
+details.panel > summary { cursor: pointer } .sp-bar { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.sp-g { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 }
+.sp-g .sp-name { flex: 1; min-width: 220px }
+.sp-tab { max-width: 760px } .sp-tab td { padding: 3px 8px } .sp-tab select { max-width: 100% }
+.sp-tab tr.sp-moved td:first-child { font-weight: 600 }
+#sp-out h3 { margin: 10px 0 4px; font-size: 15px }

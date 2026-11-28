@@ -142,6 +142,44 @@ async def run_agent_run(repo, rag, ws, args) -> dict:
             "refused": sorted(set(refused)), "errors": errors, "events": len(events)}
 
 
+async def run_cli(repo, rag, ws, args) -> dict:
+    """Job cli: one of the shell commands (`dixie job import …` from the Go binary queues it), run in this
+    process with the runner's profile. Output lines go into the job's progress as they come; a cancel request
+    stops it at the next checkpoint."""
+    import argparse
+
+    from . import cli
+    argv = [str(x) for x in (args.get("argv") or [])]
+    if not argv or argv[0] in ("web",):
+        raise ValueError(f"not a job command: {argv[:1]}")
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):            # report bad arguments on the job instead of exiting the runner
+            raise ValueError(f"{self.prog}: {message}")
+    a = cli._finish(cli.build_parser(Parser).parse_args(argv))
+    job_id = args.get("_job_id")
+    lines: list[str] = []
+    state = {"cancel": False, "flushed": 0.0}
+
+    async def progress(msg: str) -> None:
+        lines.append(str(msg))
+        del lines[:-400]
+        if job_id and time.monotonic() - state["flushed"] > 2:
+            state["flushed"] = time.monotonic()
+            async with repo.db.acquire() as c:
+                state["cancel"] = bool(await c.fetchval(
+                    "UPDATE jobs SET progress = jsonb_build_object('lines', $2::jsonb) WHERE id=$1 RETURNING cancel_requested",
+                    job_id, json.dumps(lines[-200:])))
+
+    result = await cli.JOBS[a.cmd](repo, rag, ws, a, progress=progress, stop=lambda: state["cancel"])
+    if job_id:
+        async with repo.db.acquire() as c:
+            await c.execute("UPDATE jobs SET progress = jsonb_build_object('lines', $2::jsonb) WHERE id=$1",
+                            job_id, json.dumps(lines[-200:]))
+    return {"summary": lines[-1] if lines else f"{a.cmd}: done", "command": argv,
+            "result": json.loads(json.dumps(result, default=str)) if isinstance(result, (dict, list, int, float, str)) else None}
+
+
 async def run_backup_graph(repo, rag, ws, args) -> dict:
     from . import backup
     files = backup.list_backups(ws)
@@ -152,7 +190,7 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
 
 
 KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
-         "backup.graph": run_backup_graph, "agent.run": run_agent_run}
+         "backup.graph": run_backup_graph, "agent.run": run_agent_run, "cli": run_cli}
 
 
 async def claim(conn, me: str, kinds: list[str]):
@@ -186,6 +224,7 @@ async def run_one(repo, rag, ws, me: str, kinds: list[str]) -> bool:
     from . import usage
     await usage.load_prices(repo)       # prices may have changed in System → Models
     args = json.loads(row["args"]) if isinstance(row["args"], str) else (row["args"] or {})
+    args = {**args, "_job_id": row["id"]}
 
     async def heartbeat():
         while True:
@@ -240,7 +279,8 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
     p = argparse.ArgumentParser(prog="dixie-jobs")
     p.add_argument("--profile", "-p", default=os.environ.get("DIXIE_PROFILE"))
-    p.add_argument("--kinds", default=",".join(KINDS), help="comma-separated job kinds to run")
+    p.add_argument("--kinds", default=",".join(k for k in KINDS if k != "cli"),
+                   help="comma-separated job kinds to run (long shell commands, kind cli, run in their own lane)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     kinds = [k for k in a.kinds.split(",") if k in KINDS]

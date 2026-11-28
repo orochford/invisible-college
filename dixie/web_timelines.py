@@ -9,103 +9,16 @@ from __future__ import annotations
 
 import json
 
+from .assets import asset
 from .pageview import _h
 
 PAGE = ("timelines", "Timelines", "People, organisations and programmes on one time axis, each date sourced.")
 
-CSS = """
-.tl-form input[type=search] { flex: 1 1 260px; min-width: 0 }
-.sg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 }
-.sg .k { width: 110px; flex: none; font-size: 13px } a.pick { font-size: 13px; border: 1px solid color-mix(in srgb, var(--pc) 45%, var(--rule));
-  border-radius: 999px; padding: 1px 10px; text-decoration: none; color: var(--pc); background: color-mix(in srgb, var(--pc) 8%, var(--surface)) }
-a.pick:hover { border-color: var(--pc) } .t-person { --pc: #3b6fb6 } .t-org { --pc: #c4572e } .t-program { --pc: #8a5bb0 }
-@media (max-width: 480px) { .sg .k { width: 100% } }
-.facts-wrap { overflow-x: auto }
-@media (max-width: 700px) { #gantt { overflow-x: auto } #gantt svg { min-width: 760px } }
-.chips { display: flex; flex-wrap: wrap; gap: 6px } .chips .pill { padding: 1px 4px 1px 10px } .chips .pill a { margin-left: 2px; padding: 0 6px; border: 0; background: none; text-decoration: none;
-  color: inherit; font-weight: 700; font-size: 14px; line-height: 1.4; border-radius: 999px } .chips .pill a:hover { background: var(--accent-soft) }
-#gantt svg { width: 100%; display: block } .lane-label { font: 600 12px "Helvetica Neue", Arial, sans-serif; fill: var(--ink) }
-.axis text { fill: var(--ink-2); font: 11px ui-monospace, Menlo, monospace } .axis line, .axis path { stroke: var(--rule) }
-.mk { cursor: pointer } .mk:focus { outline: 2px solid var(--accent); outline-offset: 2px }
-#tl-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
-  padding: 6px 8px; font-size: 12px; max-width: 360px; box-shadow: 0 2px 10px rgba(0,0,0,.18); display: none }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2) }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px }
-.legend i.hollow { background: transparent !important; border: 2px solid currentColor; width: 8px; height: 8px }
-.ctl { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); margin-bottom: 8px }
-.panel.warn { margin: 0 0 10px } .facts { font-size: 13px }
-table.tbl.facts th, table.tbl.facts td { padding: 8px 10px }
-.facts td.y { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600 }
-details.facts-d > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13.5px; margin: 6px 0 }
-"""
+CSS = asset("timelines.css")
 
 COLORS = {"role": "#3b6fb6", "case": "#c4572e", "publication": "#4f8a3c", "statement": "#8a5bb0", "place": "#8c7a3a"}
 
-SCRIPT = """<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
-<script>
-(() => {
-const T = __TOKEN__, DATA = __DATA__, COLORS = __COLORS__;
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const q = (p, x = {}) => `${p}?${new URLSearchParams({t: T, ...x})}`;
-const firm = b => b === "explicit" || b === "case";
-const box = document.getElementById("gantt"); if (!DATA.length || !box) return;
-const facts = DATA.flatMap((t, i) => t.facts.map(f => ({...f, lane: i})));
-if (!facts.length) { box.innerHTML = '<p class="k">No dated facts.</p>'; return; }
-const only = document.getElementById("firm-only");
-const W = 1100, laneH = 58, M = {l: 170, r: 16, t: 26, b: 28}, H = M.t + M.b + laneH * DATA.length;
-const svg = d3.select(box).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img")
-  .attr("aria-label", "Timeline of " + DATA.map(t => t.entity.name).join(", "));
-const tip = document.getElementById("tl-tip");
-function draw() {
-  svg.selectAll("*").remove();
-  const shown = facts.filter(f => !only.checked || firm(f.basis));
-  const act = DATA.map(t => t.active).filter(Boolean);
-  let lo = d3.min(act, a => a[0]) ?? d3.min(shown, f => f.start), hi = d3.max(act, a => a[1]) ?? d3.max(shown, f => f.end);
-  if (document.getElementById("full").checked) { lo = d3.min(shown, f => f.start); hi = d3.max(shown, f => f.end); }
-  lo -= 2; hi += 2;
-  const x = d3.scaleLinear().domain([lo, hi]).range([M.l, W - M.r]);
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - M.b})`)
-    .call(d3.axisBottom(x).ticks(Math.min(14, hi - lo)).tickFormat(d3.format("d")));
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${M.t - 6})`)
-    .call(d3.axisTop(x).ticks(Math.min(14, hi - lo)).tickFormat(d3.format("d")));
-  DATA.forEach((t, i) => {
-    const y0 = M.t + i * laneH;
-    svg.append("rect").attr("x", M.l).attr("y", y0 + 2).attr("width", W - M.l - M.r).attr("height", laneH - 4)
-      .attr("fill", i % 2 ? "transparent" : "var(--paper)");
-    svg.append("text").attr("class", "lane-label").attr("x", 6).attr("y", y0 + laneH / 2 + 4)
-      .text(t.entity.name.length > 24 ? t.entity.name.slice(0, 23) + "…" : t.entity.name);
-    if (t.active) svg.append("rect").attr("x", x(t.active[0])).attr("y", y0 + laneH - 9)
-      .attr("width", Math.max(2, x(t.active[1] + 1) - x(t.active[0]))).attr("height", 4).attr("fill", "var(--ink-3)")
-      .attr("opacity", .45).append("title").text(`active ${t.active[0]}–${t.active[1]} (middle 90% of firmly dated acts)`);
-  });
-  const inRange = shown.filter(f => f.end >= lo && f.start <= hi);
-  const cats = ["role", "case", "publication", "statement", "place"];
-  const marks = svg.append("g").selectAll("g").data(inRange).join("g").attr("class", "mk").attr("tabindex", 0)
-    .attr("role", "link")
-    .attr("aria-label", f => `${f.start}${f.end !== f.start ? "–" + f.end : ""}: ${f.text} (${f.category}; date from ${f.basis})`);
-  marks.each(function (f) {
-    const g = d3.select(this), y = M.t + f.lane * laneH + 8 + cats.indexOf(f.category) * 8, c = COLORS[f.category];
-    if (f.end > f.start) g.append("rect").attr("x", x(f.start)).attr("y", y - 3).attr("width", Math.max(3, x(f.end + 1) - x(f.start)))
-      .attr("height", 6).attr("rx", 2).attr("fill", c).attr("opacity", firm(f.basis) ? .85 : .35);
-    else g.append("circle").attr("cx", x(f.start + .5)).attr("cy", y).attr("r", 3.6)
-      .attr("fill", firm(f.basis) ? c : "transparent").attr("stroke", c).attr("stroke-width", 1.6);
-  });
-  const open = f => { if (f.document_id != null) location.href = q(`/doc/${f.document_id}`,
-      {...(f.page_idx != null ? {p: f.page_idx} : {}), ...(f.quote ? {q: f.quote.split(/\\s+/).slice(0, 12).join(" ")} : {})});
-    else location.href = q(`/graph/entity/${f.other_id}`); };
-  marks.on("click", (e, f) => open(f)).on("keydown", (e, f) => { if (e.key === "Enter") open(f); })
-    .on("pointerenter focus", function (e, f) {
-      tip.innerHTML = `<b>${f.start}${f.end !== f.start ? "–" + f.end : ""}</b> · ${esc(f.category)}<br>${esc(f.text)}` +
-        `<br><span class="k">date from ${esc(f.basis)} (${esc(f.confidence)} confidence)${f.doc_title ? " · " + esc(f.doc_title) : ""}</span>` +
-        (f.quote ? `<br>“${esc(f.quote.slice(0, 220))}”` : "");
-      tip.style.display = "block";
-      const r = box.getBoundingClientRect(), b = this.getBoundingClientRect();
-      tip.style.left = Math.min(b.left - r.left + 12, r.width - 370) + "px"; tip.style.top = (b.top - r.top + 16) + "px";
-    }).on("pointerleave blur", () => { tip.style.display = "none"; });
-}
-only.onchange = draw; document.getElementById("full").onchange = draw; draw();
-})();
-</script>"""
+SCRIPT = asset("timelines.js.html")
 
 
 def _fact_row(token: str, f: dict) -> str:

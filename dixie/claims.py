@@ -197,7 +197,7 @@ async def record_years(c, docs: list[int]) -> dict[int, int]:
     """For official records (collections of kind 'records'), whose publication field is the release date: the most
     common year on their first three pages that is before the release. Books keep their publication year."""
     rows = await c.fetch(
-        "SELECT d.id, d.published, string_agg(p.text, ' ') AS txt FROM documents d "
+        "SELECT d.id, d.published, string_agg(p.text, ' ' ORDER BY p.idx) AS txt FROM documents d "
         "JOIN collections c ON c.id=d.collection_id AND c.kind='records' "
         "JOIN doc_pages p ON p.document_id=d.id AND p.idx < 3 WHERE d.id = ANY($1::int[]) GROUP BY d.id, d.published",
         docs)

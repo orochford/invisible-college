@@ -11,6 +11,8 @@ from __future__ import annotations
 import html
 from urllib.parse import urlencode
 
+from .assets import asset
+
 PAGE = ("resemblance", "Resembles explained", "Unexplained reports that look like explained ones, and explained ones that don't.")
 PAGE_SIZE = 100
 
@@ -28,37 +30,7 @@ def _pct(v) -> str:
     return "—" if v is None else f"{100 * v:.0f}%"
 
 
-CSS = """
-main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 18px;
-  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
-@media (max-width: 640px) { main { padding: 16px 16px 48px } }
-.stat { align-content: start }
-.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h3 { margin: 0 0 6px; font-size: 14px }
-.k { font-size: 12.5px; color: var(--ink-2) } .lead { margin: 0 0 10px; color: var(--ink-2); max-width: 92ch; font-size: 13.5px }
-.caveat { border-left: 3px solid var(--accent-2); font-size: 13.5px; color: var(--ink-2) }
-.caveat p { margin: 0; max-width: 100ch } .caveat summary { cursor: pointer; color: var(--accent); margin-top: 4px }
-.card.warn { border-left: 3px solid var(--warn) }
-details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
-details.how p { margin: 8px 0 0; max-width: 92ch }
-.filters .btn { margin-left: auto } .filters select { max-width: min(100%, 320px) }
-table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
-table.tbl th.n { text-align: right } table.tbl td a { text-decoration: none } table.tbl td a:hover { text-decoration: underline }
-table.tbl .sub { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px }
-table.tbl .sm-only { display: none }
-@media (max-width: 760px) { table.tbl .sm-hide { display: none } table.tbl .sm-only { display: block }
-  table.tbl th, table.tbl td { padding: 9px 8px } }
-.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px }
-.cols > .card { padding: 12px 14px }
-.summary { max-width: 62ch; overflow-wrap: anywhere } .nb { font-size: 12.5px; color: var(--ink-2); margin: 4px 0 0 0; padding-left: 16px } @media (min-width: 761px) { table.tbl td.summary { min-width: 360px } }
-.nb li { margin: 2px 0 }
-.feat { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; padding-left: 20px } div.feat { padding-left: 0 }
-.pbar { display: inline-block; width: 64px; height: 8px; background: var(--rule); border-radius: 4px; overflow: hidden;
-  vertical-align: middle } .pbar i { display: block; height: 100%; background: var(--accent) }
-.pbar i.hi { background: var(--ok) } .pbar i.mid { background: var(--warn) } .pbar i.lo { background: var(--ink-3) }
-svg.cal { width: 100%; max-width: 360px; height: auto } svg.cal text { font: 10.5px sans-serif; fill: var(--ink-2) }
-nav.pager { display: flex; gap: 10px; flex-wrap: wrap }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-"""
+CSS = asset("resemblance.css")
 
 
 def _stat(label: str, val, hue: str = "", sub: str = "", href: str = "") -> str:
@@ -100,15 +72,7 @@ class Pages:
         return " · ".join(out)
 
 
-CAVEAT = ("<div class='card caveat'><p><b>This ranks reports for a person to look at; it decides nothing.</b> A high "
-          "score means \"looks like explained reports\", nothing more.</p><details><summary>Why, and what the "
-          "scores can't tell you</summary><p>The model learns "
-          "what reports that a source explained have in common, and how they differ from reports it left unexplained. "
-          "Those records carry selection effects: which cases got investigated, by whom, to what standard, and how "
-          "much the report says. Sources differ (GEIPAN investigates and grades every case; Blue Book's labels were "
-          "shaped by policy; books mostly retell cases that stayed unexplained). Words that describe a cause are part "
-          "of the description, so a report that mentions Venus will look like reports explained as Venus.</p>"
-          "</details></div>")
+CAVEAT = asset("resemblance_caveat.html")
 
 
 def _cal_svg(bins: list[dict]) -> str:

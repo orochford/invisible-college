@@ -72,7 +72,7 @@ func TestOwnedRoutesNeedTokenAndTheRestIsProxied(t *testing.T) {
 	if _, body, _ := get("/go-tree/a/b?t=tok"); body != "tree /go-tree/a/b" {
 		t.Fatalf("prefix route: %q", body)
 	}
-	if _, body, _ := get("/library?t=tok&q=x"); body != "python /library t=tok" {
+	if _, body, _ := get("/not-ported?t=tok&q=x"); body != "python /not-ported t=tok" {
 		t.Fatalf("proxied route: %q", body)
 	}
 	// streaming passes through chunk by chunk, not buffered until the end

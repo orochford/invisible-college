@@ -1,0 +1,65 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+(() => {
+const T = __TOKEN__, DATA = __DATA__, COLORS = __COLORS__;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const q = (p, x = {}) => `${p}?${new URLSearchParams({t: T, ...x})}`;
+const firm = b => b === "explicit" || b === "case";
+const box = document.getElementById("gantt"); if (!DATA.length || !box) return;
+const facts = DATA.flatMap((t, i) => t.facts.map(f => ({...f, lane: i})));
+if (!facts.length) { box.innerHTML = '<p class="k">No dated facts.</p>'; return; }
+const only = document.getElementById("firm-only");
+const W = 1100, laneH = 58, M = {l: 170, r: 16, t: 26, b: 28}, H = M.t + M.b + laneH * DATA.length;
+const svg = d3.select(box).append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img")
+  .attr("aria-label", "Timeline of " + DATA.map(t => t.entity.name).join(", "));
+const tip = document.getElementById("tl-tip");
+function draw() {
+  svg.selectAll("*").remove();
+  const shown = facts.filter(f => !only.checked || firm(f.basis));
+  const act = DATA.map(t => t.active).filter(Boolean);
+  let lo = d3.min(act, a => a[0]) ?? d3.min(shown, f => f.start), hi = d3.max(act, a => a[1]) ?? d3.max(shown, f => f.end);
+  if (document.getElementById("full").checked) { lo = d3.min(shown, f => f.start); hi = d3.max(shown, f => f.end); }
+  lo -= 2; hi += 2;
+  const x = d3.scaleLinear().domain([lo, hi]).range([M.l, W - M.r]);
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).ticks(Math.min(14, hi - lo)).tickFormat(d3.format("d")));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${M.t - 6})`)
+    .call(d3.axisTop(x).ticks(Math.min(14, hi - lo)).tickFormat(d3.format("d")));
+  DATA.forEach((t, i) => {
+    const y0 = M.t + i * laneH;
+    svg.append("rect").attr("x", M.l).attr("y", y0 + 2).attr("width", W - M.l - M.r).attr("height", laneH - 4)
+      .attr("fill", i % 2 ? "transparent" : "var(--paper)");
+    svg.append("text").attr("class", "lane-label").attr("x", 6).attr("y", y0 + laneH / 2 + 4)
+      .text(t.entity.name.length > 24 ? t.entity.name.slice(0, 23) + "…" : t.entity.name);
+    if (t.active) svg.append("rect").attr("x", x(t.active[0])).attr("y", y0 + laneH - 9)
+      .attr("width", Math.max(2, x(t.active[1] + 1) - x(t.active[0]))).attr("height", 4).attr("fill", "var(--ink-3)")
+      .attr("opacity", .45).append("title").text(`active ${t.active[0]}–${t.active[1]} (middle 90% of firmly dated acts)`);
+  });
+  const inRange = shown.filter(f => f.end >= lo && f.start <= hi);
+  const cats = ["role", "case", "publication", "statement", "place"];
+  const marks = svg.append("g").selectAll("g").data(inRange).join("g").attr("class", "mk").attr("tabindex", 0)
+    .attr("role", "link")
+    .attr("aria-label", f => `${f.start}${f.end !== f.start ? "–" + f.end : ""}: ${f.text} (${f.category}; date from ${f.basis})`);
+  marks.each(function (f) {
+    const g = d3.select(this), y = M.t + f.lane * laneH + 8 + cats.indexOf(f.category) * 8, c = COLORS[f.category];
+    if (f.end > f.start) g.append("rect").attr("x", x(f.start)).attr("y", y - 3).attr("width", Math.max(3, x(f.end + 1) - x(f.start)))
+      .attr("height", 6).attr("rx", 2).attr("fill", c).attr("opacity", firm(f.basis) ? .85 : .35);
+    else g.append("circle").attr("cx", x(f.start + .5)).attr("cy", y).attr("r", 3.6)
+      .attr("fill", firm(f.basis) ? c : "transparent").attr("stroke", c).attr("stroke-width", 1.6);
+  });
+  const open = f => { if (f.document_id != null) location.href = q(`/doc/${f.document_id}`,
+      {...(f.page_idx != null ? {p: f.page_idx} : {}), ...(f.quote ? {q: f.quote.split(/\s+/).slice(0, 12).join(" ")} : {})});
+    else location.href = q(`/graph/entity/${f.other_id}`); };
+  marks.on("click", (e, f) => open(f)).on("keydown", (e, f) => { if (e.key === "Enter") open(f); })
+    .on("pointerenter focus", function (e, f) {
+      tip.innerHTML = `<b>${f.start}${f.end !== f.start ? "–" + f.end : ""}</b> · ${esc(f.category)}<br>${esc(f.text)}` +
+        `<br><span class="k">date from ${esc(f.basis)} (${esc(f.confidence)} confidence)${f.doc_title ? " · " + esc(f.doc_title) : ""}</span>` +
+        (f.quote ? `<br>“${esc(f.quote.slice(0, 220))}”` : "");
+      tip.style.display = "block";
+      const r = box.getBoundingClientRect(), b = this.getBoundingClientRect();
+      tip.style.left = Math.min(b.left - r.left + 12, r.width - 370) + "px"; tip.style.top = (b.top - r.top + 16) + "px";
+    }).on("pointerleave blur", () => { tip.style.display = "none"; });
+}
+only.onchange = draw; document.getElementById("full").onchange = draw; draw();
+})();
+</script>

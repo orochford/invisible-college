@@ -1,0 +1,10 @@
+
+main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 12px }
+.acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
+article.card { padding: 20px 24px; min-width: 0 } @media (max-width: 600px) { article.card { padding: 14px } }
+main h1 { font-size: 22px; margin-top: 0 } main h2 { font-size: 16px; margin-top: 26px; border-bottom: 2px solid var(--accent-2);
+  padding-bottom: 4px }
+main table { border-collapse: collapse; width: 100%; font-size: 13px; display: block; overflow-x: auto }
+main th, main td { border-bottom: 1px solid var(--rule); padding: 4px 6px; text-align: left; vertical-align: top }
+main del { color: var(--ink-3) } a.cite { font-size: 12px; text-decoration: none }
+.k { font-size: 12px; color: var(--ink-3) }

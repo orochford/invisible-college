@@ -1,0 +1,106 @@
+<script>
+(() => {
+const T = __TOKEN__, EID = __EID__, ALIASES = __ALIASES__, ETYPE = __TYPE__, TYPES = __TYPES__;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $ = id => document.getElementById(id);
+let groups = [];                       // [{name, type}]
+const where = new Map(ALIASES.map(a => [a, "stay"]));   // alias -> "stay" | "drop" | group index
+let previewed = null;
+
+function stale() { previewed = null; $("sp-apply").disabled = true; }
+function drawGroups() {
+  $("sp-groups").innerHTML = groups.map((g, i) => `<div class="sp-g" data-i="${i}">
+    <b>Group ${i + 1}</b> <input class="sp-name" value="${esc(g.name)}" placeholder="full name of this person or thing" aria-label="group ${i + 1} name">
+    <select class="sp-type" aria-label="group ${i + 1} type">${TYPES.map(t => `<option${t === g.type ? " selected" : ""}>${t}</option>`).join("")}</select>
+    <button type="button" class="sp-del">remove</button></div>`).join("");
+  drawRows();
+}
+function drawRows() {
+  const opts = v => [`<option value="stay"${v === "stay" ? " selected" : ""}>stays</option>`,
+    `<option value="drop"${v === "drop" ? " selected" : ""}>drop (a description)</option>`,
+    ...groups.map((g, i) => `<option value="${i}"${String(v) === String(i) ? " selected" : ""}>→ ${esc(g.name || "group " + (i + 1))}</option>`)].join("");
+  $("sp-rows").innerHTML = ALIASES.map((a, k) => `<tr class="${where.get(a) === "stay" ? "" : "sp-moved"}"><td>${esc(a)}</td>
+    <td><select data-k="${k}" aria-label="where ${esc(a)} goes">${opts(where.get(a))}</select></td></tr>`).join("");
+}
+$("sp-groups").addEventListener("input", ev => {
+  const box = ev.target.closest(".sp-g"); if (!box) return;
+  const g = groups[+box.dataset.i];
+  if (ev.target.classList.contains("sp-name")) g.name = ev.target.value;
+  if (ev.target.classList.contains("sp-type")) g.type = ev.target.value;
+  stale(); drawRows();
+});
+$("sp-groups").addEventListener("click", ev => {
+  if (!ev.target.classList.contains("sp-del")) return;
+  const i = +ev.target.closest(".sp-g").dataset.i;
+  for (const [a, v] of where) { if (v === i) where.set(a, "stay"); else if (typeof v === "number" && v > i) where.set(a, v - 1); }
+  groups.splice(i, 1); stale(); drawGroups();
+});
+$("sp-rows").addEventListener("change", ev => {
+  const a = ALIASES[+ev.target.dataset.k], v = ev.target.value;
+  where.set(a, v === "stay" || v === "drop" ? v : +v);
+  ev.target.closest("tr").className = v === "stay" ? "" : "sp-moved"; stale();
+});
+$("sp-add").onclick = () => { groups.push({name: "", type: ETYPE}); stale(); drawGroups();
+  $("sp-groups").querySelector(".sp-g:last-child .sp-name").focus(); };
+
+function plan() {
+  return {groups: groups.map((g, i) => ({name: g.name.trim(), type: g.type,
+            aliases: ALIASES.filter(a => where.get(a) === i)})).filter(g => g.aliases.length),
+          drop: ALIASES.filter(a => where.get(a) === "drop")};
+}
+async function post(path, body) {
+  const r = await fetch(`/graph/entity/${EID}/split/${path}?t=${encodeURIComponent(T)}`,
+    {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+const busy = (on, msg = "") => { for (const b of ["sp-ask", "sp-preview", "sp-add"]) $(b).disabled = on; $("sp-msg").textContent = msg; };
+
+$("sp-ask").onclick = async () => {
+  busy(true, "asking the model to sort the names (this can take a minute)…");
+  try {
+    const p = await post("suggest", {});
+    groups = p.groups.map(g => ({name: g.name, type: g.type}));
+    for (const a of ALIASES) where.set(a, "stay");
+    p.groups.forEach((g, i) => g.aliases.forEach(a => where.set(a, i)));
+    p.drop.forEach(a => where.set(a, "drop"));
+    stale(); drawGroups();
+    busy(false, `the model suggests ${p.groups.length} group(s) and ${p.drop.length} to drop. Check them, then Preview.`);
+  } catch (e) { busy(false, "the model could not sort them: " + e.message); }
+};
+$("sp-preview").onclick = async () => {
+  const p = plan();
+  if (!p.groups.length && !p.drop.length) { $("sp-out").innerHTML = '<p class="k">Nothing to change: every name stays.</p>'; return; }
+  busy(true, "working out what would move…");
+  try {
+    const r = await post("preview", p);
+    previewed = p;
+    $("sp-out").innerHTML = '<h3>Preview — nothing has changed yet</h3><ul>' + r.groups.map(g =>
+      `<li><b>${esc(g.name)}</b> <span class="type">${esc(g.type)}</span>: ` +
+      (g.joins ? `joins existing <a href="/graph/entity/${g.joins.id}?t=${encodeURIComponent(T)}">${esc(g.joins.name)}</a>` : "new entity") +
+      ` · takes ${g.aliases.length} name(s), ${g.relations} link(s), ${g.evidence} quote(s)</li>`).join("") +
+      (r.drop.length ? `<li>${r.drop.length} name(s) dropped as descriptions (kept in the entity's attributes)</li>` : "") +
+      `</ul><p class="k">Stays here: ${r.keep.length} name(s), ${r.relations_staying} of ${r.relations_total} link(s), ` +
+      `${r.evidence_staying} of ${r.evidence_total} quote(s).</p>`;
+    $("sp-apply").disabled = false;
+    busy(false, "");
+  } catch (e) { busy(false, "preview failed: " + e.message); }
+};
+$("sp-apply").onclick = async () => {
+  if (!previewed) return;
+  if (!confirm("Split now? The graph is backed up first.")) return;
+  busy(true, "backing up the graph and splitting…"); $("sp-apply").disabled = true;
+  try {
+    const r = await post("apply", {...previewed, confirm: true});
+    $("sp-out").innerHTML = `<h3>Done</h3><p>${r.result.split} group(s) split off, ${r.result.relations_moved} link(s) and ` +
+      `${r.result.evidence_moved} quote(s) moved, ${r.result.dropped} name(s) dropped.` +
+      (r.result.errors.length ? ` Problems: ${esc(r.result.errors.join("; "))}` : "") + `</p><ul>` +
+      r.targets.map(t => `<li><a href="/graph/entity/${t.id}?t=${encodeURIComponent(T)}">${esc(t.name)}</a></li>`).join("") +
+      `</ul><p class="k">Backup: ${esc(r.backup)}. <a href="">Reload this entity</a></p>`;
+    busy(false, "");
+  } catch (e) { busy(false, "split failed: " + e.message); $("sp-apply").disabled = false; }
+};
+drawGroups();
+})();
+</script>

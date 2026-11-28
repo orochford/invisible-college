@@ -60,3 +60,28 @@ def test_routes_need_the_token(monkeypatch):
         assert agents[0]["name"] == "curator" and agents[0]["source"] == "profile"
         r = c.get("/api/mcp-servers", params={"t": "tok"})
         assert [s["name"] for s in r.json()["servers"]] == ["feed", "files", "intel"] and "sekrit" not in r.text
+
+
+async def test_tool_bridge_runs_a_registered_tool(dsn, monkeypatch, tmp_path):
+    from dixie import web_api
+    from tests.test_analysis import _setup
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async with db.acquire() as c:
+            aid = await c.fetchval("INSERT INTO agents(name, tools) VALUES('t1', ARRAY['list_collections', 'run_shell']) "
+                                   "RETURNING id")
+            await c.execute("INSERT INTO collections(name, slug) VALUES('UFO books', 'ufo-books')")
+        out = await web_api.call_tool(repo, rag, tmp_path, {"agent_id": aid, "name": "list_collections", "args": {}})
+        assert out["ok"] and "UFO books" in out["output"]
+        # not granted: refused
+        out = await web_api.call_tool(repo, rag, tmp_path, {"agent_id": aid, "name": "list_documents", "args": {}})
+        assert not out["ok"] and "not available" in out["output"]
+        # needs approval and not approved: denied without running
+        out = await web_api.call_tool(repo, rag, tmp_path, {"agent_id": aid, "name": "run_shell",
+                                                           "args": {"command": "echo hi"}, "approved": False})
+        assert not out["ok"] and "denied" in out["output"]
+        cat = web_api.tool_catalog({})
+        lc = next(t for t in cat["tools"] if t["name"] == "list_collections")
+        assert lc["parameters"]["type"] == "object" and "self_approves" in lc
+    finally:
+        await db.close()

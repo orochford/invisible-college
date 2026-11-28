@@ -1,0 +1,88 @@
+<title>Dossiers · __TITLE__</title><style>__STYLE__
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+.stat { align-content: start }
+.phead p { max-width: 100ch }
+.find { display: grid; gap: 8px }
+form#f input { flex: 1 1 260px; min-width: 0 }
+.k { font-size: 12px; color: var(--ink-2) } #msg:empty { display: none } #msg { font-size: 13px }
+#choices { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px } #choices:empty, #jobs:empty { display: none }
+#choices li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 10px }
+#choices li button { margin-left: auto; height: 30px }
+#jobs { display: grid; gap: 4px }
+.sechead h2 { margin: 0; font-size: 16px }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums } table.tbl th.n { text-align: right } a.inc { font-weight: 600; text-decoration: none; color: var(--ink) }
+a.inc:hover { color: var(--accent); text-decoration: underline } td.cks { white-space: normal } td.cks .pill { margin: 1px 0 }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 600px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .val { font-size: 19px } .stat .sub { font-size: 11.5px }
+  table.tbl th:nth-child(3), table.tbl td:nth-child(3) { display: none } table.tbl th, table.tbl td { padding: 8px } }
+</style>__TOPBAR__<main>
+<div class="phead"><div><h1>Case dossiers</h1><p>One document per incident: every report across books, government files
+and case catalogues, the official verdicts side by side, sky and weather checks, the people cited on the same pages, and
+where the sources disagree. The model writes only the summary and the open questions; each summary sentence is checked
+against the reports it cites, and sentences that fail are left out.</p></div></div>
+<div class="statgrid">__STATS__</div>
+<div class="find">
+  <form id="f" class="filters" role="search">
+    <input id="q" name="q" value="__Q__" type="search" placeholder="Incident: Socorro 1964, e:132305, s:4281, entity:35733" autocomplete="off" aria-label="Incident">
+    <button type="submit" class="btn">Find</button></form>
+  <div id="msg" class="k" aria-live="polite"></div>
+  <ul id="choices"></ul>
+  <div id="jobs" aria-live="polite"></div>
+</div>
+<section style="display:grid;gap:10px"><div class="sechead"><h2>Dossiers made</h2></div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>Incident</th><th class="n">Reports</th><th>Made</th><th>Summary check</th></tr></thead>
+  <tbody id="made">__ROWS__</tbody></table></div></section>
+</main>
+<script>
+(() => {
+const CFG = __CFG__, T = CFG.token;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const q = (p, x = {}) => `${p}?${new URLSearchParams({t: T, ...x})}`;
+async function post(path, data) {
+  const r = await fetch(q(path), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  const j = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+function offer(query, label, reports) {
+  return `<li>${esc(label)}${reports ? ` · ${reports} report(s)` : ""} <button type="button" class="btn" data-q="${esc(query)}">Build dossier</button></li>`;
+}
+$("#f").onsubmit = async e => {
+  e.preventDefault();
+  const query = $("#q").value.trim(); if (!query) return;
+  $("#msg").textContent = "looking…"; $("#choices").innerHTML = "";
+  try {
+    const r = await post("/dossier/resolve", {query});
+    if (r.error) { $("#msg").textContent = r.error; return; }
+    if (r.subject) {
+      $("#msg").textContent = r.subject.note || "";
+      $("#choices").innerHTML = offer(query, r.subject.label, r.subject.reports);
+    } else {
+      $("#msg").textContent = "Several match; pick one:";
+      $("#choices").innerHTML = r.choices.map(c => offer(c.query, c.label)).join("");
+    }
+  } catch (err) { $("#msg").textContent = err.message; }
+};
+$("#choices").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-q]"); if (!b) return;
+  try { await post("/dossier/build", {query: b.dataset.q}); $("#msg").textContent = "building…"; poll(); }
+  catch (err) { $("#msg").textContent = err.message; }
+});
+let timer = null;
+async function poll() {
+  clearTimeout(timer);
+  const r = await fetch(q("/dossier/status")); const d = await r.json();
+  $("#jobs").innerHTML = d.jobs.slice().reverse().slice(0, 6).map(j => `<div class="k">${esc(j.query)}: <span class="pill dot ${{done: "ok", failed: "bad", building: "info", queued: "info"}[j.status] || "muted"}">${esc(j.status)}</span>` +
+    (j.status === "done" ? ` · <a href="${q(`/dossier/view/${j.slug}`)}">open the dossier</a> · summary ${j.check.verified || 0} verified, ${j.dropped} left out`
+                         : j.message ? ` · ${esc(j.message)}` : "") + `</div>`).join("");
+  if (d.jobs.some(j => j.status === "building" || j.status === "queued")) timer = setTimeout(poll, 2000);
+}
+poll();
+if ($("#q").value) $("#f").requestSubmit();
+})();
+</script>

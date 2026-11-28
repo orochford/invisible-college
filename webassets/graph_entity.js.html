@@ -1,0 +1,102 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+(() => {
+const T = __TOKEN__, EID = __EID__, HOOD = __HOOD__;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const q = (p, x = {}) => `${p}?${new URLSearchParams({t: T, ...x})}`;
+const elink = (id, name) => `<a href="${q(`/graph/entity/${id}`)}">${esc(name)}</a>`;
+function relLi(r) {
+  const when = [r.date_from, r.date_to].filter(Boolean).join(" – ");
+  return `<li data-rid="${r.id}">${elink(r.other_id, r.other_name)} <span class="type tc-${esc(String(r.other_type || "").toLowerCase().replace(/[^a-z0-9]/g, ""))}">${esc(r.other_type)}</span>` +
+    (when ? ` <span class="k">${esc(when)}</span>` : "") + (r.note ? ` <span class="k">· ${esc(r.note.slice(0, 120))}</span>` : "") +
+    (r.sources ? ` <a class="k evq" href="#" data-rid="${r.id}">${r.sources} quote(s)</a>` : "") + `</li>`;
+}
+document.querySelectorAll("button.more[data-rel]").forEach(b => b.onclick = async () => {
+  b.disabled = true;
+  const r = await fetch(q(`/graph/entity/${EID}/rel.json`, {rel: b.dataset.rel, dir: b.dataset.dir, offset: b.dataset.off}));
+  const rows = await r.json();
+  b.previousElementSibling.insertAdjacentHTML("beforeend", rows.map(relLi).join(""));
+  const off = +b.dataset.off + rows.length; b.dataset.off = off;
+  if (off >= +b.dataset.n || !rows.length) b.remove(); else { b.disabled = false; b.textContent = `show more (${(+b.dataset.n - off).toLocaleString()})`; }
+  wireQuotes();
+});
+const evmore = document.getElementById("evmore");
+if (evmore) evmore.onclick = async () => {
+  evmore.disabled = true;
+  const r = await fetch(q(`/graph/entity/${EID}/evidence.json`, {offset: evmore.dataset.off}));
+  const d = await r.json();
+  document.getElementById("ev").insertAdjacentHTML("beforeend", d.html);
+  const off = +evmore.dataset.off + d.count; evmore.dataset.off = off;
+  if (off >= d.total || !d.count) evmore.remove(); else { evmore.disabled = false; evmore.textContent = `show more (${(d.total - off).toLocaleString()})`; }
+};
+function wireQuotes() {
+  document.querySelectorAll("a.evq").forEach(a => a.onclick = async e => {
+    e.preventDefault();
+    const li = a.closest("li"); const open = li.querySelector("ul.ev");
+    if (open) { open.remove(); return; }
+    const r = await fetch(q(`/graph/entity/${EID}/evidence.json`, {relation: a.dataset.rid}));
+    const d = await r.json();
+    li.insertAdjacentHTML("beforeend", `<ul class="ev" style="margin:6px 0 8px">${d.html}</ul>`);
+  });
+}
+wireQuotes();
+
+// neighbourhood: force layout, neighbours coloured by type (the page's .tc-* colours), this entity ringed; names are labels
+const svgEl = document.querySelector("#hood svg");
+if (svgEl && typeof d3 !== "undefined" && HOOD.nodes.length > 1) {
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue("--accent").trim() || "#1f5f8f";
+  const ink2 = css.getPropertyValue("--ink-2").trim() || "#4b5965";
+  const rule = css.getPropertyValue("--rule").trim() || "#d5dcdf";
+  const surface = css.getPropertyValue("--surface").trim() || "#fff";
+  const tcol = {};
+  for (const t of new Set(HOOD.nodes.map(d => d.type))) {
+    const s = document.createElement("span"); s.className = "type tc-" + String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+    document.body.appendChild(s); tcol[t] = getComputedStyle(s).color; s.remove();
+  }
+  const W = svgEl.clientWidth || 900, H = svgEl.clientHeight || 520;
+  const svg = d3.select(svgEl).attr("viewBox", [0, 0, W, H]);
+  const g = svg.append("g");
+  svg.call(d3.zoom().scaleExtent([0.4, 4]).on("zoom", ev => g.attr("transform", ev.transform)));
+  const nodes = HOOD.nodes.map(d => ({...d})), links = HOOD.links.map(d => ({...d}));
+  const maxDeg = d3.max(nodes, d => d.degree) || 1;
+  const r = d3.scaleSqrt().domain([0, maxDeg]).range([5, 22]);
+  const w = d3.scaleLinear().domain([1, d3.max(links, l => l.n) || 1]).range([1, 4]).clamp(true);
+  const sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(l => l.among ? 120 : 150).strength(l => l.among ? 0.05 : 0.5))
+    .force("charge", d3.forceManyBody().strength(-260))
+    .force("center", d3.forceCenter(W / 2, H / 2))
+    .force("collide", d3.forceCollide(d => r(d.degree) + 14));
+  const link = g.append("g").selectAll("line").data(links).join("line")
+    .attr("stroke", l => l.among ? rule : ink2).attr("stroke-opacity", l => l.among ? 0.9 : 0.45)
+    .attr("stroke-width", l => w(l.n));
+  const node = g.append("g").selectAll("circle").data(nodes).join("circle")
+    .attr("r", d => r(d.degree)).attr("fill", d => tcol[d.type] || ink2).attr("fill-opacity", d => d.center ? 1 : 0.8)
+    .attr("stroke", d => d.center ? accent : surface).attr("stroke-width", d => d.center ? 4 : 2).style("cursor", d => d.center ? "default" : "pointer")
+    .on("click", (ev, d) => { if (!d.center) location.href = q(`/graph/entity/${d.id}`); })
+    .call(d3.drag().on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+      .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+  const label = g.append("g").selectAll("text").data(nodes).join("text")
+    .attr("class", d => "node-label" + (d.center ? " c" : "")).attr("dy", d => -r(d.degree) - 4).attr("text-anchor", "middle")
+    .text(d => d.name.length > 34 ? d.name.slice(0, 32) + "…" : d.name);
+  const tip = document.getElementById("tip");
+  const rels = new Map(links.filter(l => !l.among).map(l => [l.target.id ?? l.target, l]));
+  node.on("pointerenter", (ev, d) => {
+    const l = rels.get(d.id);
+    tip.innerHTML = `<b>${esc(d.name)}</b> <span class="type">${esc(d.type)}</span><br>${d.degree.toLocaleString()} links overall` +
+      (l ? `<br>${l.n} link(s) with this entity: ${esc(l.rel)}` : "");
+    tip.style.display = "block";
+    link.attr("stroke-opacity", x => (x.source.id === d.id || x.target.id === d.id) ? 0.95 : 0.12);
+  }).on("pointermove", ev => {
+    const box = document.getElementById("hood").getBoundingClientRect();
+    tip.style.left = Math.min(ev.clientX - box.left + 14, box.width - 290) + "px"; tip.style.top = (ev.clientY - box.top + 14) + "px";
+  }).on("pointerleave", () => { tip.style.display = "none"; link.attr("stroke-opacity", l => l.among ? 0.9 : 0.45); });
+  sim.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("cx", d => d.x).attr("cy", d => d.y);
+    label.attr("x", d => d.x).attr("y", d => d.y);
+  });
+}
+})();
+</script>

@@ -1,0 +1,30 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+(() => {
+const N = __NODES__, E = __EDGES__, T = __TOKEN__;
+const W = 900, rowH = 34, H = Math.max(120, N.length * rowH + 40), M = {l: 60, r: 240, t: 20, b: 24};
+const years = N.map(n => n.year).filter(Boolean);
+const x = d3.scaleLinear().domain(years.length ? [d3.min(years) - 1, d3.max(years) + 1] : [0, 1]).range([M.l, W - M.r]);
+const order = N.slice().sort((a, b) => (a.year || 9999) - (b.year || 9999));
+const pos = new Map(order.map((n, i) => [n.id, {x: n.year ? x(n.year) : W - M.r, y: M.t + i * rowH + 10}]));
+const svg = d3.select("#dag").append("svg").attr("viewBox", `0 0 ${W} ${H}`).attr("role", "img")
+  .attr("aria-label", "citation links between the sources of this claim");
+svg.append("defs").append("marker").attr("id", "arr").attr("viewBox", "0 0 10 10").attr("refX", 10).attr("refY", 5)
+  .attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto-start-reverse")
+  .append("path").attr("d", "M0,0L10,5L0,10z").attr("fill", "currentColor");
+svg.append("g").attr("transform", `translate(0,${H - M.b})`).call(d3.axisBottom(x).ticks(8).tickFormat(d3.format("d")));
+const cyc = new Set(N.filter(n => n.cyc).map(n => n.id));
+svg.append("g").selectAll("path").data(E).join("path")
+  .attr("class", e => "e" + (cyc.has(e.from) && cyc.has(e.to) ? " cyc" : ""))
+  .attr("d", e => { const a = pos.get(e.from), b = pos.get(e.to); if (!a || !b) return "";
+    const mx = (a.x + b.x) / 2 - 30; return `M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x + 6},${b.y}`; })
+  .attr("marker-end", "url(#arr)").append("title").text(e => `${e.how} (${e.confidence})`);
+const g = svg.append("g").selectAll("g").data(N).join("a")
+  .attr("href", n => `/doc/${n.id}?t=${encodeURIComponent(T)}`)
+  .attr("aria-label", n => `${n.year || "undated"}: ${n.title}`);
+g.append("circle").attr("class", n => "n" + (n.first ? " first" : "")).attr("r", 6)
+  .attr("cx", n => pos.get(n.id).x).attr("cy", n => pos.get(n.id).y);
+g.append("text").attr("x", n => pos.get(n.id).x + 10).attr("y", n => pos.get(n.id).y + 4)
+  .text(n => `${n.year || "?"} · ${n.title.length > 46 ? n.title.slice(0, 44) + "…" : n.title}`);
+})();
+</script>

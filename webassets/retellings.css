@@ -1,0 +1,31 @@
+
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 18px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+@media (max-width: 640px) { main { padding: 16px 16px 48px } }
+.stat { align-content: start }
+.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h2 .k { font-weight: 400 }
+.k { font-size: 12px; color: var(--ink-2) }
+details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
+details.how p { margin: 8px 0 0; max-width: 92ch; font-size: 13.5px }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2) }
+.legend i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: 0 }
+.empty p { margin: 4px 0 }
+table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
+table.tbl th.n { text-align: right } table.tbl td a { text-decoration: none } table.tbl td a:hover { text-decoration: underline }
+table.tbl .sub { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px }
+table.tbl td.n.ind { color: var(--hue-2); font-weight: 600 }
+@media (max-width: 760px) { table.tbl .sm-hide { display: none } table.tbl th, table.tbl td { padding: 9px 8px } }
+.bar { display: block; height: 8px; border-radius: 4px; background: var(--hue-1); margin: 3px 0 } .bar.ind { background: var(--hue-2) }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 8px }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr) } }
+.pair blockquote { margin: 0; padding: 8px 10px; border-left: 3px solid var(--rule); font-family: Georgia, serif; font-size: 14px;
+  overflow-wrap: anywhere }
+.edge { border-top: 1px solid var(--rule); padding: 12px 0; overflow-wrap: anywhere } .edge:first-of-type { border-top: 0 }
+.edge > blockquote { margin: 8px 0 0; padding: 4px 10px; border-left: 3px solid var(--rule) }
+.grps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)) }
+.grp { margin: 0; padding: 2px 0 2px 12px; border-left: 4px solid var(--rule); overflow-wrap: anywhere }
+.grp ul { margin: 6px 0 0; padding-left: 18px } .grp li { margin: 2px 0 }
+#dag svg { width: 100%; display: block } #dag text { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2) }
+#dag .n { stroke: var(--ink-2); stroke-width: 1 } #dag .e { fill: none; stroke-width: 1.4 }
+#dag .e.shared { stroke: var(--hue-1) } #dag .e.cites { stroke: var(--hue-3); stroke-dasharray: 4 3 }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
