@@ -330,17 +330,19 @@ class RAG:
                 fused.sort(key=lambda c: -(c.relevance or 0))
         return fused[:top_k]
 
-    _lexeme_check = 0.0
+    _lexeme_check: dict[int, float] = {}      # per database (pool): when the weights were last checked
 
     async def ensure_lexemes(self) -> None:
         """Keyword weights must exist before the first keyword search (built inline, a few seconds); after
-        that they're refreshed in the background when the chunk count has drifted, checked every 10 min."""
+        that they're refreshed in the background when the chunk count has drifted, checked every 10 min.
+        (The first check always runs: time.monotonic() starts near 0 on a freshly booted machine.)"""
         import asyncio
         import time
-        now = time.monotonic()
-        if now - RAG._lexeme_check < 600:
+        now, key = time.monotonic(), id(self.repo.db)
+        last = RAG._lexeme_check.get(key)
+        if last is not None and now - last < 600:
             return
-        RAG._lexeme_check = now
+        RAG._lexeme_check[key] = now
         async with self.repo.db.acquire() as c:
             built = await c.fetchval("SELECT 1 FROM chunk_lexeme_meta WHERE id=1")
         if not built:

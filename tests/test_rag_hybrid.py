@@ -13,7 +13,7 @@ from test_collections import fake_embedder
 @pytest.fixture
 async def env(dsn, monkeypatch, tmp_path):
     fake_embedder(monkeypatch)
-    RAG._lexeme_check = 0.0
+    RAG._lexeme_check = {}
     db = Database(dsn)
     await db.connect()
     repo = Repo(db)
