@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -135,7 +134,7 @@ func postGuard(s *Server, w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// ── tools catalog (from the Python side, where the tools are registered) ──────────────────────────────
+// ── tools catalog (from the Python worker, where the tools are registered) ──────────────────────────────
 
 type toolInfo struct {
 	Name, Group, Description, Source string
@@ -151,26 +150,7 @@ type catalog struct {
 
 func (s *Server) toolCatalog(ctx context.Context, token string) (catalog, error) {
 	var c catalog
-	return c, s.pyGet(ctx, "/api/tools", token, &c)
-}
-
-// pyGet reads one of the Python side's JSON endpoints (dixie/web_api.py) into out.
-func (s *Server) pyGet(ctx context.Context, path, token string, out any) error {
-	if s.Upstream == nil {
-		return fmt.Errorf("no Python web UI configured")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.Upstream.String()+path+"?t="+url.QueryEscape(token), nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("%s: HTTP %d", path, resp.StatusCode)
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return c, s.workerGet(ctx, "/tools", &c)
 }
 
 func groupTools(ts []toolInfo) ([]string, map[string][]toolInfo) {

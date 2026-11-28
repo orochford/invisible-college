@@ -59,46 +59,6 @@ async def test_news_process_scores_saves_and_reports(dsn, monkeypatch, tmp_path)
         await db.close()
 
 
-async def test_agent_run_writes_into_the_trigger_conversation(dsn, monkeypatch, tmp_path):
-    from dixie import web_chat
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        async with db.acquire() as c:
-            aid = await c.fetchval("INSERT INTO agents(name, system_prompt) VALUES('watcher', 'x') RETURNING id")
-            tid = await c.fetchval("INSERT INTO agent_triggers(agent_id, name, kind, event, message) "
-                                   "VALUES($1, 'news sightings', 'event', 'news_sighting', 'Check {count}: {events}') "
-                                   "RETURNING id", aid)
-        seen = {}
-
-        async def fake_turn(repo, rag, ws, profile, cid, text, turn, approve, doc=None):
-            seen["cid"], seen["text"] = cid, text
-            seen["approved"] = await approve(None, "run_shell", {})
-            await turn.emit({"t": "call", "name": "search_knowledge"})
-            await turn.emit({"t": "text", "v": "Two new reports; one matches Rendlesham."})
-        monkeypatch.setattr(web_chat, "run_turn", fake_turn)
-        res = await jobs_runner.run_agent_run(repo, rag, tmp_path, {
-            "trigger_id": tid, "events": ["item A", "item B"], "reason": "News reports a sighting"})
-        assert seen["text"].startswith("[Automatic run · trigger “news sightings”]")
-        assert "Check 2: - item A\n- item B" in seen["text"] and seen["approved"] is False
-        assert res["refused"] == ["run_shell"] and res["tool_calls"] == 1
-        assert res["summary"].startswith("watcher: Two new reports")
-        async with db.acquire() as c:
-            conv = await c.fetchrow("SELECT title, agent_id FROM conversations WHERE id=$1", res["conversation_id"])
-            linked = await c.fetchval("SELECT conversation_id FROM agent_triggers WHERE id=$1", tid)
-        assert conv["title"] == "⚡ news sightings" and conv["agent_id"] == aid and linked == res["conversation_id"]
-        res2 = await jobs_runner.run_agent_run(repo, rag, tmp_path, {"trigger_id": tid, "events": [], "reason": "x"})
-        assert res2["conversation_id"] == res["conversation_id"]          # one conversation for all runs
-
-        async def failing_turn(repo, rag, ws, profile, cid, text, turn, approve, doc=None):
-            await turn.emit({"t": "error", "v": "provider down"})
-        monkeypatch.setattr(web_chat, "run_turn", failing_turn)
-        import pytest
-        with pytest.raises(RuntimeError, match="provider down"):
-            await jobs_runner.run_agent_run(repo, rag, tmp_path, {"trigger_id": tid, "events": [], "reason": "x"})
-    finally:
-        await db.close()
-
-
 async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
     from dixie import cli
     db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
@@ -120,7 +80,9 @@ async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
         assert r["status"] == "done" and res["summary"] == "events: 3 incidents" and res["result"] == {"events": 3}
         assert json.loads(r["progress"])["lines"] == ["grouping sightings", "events: 3 incidents"] and seen["stop"] is False
         with __import__("pytest").raises(ValueError, match="not a job command"):
-            await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["web"]})
+            await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": []})
+        with __import__("pytest").raises(ValueError, match="invalid choice"):
+            await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["web"]})       # the web UI is the Go server
         with __import__("pytest").raises(ValueError, match="invalid choice|unrecognized|required"):
             await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["nosuch"]})
     finally:

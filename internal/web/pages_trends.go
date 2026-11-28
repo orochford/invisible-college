@@ -3335,7 +3335,7 @@ func (s *Server) trQuickColls(ctx context.Context) ([]string, error) {
 
 func (s *Server) trendsPage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	st := s.tr()
@@ -3361,7 +3361,7 @@ func (s *Server) trendsPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) trendsData(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	prepared, colls, extra, err := s.trRows(r.Context())

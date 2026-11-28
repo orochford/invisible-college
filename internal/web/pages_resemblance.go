@@ -531,7 +531,7 @@ func (s *Server) resShell(w http.ResponseWriter, r *http.Request, title, body st
 
 func (s *Server) resIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()
@@ -552,7 +552,7 @@ func (s *Server) resIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) resList(w http.ResponseWriter, r *http.Request) {
 	which := strings.TrimPrefix(r.URL.Path, "/resemblance/list/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || which == "" || strings.Contains(which, "/") {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	if which != "resembles" && which != "mislabel" {

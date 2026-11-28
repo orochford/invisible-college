@@ -57,8 +57,10 @@ services:
     restart: unless-stopped
 
   # Python worker: local embeddings and reranking (loaded on demand, unloaded after DIXIE_MODEL_IDLE seconds),
-  # later document parsing, OCR and transcription. Host networking and same-path mounts so the database
-  # (127.0.0.1:5433) and the file paths stored in it resolve exactly as on the host.
+  # PDF page rendering, and the Python tools the Go agent loop runs through its tool bridge (GET /tools,
+  # POST /tools/call; they open the DIXIE_PROFILE database and need the provider keys in .env). Host networking
+  # and same-path mounts so the database (127.0.0.1:5433) and the file paths stored in it resolve exactly as on
+  # the host. Tools that embed call this same worker (DIXIE_WORKER_URL), so their models unload when idle too.
   worker:
     build:
       context: .
@@ -67,34 +69,14 @@ services:
     container_name: dixie_worker
     network_mode: host
     user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
+    command: ["python", "-m", "dixie.worker_api", "--profile", "${DIXIE_PROFILE:-invisible-college}"]
     environment:
       HOME: ${HOME}
+      DIXIE_PROFILE: ${DIXIE_PROFILE:-invisible-college}
       DIXIE_WORKER_HOST: 127.0.0.1
       DIXIE_WORKER_PORT: "8770"
-      DIXIE_MODEL_IDLE: "600"
-      DIXIE_WORKER_TOKEN: ${DIXIE_WORKER_TOKEN:-}
-    volumes:
-      - ${HOME}/.cache/dixie:${HOME}/.cache/dixie
-      - ${HOME}/dixie-workspace:${HOME}/dixie-workspace
-      - ${HOME}/dixie-osint-workspace:${HOME}/dixie-osint-workspace
-      - ${HOME}/dixie:${HOME}/dixie:ro
-    mem_limit: 4g
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-
-  # The Python web UI during the port to Go: the Go server (port 8766) serves the routes already ported and
-  # proxies the rest here. Same image as the worker; local embeddings and reranking go to the worker.
-  pyweb:
-    image: dixie-worker:dev
-    container_name: dixie_pyweb
-    network_mode: host
-    user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
-    command: ["python", "-m", "dixie", "--profile", "${DIXIE_PROFILE:-invisible-college}", "web", "--port", "8767"]
-    environment:
-      HOME: ${HOME}
       DIXIE_WORKER_URL: http://127.0.0.1:8770
+      DIXIE_MODEL_IDLE: "600"
       DIXIE_WORKER_TOKEN: ${DIXIE_WORKER_TOKEN:-}
     volumes:
       - ${HOME}/dixie/.env:/opt/dixie/.env:ro
@@ -103,11 +85,11 @@ services:
       - ${HOME}/dixie-workspace:${HOME}/dixie-workspace
       - ${HOME}/dixie-osint-workspace:${HOME}/dixie-osint-workspace
       - ${HOME}/dixie:${HOME}/dixie:ro
-    mem_limit: 2g
+    mem_limit: 5g
     restart: unless-stopped
     depends_on:
-      worker:
-        condition: service_started
+      db:
+        condition: service_healthy
 
   # Runs queued jobs with the Python code until they're ported to Go: the Go server schedules feeds.check,
   # news.refresh and backup.graph (what the TUI's timers did); embeddings go to the worker.

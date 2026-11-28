@@ -8,8 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// TestLiveCatalog loads the real catalog from a running Python web UI (read-only). It runs only with
-// DIXIE_BRIDGE_URL (e.g. http://127.0.0.1:8767) and DIXIE_BRIDGE_DSN (its profile database, for the token).
+// TestLiveCatalog loads the real catalog from a running Python worker (read-only). It runs only with
+// DIXIE_BRIDGE_URL (e.g. http://127.0.0.1:8770) and DIXIE_BRIDGE_DSN (its profile database, for the web token);
+// DIXIE_WORKER_TOKEN is sent when set.
 func TestLiveCatalog(t *testing.T) {
 	base, dsn := os.Getenv("DIXIE_BRIDGE_URL"), os.Getenv("DIXIE_BRIDGE_DSN")
 	if base == "" || dsn == "" {
@@ -30,7 +31,7 @@ func TestLiveCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := LoadRegistry(ctx, &Bridge{Base: base, Token: tok})
+	r, err := LoadRegistry(ctx, &Bridge{Base: base, Token: tok, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN")})
 	if err != nil {
 		t.Fatal(err)
 	}

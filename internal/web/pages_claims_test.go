@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -89,7 +88,7 @@ func TestClaimsPages(t *testing.T) {
 	if code, body := get("/claims/e/100"); code != 200 || !strings.Contains(body, "Claim thread 7") {
 		t.Errorf("a thread member opens its thread: %d", code)
 	}
-	if _, body := get("/claims/x"); !strings.HasPrefix(body, "from python") {
-		t.Error(fmt.Sprintf("non-numeric ids go to Python: %q", body))
+	if code, _ := get("/claims/x"); code != 404 {
+		t.Errorf("non-numeric ids are 404: %d", code)
 	}
 }

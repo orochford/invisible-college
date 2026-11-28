@@ -163,7 +163,7 @@ class RAG:
         from urllib.parse import unquote, urlparse
 
         from .importer import SUPPORTED
-        from .upload import safe_name, unique_path
+        from .filenames import safe_name, unique_path
         suffix = Path(unquote(urlparse(url).path)).suffix.lower()
         headers = {"User-Agent": "dixie-flatline/0.1 (personal research tool)"}
         async with httpx.AsyncClient(timeout=60, follow_redirects=True, headers=headers) as c:

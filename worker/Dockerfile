@@ -1,5 +1,5 @@
-# Dixie worker: the Python-only work (local embeddings and reranking now; document parsing, OCR, transcription,
-# families and sky checks as they move off the main app). Build from the repo root:
+# Dixie worker and job runners: the Python-only work (local embeddings and reranking, PDF pages, the agents' tools,
+# imports with OCR and transcription, families, sky checks and the other jobs). Build from the repo root:
 #   docker compose build worker
 FROM python:3.12.3-slim
 
@@ -17,7 +17,6 @@ COPY dixie ./dixie
 COPY migrations ./migrations
 COPY profiles ./profiles
 COPY integrations ./integrations
-COPY webassets ./webassets
 RUN pip install --no-deps -e .
 
 # Runs as the host user (compose sets user:), with HOME set to the host home so ~/.cache/dixie and the

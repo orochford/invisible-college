@@ -59,7 +59,7 @@ func homeFixture(t *testing.T) (*Server, *pgxpool.Pool, func(path string) (int, 
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	s := New(pool, "Test College", nil, "test", "")
+	s := New(pool, "Test College", "test", "")
 	s.Handle("/", http.HandlerFunc(s.dashboard)) // no proxy here, so "/" as a prefix is harmless
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)

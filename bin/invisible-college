@@ -1,4 +1,0 @@
-#!/bin/sh
-# Invisible College: Dixie's UAP research profile. Extra arguments pass through, so
-# `invisible-college sightings --stats decade` runs a headless job as this profile.
-exec "$(dirname "$(readlink -f "$0")")/../.venv/bin/dixie" --profile invisible-college "$@"

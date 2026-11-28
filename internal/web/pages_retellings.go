@@ -414,7 +414,7 @@ func (s *Server) rtShell(w http.ResponseWriter, r *http.Request, title, body str
 
 func (s *Server) rtIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()
@@ -449,12 +449,12 @@ func (s *Server) rtIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) rtOne(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/retellings/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || !reDigits.MatchString(rest) {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	eid, err := strconv.ParseInt(rest, 10, 32)
 	if err != nil {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	data, err := s.rtIncident(r.Context(), eid)

@@ -97,36 +97,3 @@ async def test_threads_lineage_citations(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-async def test_claims_pages(dsn, monkeypatch, tmp_path):
-    import dixie.llm as llm
-    from dixie.webui import WebUI
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        w = await _world(db)
-
-        async def fake(ref, messages, **kw):
-            return json.dumps({"same": [1]})
-        monkeypatch.setattr(llm, "complete", fake)
-        await cl.build_threads(repo)
-        tid, _ = await cl.resolve(repo, w["a"])
-        web = WebUI(dsn, "tok", port=8817)
-        web.start()
-        try:
-            async with httpx.AsyncClient(base_url="http://127.0.0.1:8817", timeout=30) as h:
-                t = {"t": "tok"}
-                assert (await h.get("/claims")).status_code == 403
-                assert (await h.get(f"/claims/{tid}")).status_code == 403
-                index = await h.get("/claims", params=t)
-                assert index.status_code == 200 and f"/claims/{tid}?t=tok" in index.text
-                found = await h.get("/claims", params={**t, "q": "flood"})
-                assert f"/claims/{tid}?t=tok" in found.text
-                page = await h.get(f"/claims/{tid}", params=t)
-                assert page.status_code == 200 and "Who cites whom" in page.text and "1953" in page.text
-                assert f'/doc/{w["jessup"]}?t=tok' in page.text
-                assert (await h.get(f"/claims/e/{w['a']}", params=t)).status_code == 200
-                assert (await h.get("/claims/999999", params=t)).status_code == 404
-                assert "/claims?t=tok" in (await h.get("/", params=t)).text
-        finally:
-            web.stop()
-    finally:
-        await db.close()

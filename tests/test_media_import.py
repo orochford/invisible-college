@@ -213,16 +213,6 @@ async def test_url_to_file_detection(monkeypatch, tmp_path):
     assert got and got.read_bytes() == pdf and got.suffix == ".pdf"
 
 
-def test_chat_parsing_matches_cli():
-    from dixie.cli import ArgError, parse_chat
-    a = parse_chat("import", "'~/drop dir' --collection 'UAP 2026' --graph #primary")
-    assert a.path == "~/drop dir" and a.collection == "UAP 2026" and a.graph and a.tag == ["primary"]
-    r = parse_chat("research", "Tic Tac encounter --depth quick --library-only #uap-2026")
-    assert r.topic == "Tic Tac encounter" and r.depth == "quick" and r.library_only and r.tag == ["uap-2026"]
-    with pytest.raises(ArgError):
-        parse_chat("research", "--depth nope topic")
-
-
 def test_rank_urls_prefers_primary_and_caps_domains():
     from dixie.research import parse_search, rank_urls
     text = ("1. Blog\n   https://blog.example.com/a\n   s\n2. AARO\n   https://www.aaro.mil/report\n   s\n"
@@ -280,36 +270,6 @@ async def test_research_pipeline_offline(dsn, monkeypatch, tmp_path):
         assert report_doc[0].kind == "report"
     finally:
         await db.close()
-
-
-async def test_chat_import_command_runs_in_app(dsn, monkeypatch, tmp_path):
-    from dixie.app import DixieApp
-    from dixie.widgets.chat import ChatBubble
-    fake_embedder(monkeypatch)
-    drop = tmp_path / "drop"
-    drop.mkdir()
-    (drop / "a.txt").write_text("The 2021 ODNI preliminary assessment covered 144 reports.")
-    app = DixieApp(dsn=dsn)
-    async with app.run_test(size=(160, 50)) as pilot:
-        await pilot.pause()
-        app.workspace = tmp_path / "ws"
-        app.rag.workspace = app.workspace
-        box = app.query_one("#chat-input")
-        box.focus()
-        await pilot.press(*f"/import {drop} --collection Test", "enter")
-        for _ in range(60):
-            await pilot.pause(0.1)
-            if await app.repo.list_documents():
-                break
-        await pilot.pause(1.2)
-        docs = await app.repo.list_documents()
-        assert docs and docs[0].collection_name == "Test"
-        texts = [b._text for b in app.query(ChatBubble)]
-        assert any("done: 1 imported" in t for t in texts)
-        await pilot.press(*"/research", "enter")
-        await pilot.pause(0.3)
-        texts = [b._text for b in app.query(ChatBubble)]
-        assert any("required" in t and "topic" in t for t in texts)
 
 
 def test_safe_unzip(tmp_path):

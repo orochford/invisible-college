@@ -124,7 +124,7 @@ over the field. A flying saucer, they said.'), (1, 2, '2', 'Saucer again, on pag
 		h(w, r)
 	}))
 	t.Cleanup(wk.Close)
-	s := New(pool, "Test College", nil, "test", wk.URL)
+	s := New(pool, "Test College", "test", wk.URL)
 	s.Profile.Workspace = ws
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)

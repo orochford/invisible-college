@@ -142,14 +142,6 @@ async def test_sightings_extract_query_stats_export(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-def test_sightings_filter_syntax():
-    from dixie.widgets.sightingspane import parse_filters
-    f = parse_filters('country=syria sensor:flir 2020-2024 unresolved c="PURSUE releases" red light')
-    assert f == {"country": "syria", "sensor": "flir", "year_from": 2020, "year_to": 2024, "outcome": "unresolved",
-                 "collection": "PURSUE releases", "text": "red light"}
-    assert parse_filters("1950s")["year_to"] == 1959
-
-
 async def test_reprocess_sighting_replaces_only_its_pages(dsn, monkeypatch, tmp_path):
     """Reprocessing one sighting redoes its page and neighbours, leaves other pages' rows alone, and
     re-reading replaces the page text (keeping the old text) before extracting again."""

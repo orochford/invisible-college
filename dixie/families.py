@@ -163,7 +163,7 @@ def text_tokens(row: dict) -> list[str]:
 
 def feature_tokens(row: dict) -> list[str]:
     """Structured fields as tokens; they get their own, lighter-weighted block of features (FIELD_WEIGHT)."""
-    from .web_trends import duration_bin, duration_seconds, objects_bucket, part_of_day, sensor_families, shape_family
+    from .facets import duration_bin, duration_seconds, objects_bucket, part_of_day, sensor_families, shape_family
     out = []
     tok = lambda prefix, v: prefix + re.sub(r"\W+", "_", v).strip("_")
     sh = shape_family(row.get("shape"))
@@ -350,7 +350,7 @@ def _median(xs: list[float]) -> float:
 
 def mark(res: dict) -> dict:
     """Typicality, outliers and the 'resembles explained reports' flags, plus per-family statistics."""
-    from .web_trends import decade, explanation_family, outcome_norm, source_group, verdict, country_norm
+    from .facets import decade, explanation_family, outcome_norm, source_group, verdict, country_norm
     rows, labels, dist = res["rows"], res["labels"], res["dist"]
     by = defaultdict(list)
     for i, lab in enumerate(labels):
@@ -458,7 +458,7 @@ def explained_neighbors(res: dict) -> dict[int, list[tuple[int, float]]]:
     """For each report flagged 'resembles explained', its NEIGHBORS most similar explained reports in the same
     family (cosine on the feature vectors): {row index: [(row index, similarity)]}."""
     import numpy as np
-    from .web_trends import outcome_norm, verdict
+    from .facets import outcome_norm, verdict
     Z = res["model"]["Z"]
     rows, labels, flags = res["rows"], res["labels"], res["flags"]
     lab = np.array(labels)
@@ -646,7 +646,7 @@ async def save_model(dbname: str, run: int, res: dict, fam_id: dict[int, int]) -
     """What placing a new report needs (the vectorisers, the centres) plus every report's vector, for neighbours."""
     import asyncio
     import joblib
-    from .web_trends import outcome_norm, verdict
+    from .facets import outcome_norm, verdict
     m = dict(res["model"])
     m["family_ids"] = [fam_id[lab] for lab in range(len(m["C"]))]
     m["explained"] = [verdict(outcome_norm(r["outcome"])) == "explained" for r in res["rows"]]
@@ -716,7 +716,7 @@ async def assign_new(repo, progress=None) -> dict:
     """Place reports added since the last build into the existing families (no refit): nearest centre, with the
     same outlier and 'resembles explained' tests the build used, and their explained neighbours."""
     import numpy as np
-    from .web_trends import outcome_norm, verdict
+    from .facets import outcome_norm, verdict
     await ensure_tables(repo)
     got = await load_model(repo)
     if not got:

@@ -40,7 +40,7 @@ func wrFixture(t *testing.T, extra ...string) (*pgxpool.Pool, *Server, func(meth
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	s := New(pool, "Test College", nil, "test", "")
+	s := New(pool, "Test College", "test", "")
 	s.Profile.Workspace = t.TempDir()
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)

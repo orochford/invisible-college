@@ -1,26 +1,33 @@
-"""JSON the Go server's System pages need from the Python side while the agent and tools still live in Python.
+"""The Python tools as the Go server sees them: the worker (dixie/worker_api.py) serves these as JSON.
 
-  GET /api/tools?t=   every registered tool: name, group, description, default approval, source, enabled and
-                      approval overrides, plus the grant presets (read_only, kb_write, ...).
-  GET /api/agent-defaults?t=   the built-in agents (the active profile's [[agents]] and the stock seeds): name,
-                      prompt, tools (presets expanded), model, temperature, use_rag and source (profile | stock).
-  GET /api/mcp-servers?t=      the MCP servers configured in mcp.json: name, transport, approval and enabled only
-                      (never urls, headers, env or tokens).
+  tool_catalog()     every registered tool: name, group, description, default approval, source, parameters,
+                     enabled and approval overrides, plus the grant presets (read_only, kb_write, ...)
+  call_tool(...)     run one tool for the Go agent loop (internal/agent Bridge)
+  agent_defaults()   the built-in agents (the profile's [[agents]] and the stock seeds) for the System pages
+  mcp_servers()      the MCP servers in mcp.json: name, transport, approval and enabled only (never secrets)
 """
 from __future__ import annotations
 
-PAGE = None
+import logging
+
+log = logging.getLogger("dixie.tools")
+
+TOOL_MODULES = ("graph_tools", "osint_tools", "analysis_tools", "news_tools", "collection_tools", "job_tools",
+                "claims", "disputes", "dossier", "timelines")
+
+
+def load_tool_modules() -> None:
+    """Import every module that registers tools (tools.REGISTRY)."""
+    for mod in TOOL_MODULES:
+        try:
+            __import__(f"dixie.{mod}")
+        except Exception:
+            log.exception("tool module %s failed to import; its tools are missing", mod)
 
 
 def tool_catalog(overrides: dict | None = None) -> dict:
     from . import tools as toolkit
-    from .web_chat import web_agent  # noqa: F401  (importing the chat module registers the tool modules it uses)
-    for mod in ("graph_tools", "osint_tools", "analysis_tools", "news_tools", "collection_tools", "job_tools",
-                "claims", "disputes", "dossier", "timelines"):
-        try:
-            __import__(f"dixie.{mod}")
-        except Exception:
-            pass
+    load_tool_modules()
     ov = overrides if overrides is not None else toolkit.OVERRIDES
     out = []
     for name, t in sorted(toolkit.REGISTRY.items()):
@@ -72,9 +79,12 @@ def mcp_servers(config: dict | None = None) -> list[dict]:
 
 async def call_tool(repo, rag, workspace, body: dict) -> dict:
     """Run one registered tool for the Go agent loop (tool bridge). The caller has already asked the user where
-    the tool needs approval and says so in `approved`; tools that check approval themselves get that answer."""
+    the tool needs approval and says so in `approved`; tools that check approval themselves get that answer.
+
+    body: {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
+    default_model?, max_steps?, depth?, kind?}"""
     from . import tools as toolkit
-    tool_catalog()                                   # make sure every tool module is imported (registers tools)
+    load_tool_modules()
     name = str(body.get("name") or "")
     agent_id = body.get("agent_id")
     agents = await repo.list_agents()
@@ -103,53 +113,3 @@ async def call_tool(repo, rag, workspace, body: dict) -> dict:
                               kind=str(body.get("kind") or "chat"))
     ok, output, args = await toolkit.execute(ctx, name, body.get("args") or {})
     return {"ok": ok, "output": output, "args": args}
-
-
-def routes(env) -> list:
-    from starlette.responses import JSONResponse
-    from starlette.routing import Route
-
-    async def tools(request):
-        if not env.authorized(request):
-            return env.denied()
-        repo = await env.repo()
-        return JSONResponse(tool_catalog(await repo.get_tool_settings()))
-
-    async def defaults(request):
-        if not env.authorized(request):
-            return env.denied()
-        profile = env.profile
-        if profile is None:
-            from .profile import load_profile
-            profile = load_profile(None)
-        return JSONResponse({"agents": agent_defaults(profile)})
-
-    async def servers(request):
-        if not env.authorized(request):
-            return env.denied()
-        return JSONResponse({"servers": mcp_servers()})
-
-    async def tool_call(request):
-        """POST /api/tools/call?t= {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
-        default_model?, max_steps?, depth?, kind?}: the Go agent loop's bridge to tools still written in Python.
-        Only from this machine (the Go server), with the token."""
-        if not env.authorized(request):
-            return env.denied()
-        host = request.client.host if request.client else ""
-        if host not in ("127.0.0.1", "::1", "localhost"):
-            return JSONResponse({"error": "the tool bridge only answers on this machine"}, status_code=403)
-        try:
-            body = await request.json()
-        except ValueError:
-            return JSONResponse({"error": "JSON body required"}, status_code=400)
-        if not isinstance(body, dict) or not body.get("name"):
-            return JSONResponse({"error": "want {agent_id, name, args}"}, status_code=400)
-        repo = await env.repo()
-        from .rag import RAG
-        from .config import settings
-        prof = env.profile
-        ws = (prof.workspace_path if prof is not None and prof.workspace else settings.workspace_path)
-        return JSONResponse(await call_tool(repo, RAG(repo, ws), ws, body))
-
-    return [Route("/api/tools", tools), Route("/api/agent-defaults", defaults), Route("/api/mcp-servers", servers),
-            Route("/api/tools/call", tool_call, methods=["POST"])]

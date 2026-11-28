@@ -11,7 +11,8 @@ highlight and annotate passages, discuss them with agents, check that cited sour
 they're claimed to say, and build a graph of the people, organisations, events and claims involved.
 Every link in that graph points back to the passage it came from.
 
-It is one Textual app with eight panes. Everything is stored in Postgres: agents, tasks,
+It is a web app: one Go binary (`dixie serve`) serves every page, and a Python worker runs what needs
+Python (local embeddings and reranking, PDF pages, the agents' tools, imports and the other long jobs). Everything is stored in Postgres: agents, tasks,
 conversation, knowledge base and settings. Any model LiteLLM supports works, from hosted APIs to
 small models running locally. The same code can run as separate, reskinned instances called
 profiles. Two ship with it: INVISIBLE COLLEGE for UAP research, and SCRIPTORIUM for esoteric and
@@ -50,11 +51,20 @@ mystical studies.
 
 ```bash
 cd ~/dixie
-docker-compose up -d                       # Postgres + pgvector, local decider and Phi models
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 cp .env.example .env                       # then set HF_TOKEN (or another provider key)
-.venv/bin/dixie                            # or: .venv/bin/python -m dixie
+docker compose build worker                # the Python image: worker, job runners
+docker compose up -d db worker jobs jobs-heavy   # Postgres + pgvector, the worker (:8770), the job runners
+PATH=$HOME/.local/go-sdk/go/bin:$PATH go build -o bin/dixie-go ./cmd/dixie
+bin/dixie-go -p invisible-college serve    # the web UI on http://127.0.0.1:8766/?t=<token>; --lan for the network
 ```
+
+`dixie serve` prints the link with the first characters of its token; the token is `settings.web_token` in
+the profile's database. The local model containers (`decider`, `phi`, `offline`) start with
+`docker compose up -d decider phi offline` when you want them. Long commands (imports, sightings, events, graph
+work…) run as jobs: `dixie -p invisible-college job import ~/drop -c "UAP 2026"` queues one for the
+`jobs-heavy` runner and follows its output (`dixie job …` in this README means that, with the profile from `-p`
+or `DIXIE_PROFILE`). For development, `.venv/bin/pip install -e ".[dev]"` gives the Python
+package and its tests; `.venv/bin/python -m dixie import …` runs a command in the foreground.
 
 The first boot creates the schema, seeds the agents and model aliases, and creates
 `~/dixie-workspace`. A HuggingFace token is enough for everything by default: chat runs on GLM
@@ -67,13 +77,14 @@ The local model containers expect their GGUF files in `./models/`:
 | `models/minicpm5-2b.gguf` | `openbmb/MiniCPM5-2B-GGUF`, `MiniCPM5-2B-Q4_K_M.gguf` | `jev` and `local` aliases |
 | `models/phi-4-mini.gguf` | `bartowski/microsoft_Phi-4-mini-instruct-GGUF`, `…-Q4_K_M.gguf` | `phi` alias, `admin` agent |
 
-To run a profile instead of the stock instance:
-
-```bash
-.venv/bin/dixie --profile esoteric
-```
+To run a profile instead of the stock instance, pass `-p esoteric` to `dixie serve` and set
+`DIXIE_PROFILE=esoteric` for the containers (`docker compose` reads it from the environment).
 
 ## The screen
+
+> The terminal app (Textual) described in this section, [Slash commands](#slash-commands) and
+> [Keyboard](#keyboard) has been removed. Its panes live on as web pages: Library, Graph, Sightings (Review,
+> Trends, Atlas), News, Chat, and System › Agents, Models, Tools, RAG, Jobs and Usage.
 
 The chat pane sits on the left. Tabs on the right, in order: models, library, tools, graph, sightings, usage, board
 and agents. The app opens on the library. Each has a function key: `F4` models, `F5` library, `F6` tools,
@@ -382,7 +393,7 @@ so the graph stays cleaner as it grows.
 ## Undoing bad merges
 
 Extraction sometimes folds different things into one entity, and a cleanup merge can't be undone by
-another merge. `invisible-college graph-audit` (the `graph_audit` tool for agents) lists suspect
+another merge. `dixie job graph-audit` (the `graph_audit` tool for agents) lists suspect
 entities, the most-linked first:
 - **People whose names clash:** two surnames ("Bob White" holding James Lacatski and Jim Lovell), or one
   surname with different first names ("Neil Armstrong" holding Mary Lou Armstrong). Different spellings
@@ -400,8 +411,8 @@ rest stays put and is counted, so nothing is reassigned on a guess. It asks for 
 To fix the worst ones in bulk:
 
 ```bash
-invisible-college graph-audit --fix top --limit 15     # or --fix 28,5,4; writes a plan, changes nothing
-invisible-college graph-audit --apply-plan ~/dixie-workspace/graph/fix-plan-<time>.json
+dixie job graph-audit --fix top --limit 15     # or --fix 28,5,4; writes a plan, changes nothing
+dixie job graph-audit --apply-plan ~/dixie-workspace/graph/fix-plan-<time>.json
 ```
 
 `--fix` asks GLM-5.3-Flash (`small`; the full GLM-5.3 thinks until it runs out of tokens on this task) to sort each entity's names into three groups:
@@ -430,8 +441,8 @@ nothing new is created. Use `--sample` first and read the answers.
 ### Communities and brokers
 
 ```bash
-invisible-college graph-communities              # the latest run (computes one if there is none)
-invisible-college graph-communities --rebuild    # a new run; --types person,org,program,event,document
+dixie job graph-communities              # the latest run (computes one if there is none)
+dixie job graph-communities --rebuild    # a new run; --types person,org,program,event,document
 ```
 
 People, organisations and programmes (by default) become an analysis graph, with each tie weighted by the
@@ -451,7 +462,7 @@ behind it. The latest three runs are kept (tables `graph_community_runs`, `graph
 newest 14. The app takes one by itself once a day while it runs (`backup_schedule` setting, on by default). To
 take them when the app is closed, add a cron line yourself, e.g.:
 
-    15 3 * * * cd ~/dixie && .venv/bin/dixie -p invisible-college backup >> ~/dixie-workspace/graph/backups/backup.log 2>&1
+    15 3 * * * cd ~/dixie && bin/dixie-go -p invisible-college job backup >> ~/dixie-workspace/graph/backups/backup.log 2>&1
 
 `dixie backup --list` lists them, together with the ones taken before every cleanup, fix and reassign.
 `dixie backup --restore FILE --yes` puts a backup back in one transaction. The current graph is saved first,
@@ -462,7 +473,7 @@ watch terms keep their entity, and news links are rebuilt.
 Who was where, and when: a timeline of a person, organisation or programme, built from its links.
 
 ```bash
-invisible-college timeline "Hynek" --with "Vallee,Project Blue Book"
+dixie job timeline "Hynek" --with "Vallee,Project Blue Book"
 ```
 
 Roles (works for, member of, leads, affiliated with, founded) become spans where the link gives one; cases it
@@ -494,7 +505,7 @@ with their facts and links every mark to its page. Each graph entity page links 
 ### Claim lineage
 
 Where does a claim come from, and who repeats it? The graph holds about 27,000 claims, many of them the same
-assertion worded differently. `invisible-college claims --threads` groups those into claim threads: claims that
+assertion worded differently. `dixie job claims --threads` groups those into claim threads: claims that
 share uncommon words become candidate pairs, and the `small` model confirms which pairs are the same claim (the
 graph itself is not changed; threads live in `claim_threads` / `claim_thread_members`). The first run made 793
 threads from 1,107 confirmed pairs of 2,012 candidates in about two minutes. A few merges are wrong (two different
@@ -524,8 +535,8 @@ Many documents about one incident are often one account, copied or retold: a boo
 copies a memo, two writers quote the same witness statement word for word.
 
 ```bash
-invisible-college retellings                 # compare every incident told in 2+ documents (about 1.5 minutes)
-invisible-college retellings --event 132305  # just one incident
+dixie job retellings                 # compare every incident told in 2+ documents (about 1.5 minutes)
+dixie job retellings --event 132305  # just one incident
 ```
 
 For each incident (events table) told in two or more documents, the page text around each report's quote is compared
@@ -551,14 +562,14 @@ documents repeat each other, and their 561 documents amount to 336 independent a
 the independent accounts, a year-by-year diagram of who repeats whom, and each shared passage side by side with
 links to both pages. Other code can call `retelling.independence(repo, event_ids)` for the counts. Results are
 stored in `retell_edges` and `incident_independence`; they're dropped when the incidents are rebuilt
-(`invisible-college events`), so run `retellings` again after that.
+(`dixie job events`), so run `retellings` again after that.
 
 ### Disputes
 
 ```bash
-invisible-college disputes --rebuild        # find them, measure each side, write checked summaries
-invisible-college disputes [--q WORDS]      # list, most active first
-invisible-college disputes --show ID        # one dispute in full
+dixie job disputes --rebuild        # find them, measure each side, write checked summaries
+dixie job disputes [--q WORDS]      # list, most active first
+dixie job disputes --show ID        # one dispute in full
 ```
 
 A dispute is one of three things:
@@ -648,10 +659,10 @@ import; a PDF's own text layer is kept. Agents have the same as the
 ### Places, sky checks and events
 
 ```bash
-invisible-college geocode              # place names -> coordinates
-invisible-college skycheck             # what was in the sky for each dated, placed sighting
-invisible-college events               # group reports of the same incident
-invisible-college events --show 20 --cross    # the incidents found in the most documents and collections
+dixie job geocode              # place names -> coordinates
+dixie job skycheck             # what was in the sky for each dated, placed sighting
+dixie job events               # group reports of the same incident
+dixie job events --show 20 --cross    # the incidents found in the most documents and collections
 ```
 
 **Geocoding.** Military grid references (MGRS) and coordinates written in the text are converted locally.
@@ -707,7 +718,7 @@ with different dates stays split rather than two incidents being merged. Each ev
 (`match_basis`), how many reports, documents and collections it has, and whether one of them is a
 primary record rather than a book.
 
-`invisible-college events --review` catches what the rules miss. It finds same-day pairs that are close
+`dixie job events --review` catches what the rules miss. It finds same-day pairs that are close
 (within 150 km) or share a distinctive place word ("Rainier"), and GLM decides whether each pair is one
 incident. Confirmed pairs join as "model-confirmed same incident". Every decision is stored against the
 sightings, so rebuilds keep it and no pair is asked about twice.
@@ -730,12 +741,12 @@ near-miss review. The feed remembers every link it has seen, so release ZIPs del
 aren't fetched again.
 
 ```bash
-invisible-college watch                                  # list feeds: last check, next check, what came in
-invisible-college watch check                            # check every enabled feed now
-invisible-college watch check pursue                     # or just one
-invisible-college watch add aaro https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/ -c "AARO imagery" \
+dixie job watch                                  # list feeds: last check, next check, what came in
+dixie job watch check                            # check every enabled feed now
+dixie job watch check pursue                     # or just one
+dixie job watch add aaro https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/ -c "AARO imagery" \
     --every 24 --baseline                                # --baseline: what's there now counts as seen
-invisible-college watch disable pursue · enable · remove
+dixie job watch disable pursue · enable · remove
 ```
 
 In chat it's the same with `/watch`.
@@ -744,7 +755,7 @@ In chat it's the same with `/watch`.
 in the chat when files arrived or a check failed. To check without the app, add a cron line:
 
 ```
-0 * * * *  /home/orochford/.local/bin/invisible-college watch check --due >> ~/dixie-workspace/imports/watch.log 2>&1
+0 * * * *  cd ~/dixie && bin/dixie-go -p invisible-college job watch check --due >> ~/dixie-workspace/imports/watch.log 2>&1
 ```
 
 `--due` only checks feeds whose interval has passed, so running it hourly is cheap. Only one checker runs
@@ -754,8 +765,8 @@ second one skip.
 ### Exporting the library
 
 ```bash
-invisible-college export                 # into ~/dixie-workspace/exports/export-<time>/
-invisible-college export --chat          # also chat history and model usage
+dixie job export                 # into ~/dixie-workspace/exports/export-<time>/
+dixie job export --chat          # also chat history and model usage
 ```
 
 It writes:
@@ -773,8 +784,8 @@ Drop PDFs or EPUBs into `~/dixie/uploads/` (or use `/upload`), import them into 
 processing chain on what's new:
 
 ```bash
-invisible-college import ~/dixie/uploads -c "UFO books" --kind books
-invisible-college process -c "UFO books"     # graph, sightings, places, sky checks, events
+dixie job import ~/dixie/uploads -c "UFO books" --kind books
+dixie job process -c "UFO books"     # graph, sightings, places, sky checks, events
 ```
 
 ### Web UI
@@ -782,13 +793,11 @@ invisible-college process -c "UFO books"     # graph, sightings, places, sky che
 The analysis pages open in your browser, built from the library as it is at that moment.
 
 ```bash
-invisible-college web --lan        # headless, on your home network, until Ctrl-C (tmux it)
+bin/dixie-go -p invisible-college serve --lan   # on your home network; without --lan, this machine only
 ```
 
-In the app, `/web` serves it on this machine only (over SSH: `ssh -L 8766:localhost:8766 <server>`), and
-`/web lan` serves it to your network. Either prints a link with a token. The token is kept between
-restarts, so bookmark the link; `/web newtoken` replaces it, and `/web stop` turns the UI off. It's
-plain HTTP, so use `lan` only on a network you trust.
+Over SSH: `ssh -L 8766:localhost:8766 <server>`. The link carries a token (`settings.web_token`), kept between
+restarts, so bookmark it. It's plain HTTP, so use `--lan` only on a network you trust.
 
 Pages:
 - **Atlas** (`/atlas`): sightings on a world map with a year timeline. Filter by outcome, corroboration
@@ -940,7 +949,7 @@ Pages:
 - **Communities** (`/graph/communities`): the research graph's communities and the entities that bridge them
   (see Communities and brokers). Each entity page also shows its community and role.
 - **Report families** (`/families`): reports grouped by what they describe. Built with
-  `invisible-college families --rebuild` (about two minutes, plus the model naming each family); `families` alone
+  `dixie job families --rebuild` (about two minutes, plus the model naming each family); `families` alone
   lists them.
   - **How:** each summary's words (TF-IDF, 1–2 grams) are reduced to 100 dimensions (truncated SVD). The report's
     shape, part of day, duration, number of objects and sensors are then added as a light one-hot nudge (weight
@@ -962,7 +971,7 @@ Pages:
   - **Stored in** `report_family_runs`, `report_families` and `sighting_family`; a rebuild replaces them.
 - **Resembles explained** (`/resemblance`): unexplained and insufficient-data reports ranked by how much they
   resemble reports a source explained, and the reverse: explained reports that look unlike their stated
-  explanation. A review list; it decides nothing. Built with `invisible-college resemblance --train` (about five
+  explanation. A review list; it decides nothing. Built with `dixie job resemblance --train` (about five
   minutes); `resemblance --score` scores reports added since with the saved model; `resemblance` alone lists the
   counts.
   - **Training data:** every report with an adjudicated outcome and enough description: GEIPAN (A/B with its
@@ -985,7 +994,7 @@ Pages:
   - **Stored in** `resemblance_runs` and `resemblance_scores` (the newest three runs are kept); the fitted model is
     saved in `<workspace>/models/`.
 - **Flaps** (`/flaps`): bursts of reports close in place and time, each tested against the same place's usual
-  rate. Built with `invisible-college flaps --rebuild [--eps-km 50 --eps-days 3]` (a few minutes, plus the model
+  rate. Built with `dixie job flaps --rebuild [--eps-km 50 --eps-days 3]` (a few minutes, plus the model
   naming each flap); `flaps` alone lists them.
   - **Which reports:** those with a full date and a place precise to a town, site, grid square or coordinates
     (about 102,000, 94% of them NUFORC self-reports, so most flaps are American).
@@ -1009,8 +1018,6 @@ Pages:
 - **Chat** (`/chat`): see Web chat below.
 - **Add documents** (`/add`): see below.
 - **News feeds** (`/news`): see below.
-
-`invisible-college atlas --out FILE.html` writes the same page as a file.
 
 #### Add documents (`/add`)
 
@@ -1065,7 +1072,7 @@ starts another. A turn in either place is saved as it happens and shows up in th
 - Messages are rendered as a safe subset of Markdown (paragraphs, lists, tables, code, links). HTML in model
   output is shown as text.
 - Security: same token as every page. Posts must be JSON from the page's own address, so another site can't
-  post into your chat. With `/web lan` anyone on your network who has the link can use the agent and its
+  post into your chat. With `serve --lan` anyone on your network who has the link can use the agent and its
   tools, approvals included, so share the link only with people you'd let type in your terminal.
 
 ### GEIPAN
@@ -1080,18 +1087,18 @@ Its site doesn't accept automated downloads. Instead, download the "All cases" C
 on cnes-geipan.fr in a browser, put it in `uploads/`, then:
 
 ```bash
-invisible-college geipan ~/dixie/uploads/cases.csv           # preview: how the columns were read
-invisible-college geipan ~/dixie/uploads/cases.csv --apply   # import
+dixie job geipan ~/dixie/uploads/cases.csv           # preview: how the columns were read
+dixie job geipan ~/dixie/uploads/cases.csv --apply   # import
 ```
 
 Each case becomes a document in the GEIPAN collection and one sightings row, read straight from the file
 with no model. GEIPAN's grade goes in `source_class`; the outcome is A/B resolved, C insufficient data,
 D unresolved. Re-importing the file updates the cases rather than duplicating them.
-`invisible-college catalog geipan FILE.csv [--dry-run]` does the same as `geipan FILE.csv [--apply]`.
+`dixie job catalog geipan FILE.csv [--dry-run]` does the same as `geipan FILE.csv [--apply]`.
 
 ### Project Blue Book index
 
-`invisible-college catalog bluebook [--dry-run]` imports an index of the Air Force's Blue Book case files
+`dixie job catalog bluebook [--dry-run]` imports an index of the Air Force's Blue Book case files
 (1947–69) from the Internet Archive item `bluebook` ("Project Blue Book, 10,000+ case files", US Air Force
 records, public-domain mark). It reads the table of contents of the item's four zips (1940s, 1950s, 1960s,
 19XXs) with a few ranged requests, without downloading the 22 GB of PDFs, and saves the lists under
@@ -1161,7 +1168,7 @@ Re-running replaces the earlier import. After importing, run `geocode -c "Projec
 
 ### NUFORC reports
 
-    invisible-college catalog nuforc [FOLDER] [--dry-run] [--no-embed]
+    dixie job catalog nuforc [FOLDER] [--dry-run] [--no-embed]
 
 Imports the National UFO Reporting Center's public reports (1925–2023, about 96,400, 91% from the US) as
 cleaned for TidyTuesday 2023-06-20 ("UFO Sightings Redux": `ufo_sightings.csv` and `places.csv` from
@@ -1180,7 +1187,7 @@ github.com/rfordatascience/tidytuesday). It fills the decades after 1970 that th
 
 ### Reference counts
 
-    invisible-college refcounts [--list]
+    dixie job refcounts [--list]
 
 Official and survey report totals as reference points: counts, not report rows. Each figure is in
 `dixie/data/reference_counts.json` with the URL it was read from, its period, and the date it was read, so it can
@@ -1204,10 +1211,10 @@ be reviewed in git. The command loads them into the `reference_counts` table, re
 One cited document per incident, gathering everything the library holds on it:
 
 ```bash
-invisible-college dossier "Socorro 1964"      # words: lists the matching incidents and graph entities to pick from
-invisible-college dossier e:132305            # an incident (events table); e:1,2,3 combines several
-invisible-college dossier s:4281              # the incident a sighting belongs to
-invisible-college dossier entity:84209        # a graph event entity: the reports on the pages that cite it
+dixie job dossier "Socorro 1964"      # words: lists the matching incidents and graph entities to pick from
+dixie job dossier e:132305            # an incident (events table); e:1,2,3 combines several
+dixie job dossier s:4281              # the incident a sighting belongs to
+dixie job dossier entity:84209        # a graph event entity: the reports on the pages that cite it
 ```
 
 Also at `/dossier` in the web UI (pick, build, read; a "Dossier on this incident" link sits on every atlas
@@ -1296,9 +1303,9 @@ At most 5 items are processed per refresh and the rest wait for the next one; ea
 `/news` page show "→ N sighting(s) extracted", and they appear on the atlas and Trends like any collection.
 
 ```bash
-invisible-college news sightings --backfill     # every relevant item not processed yet
-invisible-college news sightings 412 --redo     # one item again
-invisible-college news sightings off            # stop doing it after refreshes (on to resume)
+dixie job news sightings --backfill     # every relevant item not processed yet
+dixie job news sightings 412 --redo     # one item again
+dixie job news sightings off            # stop doing it after refreshes (on to resume)
 ```
 
 This is separate from `watch` (Feeds, above), which watches a release page for new files to download.
@@ -1677,18 +1684,15 @@ A profile is a reskinned, isolated instance running on the same code. Each profi
 API keys and plugins in `~/.config/dixie/` are shared by every profile.
 
 ```bash
-.venv/bin/dixie --list-profiles
-.venv/bin/dixie --profile esoteric
-.venv/bin/dixie --new-profile alchemy              # copy esoteric into ~/.config/dixie/profiles/alchemy
-.venv/bin/dixie --new-profile redteam --from esoteric
+cp -r profiles/esoteric ~/.config/dixie/profiles/alchemy   # then set database = "dixie_alchemy" in its profile.toml
+bin/dixie-go -p alchemy serve
 ```
 
 Profiles are found in `~/.config/dixie/profiles/<name>/` first, then in `profiles/<name>/` in this
 repo. A profile's database is created on first launch.
 
-**INVISIBLE COLLEGE, the UAP research profile.** Run it with `invisible-college` (the launcher
-`bin/invisible-college`, linked into `~/.local/bin`; it is the same as `dixie --profile invisible-college`, and
-extra arguments pass through, e.g. `invisible-college sightings --stats decade`).
+**INVISIBLE COLLEGE, the UAP research profile.** Run it with `dixie -p invisible-college serve`; its commands
+run as jobs, e.g. `dixie -p invisible-college job sightings --stats decade`.
 It uses the database `dixie` and the workspace `~/dixie-workspace`, which hold
 the PURSUE releases, AARO imagery, the UFO book shelf, the graph and the sightings table. Dixie itself
 is the OSINT workbench, on `dixie_osint` and `~/dixie-osint-workspace` (set in `.env`). Its tabs come in research order: F2 Library, F3 Sightings, F4 Graph, F5 Usage and F6
@@ -1918,8 +1922,15 @@ with the latter winning, and API keys come from `~/.config/dixie/secrets.env`.
 
 ```
 dixie/
-  __main__.py      CLI: --profile, --list-profiles, --new-profile, --colors
-  app.py           Textual app: layout, keys, shared state, approval gate, cross-pane messages
+cmd/dixie/         the Go binary: serve (web UI, scheduler, Go jobs), migrate, job
+internal/          Go packages: web (every page and route), agent (agent loop, tool bridge), llm, rag, jobs, news
+webassets/         page templates, CSS and scripts the Go server embeds
+dixie/
+  __main__.py      `python -m dixie <command>`: the headless commands (cli.py) in the foreground
+  cli.py           the headless commands, run as jobs of kind cli by jobs_runner.py
+  worker_api.py    the worker: embeddings, reranking, PDF pages, family neighbours, the tool bridge
+  tool_bridge.py   the tool catalog and tool calls the Go agent loop uses (through the worker)
+  jobs_runner.py   runs queued Python jobs (feeds, news scoring, imports and other commands)
   profile.py       profile loading, plugin loader, per-profile database creation
   config.py        settings and .env / secrets loading
   db.py            asyncpg pool, schema (pgvector), embedding-dimension check
@@ -1940,9 +1951,6 @@ dixie/
   secrets.py       the 0600 key store
   usage.py         token, latency and cost records for every model call
   hf.py            HuggingFace Hub search
-  widgets/         chat, kanban, agents, modelpicker, knowledge (library), reader, graphpane, toolspane,
-                   usagepane, forms (modals: approval, OAuth, pickers)
-  dixie.tcss       stylesheet
 profiles/esoteric/ SCRIPTORIUM profile, theme and gematria plugin
 integrations/      shipped integration templates (Bright Data)
 tests/             offline tool and loop tests, plus app tests on throwaway databases

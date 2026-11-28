@@ -125,7 +125,7 @@ func chScript(msgs []map[string]any) chReply {
 	return chReply{text: []string{"Answer to ", chSlice(content, 0, 40)}}
 }
 
-// ---- a fake tool bridge (the Python web UI's /api/tools)
+// ---- a fake tool bridge (the worker's /tools and /tools/call)
 
 const chCatalog = `{"tools": [
  {"name": "read_document", "group": "library", "description": "Read a document.", "approval_default": false,
@@ -151,15 +151,15 @@ type chFakeBridge struct {
 func newChFakeBridge(t *testing.T) *chFakeBridge {
 	f := &chFakeBridge{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("t") != "tok" {
+		if r.Header.Get("X-Dixie-Web-Token") != "tok" || r.URL.RawQuery != "" {
 			http.Error(w, `{"error":"denied"}`, 403)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/tools":
+		case "/tools":
 			io.WriteString(w, chCatalog)
-		case "/api/tools/call":
+		case "/tools/call":
 			var body agent.CallRequest
 			json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
@@ -168,7 +168,7 @@ func newChFakeBridge(t *testing.T) *chFakeBridge {
 			json.NewEncoder(w).Encode(agent.Output{OK: true, Output: "Result of " + body.Name + "\nsecond line", Args: body.Args})
 		default:
 			w.WriteHeader(404)
-			io.WriteString(w, `{"error": "python 404"}`)
+			io.WriteString(w, `{"error": "not found"}`)
 		}
 	}))
 	t.Cleanup(f.Close)
@@ -239,8 +239,7 @@ func newChFix(t *testing.T, reply func([]map[string]any) chReply) *chFix {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	up, _ := url.Parse(f.bridge.URL)
-	f.srv = New(pool, "Test College", up, "test", "")
+	f.srv = New(pool, "Test College", "test", f.bridge.URL)
 	f.srv.Profile = ProfileInfo{Conversation: "console", Workspace: t.TempDir()}
 	off := agent.Fallback{}
 	f.srv.SetChat(ChatOptions{DefaultModel: "openai/default", Models: chFakeModels{}, Fallback: &off})
@@ -839,14 +838,17 @@ func TestChatPagesAndJSON(t *testing.T) {
 	if n != 0 {
 		t.Errorf("%d left", n)
 	}
-	// unknown paths and methods go to Python
-	if r := f.do("GET", "/chat/nothing", nil); r.Code != 404 || !strings.Contains(r.Body, "python 404") {
+	// unknown paths are 404, other methods 405 (no Python behind it any more)
+	if r := f.do("GET", "/chat/nothing", nil); r.Code != 404 {
 		t.Errorf("unknown path: %d %s", r.Code, r.Body)
 	}
-	if r := f.do("GET", "/chat/send", nil); !strings.Contains(r.Body, "python 404") {
+	if r := f.do("GET", "/chat/send", nil); r.Code != 404 {
 		t.Errorf("GET send: %d %s", r.Code, r.Body)
 	}
-	if r := f.do("GET", "/doc/1/chatx", nil); !strings.Contains(r.Body, "python 404") {
+	if r := f.do("PUT", "/chat/list", nil); r.Code != 405 {
+		t.Errorf("PUT list: %d %s", r.Code, r.Body)
+	}
+	if r := f.do("GET", "/doc/1/chatx", nil); r.Code != 404 {
 		t.Errorf("doc path: %d %s", r.Code, r.Body)
 	}
 }

@@ -20,8 +20,6 @@
   dixie catalog bluebook|geipan|nuforc [FILE] [--dry-run] import a case catalogue (Blue Book, GEIPAN CSV, NUFORC)
   dixie refcounts [--list]                                official yearly report totals (AARO, ODNI, Canada…)
   dixie geipan FILE.csv [--apply]                         import GEIPAN's case file (preview without --apply)
-  dixie atlas [--out FILE.html]                           the sightings map and timeline page
-  dixie web [--lan] [--port N]                            serve the analysis web UI until Ctrl-C
   dixie process -c NAME                                   graph, sightings, places, sky checks, events for new docs
   dixie export [--out DIR] [--chat] [--no-dump] [--no-sqlite]   the library as a dump, CSVs and one SQLite file
   dixie watch list | check [NAME…] [--due] [--baseline] | add NAME URL -c COLL [--match RE] [--every H] |
@@ -32,7 +30,9 @@
              sightings [ITEM…] [--backfill] [--limit N] [--redo] | sightings on|off
                                                           RSS/Atom reader (the News tab)
 
-Each uses the same database and workspace as the app for the chosen --profile.
+Each uses the same database and workspace as the Go server for the chosen --profile. From the Go binary they
+run as queued jobs (`dixie job import …`, kind cli, in the jobs-heavy runner: jobs_runner.run_cli); with the
+Python package installed, `python -m dixie import …` runs one here and now.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ import sys
 from pathlib import Path
 
 COMMANDS = ("import", "fetch", "research", "books", "graph", "sightings", "graph-clean", "geocode", "skycheck",
-            "events", "geipan", "atlas", "web", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts", "graph-communities", "dossier", "claims", "families", "flaps", "disputes", "timeline", "retellings", "resemblance")
+            "events", "geipan", "watch", "export", "process", "graph-audit", "news", "backup", "catalog", "refcounts", "graph-communities", "dossier", "claims", "families", "flaps", "disputes", "timeline", "retellings", "resemblance")
 
 
 async def _env(profile_name: str | None):
@@ -295,18 +295,6 @@ async def job_graph_clean(repo, rag, ws: Path, a, progress=_say, stop=None):
     return await clean_graph(repo, ws, apply=a.apply, review=not a.no_review, model=a.model, progress=progress)
 
 
-class ArgError(ValueError):
-    pass
-
-
-class _ChatParser(argparse.ArgumentParser):
-    def error(self, message):
-        raise ArgError(f"{message}\n\n{self.format_usage()}")
-
-    def exit(self, status=0, message=None):
-        raise ArgError(message or self.format_help())
-
-
 def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser = cls(prog="dixie", description="Dixie Flatline headless jobs")
     parser.add_argument("--profile", "-p", help="profile (instance), e.g. esoteric")
@@ -542,12 +530,6 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--event", type=int, action="append", help="only this incident (repeatable)")
     p.add_argument("--top", type=int, default=15, help="list this many incidents with the most repeated accounts")
     p.add_argument("--no-citations", action="store_true", help="shared wording only")
-    p = sub.add_parser("web", help="serve the analysis web UI (atlas) until stopped")
-    p.add_argument("--lan", action="store_true", help="listen on every interface, not just this machine")
-    p.add_argument("--port", type=int)
-    p.add_argument("--newtoken", action="store_true", help="replace the link's token")
-    p = sub.add_parser("atlas", help="write the map and timeline page from the current sightings")
-    p.add_argument("--out", help="default: <workspace>/exports/atlas.html")
     for sp in sub.choices.values():   # allow --profile after the subcommand too
         sp.add_argument("--profile", "-p", dest="profile", default=argparse.SUPPRESS)
     return parser
@@ -559,18 +541,6 @@ def _finish(a):
     if a.cmd == "research":
         a.topic = " ".join(a.topic)
     return a
-
-
-def parse_chat(cmd: str, rest: str):
-    """Parse '/import …', '/fetch …' or '/research …' with the same flags as the shell commands.
-    #tags in the text become --tag values."""
-    import shlex
-    words = shlex.split(rest)
-    tags = [w[1:] for w in words if w.startswith("#") and len(w) > 1]
-    words = [w for w in words if not (w.startswith("#") and len(w) > 1)]
-    for t in tags:
-        words += ["--tag", t]
-    return _finish(build_parser(_ChatParser).parse_args([cmd] + words))
 
 
 async def job_graph_communities(repo, rag, ws: Path, a, progress=_say, stop=None):
@@ -747,15 +717,6 @@ async def job_geipan(repo, rag, ws: Path, a, progress=_say, stop=None):
     return res
 
 
-async def job_atlas(repo, rag, ws: Path, a, progress=_say, stop=None):
-    from .atlas import build_atlas
-    out = Path(a.out).expanduser() if a.out else ws / "exports" / "atlas.html"
-    res = await build_atlas(repo, out)
-    await progress(f"atlas: {res['sightings']} sightings, {res['placed']} on the map · {res['path']} "
-                   f"({res['bytes'] / 1e6:.1f} MB)")
-    return res
-
-
 async def job_watch(repo, rag, ws: Path, a, progress=_say, stop=None):
     from . import feeds
     await feeds.ensure_tables(repo)
@@ -899,26 +860,6 @@ async def job_export(repo, rag, ws: Path, a, progress=_say, stop=None):
     await progress(f"export done: {res['path']}" + (f" · dump {res['dump']}" if res.get("dump") else "")
                    + (f" · SQLite {res['sqlite']}" if res.get("sqlite") else ""))
     return res
-
-
-async def job_web(repo, rag, ws: Path, a, progress=_say, stop=None):
-    import os
-    from .profile import load_profile
-    from .webui import DEFAULT_PORT, WebUI, web_token
-    profile = load_profile(a.profile)
-    server = WebUI(repo.db.dsn, await web_token(repo, a.newtoken), host="0.0.0.0" if a.lan else "127.0.0.1",
-                   port=a.port or int(os.environ.get("DIXIE_WEB_PORT", DEFAULT_PORT)), title=profile.title.title(),
-                   profile=profile)
-    server.start()
-    await progress(f"web UI on: {server.url()}\n(Ctrl-C to stop)")
-    try:
-        while server.running:
-            await asyncio.sleep(1)
-    except (KeyboardInterrupt, asyncio.CancelledError):
-        pass
-    finally:
-        server.stop()
-    return 0
 
 
 async def job_dossier(repo, rag, ws: Path, a, progress=_say, stop=None):
@@ -1167,8 +1108,8 @@ async def job_retellings(repo, rag, ws: Path, a, progress=_say, stop=None):
 
 JOBS = {"import": job_import, "fetch": job_fetch, "research": job_research, "books": job_books, "graph": job_graph,
         "sightings": job_sightings, "graph-clean": job_graph_clean, "geocode": job_geocode,
-        "skycheck": job_skycheck, "events": job_events, "geipan": job_geipan, "atlas": job_atlas,
-        "web": job_web, "watch": job_watch, "export": job_export,
+        "skycheck": job_skycheck, "events": job_events, "geipan": job_geipan,
+        "watch": job_watch, "export": job_export,
         "process": job_process, "graph-audit": job_graph_audit, "graph-communities": job_graph_communities, "news": job_news,
         "backup": job_backup, "families": job_families, "resemblance": job_resemblance, "flaps": job_flaps, "dossier": job_dossier, "timeline": job_timeline, "catalog": job_catalog,
         "refcounts": job_refcounts, "claims": job_claims, "disputes": job_disputes, "retellings": job_retellings}

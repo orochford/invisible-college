@@ -33,7 +33,7 @@ func TestSystemPages(t *testing.T) {
 	pool.Exec(ctx, "INSERT INTO agents(name, system_prompt, tools) VALUES('curator', 'Be careful.', '{search_knowledge}')")
 	pool.Exec(ctx, "INSERT INTO collections(name, slug) VALUES('UFO books', 'ufo-books')")
 	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/tools" {
+		if r.URL.Path == "/tools" {
 			w.Write([]byte(`{"tools":[{"name":"search_knowledge","group":"library","description":"search","source":"built-in","approval_default":false,"enabled":true,"approval":null},
 			{"name":"run_shell","group":"other","description":"shell","source":"built-in","approval_default":true,"enabled":true,"approval":null}],
 			"presets":{"read_only":["search_knowledge"]}}`))
@@ -42,8 +42,7 @@ func TestSystemPages(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer py.Close()
-	up, _ := url.Parse(py.URL)
-	s := New(pool, "Test", up, "test", "http://127.0.0.1:9")
+	s := New(pool, "Test", "test", py.URL)
 	s.Profile = ProfileInfo{Conversation: "college", DefaultAgent: "curator", EmbeddingModel: "fastembed/BAAI/bge-m3", EmbeddingDim: 1024}
 	ts := httptest.NewServer(s)
 	defer ts.Close()
@@ -157,20 +156,20 @@ func TestAgentPages(t *testing.T) {
 		('curator', 'Keep the record straight. Cite everything.', 0.4, '{search_knowledge,mcp:intel}'),
 		('helper', 'Help out.', 0.7, '{search_knowledge}')`)
 	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("t") != "tok" {
+		if r.Header.Get("X-Dixie-Web-Token") != "tok" || r.URL.RawQuery != "" {
 			http.Error(w, "no", 403)
 			return
 		}
 		switch r.URL.Path {
-		case "/api/tools":
+		case "/tools":
 			w.Write([]byte(`{"tools":[{"name":"search_knowledge","group":"library","description":"search","source":"built-in","approval_default":false,"enabled":true,"approval":null},
 			{"name":"run_shell","group":"other","description":"shell","source":"built-in","approval_default":true,"enabled":true,"approval":null}],
 			"presets":{"read_only":["search_knowledge"]}}`))
-		case "/api/agent-defaults":
+		case "/agent-defaults":
 			w.Write([]byte(`{"agents":[{"name":"curator","prompt":"Keep the record straight. Cite everything.","tools":["search_knowledge"],
 			"model":null,"temperature":0.4,"use_rag":true,"source":"profile"},
 			{"name":"researcher","prompt":"Research <carefully>.","tools":["search_knowledge"],"model":"small","temperature":0.3,"use_rag":true,"source":"stock"}]}`))
-		case "/api/mcp-servers":
+		case "/mcp-servers":
 			w.Write([]byte(`{"servers":[{"name":"intel","transport":"http","approval":"ask","enabled":true},
 			{"name":"files","transport":"stdio","approval":"auto","enabled":false}]}`))
 		default:
@@ -178,8 +177,7 @@ func TestAgentPages(t *testing.T) {
 		}
 	}))
 	defer py.Close()
-	up, _ := url.Parse(py.URL)
-	s := New(pool, "Test", up, "test", "http://127.0.0.1:9")
+	s := New(pool, "Test", "test", py.URL)
 	s.Profile = ProfileInfo{Conversation: "college", DefaultAgent: "curator"}
 	ts := httptest.NewServer(s)
 	defer ts.Close()

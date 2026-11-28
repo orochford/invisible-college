@@ -262,25 +262,23 @@ func pyDigits(v string) (int64, bool) {
 	return n, true
 }
 
-// pyPathInt is a Starlette {x:int} path segment ("[0-9]+") that also fits Postgres' integer; ok=false sends the
-// request back to Python (no such route there, or an id asyncpg would refuse with a 500).
+// pyPathInt is a Starlette {x:int} path segment ("[0-9]+") that also fits Postgres' integer; ok=false is a 404
+// (no such route in Python either, or an id asyncpg would have refused with a 500).
 func pyPathInt(seg string) (int64, bool) {
 	n, ok := pyDigits(seg)
 	return n, ok && n <= 1<<31-1
 }
 
-// pyToPython hands a request to the Python web UI, which sets its own headers (so Go's page headers and CSP
-// are dropped first).
-func (s *Server) pyToPython(w http.ResponseWriter, r *http.Request) {
-	if s.proxy == nil {
-		http.NotFound(w, r)
+// notServed answers a request no handler serves under a route Go owns: 405 for a method the route doesn't take,
+// else 404 (what the Python web UI answered for these before it was removed).
+func (s *Server) notServed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Del("Content-Security-Policy")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	for k := range pageHeaders {
-		w.Header().Del(k)
-	}
-	w.Header().Del("Content-Security-Policy")
-	s.proxy.ServeHTTP(w, r)
+	http.NotFound(w, r)
 }
 
 // ---- rows and timestamps as asyncpg + Python give them (news/review and the doc reader use these)

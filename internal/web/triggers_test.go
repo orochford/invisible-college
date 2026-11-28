@@ -138,7 +138,7 @@ func TestTriggersPage(t *testing.T) {
 	ctx := context.Background()
 	pool := triggerDB(t)
 	pool.Exec(ctx, "INSERT INTO settings(key, value) VALUES('web_token', 'tok')")
-	s := New(pool, "Test", nil, "test", "")
+	s := New(pool, "Test", "test", "")
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

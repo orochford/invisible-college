@@ -12,12 +12,14 @@ import (
 	"time"
 )
 
-// Bridge talks to the Python web UI's tool endpoints (dixie/web_api.py): GET /api/tools for the catalog and
-// POST /api/tools/call to run one tool. Both take the web token as ?t=.
+// Bridge talks to the Python worker's tool endpoints (dixie/worker_api.py, dixie/tool_bridge.py): GET /tools for
+// the catalog and POST /tools/call to run one tool. Requests carry X-Dixie-Worker-Token (DIXIE_WORKER_TOKEN) when
+// set; a worker without a token of its own wants the web token instead, sent as X-Dixie-Web-Token.
 type Bridge struct {
-	Base  string // the Python web UI, e.g. http://127.0.0.1:8765
-	Token string
-	HTTP  *http.Client
+	Base        string // the worker, e.g. http://127.0.0.1:8770
+	WorkerToken string // DIXIE_WORKER_TOKEN ("" = none)
+	Token       string // the web token (settings.web_token)
+	HTTP        *http.Client
 	// CallTimeout bounds one tool call (0 = only the context: tools such as deep_research run for minutes).
 	CallTimeout time.Duration
 }
@@ -30,10 +32,19 @@ func (b *Bridge) client() *http.Client {
 }
 
 func (b *Bridge) url(path string) string {
-	return strings.TrimRight(b.Base, "/") + path + "?t=" + url.QueryEscape(b.Token)
+	return strings.TrimRight(b.Base, "/") + path
 }
 
-// Catalog is GET /api/tools.
+func (b *Bridge) auth(req *http.Request) {
+	if b.WorkerToken != "" {
+		req.Header.Set("X-Dixie-Worker-Token", b.WorkerToken)
+	}
+	if b.Token != "" {
+		req.Header.Set("X-Dixie-Web-Token", b.Token)
+	}
+}
+
+// Catalog is GET /tools.
 type Catalog struct {
 	Tools   []Spec              `json:"tools"`
 	Presets map[string][]string `json:"presets"`
@@ -54,10 +65,10 @@ func (e *BridgeError) Error() string {
 }
 
 func (b *Bridge) do(req *http.Request, path string, out any) error {
+	b.auth(req)
 	resp, err := b.client().Do(req)
 	if err != nil {
-		// Never echo the URL: it carries the token.
-		if ue, ok := err.(*url.Error); ok {
+		if ue, ok := err.(*url.Error); ok { // the path is in BridgeError already
 			err = ue.Err
 		}
 		return &BridgeError{Path: path, Msg: err.Error()}
@@ -90,15 +101,15 @@ func (b *Bridge) do(req *http.Request, path string, out any) error {
 func (b *Bridge) Catalog(ctx context.Context) (Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url("/api/tools"), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url("/tools"), nil)
 	if err != nil {
 		return Catalog{}, err
 	}
 	var c Catalog
-	return c, b.do(req, "/api/tools", &c)
+	return c, b.do(req, "/tools", &c)
 }
 
-// CallRequest is the body of POST /api/tools/call.
+// CallRequest is the body of POST /tools/call.
 type CallRequest struct {
 	AgentID      int64           `json:"agent_id"`
 	Name         string          `json:"name"`
@@ -130,13 +141,13 @@ func (b *Bridge) Call(ctx context.Context, body CallRequest) (Output, error) {
 		body.Tools = []string{}
 	}
 	raw, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.url("/api/tools/call"), bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.url("/tools/call"), bytes.NewReader(raw))
 	if err != nil {
 		return Output{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	var out Output
-	if err := b.do(req, "/api/tools/call", &out); err != nil {
+	if err := b.do(req, "/tools/call", &out); err != nil {
 		return Output{}, err
 	}
 	return out, nil
@@ -163,7 +174,7 @@ func (e bridgeExec) Exec(ctx context.Context, c Call) (Output, error) {
 // Executor is the bridge as an Executor, for every tool the catalog lists.
 func (b *Bridge) Executor() Executor { return bridgeExec{b} }
 
-// WebToken reads the web token (settings.web_token) the bridge needs.
+// WebToken reads the web token (settings.web_token): the bridge sends it to a worker without a token of its own.
 func WebToken(ctx context.Context, q Querier) (string, error) {
 	var v string
 	err := q.QueryRow(ctx, "SELECT value FROM settings WHERE key='web_token'").Scan(&v)

@@ -1486,7 +1486,7 @@ func (s *Server) clShell(w http.ResponseWriter, r *http.Request, title, body str
 
 func (s *Server) clIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()
@@ -1541,12 +1541,12 @@ func (s *Server) clShow(w http.ResponseWriter, r *http.Request) {
 		rest, entity = rest[2:], true
 	}
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || !reDigits.MatchString(rest) {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	id, err := strconv.ParseInt(rest, 10, 32)
 	if err != nil {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()

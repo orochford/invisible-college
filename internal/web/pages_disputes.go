@@ -546,7 +546,7 @@ func (s *Server) dpShell(w http.ResponseWriter, r *http.Request, title, body str
 
 func (s *Server) dpIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	qp := r.URL.Query()
@@ -604,12 +604,12 @@ func (s *Server) dpIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dpOne(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/disputes/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || !reDigits.MatchString(rest) {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	id, err := strconv.ParseInt(rest, 10, 32)
 	if err != nil {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()

@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -124,12 +123,7 @@ func TestGraphPages(t *testing.T) {
 		($1, $2, 1, 'bridge', 0.5, 0.25, $3)`, run, hynek,
 		fmt.Sprintf(`[{"to_cid": 2, "via": %d, "via_name": "Project Blue Book", "evidence": {"quote": "consulted", "document_id": %d, "page_idx": 0, "title": "Blue Book memo", "src": "J. Allen Hynek", "rel": "works_for", "dst": "Project Blue Book"}}]`, bb, doc))
 
-	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("python " + r.Method + " " + r.URL.Path))
-	}))
-	defer py.Close()
-	up, _ := url.Parse(py.URL)
-	s := New(pool, "Test", up, "test", "")
+	s := New(pool, "Test", "test", "")
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	get := func(path string) (int, string) {

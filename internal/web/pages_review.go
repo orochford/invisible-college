@@ -2,7 +2,7 @@ package web
 
 // The review queue (/review), ported from dixie/web_review.py: the page and its GET JSON (the queue with its
 // counts, one sighting with its document's pages). The POSTs are in pages_review_act.go (/review/s/<id>/act) and
-// pages_pagefix.go (/doc/<id>/edit|reread|revert/<idx>); other methods go back with pyToPython.
+// pages_pagefix.go (/doc/<id>/edit|reread|revert/<idx>); other methods get 405 (notServed).
 // Template: webassets/review.html.
 
 import (
@@ -29,7 +29,7 @@ const reviewBase = "FROM sightings s JOIN documents d ON d.id = s.document_id LE
 
 func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	t := pyLastQ(r, "t", "")
@@ -53,7 +53,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 // reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts.
 func (s *Server) reviewQueue(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	scope := pyLastQ(r, "scope", "unlocated")
@@ -174,7 +174,7 @@ func (s *Server) reviewOne(w http.ResponseWriter, r *http.Request) {
 	}
 	sid, ok := pyPathInt(rest)
 	if !ok || !newsIsGet(r) {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()

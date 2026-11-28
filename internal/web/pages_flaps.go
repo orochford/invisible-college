@@ -781,7 +781,7 @@ func (s *Server) flapShell(w http.ResponseWriter, r *http.Request, title, body s
 
 func (s *Server) flapIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	run, flaps, err := s.flapLatest(r.Context())
@@ -809,7 +809,7 @@ func (s *Server) flapIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) flapOne(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/flaps/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || rest == "" || strings.Contains(rest, "/") {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	fid, err := strconv.ParseInt(strings.TrimSpace(rest), 10, 32)

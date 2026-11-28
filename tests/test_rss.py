@@ -103,37 +103,6 @@ async def test_rss_cycle(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-async def test_news_tab(dsn, monkeypatch):
-    from dixie import news_intel, rss
-    monkeypatch.setattr(news_intel, "score_items", _no_score)
-    from dixie.app import DixieApp
-    from dixie.widgets.newspane import NewsPane
-
-    async def fake_get(url, etag=None, modified=None):
-        return _resp(url, RSS, headers={"etag": "e1"})
-    monkeypatch.setattr(rss, "_get", fake_get)
-    app = DixieApp(dsn=dsn)
-    async with app.run_test(size=(160, 48)) as pilot:
-        await pilot.pause()
-        await rss.subscribe(app.repo, "https://ex.org/feed.xml", "UAP")
-        app.action_show_tab("news")
-        await pilot.pause(0.5)
-        pane = app.query_one(NewsPane)
-        await pane.reload()
-        await pilot.pause()
-        assert pane.view == ("relevant",) and len(pane.items) == 2      # unscored items stay visible
-        pane.query_one("#news-items").focus()
-        await pilot.press("enter")                     # open: marks read, shows the text
-        await pilot.pause(0.3)
-        assert pane.current and "First para." in rss.item_text(pane.current)
-        assert pane.current["read"]
-        await pilot.press("s")
-        await pilot.pause(0.3)
-        assert (await rss.list_items(app.repo, starred=True))
-        await pilot.press("u")
-        await pilot.pause(0.3)
-
-
 IMAGE_FEED = b"""<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"
  xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>T</title>
 <item><title>thumb</title><guid>t1</guid><media:thumbnail url="https://img.test/thumb.jpg" width="150"/>

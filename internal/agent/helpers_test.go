@@ -134,15 +134,15 @@ func newBridge(t *testing.T, reply func(CallRequest) Output) *fakeBridge {
 	t.Helper()
 	f := &fakeBridge{reply: reply, token: "tok-123"}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("t") != f.token {
+		if r.Header.Get("X-Dixie-Web-Token") != f.token || r.URL.RawQuery != "" {
 			http.Error(w, `{"error":"denied"}`, 403)
 			return
 		}
 		switch r.URL.Path {
-		case "/api/tools":
+		case "/tools":
 			w.Header().Set("Content-Type", "application/json")
 			io.WriteString(w, testCatalog)
-		case "/api/tools/call":
+		case "/tools/call":
 			var body CallRequest
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				http.Error(w, `{"error":"JSON body required"}`, 400)

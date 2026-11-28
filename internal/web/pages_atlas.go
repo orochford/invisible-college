@@ -560,7 +560,7 @@ func (s *Server) registerAtlas() {
 
 func (s *Server) atlasRoute(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	hit, err := s.atlasPage(r.Context())

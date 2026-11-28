@@ -128,30 +128,3 @@ async def test_rival_and_verdicts(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-async def test_pages(dsn, monkeypatch, tmp_path):
-    from dixie import disputes as dp
-    from dixie.webui import WebUI
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        await _graph(db)
-        await dp.build(repo, summaries=False)
-        did = (await dp.list_disputes(repo))[0]["id"]
-        w = WebUI(dsn, "tok", port=8794)
-        w.start()
-        try:
-            async with httpx.AsyncClient(base_url="http://127.0.0.1:8794", timeout=30) as h:
-                assert (await h.get("/disputes")).status_code == 403
-                assert (await h.get(f"/disputes/{did}")).status_code == 403
-                assert "/disputes?t=tok" in (await h.get("/", params={"t": "tok"})).text      # listed on the index
-                page = await h.get("/disputes", params={"t": "tok", "q": "balloon", "live": "1"})
-                assert page.status_code == 200 and f"/disputes/{did}?t=tok" in page.text
-                assert "sources per side: 2 vs 1 vs 1" in page.text
-                one = await h.get(f"/disputes/{did}", params={"t": "tok"})
-                assert one.status_code == 200 and "Position 2" in one.text and "Carl Ward" in one.text
-                assert "/claims/e/" in one.text and "/doc/" in one.text and "Timeline" in one.text
-                assert "<script" not in one.text.split('<main>', 1)[1]   # no script in the page body
-                assert (await h.get("/disputes/999999", params={"t": "tok"})).status_code == 404
-        finally:
-            w.stop()
-    finally:
-        await db.close()

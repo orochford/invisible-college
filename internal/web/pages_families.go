@@ -305,16 +305,6 @@ func anPlain(w http.ResponseWriter, code int, msg string) {
 	w.Write([]byte(msg))
 }
 
-// toPython hands a request Go doesn't serve (a POST, a path shape the Python module doesn't route the same way)
-// to the Python web UI.
-func (s *Server) anToPython(w http.ResponseWriter, r *http.Request) {
-	if s.proxy == nil {
-		http.NotFound(w, r)
-		return
-	}
-	s.proxy.ServeHTTP(w, r)
-}
-
 func anServerErr(w http.ResponseWriter, err error) {
 	http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 }
@@ -1303,7 +1293,7 @@ func (s *Server) famShell(w http.ResponseWriter, r *http.Request, title, body st
 
 func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	run, fams, err := s.famFamilies(r.Context())
@@ -1320,7 +1310,7 @@ func (s *Server) famSub(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(rest, "/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || rest == "" || len(parts) > 2 || parts[len(parts)-1] == "" ||
 		(len(parts) == 2 && parts[0] != "list") {
-		s.anToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	ctx := r.Context()

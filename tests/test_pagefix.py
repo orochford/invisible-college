@@ -1,7 +1,6 @@
-"""Fixing things in the browser: page text edit / re-read / revert, and the sightings review queue."""
+"""Page fixes and the sightings review: page text edit / re-read / revert (pagefix), review actions (sightings)."""
 import json
 
-import httpx
 import pymupdf
 
 from tests.test_analysis import _setup
@@ -95,68 +94,3 @@ async def test_review_actions(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-async def test_review_web(dsn, monkeypatch, tmp_path):
-    from dixie import pagefix
-    from dixie import pageview as pv
-    from dixie.webui import WebUI
-    monkeypatch.setattr(pv, "CACHE", tmp_path / "cache")
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        pdf = tmp_path / "r.pdf"
-        _pdf(pdf)
-        doc_id, _, _ = await rag.ingest_target(str(pdf))
-        s1, s2, s3 = await _rows(db, doc_id)
-
-        async def fake_vision(opts, prompt, images, max_tokens=None):
-            return "Report of an object over Sandia Base at dusk, seen by two guards"
-        monkeypatch.setattr("dixie.media.vision", fake_vision)
-        w = WebUI(dsn, "tok", port=8793)
-        w.start()
-        try:
-            async with httpx.AsyncClient(base_url="http://127.0.0.1:8793", timeout=30) as h:
-                t = {"t": "tok"}
-                J = {"Content-Type": "application/json"}
-                assert (await h.get("/review")).status_code == 403
-                assert (await h.post(f"/review/s/{s2}/act", json={"action": "ok"})).status_code == 403
-                assert (await h.post(f"/review/s/{s2}/act", params=t, data={"action": "ok"})).status_code == 400
-                page = await h.get("/review", params=t)
-                assert page.status_code == 200 and "Review" in page.text
-                assert "/review?t=tok" in (await h.get("/", params=t)).text
-                q = (await h.get("/review/queue", params=t)).json()
-                assert q["ids"] == [s2, s3] and q["counts"] == {"open": 2}
-                one = (await h.get(f"/review/s/{s2}", params=t)).json()
-                assert one["view"] == "pdf" and len(one["pages"]) == 2 and one["location"] == "Kirtland"
-                r = await h.post(f"/review/s/{s2}/act", params=t, headers=J,
-                                 json={"action": "fix", "fields": {"location": "Kirtland AFB", "page_idx": 1}})
-                assert r.status_code == 200 and r.json()["changed"] == ["location"]
-                r = await h.post(f"/review/s/{s3}/act", params=t, json={"action": "drop"})
-                assert r.json()["sighting"]["review"] == "dropped"
-                assert (await h.post(f"/review/s/{s3}/act", params=t, json={"action": "zap"})).status_code == 400
-                # the page view knows each sighting's review state, and links to its review
-                states = {}
-                for i in (0, 1):
-                    for sg in (await h.get(f"/doc/{doc_id}/text/{i}", params=t)).json()["sightings"]:
-                        states[sg["id"]] = sg["review"]
-                assert states[s2] == "fixed" and states[s1] is None and s3 not in states   # s3 has no page
-                assert f"let START = {s3};" in (await h.get("/review", params={**t, "s": s3})).text
-                assert "let START = 0;" in (await h.get("/review", params={**t, "s": "x"})).text
-                # page text: edit, revert, re-read
-                assert (await h.post(f"/doc/{doc_id}/edit/0", json={"text": "x"})).status_code == 403
-                r = await h.post(f"/doc/{doc_id}/edit/0", params=t, json={"text": "Edited: object over Sandia Base"})
-                assert r.status_code == 200 and r.json()["changed"] and r.json()["sighting_quotes_found"] == 1
-                txt = (await h.get(f"/doc/{doc_id}/text/0", params=t)).json()
-                assert txt["text"].startswith("Edited:") and txt["history"] == 1 and txt["source"].startswith("re-read (hand edit")
-                r = await h.post(f"/doc/{doc_id}/revert/0", params=t, json={})
-                assert r.status_code == 200 and r.json()["undid"] == "hand edit (web)"
-                assert (await h.post(f"/doc/{doc_id}/revert/0", params=t, json={})).status_code == 409
-                r = await h.post(f"/doc/{doc_id}/reread/0", params=t, json={})
-                assert r.status_code == 200 and r.json()["changed"] and r.json()["method"] == "vision OCR"
-                assert (await h.post(f"/doc/{doc_id}/edit/0", params=t, json={"text": "  "})).status_code == 409
-                doc = await h.get(f"/doc/{doc_id}", params=t)
-                assert "Re-read with vision" in doc.text and "Edit text" in doc.text
-                assert "not reviewed" in doc.text and 'q("/review", {s: s.id})' in doc.text
-        finally:
-            w.stop()
-        assert pagefix  # imported for the monkeypatch target's module load
-    finally:
-        await db.close()

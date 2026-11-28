@@ -1,5 +1,5 @@
-// Command dixie is the Go server for Dixie: `serve` runs the web UI (owning ported routes, proxying the rest to
-// the Python web UI), `migrate` brings profile databases up to date, `version` prints the build.
+// Command dixie is the Go server for Dixie: `serve` runs the web UI (Python work goes to the worker),
+// `migrate` brings profile databases up to date, `job` queues a shell command, `version` prints the build.
 package main
 
 import (
@@ -11,7 +11,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -26,7 +25,6 @@ import (
 	"dixie/internal/db"
 	"dixie/internal/jobs"
 	"dixie/internal/news"
-	"dixie/internal/parity"
 	"dixie/internal/profile"
 	"dixie/internal/web"
 	"dixie/migrations"
@@ -38,7 +36,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `dixie %s
 
 usage:
-  dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL] [--no-schedule] [--no-jobs]
+  dixie [--profile NAME] serve [--port 8766] [--lan] [--worker URL] [--no-schedule] [--no-jobs]
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
   dixie version
@@ -131,8 +129,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	port := fs.Int("port", envInt("DIXIE_WEB_PORT", 8766), "port")
 	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
-	py := fs.String("python", envStr("DIXIE_PY_WEB", "http://127.0.0.1:8767"), "Python web UI for routes not yet in Go (\"\" = none)")
-	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL")
+	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL (models, PDF pages, tools)")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
 	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, agent.run) in this process: for previews on a live database")
 	fs.Parse(args)
@@ -159,19 +156,13 @@ func runServe(cfg config.Config, name string, args []string) error {
 	}
 	defer pool.Close()
 
-	var upstream *url.URL
-	if *py != "" {
-		if upstream, err = url.Parse(*py); err != nil {
-			return fmt.Errorf("--python: %w", err)
-		}
-	}
-	srv := web.New(pool, p.WebTitle(), upstream, version, *worker)
+	srv := web.New(pool, p.WebTitle(), version, *worker)
 	srv.Profile = web.ProfileInfo{Conversation: p.Conversation, DefaultAgent: p.DefaultAgent,
 		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim, Workspace: p.Workspace}
 	srv.SetChat(web.ChatOptions{DefaultModel: p.DefaultModel})
 
 	q := jobs.Queue{Pool: pool}
-	// agent.run: a trigger's headless chat turn (tools still run in Python, through the web UI's tool bridge)
+	// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
 	if !*noJobs {
 		go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool), "agent.run": srv.AgentRunJob})
 	}
@@ -192,7 +183,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 		hs.Shutdown(sctx)
 	}()
 	tok := srv.Token(ctx)
-	log.Printf("dixie %s (%s) serving on http://%s/?t=%s… (proxying to %s)", version, p.Name, addr, safePrefix(tok), *py)
+	log.Printf("dixie %s (%s) serving on http://%s/?t=%s… (worker %s)", version, p.Name, addr, safePrefix(tok), *worker)
 	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -237,9 +228,6 @@ func envInt(k string, def int) int {
 // runDebug holds developer checks: `debug parse-feed FILE` prints the items Go parses from a saved feed, as
 // JSON, for comparison with dixie/rss.py (parity tests).
 func runDebug(args []string) error {
-	if len(args) >= 1 && args[0] == "parity" {
-		return runParity(args[1:])
-	}
 	if len(args) == 2 && args[0] == "parse-feed" {
 		data, err := os.ReadFile(args[1])
 		if err != nil {
@@ -283,46 +271,6 @@ func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 		}
 		return map[string]any{"summary": summary, "fetch": res, "process_job": id}, err
 	}
-}
-
-// runParity compares paths between the Python web UI and the Go server:
-//
-//	dixie debug parity [--py URL] [--go URL] PATH...      (exit 1 if any differ)
-func runParity(args []string) error {
-	fs := flag.NewFlagSet("parity", flag.ExitOnError)
-	py := fs.String("py", "http://127.0.0.1:8767", "Python web UI")
-	gs := fs.String("go", "http://127.0.0.1:8766", "Go server")
-	prof := fs.String("profile", os.Getenv("DIXIE_PROFILE"), "profile (for the token's database)")
-	fs.Parse(args)
-	cfg := config.Load()
-	p, err := profile.Load(cfg, *prof)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, p.DSN(cfg))
-	if err != nil {
-		return err
-	}
-	var tok string
-	conn.QueryRow(ctx, "SELECT value FROM settings WHERE key='web_token'").Scan(&tok)
-	conn.Close(ctx)
-	bad := 0
-	for _, path := range fs.Args() {
-		r := parity.Compare(ctx, *py, *gs, path, tok)
-		mark := "same"
-		if !r.OK {
-			mark, bad = "DIFFERENT", bad+1
-		}
-		fmt.Printf("%-10s %-5s %s (python %d, go %d)\n", mark, r.Kind, path, r.PyStatus, r.GoStatus)
-		if r.Detail != "" {
-			fmt.Println("   " + strings.ReplaceAll(r.Detail, "\n", "\n   "))
-		}
-	}
-	if bad > 0 {
-		return fmt.Errorf("%d of %d paths differ", bad, len(fs.Args()))
-	}
-	return nil
 }
 
 // runJob queues one of the shell commands (the Python CLI's import, sightings, events, ...) as a job of kind

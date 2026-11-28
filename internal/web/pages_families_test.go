@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -17,7 +16,7 @@ import (
 )
 
 // anTestServer is a Go server over a throwaway database (migrations applied, token "tok", one collection,
-// document and three sightings), with a stand-in Python UI that answers "from python" to anything proxied.
+// document and three sightings).
 func anTestServer(t *testing.T) (*pgxpool.Pool, *Server, func(path string) (int, string)) {
 	t.Helper()
 	ctx := context.Background()
@@ -44,12 +43,7 @@ func anTestServer(t *testing.T) (*pgxpool.Pool, *Server, func(path string) (int,
 			t.Fatal(q, err)
 		}
 	}
-	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("from python " + r.Method + " " + r.URL.Path))
-	}))
-	t.Cleanup(py.Close)
-	up, _ := url.Parse(py.URL)
-	s := New(pool, "Test", up, "test", "")
+	s := New(pool, "Test", "test", "")
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)
 	get := func(path string) (int, string) {
@@ -133,7 +127,7 @@ func TestFamiliesPages(t *testing.T) {
 			t.Errorf("%s: %d %q", path, code, body)
 		}
 	}
-	if _, body := get("/families/1/more"); !strings.HasPrefix(body, "from python") {
-		t.Errorf("unrouted shapes go to Python: %q", body)
+	if code, _ := get("/families/1/more"); code != 404 {
+		t.Errorf("unrouted shapes are 404: %d", code)
 	}
 }

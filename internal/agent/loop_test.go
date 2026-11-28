@@ -497,7 +497,7 @@ func TestBridgeFailureIsAToolError(t *testing.T) {
 	}
 	for _, e := range evs {
 		if r, ok := e.(ToolResult); ok {
-			if r.OK || !strings.HasPrefix(r.Output, "Error: tool bridge /api/tools/call: ") || strings.Contains(r.Output, b.token) {
+			if r.OK || !strings.HasPrefix(r.Output, "Error: tool bridge /tools/call: ") || strings.Contains(r.Output, b.token) {
 				t.Errorf("result %+v", r)
 			}
 		}

@@ -12,8 +12,8 @@ package web
 // Cached pages are served by Go directly, so they are byte-identical with what Python serves.
 //
 // Files are served only when they are recorded in the document's metadata (original_path, frames), exist, and
-// resolve (symlinks followed) inside one of the allowed roots (readerRoots). Everything else under /doc/ that
-// is not ported goes back to Python. The writes (page edits, annotations) are in pages_pagefix.go and
+// resolve (symlinks followed) inside one of the allowed roots (readerRoots). Everything else under /doc/ is
+// 404 (405 for another method). The writes (page edits, annotations) are in pages_pagefix.go and
 // pages_annotations.go; the chat and notes in pages_chat.go.
 
 import (
@@ -51,19 +51,19 @@ var (
 	rdDPI = []int{96, 144, 200, 300}
 )
 
-// readerRoute dispatches /doc/<id>[/...]; anything not ported (and every non-GET) is handed to Python.
+// readerRoute dispatches /doc/<id>[/...]; anything else is 404, or 405 for another method.
 func (s *Server) readerRoute(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/doc/"), "/")
 	if s.readerWrite(w, r, parts) {
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	id, ok := pyPathInt(parts[0])
 	if !ok {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	arg := func() (int64, bool) {
@@ -111,7 +111,7 @@ func (s *Server) readerRoute(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.pyToPython(w, r)
+	s.notServed(w, r)
 }
 
 // readerWrite serves the reader's writes: page edits (pages_pagefix.go) and annotations
@@ -1226,7 +1226,7 @@ func (s *Server) atlasSky(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/atlas/sky/")
 	sid, ok := pyPathInt(rest)
 	if !ok || r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 		return
 	}
 	var v *string

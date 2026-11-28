@@ -88,29 +88,3 @@ async def test_timeline_facts_and_warnings(dsn, monkeypatch, tmp_path):
         await db.close()
 
 
-async def test_timeline_page(dsn, monkeypatch, tmp_path):
-    from dixie.webui import WebUI
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        hy, bb, soc, book = await _graph(db)
-        tl._cache.clear()
-        w = WebUI(dsn, "tok", port=8823)
-        w.start()
-        try:
-            async with httpx.AsyncClient(base_url="http://127.0.0.1:8823", timeout=30) as h:
-                assert (await h.get("/timelines", params={"e": hy})).status_code == 403
-                page = await h.get("/timelines", params=[("t", "tok"), ("e", str(hy)), ("e", str(bb))])
-                assert page.status_code == 200
-                assert "Allen Hynek" in page.text and "Project Blue Book" in page.text and "out of era" in page.text
-                assert f'/doc/{book}?' in page.text and "d3.min.js" in page.text
-                found = await h.get("/timelines", params={"t": "tok", "q": "Hynek"})
-                assert "Allen Hynek" in found.text and "dated facts" in found.text   # one match: added at once
-                none = await h.get("/timelines", params={"t": "tok", "q": "zzzz nobody"})
-                assert "nothing matches" in none.text
-                assert "/timelines?t=tok" in (await h.get("/", params={"t": "tok"})).text      # listed on the index
-                ent = await h.get(f"/graph/entity/{hy}", params={"t": "tok"})
-                assert f"/timelines?t=tok&amp;e={hy}" in ent.text                              # link on the graph page
-        finally:
-            w.stop()
-    finally:
-        await db.close()

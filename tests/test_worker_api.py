@@ -92,7 +92,7 @@ def pdf(tmp_path, monkeypatch):
     return path
 
 
-def test_render_caches_the_page_like_the_web_ui(pdf):
+def test_render_caches_the_page_where_go_finds_it(pdf):
     from dixie import pageview
     with TestClient(worker_api.build_app("sekret")) as c:
         h = {"x-dixie-worker-token": "sekret"}
@@ -105,7 +105,7 @@ def test_render_caches_the_page_like_the_web_ui(pdf):
         inline = c.post("/render", json={"path": str(pdf), "page": 1, "dpi": 150, "key": "abc123", "inline": True},
                         headers=h)
         assert inline.headers["content-type"] == "image/jpeg" and inline.content == want.read_bytes()
-        # no key: the cache folder is the path made safe, as pageview.png_for does without a sha256
+        # no key: the cache folder is the path made safe (the Go reader does the same without a sha256)
         r = c.post("/render", json={"path": str(pdf), "page": 0}, headers=h).json()
         assert r["path"] == str(pageview.page_cache_path(pdf, 0, 144)) and r["dpi"] == 144
         assert c.post("/render", json={"path": str(pdf), "page": 5}, headers=h).json() == {"error": "page 6 of 2"}

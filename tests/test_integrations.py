@@ -4,9 +4,34 @@ import pytest
 
 from dixie import secrets
 from dixie import tools as T
-from dixie.app import DixieApp
+from dixie.db import Database
 from dixie.integrations import install, load_template
+from dixie.rag import RAG          # imports litellm before the tests patch httpx.AsyncClient
+from dixie.repo import Repo
 from dixie.models import Agent, Integration
+
+
+class _Env:
+    """A connected repo and RAG on the test database (what the tests used the terminal app for)."""
+
+    def __init__(self, dsn, workspace):
+        self.dsn, self.workspace = dsn, workspace
+
+    async def __aenter__(self):
+        self.db = Database(self.dsn)
+        await self.db.connect()
+        self.repo = Repo(self.db)
+        await self.repo.seed_defaults()
+        self.rag = RAG(self.repo, self.workspace)
+        return self
+
+    async def __aexit__(self, *exc):
+        T.OVERRIDES.clear()
+        await self.db.close()
+
+    async def reload_tool_settings(self) -> None:
+        T.OVERRIDES.clear()
+        T.OVERRIDES.update(await self.repo.get_tool_settings())
 
 
 @pytest.fixture
@@ -34,7 +59,7 @@ def test_brightdata_template():
     assert integ.approval == "always" and docs.is_file()
 
 
-async def test_call_api_auth_guard_redaction_and_approval(dsn, secrets_file, monkeypatch):
+async def test_call_api_auth_guard_redaction_and_approval(dsn, secrets_file, monkeypatch, tmp_path):
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -47,9 +72,7 @@ async def test_call_api_auth_guard_redaction_and_approval(dsn, secrets_file, mon
                         lambda *a, **kw: real_client(*a, **{**kw, "transport": httpx.MockTransport(handler)}))
     secrets.set_secret("TESTAPI_KEY", "sk-secret-value-xyz")
 
-    app = DixieApp(dsn=dsn)
-    async with app.run_test(size=(160, 50)) as pilot:
-        await pilot.pause()
+    async with _Env(dsn, tmp_path) as app:
         await install(app.repo, app.rag, Integration(name="testapi", base_url="https://api.test.example/v1",
                                                      secret_name="TESTAPI_KEY", approval="writes"), None)
         asked = []
@@ -101,7 +124,7 @@ async def test_call_api_auth_guard_redaction_and_approval(dsn, secrets_file, mon
         await app.reload_tool_settings()
 
 
-async def test_semanticscholar_key_optional(dsn, secrets_file, monkeypatch):
+async def test_semanticscholar_key_optional(dsn, secrets_file, monkeypatch, tmp_path):
     integ, docs = load_template("semanticscholar")
     assert integ.key_optional and integ.auth_header == "x-api-key" and integ.approval == "never" and docs.is_file()
     monkeypatch.delenv("SEMANTIC_SCHOLAR_API_KEY", raising=False)
@@ -114,9 +137,7 @@ async def test_semanticscholar_key_optional(dsn, secrets_file, monkeypatch):
     real_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient",
                         lambda *a, **kw: real_client(*a, **{**kw, "transport": httpx.MockTransport(handler)}))
-    app = DixieApp(dsn=dsn)
-    async with app.run_test(size=(160, 50)) as pilot:
-        await pilot.pause()
+    async with _Env(dsn, tmp_path) as app:
         await install(app.repo, app.rag, integ, None)
         assert (await app.repo.get_integration("semanticscholar")).key_optional
 

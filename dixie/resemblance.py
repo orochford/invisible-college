@@ -51,7 +51,7 @@ WHERE s.review IS DISTINCT FROM 'dropped' AND s.outcome IS NOT NULL ORDER BY s.i
 # ------------------------------------------------------------------ labels and features
 def label(row: dict) -> str | None:
     """'unexplained', an explanation family, or None (not adjudicated, or explained without a usable cause)."""
-    from .web_trends import explanation_family, geipan_family, outcome_norm, source_group, verdict
+    from .facets import explanation_family, geipan_family, outcome_norm, source_group, verdict
     v = verdict(outcome_norm(row.get("outcome")))
     if v == "unexplained":
         return "unexplained"
@@ -71,7 +71,7 @@ def _slug(s: str) -> str:
 def field_tokens(row: dict) -> list[str]:
     """Structured fields, sky/context facts, country, decade and source as tokens."""
     from . import families as fm
-    from .web_trends import country_norm, ctx_flags, sky_flags, source_group
+    from .facets import country_norm, ctx_flags, sky_flags, source_group
     out = list(fm.feature_tokens(row))
     sky = sky_flags(row)
     if sky:
@@ -174,7 +174,7 @@ def prepare(rows: list[dict]) -> dict:
         if d is None:
             continue
         lab = label(r)
-        from .web_trends import outcome_norm, verdict
+        from .facets import outcome_norm, verdict
         v = verdict(outcome_norm(r.get("outcome")))
         if lab is not None:
             train.append((r, d, lab))
@@ -195,7 +195,7 @@ def evaluate(X, y, rows, classes: list[str], folds: int = 5) -> tuple[dict, "obj
     import numpy as np
     from sklearn.metrics import f1_score, roc_auc_score
     from sklearn.model_selection import GroupKFold
-    from .web_trends import source_group
+    from .facets import source_group
     y = np.asarray(y)
     groups = np.asarray(_groups(rows))
     src = np.asarray([source_group(r.get("coll")) for r in rows])
@@ -279,7 +279,7 @@ def train(rows: list[dict]) -> dict:
     classes = sorted(set(y))
     metrics, oof = evaluate(X, y, trows, classes)
     model = _model().fit(X, np.asarray(y))
-    from .web_trends import source_group
+    from .facets import source_group
     sizes: dict = defaultdict(Counter)
     for r, _, lab in tr:
         sizes[source_group(r.get("coll"))][lab] += 1

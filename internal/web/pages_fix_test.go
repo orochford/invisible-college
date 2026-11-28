@@ -1,13 +1,14 @@
 package web
 
 // The writes of the graph split, the review, the page fixes and the annotations against a throwaway database,
-// with a fake model, a fake worker and fake embeddings (fix_parity_test.go compares them with Python).
+// with a fake model, a fake worker and fake embeddings.
 
 import (
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -157,7 +158,7 @@ func newFixEnv(t *testing.T) *fixEnv {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	s := New(pool, "Test", nil, "test", worker.URL)
+	s := New(pool, "Test", "test", worker.URL)
 	s.Profile = ProfileInfo{Workspace: env.ws}
 	s.SetChat(ChatOptions{Models: fxEmbedFake{}})
 	env.ts = httptest.NewServer(s)
@@ -280,3 +281,26 @@ func TestFixRoutes(t *testing.T) {
 }
 
 func jsonNum(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// fxEmbedFake: deterministic embeddings (a FAILEMBED text fails), no reranking.
+type fxEmbedFake struct{}
+
+func (fxEmbedFake) Embed(_ context.Context, _ string, texts []string) ([][]float32, error) {
+	var out [][]float32
+	for _, t := range texts {
+		if strings.Contains(t, "FAILEMBED") {
+			return nil, fmt.Errorf("embedding service down")
+		}
+		v := make([]float32, 1024)
+		v[0] = float32(float64(len([]rune(t))%100) / 100.0)
+		for i := 1; i < len(v); i++ {
+			v[i] = 0.25
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (fxEmbedFake) Rerank(_ context.Context, _, _ string, p []string) ([]float64, error) {
+	return make([]float64, len(p)), nil
+}

@@ -2304,15 +2304,8 @@ func (s *Server) graphEntityRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// anything else (no such route, another method) is Python's answer
-	if s.proxy == nil {
-		http.NotFound(w, r)
-		return
-	}
-	for k := range pageHeaders {
-		w.Header().Del(k)
-	}
-	s.proxy.ServeHTTP(w, r)
+	s.notServed(w, r) // no such route, or another method
+
 }
 
 func grWriteJSON(w http.ResponseWriter, v any) {

@@ -158,64 +158,6 @@ def test_geipan_header_layout(tmp_path):
     assert s["region"] == "HAUTE-GARONNE (31)" and s["case_ref"] == "GEIPAN 77"
 
 
-async def test_atlas_page(dsn, monkeypatch, tmp_path):
-    from dixie.atlas import build_atlas, _group
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        doc, _ = await rag.ingest_text_id("memo", "memo://a", "A light over Lyon </script> test.")
-        async with db.acquire() as conn:
-            await conn.execute("INSERT INTO sightings(document_id,page_idx,date,year,location,country,lat,lon,"
-                               "geo_precision,summary,quote,quote_located,model,outcome) VALUES($1,0,'1979-03-12',"
-                               "1979,'Lyon','France',45.76,4.84,'place','light </script> over Lyon','',false,'t',"
-                               "'unresolved')", doc)
-        res = await build_atlas(repo, tmp_path / "atlas.html")
-        html = (tmp_path / "atlas.html").read_text()
-        assert res["sightings"] == 1 and res["placed"] == 1
-        assert html.startswith("<title>") and "light <\\/script> over Lyon" in html   # can't close the data block
-        assert _group("resolved", None) == "explained" and _group(None, "D1") == "unexplained"
-        # the year player: controls, keyboard, the big year label
-        for bit in ('id="play"', 'id="back"', 'id="fwd"', 'id="p-win"', 'id="p-speed"', 'id="yearbig"',
-                    'e.key === "ArrowRight"', "prefers-reduced-motion"):
-            assert bit in html, bit
-    finally:
-        await db.close()
-
-
-async def test_web_ui_serves_atlas_with_token(dsn, monkeypatch, tmp_path):
-    import asyncio
-    import socket
-    import httpx
-    from dixie.webui import WebUI, web_token
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        doc, _ = await rag.ingest_text_id("memo", "memo://w", "A light over Lyon.")
-        async with db.acquire() as conn:
-            await conn.execute("INSERT INTO sightings(document_id,page_idx,date,year,location,country,lat,lon,"
-                               "geo_precision,summary,quote,quote_located,model) VALUES($1,0,'1979-03-12',1979,"
-                               "'Lyon','France',45.76,4.84,'place','light over Lyon','',false,'t')", doc)
-        tok = await web_token(repo)
-        assert tok == await web_token(repo) and tok != await web_token(repo, renew=True)
-        tok = await web_token(repo)
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        server = WebUI(dsn, tok, port=port, title="Test College")
-        await asyncio.to_thread(server.start)
-        try:
-            async with httpx.AsyncClient(timeout=30) as c:
-                assert (await c.get(f"http://127.0.0.1:{port}/atlas")).status_code == 403
-                assert (await c.get(f"http://127.0.0.1:{port}/?t=wrong")).status_code == 403
-                r = await c.get(server.url().replace("localhost", "127.0.0.1"))
-                assert r.status_code == 200 and "<span class=\"lab\">Sightings</span>" in r.text and "</svg>1</span>" in r.text and "/atlas?t=" in r.text
-                r = await c.get(server.url("atlas", s=1).replace("localhost", "127.0.0.1"))
-                assert r.status_code == 200 and r.text.startswith("<!doctype html>")
-                assert "Test College Atlas" in r.text and "light over Lyon" in r.text
-        finally:
-            await asyncio.to_thread(server.stop)
-    finally:
-        await db.close()
-
-
 async def test_near_miss_review(dsn, monkeypatch, tmp_path):
     import dixie.llm as llm
     from dixie import events as ev

@@ -60,67 +60,6 @@ def test_fit_and_mark():
     assert any("orange" in t or "lights" in t for t in res["top"][labs[0]])
 
 
-async def test_build_store_pages_and_atlas(dsn, monkeypatch, tmp_path):
-    import dixie.llm as llm
-    from dixie.webui import WebUI
-    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
-    try:
-        coll = await repo.ensure_collection("UFO books", "books")
-        async with db.acquire() as c:
-            doc = await c.fetchval("INSERT INTO documents(title,source,collection_id) VALUES('b','s',$1) RETURNING id",
-                                   coll.id)
-            for r in _rows():
-                await c.execute("INSERT INTO sightings(document_id,page_idx,summary,outcome,explanation,country,year,"
-                                "location) VALUES($1,0,$2,$3,$4,$5,$6,$7)", doc, r["summary"], r["outcome"],
-                                r["explanation"], r["country"], r["year"], r["location"])
-
-        async def fake(ref, messages, **kw):
-            text = messages[0]["content"].split("Most typical reports:")[1]
-            name = ("orange lights in formation" if "orange" in text else
-                    "triangle of white lights" if "triangular" in text else "daytime metallic disc")
-            return json.dumps({"name": name, "description": "what they share"})
-        monkeypatch.setattr(llm, "complete", fake)
-        r = await fm.build(repo, k=3)
-        assert r["k"] == 3 and r["n_clustered"] == 106 and r["resembles_explained"] >= 1 and r["outliers"] >= 1
-        run, fams = await fm.families(repo)
-        assert run["n_rows"] == 106 and {f["name"] for f in fams} == {"orange lights in formation",
-                                                                     "triangle of white lights", "daytime metallic disc"}
-        orange = next(f for f in fams if f["name"].startswith("orange"))
-        total, rows = await fm.members(repo, family=orange["id"], limit=5)
-        assert total >= 35 and rows[0]["typicality"] >= rows[-1]["typicality"]
-        n_res, res_rows = await fm.members(repo, flag="resembles")
-        assert n_res >= 1 and all(x["resembles_explained"] for x in res_rows)
-        w = WebUI(dsn, "tok", port=8797)
-        w.start()
-        try:
-            async with httpx.AsyncClient(base_url="http://127.0.0.1:8797", timeout=30) as h:
-                t = {"t": "tok"}
-                assert (await h.get("/families")).status_code == 403
-                page = await h.get("/families", params=t)
-                assert page.status_code == 200 and "orange lights in formation" in page.text
-                assert "resemble explained" in page.text and "fit no family" in page.text and "<svg" in page.text
-                assert "report families" in page.text and " kinds\n" not in page.text and 'class="topbar"' in page.text
-                assert "families in" not in page.text                                  # not "N families in M kinds"
-                one = await h.get(f"/families/{orange['id']}", params=t)
-                assert one.status_code == 200 and "most typical first" in one.text and "case card" in one.text
-                assert (await h.get("/families/999999", params=t)).status_code == 404
-                lst = await h.get("/families/list/resembles", params=t)
-                assert lst.status_code == 200 and "resemble explained" in lst.text.lower()
-                assert (await h.get("/families/list/nope", params=t)).status_code == 404
-                atlas = await h.get("/atlas", params={**t, "fam": orange["id"]})
-                assert atlas.status_code == 200 and "report family: orange lights in formation" in atlas.text
-                assert "/families?t=tok" in (await h.get("/", params=t)).text      # listed on the index
-        finally:
-            w.stop()
-        from dixie.web_trends import atlas_filter
-        got = await atlas_filter(repo, {"fam": str(orange["id"])})
-        assert len(got["ids"]) == orange["size"]
-        got = await atlas_filter(repo, {"fl": "outliers"})
-        assert got["ids"] and "fit no family" in got["label"]
-    finally:
-        await db.close()
-
-
 def test_features_drop_places_institutions_directions():
     r = {"summary": "Bright orange lights moved north to south over Roswell, New Mexico near the Air Force base",
          "location": "Roswell, NM", "country": "USA", "coll": "x"}

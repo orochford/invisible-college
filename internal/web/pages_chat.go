@@ -1,7 +1,7 @@
 package web
 
 // The chat (/chat), ported from dixie/web_chat.py: the page, its JSON routes, and the turns themselves
-// (chat_turn.go), which run the Go agent loop (internal/agent) with tools still bridged to Python.
+// (chat_turn.go), which run the Go agent loop (internal/agent) with tools still bridged to the Python worker.
 //
 //	GET  /chat                 the page (webassets/chat.html, the same bytes Python serves)
 //	GET  /chat/list?q=&agent=  conversations, pinned first, then newest; q searches titles and messages
@@ -24,6 +24,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -55,7 +56,7 @@ type ChatOptions struct {
 	DefaultModel string          // the profile's [models] default ("" = DIXIE_DEFAULT_MODEL)
 	LLM          *llm.Client     // nil = a client recording usage in llm_usage
 	Models       rag.Models      // embeddings and rerank; nil = the worker at Server.Worker
-	Registry     *agent.Registry // tools; nil = the catalog of the Python web UI's tool bridge (Upstream)
+	Registry     *agent.Registry // tools; nil = the catalog of the worker's tool bridge (Worker)
 	Fallback     *agent.Fallback // nil = agent.EnvFallback()
 }
 
@@ -121,7 +122,7 @@ func (st *chatState) models(s *Server) rag.Models {
 	return st.opts.Models
 }
 
-// registry is the tool catalog, from the Python bridge, reloaded at most once a minute.
+// registry is the tool catalog, from the worker's tool bridge, reloaded at most once a minute.
 func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, error) {
 	st.mu.Lock()
 	if st.opts.Registry != nil {
@@ -133,16 +134,16 @@ func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, 
 	if reg != nil && time.Since(at) < time.Minute {
 		return reg, nil
 	}
-	if s.Upstream == nil {
+	if s.Worker == "" {
 		if reg != nil {
 			return reg, nil
 		}
-		return nil, errors.New("no tool bridge: the Go server has no Python web UI (--python)")
+		return nil, errors.New("no tool bridge: the Go server has no worker (--worker)")
 	}
-	b := &agent.Bridge{Base: s.Upstream.String(), Token: s.Token(ctx)}
+	b := &agent.Bridge{Base: s.Worker, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN"), Token: s.Token(ctx)}
 	fresh, err := agent.LoadRegistry(ctx, b)
 	if err != nil {
-		if reg != nil { // keep the last catalog while Python restarts
+		if reg != nil { // keep the last catalog while the worker restarts
 			return reg, nil
 		}
 		return nil, err
@@ -198,11 +199,11 @@ func (s *Server) registerChat() {
 			reader.ServeHTTP(w, r)
 			return
 		}
-		s.pyToPython(w, r)
+		s.notServed(w, r)
 	}))
 }
 
-// chatRoute dispatches /chat and /chat/...; a method or path Python has no route for goes to Python (its 404/405).
+// chatRoute dispatches /chat and /chat/...; any other method or path is 404/405 (notServed).
 func (s *Server) chatRoute(w http.ResponseWriter, r *http.Request) {
 	get, post := newsIsGet(r), r.Method == http.MethodPost
 	p := r.URL.Path
@@ -257,7 +258,7 @@ func (s *Server) chatRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.pyToPython(w, r)
+	s.notServed(w, r)
 }
 
 // ---- helpers

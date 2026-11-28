@@ -1,16 +1,12 @@
 package web
 
 import (
-	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,7 +15,7 @@ import (
 	"dixie/migrations"
 )
 
-func TestOwnedRoutesNeedTokenAndTheRestIsProxied(t *testing.T) {
+func TestOwnedRoutesNeedTokenAndTheRestIs404(t *testing.T) {
 	ctx := context.Background()
 	dsn := testdb.New(t)
 	pool, err := pgxpool.New(ctx, dsn)
@@ -34,21 +30,7 @@ func TestOwnedRoutesNeedTokenAndTheRestIsProxied(t *testing.T) {
 	conn.Release()
 	pool.Exec(ctx, "INSERT INTO settings(key, value) VALUES('web_token', 'tok')")
 
-	// a fake Python web UI: echoes the path and streams /chat/send in two flushed chunks
-	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/chat/send" {
-			w.Header().Set("Content-Type", "application/x-ndjson")
-			fmt.Fprintln(w, `{"type":"text","text":"a"}`)
-			w.(http.Flusher).Flush()
-			time.Sleep(300 * time.Millisecond)
-			fmt.Fprintln(w, `{"type":"final"}`)
-			return
-		}
-		fmt.Fprintf(w, "python %s t=%s", r.URL.Path, r.URL.Query().Get("t"))
-	}))
-	defer py.Close()
-	up, _ := url.Parse(py.URL)
-	s := New(pool, "Test", up, "test", "")
+	s := New(pool, "Test", "test", "")
 	s.Handle("/go-page", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "go page") }))
 	s.Handle("/go-tree/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "tree "+r.URL.Path) }))
 	ts := httptest.NewServer(s)
@@ -72,18 +54,23 @@ func TestOwnedRoutesNeedTokenAndTheRestIsProxied(t *testing.T) {
 	if _, body, _ := get("/go-tree/a/b?t=tok"); body != "tree /go-tree/a/b" {
 		t.Fatalf("prefix route: %q", body)
 	}
-	if _, body, _ := get("/not-ported?t=tok&q=x"); body != "python /not-ported t=tok" {
-		t.Fatalf("proxied route: %q", body)
+	// no proxy any more: unknown paths are Go's 404, with or without the token
+	for _, p := range []string{"/not-ported?t=tok&q=x", "/not-ported", "/api/tools?t=tok", "/upload?t=tok"} {
+		if code, _, _ := get(p); code != 404 {
+			t.Errorf("%s: %d, want 404", p, code)
+		}
 	}
-	// streaming passes through chunk by chunk, not buffered until the end
-	resp, err := http.Get(ts.URL + "/chat/send?t=tok")
+	// a method an owned route doesn't take: 405, not a proxy
+	resp, err := http.Post(ts.URL+"/trends?t=tok", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	start := time.Now()
-	line, _ := bufio.NewReader(resp.Body).ReadString('\n')
-	if !strings.Contains(line, `"text"`) || time.Since(start) > 250*time.Millisecond {
-		t.Fatalf("first chunk %q arrived after %v (buffered?)", line, time.Since(start))
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Errorf("POST /trends: %d", resp.StatusCode)
+	}
+	// the health page no longer names a Python web UI
+	if _, body, _ := get("/_go/health?t=tok"); strings.Contains(body, "python_web") || !strings.Contains(body, `"go_routes"`) {
+		t.Errorf("health %s", body)
 	}
 }

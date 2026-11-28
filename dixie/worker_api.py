@@ -17,9 +17,21 @@ Synchronous, low-latency calls only; long work (imports, OCR, transcription, fam
                 with the saved family model of that run (families.model_path; the reader's "Report family")
   GET  /health                                                          -> version, loaded models, idle seconds, RSS
 
+The Python tools, for the Go agent loop and System pages (dixie/tool_bridge.py; these open the profile's
+database, DIXIE_PROFILE or --profile, on first use):
+  GET  /tools                                                           -> {"tools": [...], "presets": {...}}: the
+                catalog with the database's enabled/approval overrides
+  POST /tools/call {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
+                default_model?, max_steps?, depth?, kind?}                -> {"ok", "output", "args"}: run one tool
+  GET  /agent-defaults                                                  -> {"agents": [...]}: the profile's and
+                the stock built-in agents
+  GET  /mcp-servers                                                     -> {"servers": [...]}: mcp.json without
+                urls, headers, env or tokens
+
 Models load on first use and are unloaded after DIXIE_MODEL_IDLE seconds without use (default 600), then the
 process hands the memory back to the OS (gc + malloc_trim), so the worker idles at a few hundred MB.
-Requests carry X-Dixie-Worker-Token when DIXIE_WORKER_TOKEN is set (it binds 127.0.0.1 either way).
+Requests carry X-Dixie-Worker-Token when DIXIE_WORKER_TOKEN is set (it binds 127.0.0.1 either way); without a
+worker token, /tools and /tools/call want the web token (settings.web_token) as X-Dixie-Web-Token instead.
 """
 from __future__ import annotations
 
@@ -33,7 +45,7 @@ import threading
 import time
 
 log = logging.getLogger("dixie.worker")
-VERSION = 2
+VERSION = 3
 IDLE = float(os.environ.get("DIXIE_MODEL_IDLE", "600"))
 
 _last_used: dict[str, float] = {}      # "embed:<model>" / "rerank:<model>" -> monotonic time of last use
@@ -117,7 +129,56 @@ def neighbours(db: str, run: int, rows: list[dict], fam_idx: dict[int, int], n: 
     return out
 
 
-def build_app(token: str | None = None):
+class ToolEnv:
+    """The profile's database, repo and workspace for running tools, opened on first use (in the server's loop)."""
+
+    def __init__(self, profile_name: str | None = None, dsn: str | None = None, workspace=None) -> None:
+        self.profile_name = profile_name
+        self.profile = None
+        self.dsn, self.workspace = dsn, workspace        # dsn/workspace: override the profile's (tests)
+        self.db = self.repo = None
+        self._lock: asyncio.Lock | None = None
+
+    def load_profile(self):
+        if self.profile is None:
+            from .profile import load_plugins, load_profile
+            self.profile = load_profile(self.profile_name)
+            try:
+                load_plugins(self.profile.plugin_dirs)       # the profile's extra @tool modules
+            except Exception:
+                log.exception("loading the profile's plugins failed")
+        return self.profile
+
+    async def open(self):
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        async with self._lock:
+            if self.repo is None:
+                from . import usage
+                from .config import settings
+                from .db import Database
+                from .repo import Repo
+                prof = self.load_profile()
+                db = Database(self.dsn or (prof.dsn if prof.database else None))
+                await db.connect()
+                repo = Repo(db)
+                await usage.attach(repo)         # tools that call models record their usage
+                if self.workspace is None:
+                    self.workspace = prof.workspace_path if prof.workspace else settings.workspace_path
+                self.db, self.repo = db, repo
+        return self.repo
+
+    def rag(self):
+        from .rag import RAG
+        return RAG(self.repo, self.workspace)    # a fresh one per call: calls set their own scope
+
+    async def close(self) -> None:
+        if self.db is not None:
+            await self.db.close()
+            self.db = self.repo = None
+
+
+def build_app(token: str | None = None, tool_env: ToolEnv | None = None):
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -261,6 +322,49 @@ def build_app(token: str | None = None):
         return JSONResponse({"version": VERSION, "loaded": loaded(), "idle_s": idle, "unload_after_s": IDLE,
                              "rss_mb": round(_rss_mb())})
 
+    tenv = tool_env if tool_env is not None else ToolEnv(os.environ.get("DIXIE_PROFILE") or None)
+
+    async def tool_ok(request) -> bool:
+        """The tool routes run tools (run_shell among them): with no worker token configured they still need
+        the web token (settings.web_token, as X-Dixie-Web-Token), as the bridge in the Python web UI did."""
+        if token:
+            return ok(request)
+        repo = await tenv.open()
+        want = await repo.get_setting("web_token", "") or ""
+        return bool(want) and hmac.compare_digest(request.headers.get("x-dixie-web-token", ""), want)
+
+    async def tools(request):
+        if not await tool_ok(request):
+            return bad("forbidden", 403)
+        from . import tool_bridge
+        repo = await tenv.open()
+        return JSONResponse(tool_bridge.tool_catalog(await repo.get_tool_settings()))
+
+    async def tool_call(request):
+        if not await tool_ok(request):
+            return bad("forbidden", 403)
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+            return bad("the tool bridge only answers on this machine", 403)
+        d = await body(request)
+        if not d or not d.get("name"):
+            return bad("want {agent_id, name, args}")
+        from . import tool_bridge
+        repo = await tenv.open()
+        return JSONResponse(await tool_bridge.call_tool(repo, tenv.rag(), tenv.workspace, d))
+
+    async def agent_defaults(request):
+        if not ok(request):
+            return bad("forbidden", 403)
+        from . import tool_bridge
+        return JSONResponse({"agents": tool_bridge.agent_defaults(tenv.load_profile())})
+
+    async def mcp_servers(request):
+        if not ok(request):
+            return bad("forbidden", 403)
+        from . import tool_bridge
+        return JSONResponse({"servers": tool_bridge.mcp_servers()})
+
     async def reaper():
         while True:
             await asyncio.sleep(min(60.0, max(5.0, IDLE / 4)))
@@ -276,12 +380,16 @@ def build_app(token: str | None = None):
         task = asyncio.create_task(reaper())
         yield
         task.cancel()
+        await tenv.close()
 
     return Starlette(routes=[Route("/embed", embed, methods=["POST"]), Route("/rerank", do_rerank, methods=["POST"]),
                              Route("/warm", warm, methods=["POST"]), Route("/render", render, methods=["POST"]),
                              Route("/boxes", boxes, methods=["POST"]),
                              Route("/family-neighbours", family_neighbours, methods=["POST"]),
-                             Route("/health", health)], lifespan=lifespan)
+                             Route("/health", health), Route("/tools", tools),
+                             Route("/tools/call", tool_call, methods=["POST"]),
+                             Route("/agent-defaults", agent_defaults), Route("/mcp-servers", mcp_servers)],
+                     lifespan=lifespan)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -291,9 +399,12 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="dixie-worker")
     p.add_argument("--host", default=os.environ.get("DIXIE_WORKER_HOST", "127.0.0.1"))
     p.add_argument("--port", type=int, default=int(os.environ.get("DIXIE_WORKER_PORT", "8770")))
+    p.add_argument("--profile", "-p", default=os.environ.get("DIXIE_PROFILE"),
+                   help="profile whose database the tools use (default $DIXIE_PROFILE)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    uvicorn.run(build_app(os.environ.get("DIXIE_WORKER_TOKEN") or None), host=a.host, port=a.port,
+    uvicorn.run(build_app(os.environ.get("DIXIE_WORKER_TOKEN") or None, ToolEnv(a.profile or None)),
+                host=a.host, port=a.port,
                 workers=1, access_log=False, log_level="warning")
 
 

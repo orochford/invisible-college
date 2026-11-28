@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
 from .importer import SUPPORTED
-from .upload import safe_name, unique_path
+from .filenames import safe_name, unique_path
 
 UA = "dixie-flatline/0.1 (personal research tool)"
 from .media import IMAGE, MEDIA

@@ -1,10 +1,9 @@
 [project]
 name = "dixie"
 version = "0.1.0"
-description = "The Dixie Flatline: a terminal construct for chatting with, managing, and dispatching LLM agents. Textual TUI + LiteLLM + HuggingFace + Postgres/pgvector RAG."
+description = "The Dixie Flatline: the Python side of Dixie (worker, tools, jobs) behind the Go web server. LiteLLM + HuggingFace + Postgres/pgvector RAG."
 requires-python = ">=3.11"
 dependencies = [
-    "textual>=1.0",
     "litellm>=1.50",
     "huggingface_hub>=0.25",
     "asyncpg>=0.29",
@@ -22,9 +21,8 @@ dependencies = [
     "trafilatura>=1.12", # clean article text from web pages
     "sqlalchemy[asyncio]>=2.0",  # vendored sourcecheck store
     "dateparser>=1.2",   # sourcecheck date matching
-    "starlette>=0.37",   # /upload browser page
+    "starlette>=0.37",   # the worker API (worker_api.py)
     "uvicorn>=0.30",
-    "python-multipart>=0.0.9",
     "rapidocr-onnxruntime>=1.3",  # local OCR for scanned pages
     "imageio-ffmpeg>=0.5",        # bundled ffmpeg for video and audio
     "python-docx>=1.1",
@@ -48,9 +46,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["dixie*"]
-
-[tool.setuptools.package-data]
-dixie = ["*.tcss"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

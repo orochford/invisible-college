@@ -138,10 +138,3 @@ async def test_choosing_offline_uses_the_compact_path(env, monkeypatch):
     assert events[-1].text.startswith("_Offline model selected") and seen == {"alias": "offline", "tools": None}
 
 
-async def test_web_model_command_lists_and_sets(env):
-    from dixie.web_chat import model_command
-    repo = env.repo
-    listing = await model_command(repo, {"default_model": "big"}, "")
-    assert "**offline** (local" in listing and "**big** (hosted" in listing
-    assert "set to **offline**" in await model_command(repo, {"default_model": "big"}, "offline")
-    assert await repo.get_setting("default_model") == "offline"

@@ -2,7 +2,7 @@ package web
 
 // System › Agents: a card grid of the agents and a tabbed editor (prompt, model & behaviour, tools, MCP servers,
 // version history). Built-in agents are the ones the Python side seeds itself (the profile's [[agents]] and the
-// stock set); their defaults come from /api/agent-defaults so the prompt can be compared with and restored to them.
+// stock set); their defaults come from the worker's /agent-defaults so the prompt can be compared with and restored to them.
 // Every save keeps the agent as it was before in agent_versions.
 
 import (
@@ -128,7 +128,7 @@ func (s *Server) agentDefaults(ctx context.Context, token string) (map[string]ag
 	var resp struct {
 		Agents []agentDefault `json:"agents"`
 	}
-	if err := s.pyGet(ctx, "/api/agent-defaults", token, &resp); err != nil {
+	if err := s.workerGet(ctx, "/agent-defaults", &resp); err != nil {
 		return nil, nil, err
 	}
 	m, order := map[string]agentDefault{}, []string{}
@@ -144,7 +144,7 @@ func (s *Server) mcpServers(ctx context.Context, token string) ([]mcpServer, err
 	var resp struct {
 		Servers []mcpServer `json:"servers"`
 	}
-	err := s.pyGet(ctx, "/api/mcp-servers", token, &resp)
+	err := s.workerGet(ctx, "/mcp-servers", &resp)
 	return resp.Servers, err
 }
 
@@ -282,7 +282,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&b, `<section class="card"><div class="lhead"><h2>Agent list</h2><span class="note">%d total · %d built-in · %d custom</span></div>`,
 		len(agents), builtin, len(agents)-builtin)
 	if defErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't read the built-in defaults from the Python side (` + H(defErr.Error()) + `), so every agent shows as custom.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't read the built-in defaults from the worker (` + H(defErr.Error()) + `), so every agent shows as custom.</p>`)
 	}
 	b.WriteString(`<div class="agrid">`)
 	for _, a := range agents {
@@ -521,7 +521,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(`<div class="defbar"><button type="button" class="btn ghost" data-restore="prompt">Restore default</button><span class="note" data-restored hidden>Default copied into the editor. Save to keep it.</span></div>`)
 		b.WriteString(`<p class="note">From ` + H(src) + `. Restoring fills the editor only; nothing changes until you save.</p></div>`)
 	case defErr != nil:
-		b.WriteString(`<div class="defbox"><p class="note">Couldn't read the built-in defaults from the Python side: ` + H(defErr.Error()) + `.</p></div>`)
+		b.WriteString(`<div class="defbox"><p class="note">Couldn't read the built-in defaults from the worker: ` + H(defErr.Error()) + `.</p></div>`)
 	default:
 		b.WriteString(`<div class="defbox"><b>Custom agent</b><p class="note">No built-in default: this agent was created here. Its earlier prompts are under Versions.</p></div>`)
 	}
@@ -567,7 +567,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	cat, catErr := s.toolCatalog(ctx, t)
 	if catErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't load the tool list from the Python side: ` + H(catErr.Error()) + `. The current grants are kept.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't load the tool list from the worker: ` + H(catErr.Error()) + `. The current grants are kept.</p>`)
 		for _, x := range plain {
 			b.WriteString(`<input type="hidden" name="tool" value="` + H(x) + `">`)
 		}
@@ -634,7 +634,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(`<p class="note">Grant a whole MCP server: the agent may call every tool it offers (<span class="mono">mcp:&lt;server&gt;</span>). Servers are configured in <span class="mono">~/.config/dixie/mcp.json</span>.</p>`)
 	if mcpErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't read the MCP servers from the Python side: ` + H(mcpErr.Error()) + `. The current grants are kept.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't read the MCP servers from the worker: ` + H(mcpErr.Error()) + `. The current grants are kept.</p>`)
 		for _, m := range mcpGrants {
 			b.WriteString(`<input type="hidden" name="tool" value="mcp:` + H(m) + `">`)
 		}

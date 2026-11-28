@@ -205,55 +205,6 @@ async def test_collection_tools(env):
     assert "in Hearings" in out
 
 
-async def test_library_tab_and_commands(dsn, monkeypatch, tmp_path):
-    from dixie.app import DixieApp
-    from dixie.widgets.chat import ChatBubble
-    from dixie.widgets.knowledge import KnowledgePane
-    fake_embedder(monkeypatch)
-
-    async def no_match(*a, **k):
-        return []
-    monkeypatch.setattr(books, "openlibrary_lookup", no_match)
-    app = DixieApp(dsn=dsn)
-    async with app.run_test(size=(180, 50)) as pilot:
-        await pilot.pause()
-        app.workspace = tmp_path / "ws"
-        app.rag.workspace = app.workspace
-        box = app.query_one("#chat-input")
-        box.focus()
-        await pilot.press(*'/collection new UAP books --kind books --description "Shelf"', "enter")
-        await pilot.pause(0.5)
-        c = await app.repo.get_collection("UAP books")
-        assert c and c.kind == "books" and c.description == "Shelf"
-        pane = app.query_one(KnowledgePane)
-        await pilot.press("f5")
-        await pane.refresh_docs()
-        pane.selected = c.id
-        await pane.refresh_docs()
-        pane.query_one("#ingest-path").value = str(FIX / "uap_notes.pdf")
-        pane.ingest(str(FIX / "uap_notes.pdf"))
-        for _ in range(80):
-            await pilot.pause(0.1)
-            if (await app.repo.get_collection(c.id)).documents:
-                break
-        assert (await app.repo.get_collection(c.id)).documents == 1
-        await pilot.pause(0.3)
-        assert pane.query_one("#docs-table").row_count == 1
-        assert "author" in str(pane.query_one("#docs-table").columns[list(pane.query_one("#docs-table").columns)[1]].label)
-        box.focus()
-        await pilot.press(*"/use UAP books", "enter")
-        await pilot.pause(0.4)
-        assert app.rag.scope == [c.id]
-        assert await app.repo.get_setting("library_scope") == json.dumps([c.id])
-        await pilot.press(*"/collection UAP books", "enter")
-        await pilot.pause(0.4)
-        texts = [b._text for b in app.query(ChatBubble)]
-        assert any("### UAP books" in t and "in use" in t for t in texts)
-        await pilot.press(*"/use all", "enter")
-        await pilot.pause(0.3)
-        assert app.rag.scope == []
-
-
 async def test_parallel_graph_rebuild_skips_finished(env, monkeypatch):
     repo, rag, tmp = env
     import dixie.importer as imp

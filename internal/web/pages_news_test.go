@@ -63,7 +63,7 @@ func nwFixture(t *testing.T, extra ...string) (*pgxpool.Pool, *httptest.Server, 
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	s := New(pool, "Test College", nil, "test", "")
+	s := New(pool, "Test College", "test", "")
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)
 	do := func(method, path, ctype, body string, hdr ...string) nwResp {
