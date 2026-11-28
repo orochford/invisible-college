@@ -143,6 +143,56 @@ async def run_agent_run(repo, rag, ws, args) -> dict:
             "refused": sorted(set(refused)), "errors": errors, "events": len(events)}
 
 
+def _jsonable(v):
+    """json.dumps default for job results: dataclasses (an import's FileResults) as their fields, else str."""
+    import dataclasses
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        return dataclasses.asdict(v)
+    return str(v)
+
+
+def _progress_lines(repo, job_id):
+    """A progress callback that keeps the job's last lines in jobs.progress ({"lines": [...]}, flushed at most
+    every 2 s), as run_cli does; the web pages show the newest one."""
+    lines: list[str] = []
+    state = {"flushed": 0.0}
+
+    async def progress(msg: str) -> None:
+        lines.append(str(msg))
+        del lines[:-200]
+        if job_id and time.monotonic() - state["flushed"] > 2:
+            state["flushed"] = time.monotonic()
+            async with repo.db.acquire() as c:
+                await c.execute("UPDATE jobs SET progress = jsonb_build_object('lines', $2::jsonb) WHERE id=$1",
+                                job_id, json.dumps(lines))
+    progress.lines = lines
+    return progress
+
+
+async def run_news_save(repo, rag, ws, args) -> dict:
+    """Job news.save, queued by the news page's "Save to library" (internal/web/pages_news_write.go): fetch the
+    item's article into the library (rss.save_item: parsing and embeddings)."""
+    from . import rss
+    item_id = int(args["item_id"])
+    doc_id = await rss.save_item(repo, rag, item_id, args.get("collection") or None)
+    return {"summary": f"news item {item_id} saved as library doc {doc_id}", "item_id": item_id, "document_id": doc_id}
+
+
+async def run_dossier_build(repo, rag, ws, args) -> dict:
+    """Job dossier.build, queued by the Dossiers page (internal/web/pages_dossier_write.go): resolve the incident,
+    gather its reports, write and check the summary, keep the dossier (dossier.build). An ambiguous or unknown
+    incident fails the job with the reason."""
+    from . import dossier
+    progress = _progress_lines(repo, args.get("_job_id"))
+    res = await dossier.build(repo, rag, ws, str(args.get("query") or ""), created_by=args.get("created_by") or "web",
+                              progress=progress)
+    if "choices" in res or "error" in res:
+        raise ValueError(res.get("error") or "the incident is ambiguous; pick one first")
+    return {"summary": f"dossier {res['label']}: {res['reports']} report(s)", "slug": res["slug"], "label": res["label"],
+            "check": res["check"], "dropped": len(res["dropped"]), "reports": res["reports"], "doc_id": res.get("doc_id"),
+            "path": res["path"]}
+
+
 async def run_cli(repo, rag, ws, args) -> dict:
     """Job cli: one of the shell commands (`dixie job import …` from the Go binary queues it), run in this
     process with the runner's profile. Output lines go into the job's progress as they come; a cancel request
@@ -178,7 +228,7 @@ async def run_cli(repo, rag, ws, args) -> dict:
             await c.execute("UPDATE jobs SET progress = jsonb_build_object('lines', $2::jsonb) WHERE id=$1",
                             job_id, json.dumps(lines[-200:]))
     return {"summary": lines[-1] if lines else f"{a.cmd}: done", "command": argv,
-            "result": json.loads(json.dumps(result, default=str)) if isinstance(result, (dict, list, int, float, str)) else None}
+            "result": json.loads(json.dumps(result, default=_jsonable)) if isinstance(result, (dict, list, int, float, str)) else None}
 
 
 async def run_backup_graph(repo, rag, ws, args) -> dict:
@@ -191,10 +241,11 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
 
 
 KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
+         "news.save": run_news_save, "dossier.build": run_dossier_build,
          "backup.graph": run_backup_graph, "agent.run": run_agent_run, "cli": run_cli}
 # Not run unless asked for with --kinds: cli has its own lane, and agent.run (trigger turns) moved to the Go server's
 # job executor (internal/web/chat_trigger.go); run_agent_run stays for a Python-only setup.
-NOT_DEFAULT = {"cli", "agent.run"}
+NOT_DEFAULT = {"cli", "agent.run", "dossier.build"}   # long ones run in the jobs-heavy lane; agent.run is Go
 
 
 async def claim(conn, me: str, kinds: list[str]):

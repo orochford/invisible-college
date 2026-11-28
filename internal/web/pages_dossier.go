@@ -2,8 +2,8 @@ package web
 
 // Case dossiers (dixie/web_dossier.py): GET /dossier (the index of dossiers made) and /dossier/view/<slug> (one
 // dossier, its Markdown rendered as dixie.dossier.markdown_to_html does, with the token added to its links).
-// Dossiers are files in <workspace>/dossiers (Server.Profile.Workspace). The POSTs (resolve, build) and
-// /dossier/status stay in Python: the build jobs live in the Python process.
+// Dossiers are files in <workspace>/dossiers (Server.Profile.Workspace). The writes (resolve, build) and
+// /dossier/status are in pages_dossier_write.go.
 
 import (
 	"encoding/json"
@@ -257,7 +257,7 @@ func dsNum(v any) int64 {
 
 func (s *Server) dossierIndex(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.anToPython(w, r)
+		stNoMethod(w)
 		return
 	}
 	t := r.URL.Query().Get("t")
@@ -340,8 +340,12 @@ func dossierMissing(w http.ResponseWriter) {
 
 func (s *Server) dossierView(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimPrefix(r.URL.Path, "/dossier/view/")
-	if r.Method != http.MethodGet && r.Method != http.MethodHead || slug == "" || strings.Contains(slug, "/") {
-		s.anToPython(w, r)
+	if slug == "" || strings.Contains(slug, "/") {
+		stNotFound(w)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		stNoMethod(w)
 		return
 	}
 	if !reSlug.MatchString(slug) {
@@ -376,4 +380,5 @@ func (s *Server) dossierView(w http.ResponseWriter, r *http.Request) {
 func (s *Server) registerDossier() {
 	s.Handle("/dossier", http.HandlerFunc(s.dossierIndex))
 	s.Handle("/dossier/view/", http.HandlerFunc(s.dossierView))
+	s.registerDossierWrite()
 }

@@ -105,7 +105,7 @@ async def job_import(repo, rag, ws: Path, a, progress=_say, stop=None):
     opts = ImportOptions(tags=a.tag, collection=a.collection, collection_kind=getattr(a, "kind", None),
                          source_url=getattr(a, "source_url", None), copy=getattr(a, "copy", None),
                          folder_tags=not a.no_folder_tags, graph=a.graph, graph_pages=a.graph_pages,
-                         reverse=getattr(a, "reverse", False),
+                         reverse=getattr(a, "reverse", False), created_by=getattr(a, "created_by", None) or "import",
                          media=MediaOptions(ocr=a.ocr, vision=not a.no_vision, transcribe=not a.no_transcribe,
                                             max_frames=a.max_frames, repo=repo))
     return await import_drop(repo, rag, a.path, ws, opts, progress=progress, stop=stop)
@@ -314,6 +314,8 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p = sub.add_parser("import", help="import a folder or file (PDF, scans, images, video, audio, Office, text)")
     p.add_argument("path")
     _add_import_flags(p)
+    p.add_argument("--created-by", default="import", help="provenance recorded on the documents (default import; "
+                                                          "the web upload queues 'web upload')")
     p = sub.add_parser("fetch", help="download the files a release page links to")
     p.add_argument("url")
     p.add_argument("--into", help="folder to download into (default <workspace>/downloads/<collection>)")

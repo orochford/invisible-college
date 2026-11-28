@@ -1,6 +1,6 @@
 package web
 
-// The graph explorer, ported from dixie/web_graph.py (GET routes only; the split POSTs stay in Python):
+// The graph explorer, ported from dixie/web_graph.py (the split POSTs are in pages_graph_split.go):
 //
 //	/graph?q=&type=&view=outliers      search by name or alias; with no query, the most connected per type, or outliers
 //	/graph/entity/<id>                 one entity: names, warnings, relations by type, evidence, neighbourhood, news
@@ -2297,7 +2297,14 @@ func (s *Server) graphEntityRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// the split POSTs (and anything else) stay in Python
+	if err == nil && idPart != "" && strings.Trim(idPart, "0123456789") == "" && id <= 1<<31-1 {
+		switch tail {
+		case "split/suggest", "split/preview", "split/apply":
+			s.graphSplit(w, r, id, strings.TrimPrefix(tail, "split/"))
+			return
+		}
+	}
+	// anything else (no such route, another method) is Python's answer
 	if s.proxy == nil {
 		http.NotFound(w, r)
 		return

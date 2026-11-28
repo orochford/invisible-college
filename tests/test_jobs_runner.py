@@ -125,3 +125,64 @@ async def test_cli_kind_runs_a_shell_command(dsn, monkeypatch, tmp_path):
             await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": ["nosuch"]})
     finally:
         await db.close()
+
+
+async def test_cli_import_from_a_web_upload(dsn, monkeypatch, tmp_path):
+    """The job the Go server's /add/upload queues: import one file with the web's provenance; the FileResults
+    come back as fields, so /add/status can read the document id and message."""
+    from dixie import importer
+    from dixie.importer import FileResult
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        seen = {}
+
+        async def fake_import(repo_, rag_, root, workspace, opts=None, progress=None, stop=None):
+            seen.update(root=str(root), collection=opts.collection, tags=opts.tags, folder_tags=opts.folder_tags,
+                        created_by=opts.created_by)
+            await progress("import: 1 file")
+            return [FileResult(str(root), "imported", doc_id=12, title="My Report", message="9 pages")]
+        monkeypatch.setattr(importer, "import_drop", fake_import)
+        f = tmp_path / "My Report.pdf"
+        f.write_bytes(b"%PDF-1.4")
+        res = await jobs_runner.run_cli(repo, rag, tmp_path, {"argv": [
+            "import", str(f), "--collection", "New coll", "--tag", "uap", "--no-folder-tags", "--created-by", "web upload"]})
+        assert seen == {"root": str(f), "collection": "New coll", "tags": ["uap"], "folder_tags": False,
+                        "created_by": "web upload"}
+        assert res["result"][-1]["doc_id"] == 12 and res["result"][-1]["status"] == "imported"
+        assert res["result"][-1]["message"] == "9 pages"
+    finally:
+        await db.close()
+
+
+async def test_news_save_and_dossier_build_kinds(dsn, monkeypatch, tmp_path):
+    from dixie import dossier, rss
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async def save_item(repo, rag, item_id, collection=None, created_by="you"):
+            assert (item_id, collection) == (4, None)
+            return 31
+        monkeypatch.setattr(rss, "save_item", save_item)
+        res = await jobs_runner.run_news_save(repo, rag, tmp_path, {"item_id": 4, "collection": ""})
+        assert res == {"summary": "news item 4 saved as library doc 31", "item_id": 4, "document_id": 31}
+
+        async with db.acquire() as c:
+            jid = await c.fetchval("INSERT INTO jobs(kind, args, max_attempts) VALUES('dossier.build', $1::jsonb, 1) RETURNING id",
+                                   json.dumps({"query": "Socorro 1964"}))
+
+        async def build(repo, rag, ws, query, created_by="dossier", progress=None):
+            await progress(f"gathering the reports for {query}…")
+            if query == "nowhere":
+                return {"error": "nothing in the library matches 'nowhere'"}
+            return {"slug": "socorro", "label": "Socorro", "path": "/x/socorro.md", "doc_id": 9, "reports": 2,
+                    "check": {"verified": 1}, "dropped": ["a sentence"], "markdown": "#"}
+        monkeypatch.setattr(dossier, "build", build)
+        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["dossier.build"])
+        async with db.acquire() as c:
+            r = await c.fetchrow("SELECT status, result, progress FROM jobs WHERE id=$1", jid)
+        res = json.loads(r["result"])
+        assert r["status"] == "done" and res["slug"] == "socorro" and res["dropped"] == 1 and res["reports"] == 2
+        assert json.loads(r["progress"])["lines"] == ["gathering the reports for Socorro 1964…"]
+        with __import__("pytest").raises(ValueError, match="nothing in the library matches"):
+            await jobs_runner.run_dossier_build(repo, rag, tmp_path, {"query": "nowhere"})
+    finally:
+        await db.close()

@@ -1,11 +1,13 @@
 package news
 
 import (
+	"bytes"
 	"fmt"
 	"time"
 	"unicode/utf8"
 
 	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/rss"
 )
 
 type Item struct {
@@ -25,8 +27,9 @@ func Parse(data []byte) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	raw := rssAuthors(f, data)
 	var out []Item
-	for _, e := range f.Items {
+	for i, e := range f.Items {
 		link := e.Link
 		desc := e.Description
 		if desc == "" { // feedparser fills summary from the content when an entry has none (Blogger's Atom)
@@ -57,7 +60,11 @@ func Parse(data []byte) ([]Item, error) {
 		if link != "" {
 			it.Link = &link
 		}
-		if a := author(e); a != "" {
+		a := author(e)
+		if i < len(raw) && raw[i] != "" { // feedparser keeps an RSS author as written ("a@b.c (Ann)")
+			a = raw[i]
+		}
+		if a != "" {
 			it.Author = &a
 		}
 		if img := itemImage(e); img != "" {
@@ -66,6 +73,32 @@ func Parse(data []byte) ([]Item, error) {
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+// rssAuthors are an RSS feed's item authors as written (author, dc:author, dc:creator, itunes:author: the order
+// gofeed reads them in), by item; nil for other feed types.
+func rssAuthors(f *gofeed.Feed, data []byte) []string {
+	if f.FeedType != "rss" {
+		return nil
+	}
+	rf, err := (&rss.Parser{}).Parse(bytes.NewReader(data))
+	if err != nil || len(rf.Items) != len(f.Items) {
+		return nil
+	}
+	out := make([]string, len(rf.Items))
+	for i, it := range rf.Items {
+		switch {
+		case it.Author != "":
+			out[i] = it.Author
+		case it.DublinCoreExt != nil && len(it.DublinCoreExt.Author) > 0:
+			out[i] = it.DublinCoreExt.Author[0]
+		case it.DublinCoreExt != nil && len(it.DublinCoreExt.Creator) > 0:
+			out[i] = it.DublinCoreExt.Creator[0]
+		case it.ITunesExt != nil:
+			out[i] = it.ITunesExt.Author
+		}
+	}
+	return out
 }
 
 func published(e *gofeed.Item) *time.Time {

@@ -1,8 +1,8 @@
 package web
 
 // The review queue (/review), ported from dixie/web_review.py: the page and its GET JSON (the queue with its
-// counts, one sighting with its document's pages). Every POST (keep, fix, drop, page edits, re-read) stays in
-// Python: /review/s/<id>/act and /doc/... aren't registered here, and other methods go back with pyToPython.
+// counts, one sighting with its document's pages). The POSTs are in pages_review_act.go (/review/s/<id>/act) and
+// pages_pagefix.go (/doc/<id>/edit|reread|revert/<idx>); other methods go back with pyToPython.
 // Template: webassets/review.html.
 
 import (
@@ -165,7 +165,14 @@ func (s *Server) reviewDocView(ctx context.Context, docID int64) (string, []any,
 // reviewOne is GET /review/s/<id>: the sighting (s.*, document, collection), its document's view and pages,
 // as json.loads(json.dumps(s, default=str)) gives it (timestamps as str()).
 func (s *Server) reviewOne(w http.ResponseWriter, r *http.Request) {
-	sid, ok := pyPathInt(strings.TrimPrefix(r.URL.Path, "/review/s/"))
+	rest := strings.TrimPrefix(r.URL.Path, "/review/s/")
+	if n, ok := strings.CutSuffix(rest, "/act"); ok {
+		if sid, ok := pyPathInt(n); ok {
+			s.reviewActRoute(w, r, sid)
+			return
+		}
+	}
+	sid, ok := pyPathInt(rest)
 	if !ok || !newsIsGet(r) {
 		s.pyToPython(w, r)
 		return

@@ -6,6 +6,7 @@ require (
 	github.com/BurntSushi/toml v1.5.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/mmcdole/gofeed v1.3.0
+	golang.org/x/image v0.36.0
 	golang.org/x/text v0.44.0
 )
 

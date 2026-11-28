@@ -65,6 +65,37 @@ func (q Queue) Enqueue(ctx context.Context, kind string, args any, createdBy str
 	return id, err
 }
 
+// Opts are a job's optional settings: MaxAttempts (0 = the table's default, 3) and Priority (0 = the default,
+// 100; lower numbers are claimed first).
+type Opts struct {
+	MaxAttempts int
+	Priority    int
+}
+
+// EnqueueOpts is Enqueue (not unique) with Opts.
+func (q Queue) EnqueueOpts(ctx context.Context, kind string, args any, createdBy string, o Opts) (int64, error) {
+	b, err := json.Marshal(args)
+	if err != nil {
+		return 0, err
+	}
+	if args == nil {
+		b = []byte("{}")
+	}
+	if o.MaxAttempts <= 0 {
+		o.MaxAttempts = 3
+	}
+	if o.Priority == 0 {
+		o.Priority = 100
+	}
+	var id int64
+	if err := q.Pool.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by, max_attempts, priority)
+		VALUES($1, $2, $3, $4, $5) RETURNING id`, kind, b, createdBy, o.MaxAttempts, o.Priority).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err = q.Pool.Exec(ctx, "SELECT pg_notify('dixie_jobs', $1)", kind)
+	return id, err
+}
+
 // Claim takes the next ready job of the given kinds for executor `me`, or returns ok=false.
 func (q Queue) Claim(ctx context.Context, me string, kinds []string, lease time.Duration) (Job, bool, error) {
 	j, err := scan(q.Pool.QueryRow(ctx, `UPDATE jobs SET status='running', locked_by=$1,

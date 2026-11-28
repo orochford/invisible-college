@@ -13,7 +13,8 @@ package web
 //
 // Files are served only when they are recorded in the document's metadata (original_path, frames), exist, and
 // resolve (symlinks followed) inside one of the allowed roots (readerRoots). Everything else under /doc/ that
-// is not ported (the POSTs: edit, re-read, revert, annotations, chat, notes) goes back to Python.
+// is not ported goes back to Python. The writes (page edits, annotations) are in pages_pagefix.go and
+// pages_annotations.go; the chat and notes in pages_chat.go.
 
 import (
 	"context"
@@ -52,11 +53,14 @@ var (
 
 // readerRoute dispatches /doc/<id>[/...]; anything not ported (and every non-GET) is handed to Python.
 func (s *Server) readerRoute(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/doc/"), "/")
+	if s.readerWrite(w, r, parts) {
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		s.pyToPython(w, r)
 		return
 	}
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/doc/"), "/")
 	id, ok := pyPathInt(parts[0])
 	if !ok {
 		s.pyToPython(w, r)
@@ -108,6 +112,55 @@ func (s *Server) readerRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.pyToPython(w, r)
+}
+
+// readerWrite serves the reader's writes: page edits (pages_pagefix.go) and annotations
+// (pages_annotations.go). false: not one of those paths.
+func (s *Server) readerWrite(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	id, ok := pyPathInt(parts[0])
+	if !ok || len(parts) < 2 {
+		return false
+	}
+	post := r.Method == http.MethodPost
+	switch {
+	case len(parts) == 3 && (parts[1] == "edit" || parts[1] == "reread" || parts[1] == "revert"):
+		idx, ok := pyPathInt(parts[2])
+		if !ok {
+			return false
+		}
+		s.pageFix(w, r, parts[1], id, idx)
+		return true
+	case len(parts) == 2 && parts[1] == "annotations" && !newsIsGet(r):
+		if !post {
+			fxMethodNotAllowed(w, "GET, HEAD, POST")
+		} else {
+			s.annotationCreate(w, r, id)
+		}
+		return true
+	case len(parts) == 3 && parts[1] == "annotations":
+		aid, ok := pyPathInt(parts[2])
+		if !ok {
+			return false
+		}
+		if !post {
+			fxMethodNotAllowed(w, "POST")
+		} else {
+			s.annotationUpdate(w, r, id, aid)
+		}
+		return true
+	case len(parts) == 4 && parts[1] == "annotations" && parts[3] == "delete":
+		aid, ok := pyPathInt(parts[2])
+		if !ok {
+			return false
+		}
+		if !post {
+			fxMethodNotAllowed(w, "POST")
+		} else {
+			s.annotationDelete(w, r, id, aid)
+		}
+		return true
+	}
+	return false
 }
 
 // rdPlain is Starlette's PlainTextResponse(msg, code): no trailing newline, unlike http.Error.
@@ -1254,29 +1307,12 @@ func rdPlace(text string, quote *string, start, end *int64) []int64 {
 
 func (s *Server) readerAnnotations(w http.ResponseWriter, r *http.Request, id int64) {
 	ctx := r.Context()
-	rows, err := s.Pool.Query(ctx, "SELECT a.id, a.page_idx, a.start_offset, a.end_offset, a.quote, a.note, a.kind, "+
-		"a.tags, a.created_by, a.created_at, a.updated_at, pg.label AS page_label "+
-		"FROM annotations a JOIN documents d ON d.id=a.document_id "+
-		"LEFT JOIN doc_pages pg ON pg.document_id=a.document_id AND pg.idx=a.page_idx "+
-		"WHERE a.document_id=$1 ORDER BY a.document_id, a.page_idx, a.start_offset NULLS LAST, a.id LIMIT 5000", id)
+	rows, err := s.Pool.Query(ctx, rdAnnSelect+"WHERE a.document_id=$1 ORDER BY a.document_id, a.page_idx, a.start_offset NULLS LAST, a.id LIMIT 5000", id)
 	if err != nil {
 		rdFail(w, err)
 		return
 	}
-	type ann struct {
-		id, page          int64
-		start, end        *int64
-		quote, note, kind *string
-		tags              []string
-		by, label         *string
-		created, updated  *time.Time
-	}
-	anns, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ann, error) {
-		var a ann
-		err := row.Scan(&a.id, &a.page, &a.start, &a.end, &a.quote, &a.note, &a.kind, &a.tags, &a.by, &a.created,
-			&a.updated, &a.label)
-		return a, err
-	})
+	anns, err := pgx.CollectRows(rows, rdScanAnn)
 	if err != nil {
 		rdFail(w, err)
 		return
@@ -1304,30 +1340,58 @@ func (s *Server) readerAnnotations(w http.ResponseWriter, r *http.Request, id in
 		}
 		rows.Close()
 	}
+	out := []any{}
+	for _, a := range anns {
+		out = append(out, rdAnnJSON(a, rdPlace(texts[a.page], a.quote, a.start, a.end)))
+	}
+	pyWriteJSON(w, r, out)
+}
+
+// rdAnn is an annotation row as repo.ANN_SELECT reads it.
+type rdAnn struct {
+	id, doc, page     int64
+	start, end        *int64
+	quote, note, kind *string
+	tags              []string
+	by, label         *string
+	created, updated  *time.Time
+}
+
+const rdAnnSelect = "SELECT a.id, a.document_id, a.page_idx, a.start_offset, a.end_offset, a.quote, a.note, a.kind, " +
+	"a.tags, a.created_by, a.created_at, a.updated_at, pg.label AS page_label " +
+	"FROM annotations a JOIN documents d ON d.id=a.document_id " +
+	"LEFT JOIN doc_pages pg ON pg.document_id=a.document_id AND pg.idx=a.page_idx "
+
+func rdScanAnn(row pgx.CollectableRow) (rdAnn, error) {
+	var a rdAnn
+	err := row.Scan(&a.id, &a.doc, &a.page, &a.start, &a.end, &a.quote, &a.note, &a.kind, &a.tags, &a.by, &a.created,
+		&a.updated, &a.label)
+	return a, err
+}
+
+// rdAnnJSON is web_annotations._json: the annotation as the reader's script reads it; at is where it sits on
+// its page now (nil: not found).
+func rdAnnJSON(a rdAnn, at []int64) grObj {
 	iso := func(t *time.Time) any {
 		if t == nil {
 			return nil
 		}
 		return pyDatetime(*t, true, pyISOTime)
 	}
-	out := []any{}
-	for _, a := range anns {
-		tags := []string{}
-		colour, found := "yellow", false
-		for _, t := range a.tags {
-			if !rdIsColourTag(t) {
-				tags = append(tags, t)
-			} else if !found {
-				colour, found = t[3:], true // colour_of: the first hl-<colour> tag
-			}
+	tags := []string{}
+	colour, found := "yellow", false
+	for _, t := range a.tags {
+		if !rdIsColourTag(t) {
+			tags = append(tags, t)
+		} else if !found {
+			colour, found = t[3:], true // colour_of: the first hl-<colour> tag
 		}
-		var at any
-		if p := rdPlace(texts[a.page], a.quote, a.start, a.end); p != nil {
-			at = []any{p[0], p[1]}
-		}
-		out = append(out, grObj{{"id", a.id}, {"page", a.page}, {"label", a.label}, {"quote", a.quote},
-			{"note", a.note}, {"kind", a.kind}, {"tags", tags}, {"colour", colour}, {"by", a.by}, {"at", at},
-			{"created", iso(a.created)}, {"updated", iso(a.updated)}})
 	}
-	pyWriteJSON(w, r, out)
+	var where any
+	if at != nil {
+		where = []any{at[0], at[1]}
+	}
+	return grObj{{"id", a.id}, {"page", a.page}, {"label", a.label}, {"quote", a.quote},
+		{"note", a.note}, {"kind", a.kind}, {"tags", tags}, {"colour", colour}, {"by", a.by}, {"at", where},
+		{"created", iso(a.created)}, {"updated", iso(a.updated)}}
 }

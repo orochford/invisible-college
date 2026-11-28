@@ -141,7 +141,7 @@ services:
     container_name: dixie_jobs_heavy
     network_mode: host
     user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
-    command: ["python", "-m", "dixie.jobs_runner", "--profile", "${DIXIE_PROFILE:-invisible-college}", "--kinds", "cli"]
+    command: ["python", "-m", "dixie.jobs_runner", "--profile", "${DIXIE_PROFILE:-invisible-college}", "--kinds", "cli,dossier.build"]
     environment:
       HOME: ${HOME}
       DIXIE_WORKER_URL: http://127.0.0.1:8770

@@ -50,7 +50,7 @@ func TestDossierPages(t *testing.T) {
 			t.Errorf("%s: %d %q", p, code, body)
 		}
 	}
-	if _, body := get("/dossier/status"); !strings.HasPrefix(body, "from python") {
-		t.Errorf("status stays in Python: %q", body)
+	if _, body := get("/dossier/status"); body != `{"jobs":[]}` {
+		t.Errorf("status from the jobs table: %q", body)
 	}
 }

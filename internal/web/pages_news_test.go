@@ -235,7 +235,7 @@ func TestNewsFlagPosts(t *testing.T) {
 	if r := do("POST", "/news/read-all?t=tok", js, `{}`); r.Code != 403 {
 		t.Errorf("read-all without origin: %d", r.Code)
 	}
-	if r := do("GET", "/news/read-all?t=tok", "", ""); r.Code != 404 { // Python's 405 when proxied
+	if r := do("GET", "/news/read-all?t=tok", "", ""); r.Code != 405 { // as Starlette answers
 		t.Errorf("GET read-all: %d", r.Code)
 	}
 	r = do("POST", "/news/read-all?t=tok", js, `{"view": "relevant", "feed": 1, "q": "off"}`, "Origin", ts.URL)
@@ -305,8 +305,8 @@ func TestReviewPages(t *testing.T) {
 	if r := do("GET", "/review/s/99?t=tok", "", ""); r.Code != 404 || !strings.Contains(r.Body, "no sighting 99") {
 		t.Errorf("missing: %d %s", r.Code, r.Body)
 	}
-	if r := do("POST", "/review/s/1/act?t=tok", "application/json", `{"action": "ok"}`); r.Code != 404 {
-		t.Errorf("act is Python's (no proxy here): %d", r.Code)
+	if r := do("POST", "/review/s/1/act?t=tok", "application/json", `{"action": "maybe"}`); r.Code != 400 {
+		t.Errorf("act is Go's (pages_review_act.go): %d %s", r.Code, r.Body)
 	}
 }
 
@@ -330,8 +330,8 @@ func TestAddPage(t *testing.T) {
 	if strings.Count(r.Body, "<option>") != 20 {
 		t.Errorf("options: %d", strings.Count(r.Body, "<option>"))
 	}
-	if do("GET", "/add/status?t=tok", "", "").Code != 404 {
-		t.Error("/add/status must stay in Python")
+	if r := do("GET", "/add/status?t=tok", "", ""); r.Body != `{"jobs":[],"queued":0}` {
+		t.Errorf("/add/status from the jobs table: %s", r.Body)
 	}
 }
 

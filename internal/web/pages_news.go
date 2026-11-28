@@ -2,17 +2,14 @@ package web
 
 // The news reader (/news), ported from dixie/web_news.py: the page (both tabs; they are drawn by its script),
 // the reading-side JSON (GET /news/items, /news/item/<id>, /news/feeds) and the two flag POSTs that only flip
-// columns (POST /news/item/<id> {read?, starred?}, POST /news/read-all). Subscribing, editing and removing feeds,
-// refreshing, OPML and anything else under /news/ stay in Python: those paths aren't registered here, or are
-// handed back with pyToPython. Template: webassets/news.html.
+// columns (POST /news/item/<id> {read?, starred?}, POST /news/read-all). The feed-management writes, OPML, refresh
+// and "save to library" are in pages_news_write.go. Template: webassets/news.html.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -27,6 +24,7 @@ func (s *Server) registerNews() {
 	s.Handle("/news/items", http.HandlerFunc(s.newsItems))
 	s.Handle("/news/item/", http.HandlerFunc(s.newsItem))
 	s.Handle("/news/read-all", http.HandlerFunc(s.newsReadAll))
+	s.registerNewsWrite()
 }
 
 // newsViews are web_news.VIEWS, in order (the counts object keeps it).
@@ -154,7 +152,7 @@ func (s *Server) newsGet(ctx context.Context, id int64) (grObj, error) {
 
 func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		stNoMethod(w)
 		return
 	}
 	t := pyLastQ(r, "t", "")
@@ -170,7 +168,7 @@ func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) newsFeeds(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		stNoMethod(w)
 		return
 	}
 	rows, err := s.Pool.Query(r.Context(), "SELECT f.*, (SELECT count(*) FROM rss_items i WHERE i.feed_id=f.id AND NOT i.read) AS unread, "+
@@ -204,7 +202,7 @@ func newsFeedOf(v any) *int64 {
 
 func (s *Server) newsItems(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		stNoMethod(w)
 		return
 	}
 	view := newsView(pyLastQ(r, "view", ""))
@@ -224,9 +222,23 @@ func (s *Server) newsItems(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) newsItem(w http.ResponseWriter, r *http.Request) {
-	id, ok := pyPathInt(strings.TrimPrefix(r.URL.Path, "/news/item/"))
-	if !ok || !(newsIsGet(r) || r.Method == http.MethodPost) {
-		s.pyToPython(w, r)
+	rest := strings.TrimPrefix(r.URL.Path, "/news/item/")
+	if seg, ok := strings.CutSuffix(rest, "/save"); ok {
+		id, ok := pyPathInt(seg)
+		if !ok {
+			stNotFound(w)
+			return
+		}
+		s.newsSave(w, r, id)
+		return
+	}
+	id, ok := pyPathInt(rest)
+	if !ok {
+		stNotFound(w)
+		return
+	}
+	if !(newsIsGet(r) || r.Method == http.MethodPost) {
+		stNoMethod(w)
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -249,7 +261,7 @@ const newsGuardMsg = "needs the token, JSON and this page's origin"
 
 // newsMark is item_mark: set read and/or starred (rss.mark: read first, then starred).
 func (s *Server) newsMark(w http.ResponseWriter, r *http.Request, id int64) {
-	data := s.nwJSONBody(r)
+	data := s.jsonPost(r)
 	if data == nil {
 		nwBad(w, r, http.StatusForbidden, newsGuardMsg)
 		return
@@ -291,10 +303,10 @@ func (s *Server) newsMark(w http.ResponseWriter, r *http.Request, id int64) {
 // newsReadAll is read_all: mark read every unread item the filters show.
 func (s *Server) newsReadAll(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		s.pyToPython(w, r)
+		stNoMethod(w)
 		return
 	}
-	data := s.nwJSONBody(r)
+	data := s.jsonPost(r)
 	if data == nil {
 		nwBad(w, r, http.StatusForbidden, newsGuardMsg)
 		return
@@ -339,71 +351,6 @@ func nwHTML(w http.ResponseWriter, csp, html string) {
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", html, 1)))
-}
-
-// nwNetloc is urllib.parse.urlsplit(u).netloc.
-func nwNetloc(u string) string {
-	u = strings.TrimLeft(u, "\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f ")
-	letter := func(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
-	if i := strings.IndexByte(u, ':'); i > 0 {
-		ok := letter(u[0])
-		for j := 1; j < i && ok; j++ {
-			c := u[j]
-			ok = letter(c) || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'
-		}
-		if ok {
-			u = u[i+1:]
-		}
-	}
-	if !strings.HasPrefix(u, "//") {
-		return ""
-	}
-	u = u[2:]
-	if i := strings.IndexAny(u, "/?#"); i >= 0 {
-		u = u[:i]
-	}
-	return u
-}
-
-// nwSameOrigin is web_chat.same_origin: Origin (or Referer) host equals Host; a missing or "null" origin fails.
-// (frame.go's SameOrigin is the form-post guard: it also takes the token from the form and lets an empty Host
-// through.)
-func nwSameOrigin(r *http.Request) bool {
-	host := r.Host
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		origin = r.Header.Get("Referer")
-	}
-	if host == "" || origin == "" || origin == "null" {
-		return false
-	}
-	return nwNetloc(origin) == host
-}
-
-// nwJSONBody is the JSON-POST guard of web_news.body: the token, this site's origin, a Content-Type starting
-// with application/json and a body that is one JSON object (key order kept). nil when any check fails.
-func (s *Server) nwJSONBody(r *http.Request) *anObj {
-	if !s.Authorized(r) || !nwSameOrigin(r) {
-		return nil
-	}
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		return nil
-	}
-	b, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
-	if err != nil {
-		return nil
-	}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.UseNumber()
-	v, err := anJvalue(d)
-	if err != nil {
-		return nil
-	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) { // json.loads refuses trailing data
-		return nil
-	}
-	o, _ := v.(*anObj)
-	return o
 }
 
 // nwStrOf is Python's str(v) for a decoded JSON body value.

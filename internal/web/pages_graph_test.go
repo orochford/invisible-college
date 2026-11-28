@@ -196,15 +196,15 @@ func TestGraphPages(t *testing.T) {
 	if code, body := get(tq("/graph/entity/999999")); code != 404 || body != "no entity 999999" {
 		t.Errorf("missing entity: %d %q", code, body)
 	}
-	// the split POSTs stay in Python
+	// the split POSTs are Go's (pages_fix_test.go): without this page's origin they are refused
 	resp, err := http.Post(ts.URL+e+"/split/preview?t=tok", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if string(b) != "python POST "+e+"/split/preview" {
-		t.Errorf("split POST went to %q", b)
+	if resp.StatusCode != 403 || string(b) != `{"error":"needs the token and this page's origin"}` {
+		t.Errorf("split POST: %d %q", resp.StatusCode, b)
 	}
 	// outliers: computed in the background, shown once ready
 	deadline := time.Now().Add(20 * time.Second)

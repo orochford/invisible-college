@@ -1,8 +1,9 @@
 package web
 
-// Add documents (/add), ported from dixie/web_add.py: only the page. The upload (POST /add/upload) and
-// GET /add/status stay in Python: the import queue runs inside the Python web process and /add/status reports
-// that process's in-memory jobs, so neither path is registered here. Template: webassets/add.html.
+// Add documents (/add), ported from dixie/web_add.py: the page, the upload (POST /add/upload, in
+// pages_add_write.go) and GET /add/status. An upload is checked, hashed and saved here; the import itself (OCR,
+// vision, embeddings) is a queued job of kind cli (`dixie import <file> …`) that the jobs-heavy Python runner
+// executes, and /add/status reads those jobs from the jobs table. Template: webassets/add.html.
 
 import (
 	"net/http"
@@ -15,10 +16,11 @@ import (
 
 func (s *Server) registerAdd() {
 	s.Handle("/add", http.HandlerFunc(s.addPage))
+	s.Handle("/add/upload", http.HandlerFunc(s.addUpload))
+	s.Handle("/add/status", http.HandlerFunc(s.addStatus))
 }
 
-// addMaxMB is web_add.MAX_MB: DIXIE_WEB_UPLOAD_MB (default 200). The Python process enforces the limit; the Go
-// server needs the same environment for the page to state it.
+// addMaxMB is web_add.MAX_MB: DIXIE_WEB_UPLOAD_MB (default 200), the largest file an upload takes.
 func addMaxMB() int64 {
 	v, ok := os.LookupEnv("DIXIE_WEB_UPLOAD_MB")
 	if !ok {
@@ -32,7 +34,7 @@ func addMaxMB() int64 {
 
 func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
-		s.pyToPython(w, r)
+		stNoMethod(w)
 		return
 	}
 	rows, err := s.Pool.Query(r.Context(), "SELECT name FROM collections co ORDER BY lower(co.name)")

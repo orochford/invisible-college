@@ -481,6 +481,7 @@ function renderReader(i, full) {
         ${href(i) ? `<a class="btn" href="${esc(href(i))}" rel="noreferrer" target="_blank">${IC.ext}Read the article</a>` : ""}
         ${i.document_id ? `<a class="btn ghost" href="${q(`/doc/${i.document_id}`)}">${IC.book}In the library</a>` : ""}
         ${i.sightings_rows && i.sightings_doc ? `<a class="btn ghost" href="${q(`/doc/${i.sightings_doc}`)}">${i.sightings_rows} sighting${i.sightings_rows > 1 ? "s" : ""} extracted →</a>` : ""}
+        ${!i.document_id && i.link ? `<button class="btn ghost" data-act="save" ${i.saving ? "disabled" : ""} title="fetch the whole article into the library">${IC.book}${i.saving ? "Saving to the library…" : "Save to library"}</button>` : ""}
       </div>
     </article></div>`;
 }
@@ -515,7 +516,46 @@ $("rd").addEventListener("click", e => {
   else if (a === "next") step(1);
   else if (a === "star") setFlags(i, {starred: !i.starred});
   else if (a === "read") setFlags(i, {read: !i.read});
+  else if (a === "save") saveItem(i);
 });
+// a queued job (refresh, save): poll until it has finished, failed, or failed once and waits to retry
+async function follow(id, every = 1500, tries = 400) {
+  for (let n = 0; n < tries; n++) {
+    let j = null;
+    try { const r = await fetch(q(`/news/job/${id}`)); if (r.ok) j = await r.json(); } catch (e) {}
+    if (j && (j.status === "done" || j.status === "failed" || j.status === "cancelled" || (j.status === "queued" && j.error))) return j;
+    await new Promise(r => setTimeout(r, every));
+  }
+  return null;
+}
+async function saveItem(i) {
+  const redraw = () => { rerender(i); if (RD === i.id) renderReader(i, i.full); };
+  i.saving = true; redraw();
+  try {
+    const r = await post(`/news/item/${i.id}/save`, {});
+    if (r.document_id) i.document_id = r.document_id;
+    else {
+      const j = await follow(r.job, 2000, 450);
+      if (!j) throw new Error(`still waiting (job ${r.job}); see System → Jobs`);
+      if (j.status !== "done") throw new Error(j.error || j.status);
+      i.document_id = j.result.document_id; i.read = true;
+    }
+  } catch (err) { alert(`Could not save to the library: ${err.message}`); }
+  i.saving = false; redraw();
+}
+// the answer of POST /news/refresh: a queued fetch job (Go), whose scoring job follows; or, from the Python
+// server, the finished refresh
+async function refreshed(r) {
+  if (!r.job) { say(r.skipped ? "another refresh is running; try again in a minute" : r.text); await loadFeeds(); await loadItems(false); return; }
+  say(r.text + "…");
+  const j = await follow(r.job);
+  if (!j) { say(`the refresh (job ${r.job}) hasn't started yet; see System → Jobs`, true); return; }
+  if (j.status !== "done") { say(j.error || `the refresh ${j.status}`, true); return; }
+  const res = j.result || {};
+  if (res.skipped) { say("another refresh is running; try again in a minute"); return; }
+  say(j.summary); await loadFeeds(); await loadItems(false);
+  if (res.process_job) follow(res.process_job, 3000, 200).then(p => { if (p && p.status === "done") { say(p.summary); loadItems(false); } });
+}
 
 $("list").addEventListener("click", e => {
   const card = e.target.closest(".nc"); if (!card) return;
@@ -606,7 +646,7 @@ $("addf").onsubmit = async e => {
     const r = await post("/news/add", {url: $("a-url").value, folder: $("a-folder").value, every_minutes: +$("a-every").value,
                                        auto_collection: $("a-coll").value});
     say(`subscribed to “${r.feed.title}” at ${r.found_at}${r.found_at !== r.asked ? " (found from the page you gave)" : ""}: ${r.new} item(s)` +
-        (r.scored != null ? `, ${r.scored} scored` : ""));
+        (r.scored != null ? `, ${r.scored} scored` : r.process_job ? ", scoring queued" : ""));
     $("a-url").value = ""; await loadFeeds(); await loadItems(false);
   } catch (err) { say(err.message, true); }
   $("a-go").disabled = false;
@@ -629,13 +669,13 @@ $("feeds").addEventListener("click", async e => {
           await loadFeeds(); await loadItems(false); } catch (err) { say(err.message, true); }
   } else if (b.dataset.act === "refresh") {
     b.disabled = true; say(`refreshing ${f.title}…`);
-    try { const r = await post("/news/refresh", {ids: [id]}); say(r.text); await loadFeeds(); await loadItems(false); } catch (err) { say(err.message, true); }
+    try { await refreshed(await post("/news/refresh", {ids: [id]})); } catch (err) { say(err.message, true); }
     b.disabled = false;
   }
 });
 $("r-all").onclick = async () => {
   $("r-all").disabled = true; say("refreshing every enabled feed…");
-  try { const r = await post("/news/refresh", {}); say(r.skipped ? "another refresh is running; try again in a minute" : r.text); await loadFeeds(); await loadItems(false); }
+  try { await refreshed(await post("/news/refresh", {})); }
   catch (err) { say(err.message, true); }
   $("r-all").disabled = false;
 };
