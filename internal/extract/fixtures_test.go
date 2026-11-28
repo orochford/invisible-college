@@ -16,6 +16,11 @@ func TestFixturesMatchPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The expected results were written on the machine that ran Python: its home folder appears where
+	// "~" was expanded. Put this machine's home there instead.
+	if home, err := os.UserHomeDir(); err == nil {
+		raw = []byte(strings.ReplaceAll(string(raw), `"/home/orochford`, `"`+home))
+	}
 	var recs []record
 	if err := json.Unmarshal(raw, &recs); err != nil {
 		t.Fatal(err)
