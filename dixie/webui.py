@@ -15,6 +15,8 @@ only on a network you trust.
 """
 from __future__ import annotations
 
+from .assets import asset
+
 import asyncio
 import hmac
 import secrets
@@ -26,18 +28,11 @@ from .upload import lan_address
 
 DEFAULT_PORT = 8766
 
-SKELETON = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>:root{color-scheme:light dark}body{margin:0}</style>
-<script>try{var t=localStorage.getItem("dixie-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-</head><body>
-__PAGE__
-</body></html>"""
+SKELETON = asset("skeleton.html")
 
 # Extra page modules: each defines PAGE = (slug, name, blurb) or None, and routes(env) -> list[Route], where env
 # is a WebEnv (repo(), authorized(request), denied(), headers, title, skeleton(page_html)). Missing modules are skipped.
-EXTRA_MODULES = ("web_home", "web_trends", "web_graph", "web_review", "web_pagelinks", "web_crossref", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance", "web_whatsnew")
+EXTRA_MODULES = ("web_home", "web_api", "web_trends", "web_graph", "web_review", "web_pagelinks", "web_crossref", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance", "web_whatsnew")
 
 PAGES = [("atlas", "Atlas", "Sightings on a world map with a year timeline, sky checks and case cards."),
          ("library", "Library", "Every document, searchable; each opens beside its scan to check the stored text.")]

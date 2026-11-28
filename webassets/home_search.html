@@ -1,0 +1,13 @@
+<title>Search · __TITLE__</title>
+__STYLE__
+__NAV__
+<main class="dash">
+  <div class="phead"><div><h1>Search</h1><p>Document titles and authors, people, places and cases in the graph, and incidents</p></div></div>
+  <form class="bigsearch" action="/search" method="get" role="search">
+    <input type="hidden" name="t" value="__T__">
+    <input type="search" name="q" value="__Q__" placeholder="Search documents, people, places and incidents"
+      aria-label="Search" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  <div class="results">__BODY__</div>
+</main>

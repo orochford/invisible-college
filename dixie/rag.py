@@ -271,28 +271,57 @@ class RAG:
                 await progress(f"{src.title}: {n} chunks")
         return len(files), total_chunks
 
+    _cfg: tuple[float, dict] | None = None
+
+    async def config(self) -> dict:
+        """Retrieval settings: the settings table (System → RAG in the web UI) over the .env defaults.
+        Keys: rag_top_k, rag_candidates, rag_hybrid ("on"/"off"), rerank_model ("" or "off" = no reranker).
+        Re-read every 10 s so a change applies to the next search without a restart."""
+        import time
+        if self._cfg and time.monotonic() - self._cfg[0] < 10:
+            return self._cfg[1]
+        cfg = {"top_k": settings.dixie_rag_top_k, "candidates": settings.dixie_rag_candidates,
+               "hybrid": settings.dixie_rag_hybrid, "rerank_model": settings.dixie_rerank_model}
+        try:
+            async with self.repo.db.acquire() as c:
+                rows = {r["key"]: r["value"] for r in await c.fetch(
+                    "SELECT key, value FROM settings WHERE key = ANY($1)",
+                    ["rag_top_k", "rag_candidates", "rag_hybrid", "rerank_model"])}
+        except Exception:   # a profile without settings yet: the defaults
+            rows = {}
+        for key, name in (("rag_top_k", "top_k"), ("rag_candidates", "candidates")):
+            if (v := rows.get(key)) and v.isdigit() and int(v) > 0:
+                cfg[name] = int(v)
+        if rows.get("rag_hybrid") in ("on", "off"):
+            cfg["hybrid"] = rows["rag_hybrid"] == "on"
+        if "rerank_model" in rows:
+            cfg["rerank_model"] = "" if rows["rerank_model"] in ("", "off") else rows["rerank_model"]
+        self._cfg = (time.monotonic(), cfg)
+        return cfg
+
     async def search(self, query: str, top_k: int | None = None, tags: list[str] | None = None,
                      collections: list[int] | None = None, documents: list[int] | None = None) -> list[Chunk]:
         """Hybrid search: embedding hits and keyword (full-text) hits fused by reciprocal rank, then re-scored
         by the local reranker. collections=None uses the current scope (/use); [] searches everything.
         documents=None uses self.documents (normally none); [] lifts it.
         Chunk.score stays the cosine similarity; Chunk.relevance is the reranker's judgement when it ran."""
-        top_k = top_k or settings.dixie_rag_top_k
+        cfg = await self.config()
+        top_k = top_k or cfg["top_k"]
         [vec] = await llm.embed(settings.dixie_embedding_model, [query])
         scope = self.scope if collections is None else collections
         scope = scope or None
         docs = (self.documents if documents is None else documents) or None
-        pool = max(top_k, settings.dixie_rag_candidates)
+        pool = max(top_k, cfg["candidates"])
         dense = await self.repo.search_chunks(vec, pool, tags, scope, docs)
         lists = [dense]
-        if settings.dixie_rag_hybrid and query.strip():
+        if cfg["hybrid"] and query.strip():
             await self.ensure_lexemes()
             lists.append(await self.repo.keyword_chunks(query, vec, pool, tags, scope, documents=docs))
         fused = fuse(lists)[:pool]
         self.last_rerank_error = None
-        if settings.dixie_rerank_model and len(fused) > 1:
+        if cfg["rerank_model"] and len(fused) > 1:
             from . import rerank
-            rel = await rerank.score(settings.dixie_rerank_model, query, [c.content for c in fused])
+            rel = await rerank.score(cfg["rerank_model"], query, [c.content for c in fused])
             if rel is None:
                 self.last_rerank_error = rerank.last_error
             else:

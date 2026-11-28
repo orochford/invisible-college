@@ -396,21 +396,23 @@ def warnings(e: dict) -> list[dict]:
 
 # ------------------------------------------------------------------ HTML
 CSS = """
-main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; display: grid; gap: 16px; min-width: 0 }
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 16px; min-width: 0 }
 main > * { min-width: 0 }
 a { overflow-wrap: anywhere }
-h1 { margin: 0; font-size: 24px; letter-spacing: .01em; line-height: 1.25 }
-h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
-h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--hue, var(--ink-2));
-  display: flex; align-items: center; gap: 8px }
-h2::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--hue, var(--ink-3)); flex: none }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--rule));
-  border-radius: 6px; padding: 12px 14px; min-width: 0 }
+.phead h1 { overflow-wrap: anywhere } .phead h1 .type { font-size: 12px; vertical-align: 4px; margin-left: 4px }
+.phead .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+h2 { margin: 0 0 10px; font-size: 15px; color: var(--ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+h2 .pill { font-weight: 400 }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; min-width: 0 }
 table { border-collapse: collapse; width: 100% }
-th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
-th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); font-weight: 600 }
-td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
-.k { font-size: 12px; color: var(--ink-3) }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
+th { font-size: 13px; color: var(--ink-2); font-weight: 500 }
+table.tbl { border-collapse: separate } table.tbl th, table.tbl td { padding: 10px 12px }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
+table.tbl th.n { text-align: right }
+td.rank { width: 1%; color: var(--ink-3); font-variant-numeric: tabular-nums }
+td a { text-decoration: none; font-weight: 600 } td a:hover { text-decoration: underline }
+.k { font-size: 12px; color: var(--ink-2) }
 /* entity types: one colour each, from the shared hues */
 .tc-person { --tc: var(--hue-1) } .tc-org { --tc: var(--hue-3) } .tc-program { --tc: var(--hue-4) }
 .tc-place { --tc: var(--hue-2) } .tc-event { --tc: var(--bad) }
@@ -418,29 +420,38 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2
 .tc-document { --tc: color-mix(in srgb, var(--hue-3) 55%, var(--ink-2)) }
 .tc-concept { --tc: color-mix(in srgb, var(--hue-4) 55%, var(--ink-2)) }
 .tc-claim { --tc: color-mix(in srgb, var(--hue-1) 50%, var(--ink-2)) } .tc-date { --tc: var(--ink-3) }
-.type { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--tc, var(--ink-2)); white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 45%, transparent); border-radius: 3px; padding: 0 5px;
-  background: color-mix(in srgb, var(--tc, var(--ink-3)) 9%, var(--surface)); vertical-align: 1px }
-.head { display: grid; gap: 10px }
-form.s { display: flex; gap: 8px; flex-wrap: wrap } form.s input[type=search] { flex: 1; min-width: 0; flex-basis: 240px;
-  padding: 9px 12px; border-radius: 6px } form.s select { max-width: 100% }
-form.s button { font-weight: 600; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff }
-.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--rule); flex-wrap: wrap }
-.tabs a { padding: 7px 14px; color: var(--ink-2); text-decoration: none; border-bottom: 3px solid transparent;
-  margin-bottom: -2px; font-weight: 600; font-size: 14px }
-.tabs a.on { color: var(--ink); border-bottom-color: var(--accent-2) } .tabs a:hover { color: var(--ink) }
-.tabs .tab-k { margin-left: auto; align-self: center; font-size: 12px; color: var(--ink-3); padding: 0 4px }
+.type { display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 11.5px; line-height: 1.6;
+  font-weight: 400; white-space: nowrap; vertical-align: 1px; color: var(--tc, var(--ink-2));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 45%, transparent);
+  background: color-mix(in srgb, var(--tc, var(--ink-3)) 9%, transparent) }
+.stat { align-content: start }
+.stat.on { border-color: var(--hue, var(--accent)); box-shadow: inset 0 0 0 1px var(--hue, var(--accent)) }
+.stat .val.txt { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere }
+form.s { flex: 1 1 100% } form.s input[type=search] { flex: 1 1 260px; min-width: 0 } form.s select { max-width: 100% }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
-.chips a { font-size: 13px; padding: 2px 10px; border-radius: 12px; text-decoration: none; color: var(--tc, var(--ink-2));
-  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 40%, var(--rule)); background: var(--surface) }
+.chips a { font-size: 12.5px; padding: 1px 10px; border-radius: 999px; text-decoration: none; color: var(--tc, var(--ink-2));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 40%, var(--rule)); background: var(--surface); line-height: 1.7 }
 .chips a b { font-weight: 400; color: var(--ink-3); font-size: 11px }
-.chips a.on { background: var(--tc, var(--accent)); color: var(--surface); border-color: transparent }
+.chips a.on { background: var(--tc, var(--ink)); color: var(--surface); border-color: transparent }
 .chips a.on b { color: inherit; opacity: .8 }
+.seg label { padding: 4px 10px; border-radius: 7px; color: var(--ink-2); font-size: 13px; cursor: pointer; white-space: nowrap }
+.seg label:has(input:checked) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
+.seg input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px }
+.note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 110ch }
+details.note > summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content }
+#brk td { overflow-wrap: anywhere } #brk td:last-child { min-width: 260px; font-size: 13px }
+.grp h3 .pill { font-size: 11.5px; vertical-align: 1px }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 480px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .val { font-size: 19px } .stat .sub { font-size: 11.5px } table.tbl th, table.tbl td { padding: 8px }
+  .phead .seg { max-width: 100%; overflow-x: auto } }
 .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px }
-.warn { --hue: var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--surface)) }
+.warn { --hue: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 45%, var(--rule)) }
+.warn h2 { color: var(--warn) }
 .warn li { margin: 4px 0 } .warn b { color: var(--ink) }
 .aliases { display: flex; flex-wrap: wrap; gap: 4px 6px; max-height: 9.5em; overflow: auto }
-.aliases span { font-size: 13px; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; padding: 0 6px }
+.aliases span { font-size: 12.5px; background: var(--paper); border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px }
 .rels { columns: 360px; column-gap: 28px }
 .grp { margin-bottom: 14px; break-inside: avoid } .grp h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500 }
 .grp h3 b { color: var(--accent) } .grp h3 .k { font-weight: 400 }
@@ -463,7 +474,7 @@ button.more { font-size: 12px; padding: 2px 8px; margin-top: 4px }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--tc); margin-right: 4px }
 .topgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px }
-.topgrid .panel { --hue: var(--tc) }
+.topgrid .panel h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tc, var(--ink-3)) }
 .topgrid ol { margin: 0; padding-left: 24px } .topgrid li { margin: 3px 0 } .topgrid li::marker { color: var(--ink-3); font-size: 12px }
 .olist { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px }
 .olist li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline;
@@ -472,10 +483,10 @@ button.more { font-size: 12px; padding: 2px 8px; margin-top: 4px }
 .olist .num small { font-weight: 400; color: var(--ink-3); font-size: 11px; margin-left: 3px }
 .olist .why { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2) }
 .olist .why q { font-family: Georgia, serif; color: var(--ink-3) }
-.panel > p.k { margin: -2px 0 10px; font-size: 13px; color: var(--ink-2) }
+.panel > p.k { margin: -4px 0 10px; font-size: 13px; color: var(--ink-2) }
 .empty { color: var(--ink-3); font-size: 13px }
 .jump { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 0 }
-.jump a { color: var(--hue); text-decoration: none; font-weight: 600 } .jump a:hover { text-decoration: underline }
+.jump a { color: var(--hue); text-decoration: none; font-weight: 600 } .cols h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--hue) } .jump a:hover { text-decoration: underline }
 details.panel > summary { cursor: pointer } .sp-bar { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
 .sp-g { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 }
 .sp-g .sp-name { flex: 1; min-width: 220px }
@@ -514,17 +525,34 @@ def _gq(token: str, **kw) -> str:
     return "/graph?" + _h(urlencode({"t": token, **{k: v for k, v in kw.items() if v}}))
 
 
+STAT_TYPES = [("person", "People", "g1"), ("org", "Organisations", "g3"), ("program", "Programmes", "g4"),
+              ("place", "Places", "g2")]
+
+
 def search_html(env, token: str, q: str, type_: str, types: list[tuple[str, int]], rows: list[dict] | None,
                 top: list[dict] | None, view: str = "top", out: dict | None = None) -> str:
     opts = "".join(f'<option value="{_h(t)}"{" selected" if t == type_ else ""}>{_h(t)} ({n:,})</option>'
                    for t, n in types)
     v = "outliers" if view == "outliers" else ""
-    body = [f'<div class="head"><h1>Graph <small>{sum(n for _, n in types):,} entities · '
-            f'<a href="/graph/communities?t={_h(token)}">communities and brokers</a></small></h1>'
-            f'<form class="s" method="get" action="/graph" role="search"><input type="hidden" name="t" value="{_h(token)}">'
-            f'<input type="search" name="q" value="{_h(q)}" placeholder="name or alias: Hynek, Nimitz, Project Blue Book" '
-            f'aria-label="Search the graph"><select name="type" aria-label="type"><option value="">all types</option>{opts}'
-            f'</select><button>Search</button></form></div>']
+    total = sum(n for _, n in types)
+    seg = (f'<nav class="seg" aria-label="Views"><a href="{_gq(token, type=type_)}"{"" if v or rows is not None else " class=on"}>'
+           f'Most connected</a><a href="{_gq(token, view="outliers", type=type_)}"{" class=on" if v else ""}>Outliers</a>'
+           f'<a href="/graph/communities?t={_h(token)}">Communities</a></nav>')
+    body = [f'<div class="phead"><div><h1>Graph</h1><p>{total:,} people, organisations, places and cases, with the quotes '
+            f'behind every link</p></div>{seg}</div>']
+    counts = dict(types)
+    cards = [f'<a class="stat" href="{_gq(token, view=v)}"><span class="lab">Entities</span>'
+             f'<span class="val">{total:,}</span><span class="sub">{len(types)} types</span></a>']
+    for t, lab, g in STAT_TYPES:
+        if t in counts:
+            cards.append(f'<a class="stat {g}{" on" if t == type_ else ""}" href="{_gq(token, view=v, type="" if t == type_ else t)}">'
+                         f'<span class="lab">{lab}</span><span class="val">{counts[t]:,}</span>'
+                         f'<span class="sub">{"showing only these" if t == type_ else "show only " + lab.lower()}</span></a>')
+    body.append(f'<div class="statgrid">{"".join(cards)}</div>')
+    body.append(f'<form class="s filters" method="get" action="/graph" role="search"><input type="hidden" name="t" value="{_h(token)}">'
+                f'<input type="search" name="q" value="{_h(q)}" placeholder="Name or alias: Hynek, Nimitz, Project Blue Book" '
+                f'aria-label="Search the graph"><select name="type" aria-label="type"><option value="">All types</option>{opts}'
+                f'</select><button class="btn">Search</button></form>')
     if rows is not None:
         trs = "".join(
             f'<tr><td>{_elink(token, r["id"], r["name"])}'
@@ -532,28 +560,35 @@ def search_html(env, token: str, q: str, type_: str, types: list[tuple[str, int]
             + f'</td><td>{_type(r["type"])}</td><td class="n">{r["degree"]:,}</td>'
             f'<td class="n">{r["aliases"]:,}</td></tr>' for r in rows)
         body.append(f'<div class="k">{len(rows)} match(es){" (the first 100)" if len(rows) >= 100 else ""}</div>'
-                    f'<div class="panel"><table><thead><tr><th>entity</th><th>type</th><th>links</th><th>aliases</th>'
-                    f'</tr></thead><tbody>{trs or "<tr><td colspan=4>nothing matches</td></tr>"}</tbody></table></div>')
+                    f'<div class="tblwrap"><table class="tbl"><thead><tr><th>Entity</th><th>Type</th><th class="n">Links</th>'
+                    f'<th class="n">Aliases</th></tr></thead><tbody>{trs or "<tr><td colspan=4>nothing matches</td></tr>"}'
+                    f'</tbody></table></div>')
         return _shell(env, "Graph", "".join(body), token)
-    tabs = (f'<nav class="tabs" aria-label="Views"><a href="{_gq(token, type=type_)}"{"" if v else " class=on"}>Most connected</a>'
-            f'<a href="{_gq(token, view="outliers", type=type_)}"{" class=on" if v else ""}>Outliers</a></nav>')
     chips = (f'<div class="chips" aria-label="Filter by type"><a href="{_gq(token, view=v)}"{"" if type_ else " class=on"}>'
              f'all types</a>' + "".join(
                  f'<a class="{_tc(t)}{" on" if t == type_ else ""}" href="{_gq(token, view=v, type=t)}">{_h(t)} <b>{n:,}</b></a>'
                  for t, n in types) + "</div>")
-    body += [tabs, chips]
+    body.append(chips)
     if v:
         body.append(outliers_html(token, type_, out))
+    elif type_:
+        trs = "".join(f'<tr><td class="rank">{i}</td><td>{_elink(token, r["id"], r["name"])}</td>'
+                      f'<td>{_type(r["type"])}</td><td class="n">{r["degree"]:,}</td></tr>'
+                      for i, r in enumerate(top or [], 1))
+        body.append(f'<p class="note">The most connected entities of type {_h(type_)}. For the ones this hides, see '
+                    f'<a href="{_gq(token, view="outliers", type=type_)}">Outliers</a>.</p>'
+                    f'<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th>Entity</th><th>Type</th>'
+                    f'<th class="n">Links</th></tr></thead><tbody>{trs or "<tr><td colspan=4>none</td></tr>"}</tbody></table></div>')
     else:
         by: dict[str, list] = {}
         for r in top or []:
             by.setdefault(r["type"], []).append(r)
         cards = "".join(
-            f'<div class="panel {_tc(t)}"><h2>{_h(t)}</h2><ol>' + "".join(
+            f'<div class="panel {_tc(t)}"><h2><a href="{_gq(token, type=t)}" style="color:inherit;text-decoration:none">{_h(t)}</a>'
+            f' <span class="k">{counts.get(t, 0):,}</span></h2><ol>' + "".join(
                 f'<li>{_elink(token, r["id"], r["name"])} <span class="k">{r["degree"]:,} links</span></li>' for r in rs)
             + "</ol></div>" for t, rs in by.items())
-        body.append(f'<p class="k" style="margin:0">The most connected entities of '
-                    f'{"type " + _h(type_) if type_ else "each type"}. For the ones this hides, see '
+        body.append(f'<p class="note">The most connected entities of each type. For the ones this hides, see '
                     f'<a href="{_gq(token, view="outliers", type=type_)}">Outliers</a>.</p><div class="topgrid">{cards}</div>')
     return _shell(env, "Graph" + (" outliers" if v else ""), "".join(body), token)
 
@@ -589,7 +624,7 @@ def outliers_html(token: str, type_: str, out: dict | None) -> str:
                      + (f'<div class="k" style="margin-top:8px">{m["total"]:,} in all</div>' if m["total"] > len(lis) else "")
                      + '</section>')
     at = time.strftime("%H:%M", time.localtime(out["at"]))
-    return (f'<p class="k" style="margin:0">Entities worth a look that the most-connected lists hide. '
+    return (f'<p class="note">Entities worth a look that the most-connected lists hide. '
             f'Computed at {at} over the whole graph (refreshed every {OUTLIER_TTL // 60} minutes).</p>'
             '<p class="jump">' + "".join(f'<a href="#o-{k}" style="--hue: var({hue})">{_h(t)}</a>'
                                          for k, t, _w, hue, _s in MEASURES) + '</p>'
@@ -644,15 +679,16 @@ def _bridge_quote(token: str, ev: dict | None) -> str:
 
 
 def community_panel(token: str, comm: dict | None) -> str:
+    """The entity's community: name and role are in the stat card; this card adds the measures and its bridges."""
     if not comm:
         return ""
     name = comm.get("cname") or f"community {comm['cid']}"
-    out = (f'<div class="panel"><h2>Community</h2><p style="margin:0"><a href="/graph/communities?t={_h(token)}'
-           f'#c{comm["cid"]}">{_h(name)}</a> <span class="k">({comm["size"]:,} members)</span> · '
+    out = (f'<div class="panel"><h2>Community <span class="pill h3">{comm["size"]:,} members</span></h2>'
+           f'<p style="margin:0"><a href="/graph/communities?t={_h(token)}#c{comm["cid"]}">{_h(name)}</a> · '
            f'{_h(ROLE_TEXT.get(comm["role"], comm["role"]))}</p><div class="k">participation across communities '
            f'{comm["participation"]:.2f} · betweenness {comm["betweenness"]:.4f}</div>')
     if comm.get("bridges"):
-        out += "<ul>" + "".join(
+        out += '<ul style="margin:8px 0 0">' + "".join(
             f'<li>to <a href="/graph/communities?t={_h(token)}#c{b["to_cid"]}">{_h(b.get("to_name") or "community " + str(b["to_cid"]))}</a>'
             f' via {_elink(token, b["via"], b["via_name"])}{_bridge_quote(token, b.get("evidence"))}</li>'
             for b in comm["bridges"]) + "</ul>"
@@ -663,34 +699,43 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                 hood: dict, items: list[dict], comm: dict | None = None) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     total = sum(g["n"] for g in groups)
-    head = (f'<div class="head"><h1>{_h(e["name"])} {_type(e["type"])}</h1><div class="stats-line"><span><b>{total:,}</b> links</span>'
-            f'<span><b>{ev_n:,}</b> quotes</span><span><b>{len(e["aliases"]):,}</b> aliases</span>'
-            f'<span><a href="/timelines?t={_h(token)}&amp;e={e["id"]}">Timeline</a></span>'
-            f'<span class="k">entity {e["id"]}</span></div>')
-    if e.get("description"):
-        head += f'<p style="margin:0;max-width:80ch">{_h(e["description"])}</p>'
+    desc = _h(e["description"]) if e.get("description") else f'entity {e["id"]}'
+    head = (f'<div class="phead"><div><h1>{_h(e["name"])} {_type(e["type"])}</h1><p>{desc}</p></div>'
+            f'<div class="acts"><a class="btn ghost" href="/timelines?t={_h(token)}&amp;e={e["id"]}">Timeline</a>'
+            + (f'<a class="btn ghost" href="#split">Split</a>' if e["aliases"] else "") + '</div></div>')
+    cards = [("Links", f"{total:,}", f"in {len(groups)} relation group{'s' if len(groups) != 1 else ''}", "#relations", "g2"),
+             ("Quotes", f"{ev_n:,}", "evidence behind the links", "#evidence", "g1"),
+             ("Aliases", f"{len(e['aliases']):,}", "other names merged in", "#aliases" if e["aliases"] else "", "g4")]
+    if comm:
+        cards.append(("Community", _h(comm.get("cname") or f"community {comm['cid']}"),
+                      _h(ROLE_TEXT.get(comm["role"], comm["role"])), f'/graph/communities?t={_h(token)}#c{comm["cid"]}', "g3"))
+    stat = lambda lab, v, sub, href, g: (
+        (f'<a class="stat {g}" href="{href}">' if href else f'<div class="stat {g}">')
+        + f'<span class="lab">{lab}</span><span class="val{" txt" if lab == "Community" else ""}">{v}</span>'
+        f'<span class="sub">{sub}</span>' + ("</a>" if href else "</div>"))
+    head += '<div class="statgrid">' + "".join(stat(*c) for c in cards) + "</div>"
+    if warns:
+        head += ('<div class="panel warn" id="warnings"><h2>Possible bad merge</h2><ul style="margin:0">' + "".join(
+            f'<li><b>{_h(w["kind"])}</b>: {_h(w["detail"])}</li>' for w in warns)
+            + '</ul><div class="k">From the graph audit. Use <a href="#split">Split this entity</a> below to sort '
+              'its names.</div></div>')
     extra = {k: v for k, v in (e.get("attrs") or {}).items() if v not in (None, "", [], {})}
     if extra or e.get("wikidata_id"):
         head += '<div class="k">' + " · ".join(
             [f'{_h(k)}: {_h(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:160]}' for k, v in list(extra.items())[:12]]
             + ([f'<a href="https://www.wikidata.org/wiki/{_h(e["wikidata_id"])}" rel="noreferrer" target="_blank">'
                 f'wikidata {_h(e["wikidata_id"])}</a>'] if e.get("wikidata_id") else [])) + "</div>"
-    parts = [head + "</div>"]
+    parts = [head]
     if comm:
         parts.append(community_panel(token, comm))
-    if warns:
-        parts.append('<div class="panel warn" id="warnings"><h2>Possible bad merge</h2><ul>' + "".join(
-            f'<li><b>{_h(w["kind"])}</b>: {_h(w["detail"])}</li>' for w in warns)
-            + '</ul><div class="k">From the graph audit. Use <a href="#split">Split this entity</a> below to sort '
-              'its names.</div></div>')
     if e["aliases"]:
-        parts.append(f'<div class="panel"><h2>Also known as ({len(e["aliases"])})</h2><div class="aliases">'
+        parts.append(f'<div class="panel" id="aliases"><h2>Also known as <span class="pill muted">{len(e["aliases"])}</span></h2><div class="aliases">'
                      + "".join(f"<span>{_h(a)}</span>" for a in e["aliases"]) + "</div></div>")
         parts.append(split_panel(e, bool(warns)))
     if len(hood["nodes"]) > 1:
         legend = "".join(f'<span class="{_tc(t)}"><i></i>{_h(t)}</span>' for t in
                          sorted({n["type"] for n in hood["nodes"]}))
-        parts.append('<div class="panel" style="--hue: var(--hue-3)"><h2>Neighbourhood</h2><div class="k">The '
+        parts.append('<div class="panel"><h2>Neighbourhood</h2><div class="k">The '
                      f'{len(hood["nodes"]) - 1} most strongly tied entities (more links, thicker line; larger circle, more '
                      'links overall). Lines between neighbours are links among them. Click a circle to open it; drag to '
                      'move; scroll to zoom.</div><div id="hood"><svg role="img" aria-label="network of '
@@ -704,9 +749,9 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                 f'data-n="{g["n"]}">show more ({g["n"] - len(g["rows"]):,})</button>' if g["n"] > len(g["rows"]) else "")
         grp_html.append(f'<div class="grp"><h3>{lab} <span class="k">{g["n"]:,}</span></h3><ul>'
                         + "".join(_rel_li(token, r) for r in g["rows"]) + f"</ul>{more}</div>")
-    parts.append('<div class="panel" style="--hue: var(--hue-2)"><h2>Relations</h2><div class="rels">'
+    parts.append('<div class="panel" id="relations"><h2>Relations <span class="pill h2">' + f'{total:,}</span></h2><div class="rels">'
                  + ("".join(grp_html) or '<span class="k">no relations</span>') + '</div></div>'
-                 f'<div class="panel" style="--hue: var(--hue-1)"><h2>Evidence ({ev_n:,})</h2><ul class="ev" id="ev">{evidence_items(token, evs)}</ul>'
+                 f'<div class="panel" id="evidence"><h2>Evidence <span class="pill h1">{ev_n:,}</span></h2><ul class="ev" id="ev">{evidence_items(token, evs)}</ul>'
                  + (f'<button class="more" id="evmore" data-off="{len(evs)}">show more ({ev_n - len(evs):,})</button>'
                     if ev_n > len(evs) else "")
                  + ("".join(['<h2 style="margin-top:16px">In the news</h2><ul>'] + [
@@ -858,7 +903,7 @@ const q = (p, x = {}) => `${p}?${new URLSearchParams({t: T, ...x})}`;
 const elink = (id, name) => `<a href="${q(`/graph/entity/${id}`)}">${esc(name)}</a>`;
 function relLi(r) {
   const when = [r.date_from, r.date_to].filter(Boolean).join(" – ");
-  return `<li data-rid="${r.id}">${elink(r.other_id, r.other_name)} <span class="type">${esc(r.other_type)}</span>` +
+  return `<li data-rid="${r.id}">${elink(r.other_id, r.other_name)} <span class="type tc-${esc(String(r.other_type || "").toLowerCase().replace(/[^a-z0-9]/g, ""))}">${esc(r.other_type)}</span>` +
     (when ? ` <span class="k">${esc(when)}</span>` : "") + (r.note ? ` <span class="k">· ${esc(r.note.slice(0, 120))}</span>` : "") +
     (r.sources ? ` <a class="k evq" href="#" data-rid="${r.id}">${r.sources} quote(s)</a>` : "") + `</li>`;
 }
@@ -958,20 +1003,37 @@ def communities_html(env, token: str, o: dict | None) -> str:
     from .graph_analysis import label
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     if not o:
-        return _shell(env, "Communities", "<h1>Communities</h1><p>Not computed yet. Run <code>invisible-college "
-                                          "graph-communities</code>.</p>", token)
+        return _shell(env, "Communities", '<div class="phead"><div><h1>Communities</h1><p>Who clusters with whom in the '
+                                          'graph, and who brokers between clusters</p></div></div><div class="panel">Not '
+                                          'computed yet. Run <code>invisible-college graph-communities</code>.</div>', token,
+                      here="Communities")
     run, comms = o["run"], o["communities"]
     pr = run["params"]
-    head = (f'<h1>Communities <small>{len(o["names"]):,} communities over {run["n_nodes"]:,} entities and '
-            f'{run["n_edges"]:,} ties · run {run["id"]}, {str(run["created_at"])[:16]}</small></h1>'
-            f'<p class="k" style="margin:0">People, organisations and programmes ({_h(", ".join(pr.get("types", [])))}) '
+    seg = (f'<nav class="seg" aria-label="Views"><a href="/graph?t={_h(token)}">Most connected</a>'
+           f'<a href="/graph?t={_h(token)}&amp;view=outliers">Outliers</a><a class="on" href="/graph/communities?t={_h(token)}">'
+           f'Communities</a></nav>')
+    head = (f'<div class="phead"><div><h1>Communities</h1><p>Who clusters with whom in the graph, and who brokers between '
+            f'clusters · run {run["id"]}, {str(run["created_at"])[:16]}</p></div>{seg}</div>'
+            '<div class="statgrid">'
+            f'<a class="stat g3" href="#list"><span class="lab">Communities</span><span class="val">{len(o["names"]):,}</span>'
+            f'<span class="sub">largest first below</span></a>'
+            f'<div class="stat"><span class="lab">Entities</span><span class="val">{run["n_nodes"]:,}</span>'
+            f'<span class="sub">{_h(", ".join(pr.get("types", [])))}</span></div>'
+            f'<div class="stat"><span class="lab">Ties</span><span class="val">{run["n_edges"]:,}</span>'
+            f'<span class="sub">quoted relations</span></div>'
+            f'<a class="stat g1" href="#brokers"><span class="lab">Brokers</span><span class="val">{len(o["brokers"]):,}</span>'
+            f'<span class="sub">between communities</span></a>'
+            f'<div class="stat g2"><span class="lab">Modularity</span><span class="val">{run["modularity"]:.3f}</span>'
+            f'<span class="sub">stability {run["stability"]:.2f}</span></div></div>'
+            f'<details class="note"><summary>How this is worked out</summary>People, organisations and programmes '
+            f'({_h(", ".join(pr.get("types", [])))}) '
             f'linked by relations quoted from documents; ties weighted by the number of relations plus the number of '
             f'documents behind them. Louvain communities (seed {pr.get("louvain_seed")}), modularity '
             f'{run["modularity"]:.3f}; membership stability {run["stability"]:.2f} (best-match overlap with '
             f'{len(pr.get("stability_seeds", []))} other seeds, 1 = identical). Names were written by the model from '
             f'each community\'s top members and documents; check them against the members. Brokers: betweenness '
             f'sampled from {pr.get("betweenness_k")} sources, and how evenly a member\'s ties spread across '
-            f'communities (participation, 0–1).</p>')
+            f'communities (participation, 0–1).</details>')
     nodes = [{"id": c["cid"], "name": label(c), "size": c["size"]} for c in comms]
     shown = {c["cid"] for c in comms}
     links, seen = [], set()
@@ -993,9 +1055,10 @@ def communities_html(env, token: str, o: dict | None) -> str:
         tied = ", ".join(f'<a href="#c{l["cid"]}">{_h(o["names"].get(l["cid"]) or "community " + str(l["cid"]))}</a>'
                          for l in c["links"][:4])
         stab = c.get("stability")
-        rows.append(f'<div class="grp" id="c{c["cid"]}"><h3>{_h(label(c))} <span class="k">{c["size"]:,} members'
-                    + (f' · stability {stab:.2f}' + (' (unstable)' if stab < 0.5 else '') if stab is not None else '')
-                    + '</span></h3>' + (f'<div>{_h(c["summary"])}</div>' if c.get("summary") else "")
+        rows.append(f'<div class="grp" id="c{c["cid"]}"><h3>{_h(label(c))} <span class="pill h3">{c["size"]:,} members</span>'
+                    + (f' <span class="pill {"warn" if stab < 0.5 else "muted"}">stability {stab:.2f}'
+                       + (' (unstable)' if stab < 0.5 else '') + '</span>' if stab is not None else '')
+                    + '</h3>' + (f'<div>{_h(c["summary"])}</div>' if c.get("summary") else "")
                     + f'<div class="k">top members:</div><div>{members}</div>'
                     + (f'<div class="k">documents that tie them:</div><div>{docs}</div>' if docs else "")
                     + (f'<div class="k">most tied to: {tied}</div>' if tied else "") + "</div>")
@@ -1005,27 +1068,30 @@ def communities_html(env, token: str, o: dict | None) -> str:
                         f'{_elink(token, x["via"], x["via_name"])}{_bridge_quote(token, x.get("evidence"))}'
                         for x in b["bridges"])
         brk.append(f'<tr data-type="{_h(b["type"])}"><td>{_elink(token, b["entity_id"], b["name"])} '
-                   f'<span class="type">{_h(b["type"])}</span></td><td><a href="#c{b["cid"]}">'
+                   f'{_type(b["type"])}</td><td><a href="#c{b["cid"]}">'
                    f'{_h(b.get("cname") or "community " + str(b["cid"]))}</a></td>'
                    f'<td class="n">{b["betweenness"]:.4f}</td><td class="n">{b["participation"]:.2f}</td><td>{via}</td></tr>')
-    brokers = ('<div class="panel"><h2>Brokers</h2><div class="k">Entities that sit between communities: high '
-               'betweenness (many shortest paths run through them) and ties spread across communities. Each bridge '
-               'shows the strongest tie to the other community and a quote behind it.</div>'
-               '<p><label><input type="radio" name="bt" value="" checked> all</label> '
-               '<label><input type="radio" name="bt" value="person"> people</label> '
-               '<label><input type="radio" name="bt" value="org"> organisations</label> '
-               '<label><input type="radio" name="bt" value="program"> programmes</label></p>'
-               '<table id="brk"><thead><tr><th>entity</th><th>own community</th><th>betweenness</th>'
-               '<th>participation</th><th>bridges to</th></tr></thead><tbody>' + "".join(brk) + '</tbody></table></div>')
+    brokers = ('<section id="brokers" style="display:grid;gap:10px"><div class="phead"><div><h2 style="margin:0">Brokers</h2>'
+               '<p class="k" style="font-size:13px">Entities that sit between communities: high betweenness (many shortest '
+               'paths run through them) and ties spread across communities. Each bridge shows the strongest tie to the '
+               'other community and a quote behind it.</p></div>'
+               '<span class="seg" role="radiogroup" aria-label="Broker type">'
+               '<label><input type="radio" name="bt" value="" checked>All</label>'
+               '<label><input type="radio" name="bt" value="person">People</label>'
+               '<label><input type="radio" name="bt" value="org">Organisations</label>'
+               '<label><input type="radio" name="bt" value="program">Programmes</label></span></div>'
+               '<div class="tblwrap"><table class="tbl" id="brk"><thead><tr><th>Entity</th><th>Own community</th>'
+               '<th class="n">Betweenness</th><th class="n">Participation</th><th>Bridges to</th></tr></thead><tbody>'
+               + "".join(brk) + '</tbody></table></div></section>')
     excl = run.get("excluded") or []
     exc_html = ('<details class="panel"><summary><h2 style="display:inline">Left out of the analysis '
                 f'({len(excl):,} shown)</h2></summary><div class="k">Catch-alls, descriptions ("the committee", '
                 '"Subject (interrogated pilot)") and single short names ("Al", "Jose") would join unrelated '
-                'communities, so they are not in the analysis graph. Their links are still in the graph.</div><table>'
+                'communities, so they are not in the analysis graph. Their links are still in the graph.</div><div class="tblwrap"><table>'
                 '<thead><tr><th>entity</th><th>links</th><th>why</th></tr></thead><tbody>'
                 + "".join(f'<tr><td>{_elink(token, x["id"], x["name"])}</td><td class="n">{x["degree"]:,}</td>'
-                          f'<td>{_h(x["why"])}</td></tr>' for x in excl[:200]) + '</tbody></table></details>')
-    body = (head + mapp + brokers + '<div class="panel"><h2>Communities, largest first</h2>' + "".join(rows)
+                          f'<td>{_h(x["why"])}</td></tr>' for x in excl[:200]) + '</tbody></table></div></details>')
+    body = (head + mapp + brokers + '<div class="panel" id="list"><h2>Communities, largest first</h2>' + "".join(rows)
             + "</div>" + exc_html)
     script = COMM_SCRIPT.replace("__TOKEN__", js(token)).replace("__DATA__", js({"nodes": nodes, "links": links}))
     return _shell(env, "Communities", body + script, token, here="Communities")

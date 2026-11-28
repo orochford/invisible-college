@@ -70,7 +70,11 @@ def _check(ms: list[Migration], applied: dict[int, str]) -> list[Migration]:
     known = {m.version: m for m in ms}
     for v, sha in applied.items():
         if v not in known:
-            raise MigrationError(f"database has migration {v:04d}, which this code doesn't know: update the code")
+            # a newer program applied it (migrations only add): carry on, but say so
+            import logging
+            logging.getLogger("dixie.migrate").warning("database has migration %04d, which this code doesn't know; "
+                                                       "update the code", v)
+            continue
         if known[v].sha256 != sha:
             raise MigrationError(f"migration {v:04d}_{known[v].name}.sql was edited after it was applied "
                                  "(sha256 differs); put the change in a new migration instead")

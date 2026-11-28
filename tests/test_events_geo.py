@@ -206,7 +206,7 @@ async def test_web_ui_serves_atlas_with_token(dsn, monkeypatch, tmp_path):
                 assert (await c.get(f"http://127.0.0.1:{port}/atlas")).status_code == 403
                 assert (await c.get(f"http://127.0.0.1:{port}/?t=wrong")).status_code == 403
                 r = await c.get(server.url().replace("localhost", "127.0.0.1"))
-                assert r.status_code == 200 and "<b>1</b><span>sightings</span>" in r.text and "/atlas?t=" in r.text
+                assert r.status_code == 200 and "<span class=\"lab\">Sightings</span>" in r.text and "</svg>1</span>" in r.text and "/atlas?t=" in r.text
                 r = await c.get(server.url("atlas", s=1).replace("localhost", "127.0.0.1"))
                 assert r.status_code == 200 and r.text.startswith("<!doctype html>")
                 assert "Test College Atlas" in r.text and "light over Lyon" in r.text

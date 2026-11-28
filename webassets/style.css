@@ -1,0 +1,61 @@
+
+:root { --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887; --rule: #e2ddd2;
+  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --mark: #ffe08a; --mark-2: #cfe0ff;
+  --box: rgba(255, 196, 0, .38); --band: #1c2a3a; --band-ink: #f3efe6;
+  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2;
+  --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #12151c; --surface: #1a1f29;
+  --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44;
+  --accent-2: #f0a54a; --mark: #6b5310; --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14;
+  --band-ink: #ebe7df; --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0;
+  --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c } }
+:root[data-theme="dark"] { color-scheme: dark; --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2;
+  --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --mark: #6b5310;
+  --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14; --band-ink: #ebe7df; --hue-1: #f0a54a;
+  --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c }
+:root[data-theme="light"] { color-scheme: light }
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; margin: 0 }
+a { color: var(--accent) }
+.mono { font: 12px/1.45 ui-monospace, Menlo, monospace }
+button, input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 4px 9px }
+button { cursor: pointer } button:hover, button:focus-visible { border-color: var(--accent); outline: none }
+button:disabled { opacity: .45; cursor: default }
+/* ── shared page components (ARTEX layout): use these in every page ─────────────────────────────── */
+.phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px }
+.phead h1 { margin: 0; font-size: 22px; line-height: 1.25 } .phead p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px }
+.statgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) }
+.stat { display: grid; gap: 6px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 12px; color: var(--ink); text-decoration: none }
+a.stat:hover { border-color: var(--hue, var(--accent)) }
+.stat .lab { font-size: 13px; color: var(--ink-2) }
+.stat .val { font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--hue, var(--ink)) }
+.stat .sub { font-size: 12px; color: var(--ink-2) }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; min-width: 0 }
+.card > h2:first-child, .card > h3:first-child { margin-top: 0 }
+.g1 { --hue: var(--hue-1) } .g2 { --hue: var(--hue-2) } .g3 { --hue: var(--hue-3) } .g4 { --hue: var(--hue-4) }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 999px; font-size: 12px;
+  line-height: 1.6; white-space: nowrap; border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  background: color-mix(in srgb, currentColor 9%, transparent) }
+.pill.dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.pill.ok { color: var(--ok) } .pill.bad { color: var(--bad) } .pill.warn { color: var(--warn) } .pill.info { color: var(--accent) }
+.pill.muted { color: var(--ink-2) } .pill.h1 { color: var(--hue-1) } .pill.h2 { color: var(--hue-2) }
+.pill.h3 { color: var(--hue-3) } .pill.h4 { color: var(--hue-4) }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper) }
+.seg a, .seg button { padding: 4px 10px; border-radius: 7px; border: 0; background: none; color: var(--ink-2); font-size: 13px;
+  text-decoration: none; cursor: pointer; white-space: nowrap }
+.seg .on, .seg [aria-pressed="true"], .seg [aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.filters input[type=search], .filters input[type=text], .filters select { height: 34px; padding: 0 10px; border-radius: 8px }
+table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 12px; overflow: hidden }
+table.tbl th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 13px; padding: 10px 12px;
+  border-bottom: 1px solid var(--rule); background: var(--surface); white-space: nowrap }
+table.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top }
+table.tbl tr:last-child td { border-bottom: 0 } table.tbl tbody tr:hover td { background: color-mix(in srgb, var(--paper) 60%, var(--surface)) }
+.tblwrap { overflow-x: auto; max-width: 100% }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 8px; font-weight: 600;
+  text-decoration: none; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); cursor: pointer }
+.btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--rule) }

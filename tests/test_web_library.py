@@ -63,7 +63,7 @@ async def test_full_text_year_and_tag(repo):
 
 async def test_badges_header_and_empty_state(repo):
     f, d, html = await run(repo, "t=tok")
-    assert 'class="topbar"' in html and 'href="/?t=tok"' in html and 'class="coll h' in html
+    assert 'class="topbar"' in html and 'href="/?t=tok"' in html and 'class="pill dot h' in html
     f, d, html = await run(repo, "t=tok&q=Halt&c=Files")
     assert d["total"] == 0 and "Nothing matches" in html
     assert "in=text" in html and "keep the search, drop the filters" in html

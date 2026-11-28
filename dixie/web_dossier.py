@@ -73,21 +73,28 @@ def routes(env) -> list:
         made = dossier.list_dossiers(workspace())
         def check(d) -> str:
             c = d.get("check", {})
-            return (f'<span class="ck{" ok" if c.get("verified") else ""}" title="summary sentences supported by '
-                    f'the cited reports">{c.get("verified", 0)} verified</span>'
-                    f'<span class="ck{" warn" if c.get("partial") else ""}" title="supported in part">'
-                    f'{c.get("partial", 0)} partly</span><span class="ck{" bad" if d.get("dropped") else ""}" '
+            return (f'<span class="pill dot {"ok" if c.get("verified") else "muted"}" title="summary sentences supported by '
+                    f'the cited reports">{c.get("verified", 0)} verified</span> '
+                    f'<span class="pill {"warn" if c.get("partial") else "muted"}" title="supported in part">'
+                    f'{c.get("partial", 0)} partly</span> <span class="pill {"bad" if d.get("dropped") else "muted"}" '
                     f'title="sentences left out because the reports did not support them">{d.get("dropped", 0)} left '
                     f'out</span>')
         rows = "".join(
-            f'<tr><td><a href="/dossier/view/{_h(d["slug"])}?t={_h(t)}">{_h(d.get("label", d["slug"]))}</a></td>'
+            f'<tr><td><a class="inc" href="/dossier/view/{_h(d["slug"])}?t={_h(t)}">{_h(d.get("label", d["slug"]))}</a></td>'
             f'<td class="n">{d.get("reports", "")}</td><td class="k">{_h(d.get("made", ""))}</td>'
-            f'<td>{check(d)}</td></tr>' for d in made) or \
+            f'<td class="cks">{check(d)}</td></tr>' for d in made) or \
             '<tr><td colspan="4" class="k">None yet: find an incident above and build its dossier.</td></tr>'
+        num = lambda v: v if isinstance(v, int) else 0
+        stats = [("Dossiers", len(made), "one per incident", ""),
+                 ("Reports cited", sum(num(d.get("reports")) for d in made), "across all dossiers", "g3"),
+                 ("Sentences verified", sum(num(d.get("check", {}).get("verified")) for d in made), "supported by their reports", "g2"),
+                 ("Left out", sum(num(d.get("dropped")) for d in made), "unsupported, not shown", "g1")]
+        stat_html = "".join(f'<div class="stat {g}"><span class="lab">{lab}</span><span class="val">{v:,}</span>'
+                            f'<span class="sub">{sub}</span></div>' for lab, v, sub, g in stats)
         from .web_nav import TOPBAR_CSS, topbar
         html = (DOSSIER.replace("__STYLE__", STYLE).replace("__TITLE__", _h(env.title)).replace("__T__", _h(t))
                 .replace("__TOPBAR__", TOPBAR_CSS + topbar(t, "Dossiers", active="dossier", site=env.title))
-                .replace("__ROWS__", rows).replace("__CFG__", json.dumps({"token": t}).replace("<", "\\u003c"))
+                .replace("__ROWS__", rows).replace("__STATS__", stat_html).replace("__CFG__", json.dumps({"token": t}).replace("<", "\\u003c"))
                 .replace("__Q__", _h(request.query_params.get("q", ""))))
         return HTMLResponse(env.skeleton(html), headers=env.headers)
 
@@ -155,10 +162,10 @@ def routes(env) -> list:
         t = request.query_params["t"]
         inner = with_token(dossier.markdown_to_html(path.read_text()), t)
         from .web_nav import TOPBAR_CSS, topbar
-        extra = (f'<a href="/dossier?t={_h(t)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">All dossiers</a>'
-                 f'<a href="/dossier/view/{_h(slug)}?t={_h(t)}&amp;md=1" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Markdown</a>')
+        acts = (f'<div class="acts"><a class="btn ghost" href="/dossier?t={_h(t)}">All dossiers</a>'
+                f'<a class="btn ghost" href="/dossier/view/{_h(slug)}?t={_h(t)}&amp;md=1">Markdown</a></div>')
         html = (f"<title>Dossier · {_h(env.title)}</title><style>{STYLE}{VIEW_CSS}</style>{TOPBAR_CSS}"
-                f'{topbar(t, "Dossiers", active="dossier", extra=extra, site=env.title)}<main>{inner}</main>')
+                f'{topbar(t, "Dossiers", active="dossier", site=env.title)}<main>{acts}<article class="card">{inner}</article></main>')
         if request.query_params.get("md"):
             from starlette.responses import PlainTextResponse
             return PlainTextResponse(path.read_text(), headers=env.headers)
@@ -170,8 +177,10 @@ def routes(env) -> list:
 
 
 VIEW_CSS = """
-main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 60px }
-main h1 { font-size: 24px; margin-top: 0 } main h2 { font-size: 16px; margin-top: 26px; border-bottom: 2px solid var(--accent-2);
+main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 12px }
+.acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap }
+article.card { padding: 20px 24px; min-width: 0 } @media (max-width: 600px) { article.card { padding: 14px } }
+main h1 { font-size: 22px; margin-top: 0 } main h2 { font-size: 16px; margin-top: 26px; border-bottom: 2px solid var(--accent-2);
   padding-bottom: 4px }
 main table { border-collapse: collapse; width: 100%; font-size: 13px; display: block; overflow-x: auto }
 main th, main td { border-bottom: 1px solid var(--rule); padding: 4px 6px; text-align: left; vertical-align: top }
@@ -180,37 +189,43 @@ main del { color: var(--ink-3) } a.cite { font-size: 12px; text-decoration: none
 """
 
 DOSSIER = """<title>Dossiers · __TITLE__</title><style>__STYLE__
-main { max-width: 980px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px;
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 16px;
   grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
-h1 { margin: 0; font-size: 24px } .lead { margin: 0; color: var(--ink-2); max-width: 80ch }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
-.panel.find { border-top: 3px solid var(--accent-2) } .panel.made { border-top: 3px solid var(--hue-3) }
-.tw { overflow-x: auto } .ck { display: inline-block; font-size: 11.5px; border: 1px solid var(--rule); border-radius: 9px;
-  padding: 0 7px; margin: 1px 4px 1px 0; color: var(--ink-3); white-space: nowrap }
-.ck.ok { color: var(--ok); border-color: var(--ok) } .ck.warn { color: var(--warn); border-color: var(--warn) }
-.ck.bad { color: var(--bad); border-color: var(--bad) }
-form { display: flex; gap: 8px; flex-wrap: wrap } form input { flex: 1; min-width: 240px }
-table { border-collapse: collapse; width: 100% } th, td { text-align: left; padding: 5px 8px;
-  border-bottom: 1px solid var(--rule); vertical-align: top } td.n { text-align: right }
-.k { font-size: 12px; color: var(--ink-3) } #choices li { margin: 4px 0 } #msg { min-height: 1.4em }
+.stat { align-content: start }
+.phead p { max-width: 100ch }
+.find { display: grid; gap: 8px }
+form#f input { flex: 1 1 260px; min-width: 0 }
+.k { font-size: 12px; color: var(--ink-2) } #msg:empty { display: none } #msg { font-size: 13px }
+#choices { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px } #choices:empty, #jobs:empty { display: none }
+#choices li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 10px }
+#choices li button { margin-left: auto; height: 30px }
+#jobs { display: grid; gap: 4px }
+.sechead h2 { margin: 0; font-size: 16px }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums } table.tbl th.n { text-align: right } a.inc { font-weight: 600; text-decoration: none; color: var(--ink) }
+a.inc:hover { color: var(--accent); text-decoration: underline } td.cks { white-space: normal } td.cks .pill { margin: 1px 0 }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 600px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .val { font-size: 19px } .stat .sub { font-size: 11.5px }
+  table.tbl th:nth-child(3), table.tbl td:nth-child(3) { display: none } table.tbl th, table.tbl td { padding: 8px } }
 </style>__TOPBAR__<main>
-<h1>Case dossiers</h1>
-<p class="lead">One document per incident: every report across books, government files and case catalogues, the
-official verdicts side by side, sky and weather checks, the people cited on the same pages, and where the sources
-disagree. The model writes only the summary and the open questions; each summary sentence is checked against the
-reports it cites, and sentences that fail are left out.</p>
-<div class="panel find">
-  <form id="f"><label class="k" for="q">Incident</label>
-    <input id="q" name="q" value="__Q__" placeholder="e.g. Socorro 1964, e:132305, s:4281, entity:35733" autocomplete="off">
-    <button type="submit">Find</button></form>
+<div class="phead"><div><h1>Case dossiers</h1><p>One document per incident: every report across books, government files
+and case catalogues, the official verdicts side by side, sky and weather checks, the people cited on the same pages, and
+where the sources disagree. The model writes only the summary and the open questions; each summary sentence is checked
+against the reports it cites, and sentences that fail are left out.</p></div></div>
+<div class="statgrid">__STATS__</div>
+<div class="find">
+  <form id="f" class="filters" role="search">
+    <input id="q" name="q" value="__Q__" type="search" placeholder="Incident: Socorro 1964, e:132305, s:4281, entity:35733" autocomplete="off" aria-label="Incident">
+    <button type="submit" class="btn">Find</button></form>
   <div id="msg" class="k" aria-live="polite"></div>
   <ul id="choices"></ul>
   <div id="jobs" aria-live="polite"></div>
 </div>
-<div class="panel made"><h2 style="margin:0 0 8px;font-size:14px">Dossiers made</h2>
-  <div class="tw"><table><thead><tr><th>Incident</th><th>Reports</th><th>Made</th><th>Summary check</th></tr></thead>
-  <tbody id="made">__ROWS__</tbody></table></div></div>
+<section style="display:grid;gap:10px"><div class="sechead"><h2>Dossiers made</h2></div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>Incident</th><th class="n">Reports</th><th>Made</th><th>Summary check</th></tr></thead>
+  <tbody id="made">__ROWS__</tbody></table></div></section>
 </main>
 <script>
 (() => {
@@ -225,7 +240,7 @@ async function post(path, data) {
   return j;
 }
 function offer(query, label, reports) {
-  return `<li>${esc(label)}${reports ? ` · ${reports} report(s)` : ""} <button type="button" data-q="${esc(query)}">Build dossier</button></li>`;
+  return `<li>${esc(label)}${reports ? ` · ${reports} report(s)` : ""} <button type="button" class="btn" data-q="${esc(query)}">Build dossier</button></li>`;
 }
 $("#f").onsubmit = async e => {
   e.preventDefault();
@@ -252,7 +267,7 @@ let timer = null;
 async function poll() {
   clearTimeout(timer);
   const r = await fetch(q("/dossier/status")); const d = await r.json();
-  $("#jobs").innerHTML = d.jobs.slice().reverse().slice(0, 6).map(j => `<div class="k">${esc(j.query)}: <b>${esc(j.status)}</b>` +
+  $("#jobs").innerHTML = d.jobs.slice().reverse().slice(0, 6).map(j => `<div class="k">${esc(j.query)}: <span class="pill dot ${{done: "ok", failed: "bad", building: "info", queued: "info"}[j.status] || "muted"}">${esc(j.status)}</span>` +
     (j.status === "done" ? ` · <a href="${q(`/dossier/view/${j.slug}`)}">open the dossier</a> · summary ${j.check.verified || 0} verified, ${j.dropped} left out`
                          : j.message ? ` · ${esc(j.message)}` : "") + `</div>`).join("");
   if (d.jobs.some(j => j.status === "building" || j.status === "queued")) timer = setTimeout(poll, 2000);

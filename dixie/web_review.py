@@ -155,101 +155,113 @@ def routes(env) -> list:
 
 REVIEW = """<title>Review · __TITLE__</title>
 <style>__STYLE__
-body { height: 100vh; display: grid; grid-template-rows: auto auto 1fr; overflow: hidden }
-header.ctl { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: var(--surface);
-  border-bottom: 1px solid var(--rule) }
-#prog { flex: 1; min-width: 200px; font-size: 13px; color: var(--ink-2) }
-#prog b { font-variant-numeric: tabular-nums } #prog .ok { color: var(--ok) } #prog .fx { color: var(--accent) }
-#prog .dr { color: var(--bad) } #prog .op { color: var(--accent-2) }
+.wrap { max-width: 1500px; margin: 0 auto; padding: 22px 24px 32px; display: grid; gap: 14px; min-width: 0 }
+.wrap > * { min-width: 0 }
+.stat { align-content: start }
+.stat .val { font-variant-numeric: tabular-nums }
+.ctl { justify-content: space-between } .ctl .grp { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.ctl label.inc { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2) }
+#prog { font-size: 13px; color: var(--ink-2); min-width: 180px; flex: 1 1 220px; max-width: 420px }
+#prog b { font-variant-numeric: tabular-nums; color: var(--ink) }
 #bar { display: flex; height: 6px; background: var(--rule); border-radius: 3px; margin-top: 4px; overflow: hidden }
 #bar i { display: block; height: 100%; width: 0; transition: width .2s }
 #bar i.ok { background: var(--ok) } #bar i.fx { background: var(--accent) } #bar i.dr { background: var(--bad) }
-#split { display: grid; grid-template-columns: 52% 1fr; min-height: 0 }
-#left { overflow: auto; background: color-mix(in srgb, var(--band) 88%, var(--paper)); padding: 12px }
+.nav button { height: 34px; min-width: 40px; border-radius: 8px }
+#split { display: grid; grid-template-columns: 52% minmax(0, 1fr); gap: 14px; align-items: start }
+#left { position: sticky; top: calc(var(--bar-h) + 12px); max-height: calc(100vh - var(--bar-h) - 24px); overflow: auto;
+  background: color-mix(in srgb, var(--band) 88%, var(--paper)); padding: 12px; border-radius: 12px; border: 1px solid var(--rule) }
 #left img { display: block; width: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.35) }
 #left .none { color: var(--band-ink); padding: 30px; text-align: center; opacity: .85 }
-#right { overflow: auto; padding: 12px 16px; display: grid; align-content: start; gap: 10px }
-.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2) }
+#right { display: grid; align-content: start; gap: 12px; min-width: 0 }
+.eyebrow { font-size: 13px; color: var(--ink-2) }
 #head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
-.coll { font-size: 11px; padding: 1px 8px; border-radius: 9px; color: var(--hue-3);
-  background: color-mix(in srgb, var(--hue-3) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--hue-3) 35%, transparent) }
-#doc { color: var(--ink-2) } #doc b { color: var(--ink); font-family: inherit }
-.flag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; margin-left: 4px; border: 1px solid }
-.flag.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent) }
-.flag.good { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent) }
-.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--rule) }
-.badge.ok { border-color: var(--ok); color: var(--ok) } .badge.fixed { border-color: var(--accent); color: var(--accent) }
-.badge.dropped { border-color: var(--bad); color: var(--bad) }
-form { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; align-items: center; background: var(--surface);
-  border: 1px solid var(--rule); border-top: 3px solid var(--hue-4); border-radius: 6px; padding: 12px 14px 12px 8px }
-form label { font-size: 12px; color: var(--ink-2); text-align: right }
+#doc { color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center } #doc b { color: var(--ink); font-family: inherit }
+form { display: grid; grid-template-columns: 90px 1fr; gap: 8px 10px; align-items: center }
+form label { font-size: 13px; color: var(--ink-2); text-align: right }
 form input, form textarea { width: 100%; font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: var(--ink);
-  background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 5px 8px }
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px }
 form textarea { min-height: 64px; resize: vertical; font-family: Georgia, serif }
-.pg { display: flex; gap: 6px; align-items: center; flex-wrap: wrap } .pg input { width: 110px }
+.pg { display: flex; gap: 6px; align-items: center; flex-wrap: wrap } .pg input { width: 130px }
 #pg-note { color: var(--ink-2); flex-basis: 100% } #pg-note:empty { display: none }
 form .changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft) }
-.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center } .acts button b { font-family: ui-monospace, monospace; opacity: .7;
-  font-weight: 400; margin-left: 3px }
-.acts button.keep, .acts button.fix, .acts button.drop { color: #fff; font-weight: 600; border: 0; padding: 6px 14px }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center } .acts button { height: 34px; border-radius: 8px; padding: 0 12px }
+.acts button b { font-family: ui-monospace, monospace; opacity: .7; font-weight: 400; margin-left: 3px }
+.acts button.keep, .acts button.fix, .acts button.drop { color: #fff; font-weight: 600; border: 0; padding: 0 14px }
 button.keep { background: var(--ok) } button.fix { background: var(--accent) } button.drop { background: var(--bad) }
 :root[data-theme="dark"] .acts button.keep, :root[data-theme="dark"] .acts button.fix, :root[data-theme="dark"] .acts button.drop { color: #10131a }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .acts button.keep,
   :root:not([data-theme="light"]) .acts button.fix, :root:not([data-theme="light"]) .acts button.drop { color: #10131a } }
 .acts button.keep:hover, .acts button.fix:hover, .acts button.drop:hover { filter: brightness(1.1) }
-#pagetext { white-space: pre-wrap; font: 14px/1.55 Georgia, serif; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 4px; padding: 10px 12px; margin: 0; max-height: 46vh; overflow: auto }
+#b-open { font-size: 13px }
+.card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--ink-2) }
+#pagetext { white-space: pre-wrap; font: 14px/1.55 Georgia, serif; background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 8px; padding: 10px 12px; margin: 0; max-height: 46vh; overflow: auto; overflow-wrap: anywhere }
 mark { background: var(--mark); color: inherit }
-#msg { font-size: 13px; min-height: 1.4em } #msg.err { color: var(--bad) } #msg.done { color: var(--ok) }
-.keys { font-size: 12px; color: var(--ink-3) } .keys kbd { font: 11px ui-monospace, monospace; padding: 0 4px;
+#msg { font-size: 13px } #msg:empty { display: none } #msg.err { color: var(--bad) } #msg.done { color: var(--ok) }
+.keys { font-size: 12px; color: var(--ink-2) } .keys kbd { font: 11px ui-monospace, monospace; padding: 0 4px;
   border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--ink-2) }
-.emptyq { padding: 40px 20px; text-align: center; color: var(--ink-2); display: grid; gap: 8px; justify-items: center }
+.emptyq { padding: 40px 20px; text-align: center; color: var(--band-ink); display: grid; gap: 8px; justify-items: center }
 .emptyq b { font-size: 18px; color: var(--ok) }
-@media (max-width: 900px) { body { height: auto; overflow: auto } #split { grid-template-columns: 1fr } #left { max-height: 60vh } }
-@media (max-width: 560px) { form { grid-template-columns: 1fr; gap: 2px; padding: 10px 12px } form label { text-align: left; margin-top: 6px } }
+@media (max-width: 1000px) { #split { grid-template-columns: 1fr } #left { position: static; max-height: 60vh } }
+@media (max-width: 900px) { .wrap { padding: 16px 16px 32px } }
+@media (max-width: 560px) { form { grid-template-columns: 1fr; gap: 2px } form label { text-align: left; margin-top: 6px }
+  .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px } .stat .val { font-size: 19px }
+  .stat .sub { font-size: 11.5px } .ctl .seg { max-width: 100%; overflow-x: auto } }
 </style>
 __TOPBAR__
-<header class="ctl">
-  <select id="scope" aria-label="queue">
-    <option value="unlocated">quote not found on its page</option>
-    <option value="unplaced">not placed on the map</option>
-    <option value="both">either</option></select>
-  <label class="mono"><input type="checkbox" id="all"> include reviewed</label>
-  <div id="prog"><span id="progt"></span><div id="bar"><i class="ok"></i><i class="fx"></i><i class="dr"></i></div></div>
-  <button id="prev" title="previous (←)">←</button><button id="next" title="next / skip (→)">→</button>
-</header>
-<div id="split">
-  <div id="left"></div>
-  <div id="right">
-    <div id="head"><span class="eyebrow" id="eyebrow"></span><span id="coll"></span><span id="state"></span></div>
-    <div id="doc"></div>
-    <form id="f" autocomplete="off">
-      <label for="f-date">date</label><input id="f-date" name="date">
-      <label for="f-time">time</label><input id="f-time" name="time_of_day">
-      <label for="f-location">place</label><input id="f-location" name="location">
-      <label for="f-region">region</label><input id="f-region" name="region">
-      <label for="f-country">country</label><input id="f-country" name="country">
-      <label for="f-page">page</label><span class="pg"><button type="button" id="pg-prev" title="previous page ([)">‹</button>
-        <input id="f-page" name="page" placeholder="page label, e.g. 12"><button type="button" id="pg-next" title="next page (])">›</button>
-        <span id="pg-note" class="mono"></span></span>
-      <label for="f-summary">summary</label><textarea id="f-summary" name="summary"></textarea>
-      <label for="f-quote">quote</label><textarea id="f-quote" name="quote"></textarea>
-    </form>
-    <div class="acts">
-      <button class="keep" id="b-ok">Keep <b>k</b></button>
-      <button class="fix" id="b-fix">Save fix <b>f</b></button>
-      <button class="drop" id="b-drop">Drop <b>d</b></button>
-      <button id="b-skip">Skip <b>s</b></button>
-      <button id="b-sel" title="put the text selected on the page into the quote field">Selection → quote <b>q</b></button>
-      <button id="b-undo" title="put back the values the last fix replaced">Undo fix <b>u</b></button>
-      <a id="b-open" target="_blank" rel="noreferrer">open the page view</a>
+<div class="wrap">
+  <div class="phead"><div><h1>Review</h1><p>Doubtful sightings one at a time beside their page: keep, fix or drop</p></div>
+    <a class="btn ghost" id="b-open" target="_blank" rel="noreferrer">Open the page view</a></div>
+  <div class="statgrid">
+    <div class="stat g1"><span class="lab">Open</span><span class="val" id="n-open">–</span><span class="sub" id="n-total">in this queue</span></div>
+    <div class="stat g2"><span class="lab">Kept</span><span class="val" id="n-ok">–</span><span class="sub">quote or place confirmed</span></div>
+    <div class="stat g3"><span class="lab">Fixed</span><span class="val" id="n-fixed">–</span><span class="sub">corrected by hand</span></div>
+    <div class="stat"><span class="lab">Dropped</span><span class="val" id="n-dropped" style="color:var(--bad)">–</span><span class="sub">kept in the table, left out of results</span></div>
+  </div>
+  <div class="filters ctl">
+    <div class="grp">
+      <span class="seg" id="scope" role="group" aria-label="Queue">
+        <button type="button" data-v="unlocated" aria-pressed="false">Quote not found</button>
+        <button type="button" data-v="unplaced" aria-pressed="false">Not on the map</button>
+        <button type="button" data-v="both" aria-pressed="false">Either</button></span>
+      <label class="inc"><input type="checkbox" id="all"> Include reviewed</label>
     </div>
-    <div id="msg" role="status"></div>
-    <div class="eyebrow">the page as stored</div>
-    <pre id="pagetext"></pre>
-    <div class="keys"><kbd>k</kbd> keep · <kbd>f</kbd> save fix (<kbd>ctrl</kbd>+<kbd>enter</kbd> in a field) · <kbd>d</kbd> drop ·
-      <kbd>s</kbd> or <kbd>→</kbd> skip · <kbd>←</kbd> back · <kbd>q</kbd> selection → quote · <kbd>u</kbd> undo fix ·
-      <kbd>[</kbd> <kbd>]</kbd> page. Dropped rows stay in the table but leave searches, the atlas and events.</div>
+    <div id="prog"><span id="progt"></span><div id="bar"><i class="ok"></i><i class="fx"></i><i class="dr"></i></div></div>
+    <div class="grp nav"><button id="prev" title="previous (←)" aria-label="previous">←</button><button id="next" title="next / skip (→)" aria-label="next">→</button></div>
+  </div>
+  <div id="split">
+    <div id="left"></div>
+    <div id="right">
+      <div class="card" style="display:grid;gap:10px">
+        <div id="head"><span class="eyebrow" id="eyebrow"></span><span id="coll"></span><span id="state"></span></div>
+        <div id="doc"></div>
+        <form id="f" autocomplete="off">
+          <label for="f-date">date</label><input id="f-date" name="date">
+          <label for="f-time">time</label><input id="f-time" name="time_of_day">
+          <label for="f-location">place</label><input id="f-location" name="location">
+          <label for="f-region">region</label><input id="f-region" name="region">
+          <label for="f-country">country</label><input id="f-country" name="country">
+          <label for="f-page">page</label><span class="pg"><button type="button" id="pg-prev" title="previous page ([)">‹</button>
+            <input id="f-page" name="page" placeholder="page label, e.g. 12"><button type="button" id="pg-next" title="next page (])">›</button>
+            <span id="pg-note" class="mono"></span></span>
+          <label for="f-summary">summary</label><textarea id="f-summary" name="summary"></textarea>
+          <label for="f-quote">quote</label><textarea id="f-quote" name="quote"></textarea>
+        </form>
+        <div class="acts">
+          <button class="keep" id="b-ok">Keep <b>k</b></button>
+          <button class="fix" id="b-fix">Save fix <b>f</b></button>
+          <button class="drop" id="b-drop">Drop <b>d</b></button>
+          <button id="b-skip">Skip <b>s</b></button>
+          <button id="b-sel" title="put the text selected on the page into the quote field">Selection → quote <b>q</b></button>
+          <button id="b-undo" title="put back the values the last fix replaced">Undo fix <b>u</b></button>
+        </div>
+        <div id="msg" role="status"></div>
+      </div>
+      <div class="card"><h3>The page as stored</h3><pre id="pagetext"></pre></div>
+      <div class="keys"><kbd>k</kbd> keep · <kbd>f</kbd> save fix (<kbd>ctrl</kbd>+<kbd>enter</kbd> in a field) · <kbd>d</kbd> drop ·
+        <kbd>s</kbd> or <kbd>→</kbd> skip · <kbd>←</kbd> back · <kbd>q</kbd> selection → quote · <kbd>u</kbd> undo fix ·
+        <kbd>[</kbd> <kbd>]</kbd> page. Dropped rows stay in the table but leave searches, the atlas and events.</div>
+    </div>
   </div>
 </div>
 <script>
@@ -259,7 +271,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const q = (p, extra = {}) => `${p}?${new URLSearchParams({t: T, ...extra})}`;
 const FIELDS = ["date", "time_of_day", "location", "region", "country", "summary", "quote"];
 let ids = [], pos = 0, cur = null, counts = {}, done = 0;
-$("#scope").value = __SCOPE__;
+let SCOPE = __SCOPE__;
+function setScope(v) { SCOPE = v; document.querySelectorAll("#scope button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v))); }
+setScope(SCOPE);
 let START = __START__;              // ?s=<id>: open this sighting first (from the page view)
 
 function say(text, err = false) { $("#msg").textContent = text; $("#msg").className = err ? "err" : text ? "done" : ""; }
@@ -270,7 +284,7 @@ async function post(url, data) {
   return j;
 }
 async function load() {
-  const r = await fetch(q("/review/queue", {scope: $("#scope").value, all: $("#all").checked ? "1" : "0"}));
+  const r = await fetch(q("/review/queue", {scope: SCOPE, all: $("#all").checked ? "1" : "0"}));
   const j = await r.json(); ids = j.ids; counts = j.counts; pos = 0; done = 0;
   if (START) { ids = [START, ...ids.filter(x => x !== START)]; START = 0; }
   if (!ids.length) { cur = null; $("#eyebrow").textContent = "nothing left in this queue"; $("#coll").innerHTML = "";
@@ -282,9 +296,9 @@ async function load() {
 }
 function progress() {
   const open = counts.open || 0, total = Object.values(counts).reduce((a, b) => a + b, 0);
-  $("#progt").innerHTML = (ids.length ? `<b>${pos + 1}</b> of ${ids.length} in the queue · ` : `queue empty · `) +
-    `<b class="op">${open}</b> open of ${total} · <b class="ok">${counts.ok || 0}</b> kept, ` +
-    `<b class="fx">${counts.fixed || 0}</b> fixed, <b class="dr">${counts.dropped || 0}</b> dropped`;
+  $("#progt").innerHTML = ids.length ? `<b>${pos + 1}</b> of ${ids.length} in the queue` : `queue empty`;
+  $("#n-open").textContent = open.toLocaleString(); $("#n-total").textContent = `of ${total.toLocaleString()} in this queue`;
+  for (const k of ["ok", "fixed", "dropped"]) $(`#n-${k}`).textContent = (counts[k] || 0).toLocaleString();
   for (const [cls, k] of [["ok", "ok"], ["fx", "fixed"], ["dr", "dropped"]])
     $(`#bar i.${cls}`).style.width = total ? ((counts[k] || 0) / total * 100) + "%" : "0";
 }
@@ -347,12 +361,12 @@ async function show(i, keepMsg = false) {
   pos = Math.max(0, Math.min(ids.length - 1, i)); progress(); if (!keepMsg) say("");
   const r = await fetch(q(`/review/s/${ids[pos]}`)); cur = await r.json();
   $("#eyebrow").textContent = `sighting ${cur.id}`;
-  $("#coll").innerHTML = cur.collection ? `<span class="coll">${esc(cur.collection)}</span>` : "";
-  $("#state").innerHTML = cur.review ? `<span class="badge ${esc(cur.review)}">${esc(cur.review)}</span>` : "";
+  $("#coll").innerHTML = cur.collection ? `<span class="pill dot h3">${esc(cur.collection)}</span>` : "";
+  $("#state").innerHTML = cur.review ? `<span class="pill ${{ok: "ok", fixed: "info", dropped: "bad"}[cur.review] || "muted"}">${esc(cur.review)}</span>` : "";
   const page = cur.pages.find(p => p.idx === cur.page_idx);
   $("#doc").innerHTML = `<b>${esc(cur.document)}</b> <span class="mono">doc ${cur.document_id}` + (page ? ` · p. ${esc(page.label)}` : " · no page") +
-    `</span> ` + (cur.quote_located ? `<span class="flag good">quote found</span>` : `<span class="flag bad">quote not found on the page</span>`) +
-    (cur.lat != null ? `<span class="flag good">placed: ${esc(cur.geo_precision || "yes")}</span>` : `<span class="flag bad">not placed</span>`);
+    `</span> ` + (cur.quote_located ? `<span class="pill dot ok">quote found</span>` : `<span class="pill dot bad">quote not found on the page</span>`) +
+    (cur.lat != null ? `<span class="pill dot ok">placed: ${esc(cur.geo_precision || "yes")}</span>` : `<span class="pill dot bad">not placed</span>`);
   for (const k of FIELDS) { const el = $(`#f [name=${k}]`); el.value = cur[k] ?? ""; el.dataset.orig = el.value; el.classList.remove("changed"); }
   const pg = $("#f-page"); pg.value = page ? page.label : ""; pg.dataset.orig = pg.value; pg.classList.remove("changed");
   $("#b-undo").disabled = !(cur.review_prev && cur.review_prev.length);
@@ -393,7 +407,8 @@ $("#b-sel").onclick = () => { const s = String(getSelection()).trim();
   if (!s) return say("select the passage in the page text first", true);
   const el = $("#f-quote"); el.value = s; el.classList.toggle("changed", el.value !== el.dataset.orig);
   showPage(pageIdxFromLabel($("#f-page").value) ?? cur.page_idx); };
-$("#scope").onchange = load; $("#all").onchange = load;
+document.querySelectorAll("#scope button").forEach(b => b.onclick = () => { if (b.dataset.v !== SCOPE) { setScope(b.dataset.v); load(); } });
+$("#all").onchange = load;
 $("#pg-prev").onclick = () => stepPage(-1); $("#pg-next").onclick = () => stepPage(1);
 addEventListener("keydown", e => {
   if (e.target.matches("input, textarea, select")) {

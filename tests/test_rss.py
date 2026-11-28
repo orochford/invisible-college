@@ -77,6 +77,10 @@ async def test_rss_cycle(dsn, monkeypatch, tmp_path):
         assert [i["guid"] for i in await rss.list_items(repo, starred=True)] == ["a1"]
         assert [i["guid"] for i in await rss.list_items(repo, query="FOIA")] == ["a2"]
         assert await rss.mark_all_read(repo, folder="UAP") == 2
+        assert a1["image"] is None                                         # no picture in this feed
+        pic = {**rss.parse_entries(__import__("feedparser").parse(IMAGE_FEED))[0], "guid": "pic"}
+        [pid] = await rss._store(repo, f["id"], [pic])
+        assert (await rss.get_item(repo, pid))["image"] == "https://img.test/thumb.jpg"
 
         saved = []
 
@@ -128,3 +132,32 @@ async def test_news_tab(dsn, monkeypatch):
         assert (await rss.list_items(app.repo, starred=True))
         await pilot.press("u")
         await pilot.pause(0.3)
+
+
+IMAGE_FEED = b"""<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"
+ xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>T</title>
+<item><title>thumb</title><guid>t1</guid><media:thumbnail url="https://img.test/thumb.jpg" width="150"/>
+<media:content url="https://img.test/big.jpg" medium="image"/><description>&lt;img src="https://img.test/inline.jpg"&gt;</description></item>
+<item><title>content</title><guid>t2</guid><media:content url="https://vid.test/v.mp4" medium="video"/>
+<media:content url="https://img.test/big2.jpg" type="image/jpeg"/></item>
+<item><title>group</title><guid>t3</guid><media:group><media:thumbnail url="https://img.test/g.jpg"/></media:group></item>
+<item><title>enclosure</title><guid>t4</guid><enclosure url="https://cdn.test/pod.mp3" type="audio/mpeg" length="1"/>
+<enclosure url="https://cdn.test/e.png" type="image/png" length="1"/></item>
+<item><title>inline</title><guid>t5</guid><description>&lt;p&gt;x&lt;/p&gt;</description>
+<content:encoded><![CDATA[<p>hi <img class="a" src='//img.test/c.jpg?a=1&amp;b=2' alt=x></p>]]></content:encoded></item>
+<item><title>relative only</title><guid>t6</guid><description>&lt;img src="/local.png"&gt;</description></item>
+<item><title>none</title><guid>t7</guid><description>plain</description></item>
+</channel></rss>"""
+
+
+def test_item_images():
+    """The same feed and expectations as TestParseImages in internal/news/news_test.go."""
+    import feedparser
+
+    from dixie import rss
+    items = rss.parse_entries(feedparser.parse(IMAGE_FEED))
+    assert [i["image"] for i in items] == [
+        "https://img.test/thumb.jpg", "https://img.test/big2.jpg", "https://img.test/g.jpg", "https://cdn.test/e.png",
+        "https://img.test/c.jpg?a=1&b=2", None, None]
+    assert items[0]["summary"] == "" and items[4]["content"] == "hi"
+    assert rss.parse_entries(feedparser.parse(RSS))[0]["image"] is None

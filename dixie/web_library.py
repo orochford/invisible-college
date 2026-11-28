@@ -139,10 +139,11 @@ def _url(token: str, flt: dict, /, **change) -> str:
 
 
 def _fmt_badge(fmt: str) -> str:
-    """Page images, image and video get a small badge (they open beside the scan or player); text-only gets none."""
+    """Page images, image and video get a small pill (they open beside the scan or player); text-only gets none."""
     if fmt not in ("pdf", "image", "video"):
         return ""
-    return f'<span class="fmt f-{fmt}">{_h(FORMATS[fmt])}</span>'
+    hue = {"pdf": "h3", "image": "h2", "video": "h4"}[fmt]
+    return f'<span class="pill fmt {hue}">{_h(FORMATS[fmt])}</span>'
 
 
 def _toggle(f: dict, key: str, v: str) -> dict:
@@ -160,7 +161,7 @@ def _facet(token: str, f: dict, key: str, title: str, items: list, label=lambda 
         cls = ' class="more"' if i >= more and not on else ""
         lis.append(f'<li{cls}><a href="{_h(_url(token, f, **_toggle(f, key, v)))}" aria-pressed="{str(on).lower()}"'
                    f'{" class=on" if on else ""}><span class="box" aria-hidden="true">{"✓" if on else ""}</span>'
-                   f'<span class="lab">{f'<i class="dot h{_hue(v)}"></i>' if dot else ""}{_h(label(v))}</span>'
+                   f'<span class="lab">{f'<i class="sw h{_hue(v)}"></i>' if dot else ""}{_h(label(v))}</span>'
                    f'<span class="n">{n:,}</span></a></li>')
     extra = (f'<details class="morebox"><summary>{len(items) - more} more</summary></details>'
              if len(items) > more and sum(1 for v, _ in items[more:] if v not in f[key]) else "")
@@ -212,13 +213,13 @@ def render(f: dict, d: dict, token: str, title: str) -> str:
         tags = " ".join(f'<a class="tag" href="{_h(_url(token, f, **_toggle(f, "tag", t)))}">#{_h(t)}</a>'
                         for t in (r["tags"] or [])[:4])
         sg = f'<b class="sg">{r["sightings"]:,}</b>' if r["sightings"] else '<span class="zero">0</span>'
+        coll = f'<span class="pill dot h{_hue(r["collection"])}">{_h(r["collection"])}</span>'
         rows.append(
             f'<tr><td><a class="doc" href="/doc/{r["id"]}?t={_h(token)}">{_h(r["title"])}</a>'
             f'{"<div class=k>" + _h(meta) + "</div>" if meta else ""}{"<div>" + tags + "</div>" if tags else ""}'
-            f'<span class="mob"><span class="coll h{_hue(r["collection"])}">{_h(r["collection"])}</span>'
-            f'{_fmt_badge(r["fmt"])}</span></td>'
-            f'<td><span class="coll h{_hue(r["collection"])}">{_h(r["collection"])}</span></td>'
-            f'<td>{_h(r["kind"])}{_fmt_badge(r["fmt"])}</td>'
+            f'<span class="mob">{coll}{_fmt_badge(r["fmt"])}</span></td>'
+            f'<td>{coll}</td>'
+            f'<td><span class="kind">{_h(r["kind"])}</span>{_fmt_badge(r["fmt"])}</td>'
             f'<td class="n">{r["pages"]:,}</td>'
             f'<td class="n">{sg}</td>'
             f'<td class="n k">{r["created_at"]:%Y-%m-%d}</td></tr>')
@@ -228,20 +229,31 @@ def render(f: dict, d: dict, token: str, title: str) -> str:
         (f" · showing {first:,}–{min(page * PER_PAGE, total):,}" if total > PER_PAGE else "")
     sort_opts = "".join(f'<option value="{k}"{" selected" if f["sort"] == k else ""}>{_h(v[0])}</option>'
                         for k, v in SORTS.items())
-    sort_form = (f'<form method="get" action="/library" class="sort">'
-                 + "".join(f'<input type="hidden" name="{k}" value="{_h(v)}">' for k, v in _hidden(token, f, drop=("sort", "page")))
-                 + f'<label>Sort <select name="sort" onchange="this.form.submit()">{sort_opts}</select></label>'
-                 f'<noscript><button>Sort</button></noscript></form>')
     pager = _pager(token, f, page, pages)
-    bar = topbar(token, "Library", active="library", site=title,
-                 extra=f'<a class="addbtn" href="/add?t={_h(token)}">+ Add documents</a>')
+    # stat cards: each one is a shortcut that applies (or removes) its filter
+    fmts = dict(d["f"])
+    stats = [("Documents", f"{d['all']:,}", f"{total:,} match" if chips else "in the library", "/library?t=" + _h(token), "", False)]
+    with_s = d["s"].get("yes", 0)
+    stats.append(("With sightings", f"{with_s:,}", "have extracted sightings", _h(_url(token, f, s="" if f["s"] == "yes" else "yes", page=1)),
+                  "g1", f["s"] == "yes"))
+    for k, lab, g in (("pdf", "Page images", "g3"), ("video", "Video / audio", "g4"), ("image", "Images", "g2")):
+        stats.append((lab, f"{fmts.get(k, 0):,}", "open beside the scan" if k == "pdf" else "open beside the player" if k == "video" else "open beside the picture",
+                      _h(_url(token, f, **_toggle(f, "f", k))), g, k in f["f"]))
+    stat_html = "".join(f'<a class="stat {g}{" on" if on else ""}" href="{u}"><span class="lab">{_h(lab)}</span>'
+                        f'<span class="val">{v}</span><span class="sub">{_h(sub)}</span></a>'
+                        for lab, v, sub, u, g, on in stats)
+    n_coll = len([c for c, _ in d["c"] if c != "(no collection)"])
+    sub = f"{d['all']:,} documents in {n_coll} collection{'s' if n_coll != 1 else ''}: search titles or full text, filter, open beside the scan"
+    bar = topbar(token, "Library", active="library", site=title)
     return (PAGE.replace("__STYLE__", STYLE).replace("__TOPBAR__", TOPBAR_CSS + bar).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
+            .replace("__SUB__", _h(sub)).replace("__STATS__", stat_html)
             .replace("__Q__", _h(f["q"])).replace("__INTEXT__", " checked" if f["in"] == "text" else "")
             .replace("__INTITLE__", "" if f["in"] == "text" else " checked")
             .replace("__HIDDEN__", "".join(f'<input type="hidden" name="{k}" value="{_h(v)}">'
-                                           for k, v in _hidden(token, f, drop=("q", "in", "page", "t"))))
+                                           for k, v in _hidden(token, f, drop=("q", "in", "page", "t", "sort"))))
+            .replace("__SORTOPTS__", sort_opts)
             .replace("__SIDE__", "".join(side)).replace("__CHIPS__", chip_html).replace("__COUNT__", count)
-            .replace("__SORT__", sort_form).replace("__PAGER__", pager)
+            .replace("__PAGER__", pager)
             .replace("__ROWS__", "".join(rows) or _empty(token, f)))
 
 
@@ -290,37 +302,32 @@ def _pager(token: str, f: dict, page: int, pages: int) -> str:
 
 PAGE = """<title>Library · __TITLE__</title>
 <style>__STYLE__
-.wrap { max-width: 1320px; margin: 0 auto; padding: 16px 16px 40px }
-.topbar .addbtn { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 12px; background: var(--accent-2);
-  color: #1b1d24; white-space: nowrap }
-.coll { display: inline-block; font-size: 12px; line-height: 1.35; padding: 1px 8px; border-radius: 10px;
-  color: var(--hc); background: color-mix(in srgb, var(--hc) 13%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--hc) 35%, transparent); white-space: nowrap }
-.mob { display: none } .mob .fmt { display: inline-block; margin: 0 0 0 5px }
-.h1 { --hc: var(--hue-1) } .h2 { --hc: var(--hue-2) } .h3 { --hc: var(--hue-3) } .h4 { --hc: var(--hue-4) }
-.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hc); margin-right: 7px;
-  vertical-align: 1px }
-.fmt { display: block; width: fit-content; margin-top: 3px; font-size: 11px; padding: 0 6px; border-radius: 3px;
-  color: var(--ink-2); background: var(--paper); border: 1px solid var(--rule); white-space: nowrap }
-.fmt.f-pdf { color: var(--hue-3); border-color: color-mix(in srgb, var(--hue-3) 35%, transparent) }
-.fmt.f-video { color: var(--hue-4); border-color: color-mix(in srgb, var(--hue-4) 35%, transparent) }
-.fmt.f-image { color: var(--hue-2); border-color: color-mix(in srgb, var(--hue-2) 35%, transparent) }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 22px 24px 40px; display: grid; gap: 16px }
+.stat { align-content: start }
+.stat.on { border-color: var(--hue, var(--accent)); box-shadow: inset 0 0 0 1px var(--hue, var(--accent)) }
+.mob { display: none } .mob .pill { margin: 4px 5px 0 0 }
+.sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hc); margin-right: 7px; vertical-align: 1px }
+.sw.h1 { --hc: var(--hue-1) } .sw.h2 { --hc: var(--hue-2) } .sw.h3 { --hc: var(--hue-3) } .sw.h4 { --hc: var(--hue-4) }
+.pill.fmt { display: flex; width: fit-content; margin-top: 4px; font-size: 11.5px }
+.kind { color: var(--ink-2) }
 b.sg { color: var(--accent-2); font-weight: 700 } .zero { color: var(--ink-3); opacity: .6 }
-tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface)) }
-.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start }
-aside { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; background: var(--surface);
-  border: 1px solid var(--rule); border-top: 3px solid var(--hue-3); border-radius: 6px; padding: 12px }
-aside form.search { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--rule) }
-aside form.search input[type=search] { width: 100% }
-aside .in { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2) }
-.facet { padding: 10px 0; border-bottom: 1px solid var(--rule) } .facet:last-child { border-bottom: 0 }
-.facet h3 { margin: 0 0 6px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2) }
+form.search { flex: 1 }
+form.search input[type=search] { flex: 1 1 260px; min-width: 0 }
+.seg label { padding: 4px 10px; border-radius: 7px; color: var(--ink-2); font-size: 13px; cursor: pointer; white-space: nowrap }
+.seg label:has(input:checked) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
+.seg input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px }
+.filters label.sortl { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2) }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start }
+aside.card { position: sticky; top: calc(var(--bar-h) + 12px); max-height: calc(100vh - var(--bar-h) - 24px); overflow: auto; padding: 6px 14px }
+.facet { padding: 10px 0; border-bottom: 1px solid var(--rule) } .facet:last-of-type { border-bottom: 0 }
+.facet h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--ink-2) }
 .facet ul { list-style: none; margin: 0; padding: 0 }
-.facet li a { display: grid; grid-template-columns: 16px 1fr auto; gap: 7px; align-items: center; padding: 3px 4px;
-  border-radius: 4px; color: var(--ink); text-decoration: none; font-size: 13.5px }
-.facet li a:hover { background: color-mix(in srgb, var(--accent) 9%, transparent) }
-.facet li a.on { background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 600 }
-.facet .box { width: 14px; height: 14px; border: 1px solid var(--ink-3); border-radius: 3px; font-size: 11px;
+.facet li a { display: grid; grid-template-columns: 16px 1fr auto; gap: 7px; align-items: center; padding: 3px 6px;
+  border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13.5px }
+.facet li a:hover { background: var(--paper) }
+.facet li a.on { background: var(--accent-soft); font-weight: 600 }
+.facet .box { width: 14px; height: 14px; border: 1px solid var(--ink-3); border-radius: 4px; font-size: 11px;
   line-height: 13px; text-align: center; color: var(--surface) }
 .facet a.on .box { background: var(--accent); border-color: var(--accent) }
 .facet .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -329,66 +336,68 @@ aside .in { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2) }
 .facet details summary { font-size: 12.5px; color: var(--accent); cursor: pointer; padding: 4px }
 .years { display: flex; gap: 6px; align-items: center } .years input { width: 64px }
 .k { font-size: 12px; color: var(--ink-3) } .facet p.k { margin: 6px 0 0 }
-.bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px }
-.count { font-size: 14px; color: var(--ink-2) } .count b { color: var(--ink); font-size: 18px }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px }
-.chip { font-size: 12.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--accent); text-decoration: none;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface)) }
-.clear { font-size: 12.5px; align-self: center }
-table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px }
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top }
-table { border-top: 3px solid var(--hue-2) }
-th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); background: var(--surface);
-  position: sticky; top: 0; z-index: 1; box-shadow: 0 1px 0 var(--rule) }
+main { display: grid; gap: 10px; min-width: 0 }
+.bar { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap }
+.count { font-size: 14px; color: var(--ink-2) } .count b { color: var(--ink); font-size: 16px }
+.chip { font-size: 12.5px; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--accent); text-decoration: none;
+  background: var(--accent-soft) }
+.clear { font-size: 12.5px }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
-td.n { color: var(--ink-2) } a.doc { font-weight: 600; text-decoration: none } a.doc:hover { text-decoration: underline }
+table.tbl th.n { text-align: right }
+td.n { color: var(--ink-2) } a.doc { font-weight: 600; text-decoration: none; color: var(--ink) } a.doc:hover { color: var(--accent); text-decoration: underline }
+td .k { margin-top: 2px }
 a.tag { font-size: 11.5px; color: var(--ink-3); margin-right: 6px; text-decoration: none } a.tag:hover { color: var(--accent) }
 td.empty { padding: 36px 20px; text-align: center; color: var(--ink-2); line-height: 1.8 } td.empty b { color: var(--ink) }
-.pager { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 12px }
-.pager a, .pager span { padding: 3px 9px; border-radius: 4px; font-size: 13.5px; text-decoration: none }
-.pager a { border: 1px solid var(--rule); background: var(--surface) } .pager a:hover { border-color: var(--accent) }
-.pager .cur { background: var(--accent); color: var(--surface); font-weight: 600 } .pager .gap { color: var(--ink-3) }
+.pager { display: flex; gap: 4px; flex-wrap: wrap; align-items: center }
+.pager a, .pager span { padding: 4px 10px; border-radius: 8px; font-size: 13.5px; text-decoration: none }
+.pager a { border: 1px solid var(--rule); background: var(--surface); color: var(--ink) } .pager a:hover { border-color: var(--accent) }
+.pager .cur { background: var(--ink); color: var(--surface); font-weight: 600 } .pager .gap { color: var(--ink-3) }
 a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-.filters-toggle { display: none }
-@media (max-width: 820px) {
+details.side > summary { list-style: none; cursor: pointer; padding: 8px 12px; border: 1px solid var(--rule);
+  border-radius: 10px; background: var(--surface); margin-bottom: 8px; font-weight: 600; font-size: 14px }
+@media (min-width: 981px) { details.side > summary { display: none } }
+@media (max-width: 980px) {
+  .wrap { padding: 16px 16px 32px }
   .layout { grid-template-columns: 1fr }
-  aside { position: static; max-height: none }
-  .filters-toggle { display: block } details.side:not([open]) > aside { display: none }
+  aside.card { position: static; max-height: none }
+  details.side:not([open]) > aside { display: none }
+  .statgrid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) }
   td:nth-child(2), td:nth-child(3), td:nth-child(6), th:nth-child(2), th:nth-child(3), th:nth-child(6) { display: none }
-  .mob { display: block; margin-top: 4px } th, td { padding: 7px 7px } .fmt { font-size: 10.5px }
-  table { table-layout: fixed } th:nth-child(1) { width: auto } th:nth-child(4), th:nth-child(5) { width: 76px }
+  .mob { display: block } table.tbl th, table.tbl td { padding: 8px }
+  table.tbl { table-layout: fixed } th:nth-child(4), th:nth-child(5) { width: 78px }
   a.doc { overflow-wrap: anywhere }
 }
-@media (min-width: 821px) { details.side > summary { display: none } }
-details.side > summary { list-style: none; cursor: pointer; padding: 8px 10px; border: 1px solid var(--rule);
-  border-radius: 6px; background: var(--surface); margin-bottom: 8px; font-weight: 600 }
+@media (max-width: 480px) { .statgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .sub { display: none } .stat .val { font-size: 19px } .stat .lab { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } }
 </style>
 __TOPBAR__
 <div class="wrap">
+  <div class="phead"><div><h1>Library</h1><p>__SUB__</p></div>
+    <a class="btn" href="/add?t=__T__">+ Add documents</a></div>
+  <div class="statgrid">__STATS__</div>
+  <form method="get" action="/library" class="search filters" role="search">
+    <input type="hidden" name="t" value="__T__">__HIDDEN__
+    <input type="search" name="q" value="__Q__" placeholder="Search the library" aria-label="Search the library">
+    <span class="seg" role="radiogroup" aria-label="Search in"><label><input type="radio" name="in" value="title"__INTITLE__>Titles and authors</label><label><input type="radio" name="in" value="text"__INTEXT__>Full text</label></span>
+    <label class="sortl">Sort <select name="sort" onchange="this.form.submit()">__SORTOPTS__</select></label>
+    <button class="btn">Search</button>
+  </form>
   <div class="layout">
-    <details class="side" open><summary>Search and filters</summary>
-    <aside aria-label="Search and filters">
-      <form method="get" action="/library" class="search" role="search">
-        <input type="hidden" name="t" value="__T__">__HIDDEN__
-        <input type="search" name="q" value="__Q__" placeholder="Search the library" aria-label="Search the library">
-        <div class="in"><label><input type="radio" name="in" value="title"__INTITLE__> titles and authors</label>
-          <label><input type="radio" name="in" value="text"__INTEXT__> full text</label></div>
-        <button>Search</button>
-      </form>
+    <details class="side" open><summary>Filters</summary>
+    <aside class="card" aria-label="Filters">
       __SIDE__
-      <p class="k" style="margin:10px 0 0">Elsewhere: <a href="/add?t=__T__">add documents</a> ·
+      <p class="k" style="margin:10px 0 8px">Elsewhere: <a href="/add?t=__T__">add documents</a> ·
         <a href="/news?t=__T__">news feeds</a></p>
     </aside></details>
     <main>
-      <div class="bar"><div class="count">__COUNT__</div>__SORT__</div>
-      <div class="chips">__CHIPS__</div>
-      <table><thead><tr><th>Document</th><th>Collection</th><th>Type</th><th class="n">Pages</th>
-        <th class="n">Sightings</th><th class="n">Added</th></tr></thead><tbody>__ROWS__</tbody></table>
+      <div class="bar"><div class="count">__COUNT__</div>__CHIPS__</div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Document</th><th>Collection</th><th>Type</th><th class="n">Pages</th>
+        <th class="n">Sightings</th><th class="n">Added</th></tr></thead><tbody>__ROWS__</tbody></table></div>
       __PAGER__
     </main>
   </div>
 </div>
 <script>
 // phones: start with the filters folded unless some are in use
-if (matchMedia("(max-width: 820px)").matches && !document.querySelector(".chip")) document.querySelector("details.side").open = false;
+if (matchMedia("(max-width: 980px)").matches && !document.querySelector(".chip")) document.querySelector("details.side").open = false;
 </script>"""

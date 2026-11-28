@@ -58,8 +58,37 @@ def _when(entry) -> datetime | None:
     return None
 
 
+_IMG = re.compile(r"""(?is)<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+
+
+def _image_url(u) -> str | None:
+    u = str(u or "").strip()
+    if u.startswith("//"):
+        u = "https:" + u
+    return u if u.lower().startswith(("http://", "https://")) and len(u) <= 2000 else None
+
+
+def item_image(entry) -> str | None:
+    """The picture a feed gives for an entry (same order as internal/news/image.go): media:thumbnail, an image
+    media:content, an image enclosure, the entry's own image, then the first <img src> in its content or summary
+    HTML. Only absolute http(s) addresses; None when there is none (Google News items have none)."""
+    cands = [t.get("url") for t in entry.get("media_thumbnail") or []]
+    for m in entry.get("media_content") or []:
+        typ, medium = (m.get("type") or "").lower(), (m.get("medium") or "").lower()
+        if typ.startswith("image/") or medium == "image" or (not typ and not medium):
+            cands.append(m.get("url"))
+    cands += [e.get("href") for e in entry.get("enclosures") or [] if (e.get("type") or "").lower().startswith("image/")]
+    if isinstance(entry.get("image"), dict):
+        cands.append(entry["image"].get("href") or entry["image"].get("url"))
+    for doc in [c.get("value", "") for c in entry.get("content") or []] + [entry.get("summary", "")]:
+        m = _IMG.search(doc or "")
+        if m:
+            cands.append(html.unescape(m.group(1) or m.group(2) or m.group(3) or ""))
+    return next((u for u in map(_image_url, cands) if u), None)
+
+
 def parse_entries(parsed) -> list[dict]:
-    """feedparser result -> item dicts (guid, title, link, author, published, summary, content)."""
+    """feedparser result -> item dicts (guid, title, link, author, published, summary, content, image)."""
     out = []
     for e in parsed.entries:
         link = e.get("link") or ""
@@ -75,7 +104,8 @@ def parse_entries(parsed) -> list[dict]:
             continue
         out.append({"guid": guid[:2000], "title": to_text(e.get("title", ""))[:500] or "(untitled)",
                     "link": link or None, "author": (e.get("author") or None),
-                    "published": _when(e), "summary": summary[:20000], "content": content[:200000]})
+                    "published": _when(e), "summary": summary[:20000], "content": content[:200000],
+                    "image": item_image(e)})
     return out
 
 
@@ -211,14 +241,14 @@ async def _store(repo, feed_id: int, items: list[dict]) -> list[int]:
         return []
     async with repo.db.acquire() as c:
         rows = await c.fetch(
-            "INSERT INTO rss_items(feed_id,guid,title,link,author,published,summary,content) "
-            "SELECT $1, x.guid, x.title, x.link, x.author, x.published, x.summary, x.content "
-            "FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[], $8::text[]) "
-            "AS x(guid,title,link,author,published,summary,content) "
+            "INSERT INTO rss_items(feed_id,guid,title,link,author,published,summary,content,image) "
+            "SELECT $1, x.guid, x.title, x.link, x.author, x.published, x.summary, x.content, x.image "
+            "FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[], $8::text[], "
+            "$9::text[]) AS x(guid,title,link,author,published,summary,content,image) "
             "ON CONFLICT (feed_id, guid) DO NOTHING RETURNING id",
             feed_id, [i["guid"] for i in items], [i["title"] for i in items], [i["link"] for i in items],
             [i["author"] for i in items], [i["published"] for i in items], [i["summary"] for i in items],
-            [i["content"] for i in items])
+            [i["content"] for i in items], [i.get("image") for i in items])
     return [r["id"] for r in rows]
 
 

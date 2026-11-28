@@ -10,34 +10,31 @@ from .pageview import STYLE, _h
 PAGE = ("claims", "Claims", "Where a claim comes from: who asserts or disputes it, and who cites whom.")
 
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px;
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 18px;
   grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
-h1 { margin: 0; font-size: 22px } h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
-h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--hue, var(--ink-2)) }
-.lead { margin: 0; color: var(--ink-2); max-width: 82ch } .how { font-size: 13px; color: var(--ink-2); max-width: 90ch }
-.how summary { cursor: pointer; color: var(--accent) } .how p { margin: 6px 0 0 }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--rule));
-  border-radius: 6px; padding: 12px 14px }
-.g-att { --hue: var(--hue-2) } .g-dis { --hue: var(--bad) } .g-src { --hue: var(--hue-3) } .g-cite { --hue: var(--hue-4) }
-@media (max-width: 640px) { th, td { padding: 5px 4px } th { font-size: 10.5px; letter-spacing: 0 } }
-.tw { overflow-x: auto } td.n.hot { color: var(--bad); font-weight: 600 }
-form.s { display: flex; gap: 8px; flex-wrap: wrap } form.s input[type=search] { flex: 1; min-width: 200px }
-table { border-collapse: collapse; width: 100% }
-th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
-th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); font-weight: 600 }
-td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
-.k { font-size: 12px; color: var(--ink-3) } .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px }
-.tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
-.tl li { border-left: 3px solid var(--rule); padding: 4px 0 4px 12px }
+@media (max-width: 640px) { main { padding: 16px 16px 48px } }
+.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h2 .k { font-weight: 400 }
+.k { font-size: 12px; color: var(--ink-2) } .stat .sub a { color: inherit }
+details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
+details.how p { margin: 8px 0 0; max-width: 92ch }
+.filters input[type=search] { flex: 1 1 240px; min-width: 0 } .filters .btn { margin-left: auto }
+table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
+table.tbl th.n { text-align: right } table.tbl td a { text-decoration: none } table.tbl td a:hover { text-decoration: underline }
+table.tbl .sub { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px }
+@media (max-width: 640px) { table.tbl .sm-hide { display: none } table.tbl th, table.tbl td { padding: 9px 8px } }
+.bul { margin: 0; padding-left: 18px } .bul li { margin: 3px 0 }
+.tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px }
+.tl li { border-left: 3px solid var(--rule); padding: 2px 0 2px 12px; overflow-wrap: anywhere }
 .tl li.first { border-left-color: var(--accent) } .tl .yr { font-weight: 700; font-variant-numeric: tabular-nums }
-.tl q { font-family: Georgia, "Times New Roman", serif } .st { font-size: 11px; border: 1px solid var(--rule);
-  border-radius: 9px; padding: 0 6px; margin-right: 4px } .st.asserts { color: var(--ok); border-color: var(--ok) }
-.st.disputes { color: var(--bad); border-color: var(--bad) } .warn { --hue: var(--warn); border-left: 3px solid var(--warn) }
+.tl q { font-family: Georgia, "Times New Roman", serif } .tl .who { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 }
+.card.chk { border-left: 3px solid var(--warn) }
 #dag svg { width: 100%; display: block } #dag text { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2) }
 #dag .n { fill: var(--surface); stroke: var(--ink-2) } #dag .n.first { stroke: var(--accent); stroke-width: 2 }
 #dag .e { stroke: var(--ink-3); fill: none } #dag .e.cyc { stroke: var(--bad) }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 """
+
+STANCE_PILL = {"asserts": "ok", "disputes": "bad", "mentions": "muted"}
 
 
 def _q(token: str, **kw) -> str:
@@ -46,46 +43,84 @@ def _q(token: str, **kw) -> str:
 
 def _shell(env, title: str, body: str, token: str) -> str:
     from .web_nav import TOPBAR_CSS, topbar
-    extra = (f'<a href="/disputes?t={_h(token)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Disputes</a>')
     page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style>{TOPBAR_CSS}"
-            f'{topbar(token, "Claims", active="claims", extra=extra, site=env.title)}<main>{body}</main>')
+            f'{topbar(token, "Claims", active="claims", site=env.title)}<main>{body}</main>')
     return env.skeleton(page)
+
+
+def _views(token: str) -> str:
+    """The view switch at the right of the page header: claims and the two pages built on them."""
+    return ('<nav class="seg" aria-label="Claim views">'
+            f'<a class="on" aria-current="page" href="/claims?{_q(token)}">Claims</a>'
+            f'<a href="/disputes?{_q(token)}">Disputes</a><a href="/retellings?{_q(token)}">Retellings</a></nav>')
+
+
+def _stat(label: str, val, hue: str = "", sub: str = "", href: str = "") -> str:
+    """A stat card; hue is g1..g4 or a status colour (ok, bad, warn)."""
+    tag, attr = ("a", f' href="{href}"') if href else ("div", "")
+    if hue in ("ok", "bad", "warn"):
+        hue, attr = "", attr + f' style="--hue:var(--{hue})"'
+    return (f'<{tag} class="stat{" " + hue if hue else ""}"{attr}><span class="lab">{_h(label)}</span><span class="val">{val}</span>'
+            + (f'<span class="sub">{sub}</span>' if sub else "") + f"</{tag}>")
 
 
 def _rows(token: str, threads: list[dict]) -> str:
     if not threads:
-        return '<p class="k">No claim threads yet. Run <code>invisible-college claims --threads</code>.</p>'
-    return ('<div class="tw"><table><thead><tr><th>Claim</th><th title="documents that assert, dispute or mention it">'
-            'sources</th><th title="sources that dispute it">disputes</th><th>earliest</th></tr></thead><tbody>'
-            + "".join(f'<tr><td><a href="/claims/{t["id"]}?{_q(token)}">{_h(t["title"])}</a> '
-                      f'<span class="k">{t["n_claims"]} wordings</span></td><td class="n">{t["n_sources"]}</td>'
-                      f'<td class="n{" hot" if t["n_disputes"] else ""}">{t["n_disputes"]}</td>'
-                      f'<td class="n">{t["earliest_year"] or "?"}</td></tr>'
+        return '<div class="card"><p class="k" style="margin:0">No claim threads yet. Run <code>invisible-college claims --threads</code>.</p></div>'
+    return ('<div class="tblwrap"><table class="tbl"><thead><tr><th>Claim</th>'
+            '<th class="n" title="documents that assert, dispute or mention it">Sources</th>'
+            '<th title="sources that dispute it">Disputes</th><th class="n sm-hide">Earliest</th></tr></thead><tbody>'
+            + "".join(f'<tr><td><a href="/claims/{t["id"]}?{_q(token)}">{_h(t["title"])}</a>'
+                      f'<span class="sub">{t["n_claims"]} wordings · earliest {t["earliest_year"] or "?"}</span></td>'
+                      f'<td class="n">{t["n_sources"]}</td>'
+                      f'<td>{f"""<span class="pill bad dot">{t["n_disputes"]}</span>""" if t["n_disputes"] else """<span class="pill muted">0</span>"""}</td>'
+                      f'<td class="n sm-hide">{t["earliest_year"] or "?"}</td></tr>'
                       for t in threads) + "</tbody></table></div>")
 
 
+HOW = ('<details class="how card"><summary>How this works</summary><p>Pick a claim to see every source that asserts, '
+       'disputes or mentions it, oldest first, and which sources cite which. Reworded versions of '
+       'the same claim are grouped into threads (checked by the model). A source counts as citing another only '
+       'where the evidence shows it (a citation link, a reference such as "Keyhoe, 1953" on the page, or the '
+       'title named); similar wording alone is never taken as copying. Dates are approximate: publication '
+       'years, and for official records the record\'s own date where its first pages give one.</p></details>')
+
+
 def index_html(env, token: str, q: str, found: list[dict], single: list[dict], top: list[dict],
-               disputed: list[dict]) -> str:
-    body = ['<h1>Claims <small>where a claim comes from, and who repeats it</small></h1>',
-            '<p class="lead">Pick a claim to see every source that asserts, disputes or mentions it, oldest first, '
-            'and which sources cite which.</p>'
-            '<details class="how"><summary>How claims are grouped, linked and dated</summary><p>Reworded versions of '
-            'the same claim are grouped into threads (checked by the model). A source counts as citing another only '
-            'where the evidence shows it (a citation link, a reference such as "Keyhoe, 1953" on the page, or the '
-            'title named); similar wording alone is never taken as copying. Dates are approximate: publication '
-            'years, and for official records the record\'s own date where its first pages give one.</p></details>',
-            f'<form class="s" method="get" action="/claims"><input type="hidden" name="t" value="{_h(token)}">'
-            f'<input type="search" name="q" value="{_h(q)}" placeholder="words of a claim, e.g. swamp gas" '
-            f'aria-label="Search claims"><button>Search</button></form>']
+               disputed: list[dict], stats: dict | None = None, view: str = "attested") -> str:
+    st = stats or {}
+    head = ('<div class="phead"><div><h1>Claims</h1><p>Where a claim comes from: who asserts or disputes it, and who '
+            f'cites whom.</p></div>{_views(token)}</div>')
+    cards = ""
+    if st:
+        cards = ('<div class="statgrid">'
+                 + _stat("Claim threads", f'{st.get("threads") or 0:,}', "g3", "reworded claims grouped")
+                 + _stat("Claims", f'{st.get("claims") or 0:,}', "", "single wordings in the graph")
+                 + _stat("Disputed threads", f'{st.get("disputed") or 0:,}', "bad", "some source contradicts them",
+                         f"/disputes?{_q(token)}")
+                 + _stat("Earliest attestation", st.get("earliest") or "?", "g1", "oldest dated source")
+                 + "</div>")
+    seg = ""
+    if not q:
+        seg = ('<span class="seg" role="group" aria-label="Order">'
+               + "".join(f'<a href="/claims?{_q(token, view=None if v == "attested" else v)}"'
+                         f'{" class=on aria-current=true" if view == v else ""}>{lab}</a>'
+                         for v, lab in (("attested", "Most attested"), ("disputed", "Most disputed"))) + "</span>")
+    form = (f'<form class="filters" method="get" action="/claims"><input type="hidden" name="t" value="{_h(token)}">'
+            f'<input type="search" name="q" value="{_h(q)}" placeholder="Search claims, e.g. swamp gas" '
+            f'aria-label="Search claims">{seg}<button class="btn">Search</button></form>')
+    body = [head, cards, form]
     if q:
-        body.append(f'<div class="panel g-src"><h2>Threads matching “{_h(q)}”</h2>{_rows(token, found)}</div>')
-        body.append('<div class="panel g-src"><h2>Single claims matching</h2><ul>' + "".join(
-            f'<li><a href="' + (f'/claims/{c["thread_id"]}' if c["thread_id"] else f'/claims/e/{c["id"]}')
-            + f'?{_q(token)}">{_h(c["name"])}</a> <span class="k">{c["n"]} links</span></li>' for c in single)
-            + ("" if single else '<li class="k">none</li>') + "</ul></div>")
+        body.append(f'<div><h2 class="k" style="margin:0 0 8px;font-size:13px">Threads matching “{_h(q)}”</h2>'
+                    f'{_rows(token, found)}</div>')
+        body.append('<div class="tblwrap"><table class="tbl"><thead><tr><th>Single claims matching</th>'
+                    '<th class="n">Links</th></tr></thead><tbody>' + "".join(
+                        f'<tr><td><a href="' + (f'/claims/{c["thread_id"]}' if c["thread_id"] else f'/claims/e/{c["id"]}')
+                        + f'?{_q(token)}">{_h(c["name"])}</a></td><td class="n">{c["n"]}</td></tr>' for c in single)
+                    + ("" if single else '<tr><td class="k" colspan="2">none</td></tr>') + "</tbody></table></div>")
     else:
-        body.append(f'<div class="cols"><div class="panel g-att"><h2>Most attested</h2>{_rows(token, top)}</div>'
-                    f'<div class="panel g-dis"><h2>Most disputed</h2>{_rows(token, disputed)}</div></div>')
+        body.append(_rows(token, disputed if view == "disputed" else top))
+    body.append(HOW)
     return _shell(env, "Claims", "".join(body), token)
 
 
@@ -93,41 +128,46 @@ def lineage_html(env, token: str, lin: dict) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     titles = {s["doc"]: s["title"] for s in lin["sources"]}
     cyc_docs = {d for c in lin["cycles"] for d in c}
-    head = (f'<h1>{_h(lin["title"])} <small>{"thread " + str(lin["thread_id"]) + " · " if lin["thread_id"] else ""}'
-            f'{len(lin["claims"])} wording(s) · {len(lin["sources"])} source(s)</small></h1>')
-    summary = [f'<span class="st asserts">asserted {lin["counts"]["asserts"]}</span>'
-               f'<span class="st disputes">disputed {lin["counts"]["disputes"]}</span>'
-               f'<span class="st">mentioned {lin["counts"]["mentions"]}</span>']
+    head = (f'<div class="phead"><div><h1>{_h(lin["title"])}</h1><p>'
+            f'{"Claim thread " + str(lin["thread_id"]) + " · " if lin["thread_id"] else "Claim · "}'
+            f'{len(lin["claims"])} wording(s) · {len(lin["sources"])} source(s)</p></div>'
+            f'<a class="btn ghost" href="/claims?{_q(token)}">All claims</a></div>')
+    earliest = ""
     if lin["earliest_year"]:
-        summary.append(f'earliest: <b>{lin["earliest_year"]}</b> (' + "; ".join(
-            f'<a href="/doc/{d}?{_q(token)}">{_h(titles[d])}</a>' for d in lin["earliest"][:3]) + ")")
-    if lin["independent"] is not None:
-        summary.append(f'independent attestations: <b>{lin["independent"]}</b> of {len(lin["sources"])} '
-                       '<span class="k">(sources that cite no other source of this claim, as far as the evidence '
-                       'shows)</span>')
-    parts = [head, '<div class="panel">' + " · ".join(summary) + "</div>"]
+        earliest = "; ".join(f'<a href="/doc/{d}?{_q(token)}">{_h(titles[d][:60])}</a>' for d in lin["earliest"][:2])
+    cards = ('<div class="statgrid">'
+             + _stat("Asserted", lin["counts"]["asserts"], "ok", "sources that assert it")
+             + _stat("Disputed", lin["counts"]["disputes"], "bad", "sources that contradict it")
+             + _stat("Mentioned", lin["counts"]["mentions"], "", "without taking a side")
+             + _stat("Earliest", lin["earliest_year"] or "?", "g1", earliest or "no dated source")
+             + (_stat("Independent attestations", f'{lin["independent"]} <small class="k">of {len(lin["sources"])}</small>',
+                      "g3", "cite no other source of this claim, as far as the evidence shows")
+                if lin["independent"] is not None else "")
+             + "</div>")
+    parts = [head, cards]
     if lin["cycles"] or lin["anachronisms"]:
         items = [("Circular: " + " → ".join(_h(titles.get(d, str(d))) for d in c + c[:1])) for c in lin["cycles"]]
         items += [f'{_h(titles.get(e["from"]))} cites {_h(titles.get(e["to"]))}, which is dated later '
                   '(probably an edition or release date)' for e in lin["anachronisms"]]
-        parts.append('<div class="panel warn"><h2>Check the sourcing</h2><ul>' + "".join(f"<li>{i}</li>" for i in items)
-                     + "</ul></div>")
+        parts.append('<div class="card chk"><h2><span class="pill warn dot">Check the sourcing</span></h2><ul class="bul">'
+                     + "".join(f"<li>{i}</li>" for i in items) + "</ul></div>")
     if lin["claims"]:
-        parts.append('<div class="panel g-att"><h2>Wordings in this thread</h2><ul>' + "".join(
-            f'<li><a href="/graph/entity/{c["id"]}?{_q(token)}">{_h(c["name"])}</a></li>' for c in lin["claims"])
-            + "</ul></div>")
+        parts.append(f'<div class="card"><h2>Wordings in this thread <span class="k">{len(lin["claims"])}</span></h2>'
+                     '<ul class="bul">' + "".join(
+                         f'<li><a href="/graph/entity/{c["id"]}?{_q(token)}">{_h(c["name"])}</a></li>' for c in lin["claims"])
+                     + "</ul></div>")
     if lin["edges"]:
-        parts.append('<div class="panel g-cite"><h2>Who cites whom</h2><div class="k">Arrows point from the citing source '
+        parts.append('<div class="card"><h2>Who cites whom</h2><div class="k">Arrows point from the citing source '
                      'to the cited one; sources placed by year. Red: part of a cycle.</div><div id="dag"></div>'
-                     '<details><summary>As a list</summary><ul>' + "".join(
+                     '<details><summary class="k" style="cursor:pointer">As a list</summary><ul class="bul">' + "".join(
                          f'<li>{_h(titles.get(e["from"]))} → {_h(titles.get(e["to"]))} · {_h(e["how"])} '
                          f'({_h(e["confidence"])}){": “" + _h(e["detail"][:140]) + "”" if e["detail"] else ""}</li>'
                          for e in lin["edges"]) + "</ul></details></div>")
     tl = []
     for s in lin["sources"]:
         first = s["doc"] in lin["earliest"]
-        actors = " ".join(f'<span class="st {_h(a["stance"])}">{_h(a["stance"])}</span>'
-                          f'<a href="/graph/entity/{a["id"]}?{_q(token)}">{_h(a["name"])}</a>' for a in s["actors"][:6])
+        actors = " ".join(f'<span><span class="pill {STANCE_PILL.get(a["stance"], "muted")}">{_h(a["stance"])}</span> '
+                          f'<a href="/graph/entity/{a["id"]}?{_q(token)}">{_h(a["name"])}</a></span>' for a in s["actors"][:6])
         quotes = "".join(
             f'<div><q>{_h((i["quote"] or "")[:260])}</q> <a class="k" href="/doc/{s["doc"]}?'
             f'{_q(token, p=i["page"], q=(i["quote"] or "")[:80] or None)}">page {(i["page"] or 0) + 1}</a></div>'
@@ -136,9 +176,12 @@ def lineage_html(env, token: str, lin: dict) -> str:
                  if s.get("cites") else "")
         tl.append(f'<li class="{"first" if first else ""}{" cyc" if s["doc"] in cyc_docs else ""}">'
                   f'<span class="yr">{s["year"] or "????"}</span> · <a href="/doc/{s["doc"]}?{_q(token)}">'
-                  f'{_h(s["title"])}</a> <span class="k">{_h(s["author"] or "")} · {_h(s["collection"] or "")} · '
-                  f'date: {_h(s["date_basis"] or "unknown")}</span><div>{actors}</div>{quotes}{cites}</li>')
-    parts.append('<div class="panel g-src"><h2>Sources, oldest first</h2><ol class="tl">' + "".join(tl) + "</ol></div>")
+                  f'{_h(s["title"])}</a>{" <span class=\"pill info\">earliest</span>" if first else ""} '
+                  f'<span class="k">{_h(s["author"] or "")} · {_h(s["collection"] or "")} · '
+                  f'date: {_h(s["date_basis"] or "unknown")}</span>'
+                  f'{f"<div class=who>{actors}</div>" if actors else ""}{quotes}{cites}</li>')
+    parts.append(f'<div class="card"><h2>Sources, oldest first <span class="k">{len(lin["sources"])}</span></h2>'
+                 '<ol class="tl">' + "".join(tl) + "</ol></div>")
     nodes = [{"id": s["doc"], "title": s["title"], "year": s["year"], "first": s["doc"] in lin["earliest"],
               "cyc": s["doc"] in cyc_docs} for s in lin["sources"] if s["doc"] in
              {e["from"] for e in lin["edges"]} | {e["to"] for e in lin["edges"]}]
@@ -195,7 +238,13 @@ def routes(env) -> list:
         single = await cl.search_claims(repo, q, limit=40) if q else []
         top = [] if q else await cl.list_threads(repo, order="sources", limit=25)
         disputed = [] if q else [t for t in await cl.list_threads(repo, order="disputed", limit=25) if t["n_disputes"]]
-        return HTMLResponse(index_html(env, request.query_params["t"], q, found, single, top, disputed),
+        view = "disputed" if request.query_params.get("view") == "disputed" else "attested"
+        async with repo.db.acquire() as c:
+            row = await c.fetchrow("SELECT count(*) AS threads, count(*) FILTER (WHERE n_disputes > 0) AS disputed, "
+                                   "min(earliest_year) AS earliest FROM claim_threads")
+            n_claims = await c.fetchval("SELECT count(*) FROM entities WHERE type='claim'")
+        stats = {**dict(row), "claims": n_claims}
+        return HTMLResponse(index_html(env, request.query_params["t"], q, found, single, top, disputed, stats, view),
                             headers=env.headers)
 
     async def show(request, ref):

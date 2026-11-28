@@ -362,3 +362,182 @@ def test_trimmed_count():
     assert trimmed_count([msg("user")] * HISTORY) == 0
     ms = [msg("user"), msg("tool"), msg("assistant")] + [msg("user")] * HISTORY
     assert trimmed_count(ms) == 2
+
+
+async def _stream(h, body):
+    events = []
+    async with h.stream("POST", "/chat/send", params={"t": "tok"}, headers=ORIGIN, json=body) as r:
+        assert r.status_code == 200, r.status_code
+        async for line in r.aiter_lines():
+            if line.strip():
+                events.append(json.loads(line))
+    return events
+
+
+async def test_conversation_agent_model_list_and_side_questions(dsn, monkeypatch, tmp_path):
+    """A conversation's own agent and model drive run_turn; rename/pin/delete; agent filter; side questions run
+    on the conversation's context without being added to it."""
+    import dixie.agent_loop as al
+    import dixie.llm as llm
+    import dixie.runner as runner
+    from dixie.profile import Profile
+    from dixie.web_chat import SIDE_NOTE
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    used: list = []
+    seen: list = []
+
+    async def fake_resolve(repo, agent, default):
+        used.append((agent.name, agent.model))
+        return llm.ModelRef("fake/model")
+
+    async def fake_step(model, messages, temperature, tools, meta=None, max_tokens=None):
+        seen.append({"messages": messages, "tools": [t["function"]["name"] for t in tools or []]})
+        yield al.TextDelta("Answer to " + messages[-1]["content"])
+        yield SimpleNamespace(content="ok", tool_calls=None)
+    monkeypatch.setattr(runner, "resolve_model", fake_resolve)
+    monkeypatch.setattr(al, "_stream_step", fake_step)
+    try:
+        scribe = await repo.create_agent("scribe", None, "You write notes. Second sentence.", tools=["write_file"])
+        other = await repo.create_agent("chartist", "agent-model", "You analyse.", tools=["write_file", "read_file"])
+        await repo.set_setting("current_agent", "scribe")
+        await repo.set_alias("fast-x", "fake/fast", description="a fast one")
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                P = {"t": "tok"}
+                post = lambda path, body: h.post(path, params=P, headers=ORIGIN, json=body)
+                page = (await h.get("/chat", params=P)).text
+                assert '"slug": "chartist"' in page and "fast-x" in page and "Side question" in page
+                assert (await post("/chat/new", {"agent_id": 999999})).status_code == 404
+                assert (await post("/chat/new", {"model": "nope"})).status_code == 404
+                plain = (await post("/chat/new", {"title": "plain"})).json()["id"]
+                mine = (await post("/chat/new", {"title": "mine", "agent_id": other.id, "model": "fast-x"})).json()
+                assert mine["agent_id"] == other.id and mine["model"] == "fast-x"
+                mine = mine["id"]
+
+                # the conversation's agent and model are the ones the turn runs with
+                ev = await _stream(h, {"conversation_id": mine, "text": "hello"})
+                assert ev[0]["agent"] == "chartist" and ev[0]["conversation_id"] == mine and ev[-1]["t"] == "final"
+                assert used[-1] == ("chartist", "fast-x")
+                ev = await _stream(h, {"conversation_id": plain, "text": "hi"})
+                assert ev[0]["agent"] == "scribe" and used[-1] == ("scribe", None)
+                # model cleared: the agent's own model
+                assert (await post("/chat/update", {"id": mine, "model": None})).json()["model"] is None
+                await _stream(h, {"conversation_id": mine, "text": "again"})
+                assert used[-1] == ("chartist", "agent-model")
+                got = (await h.get(f"/chat/c/{mine}", params=P)).json()
+                assert got["agent"] == "chartist" and got["own_agent"] == other.id and got["model_label"] == "agent-model"
+                # agent cleared: follows the current agent
+                await post("/chat/update", {"id": mine, "agent_id": None, "model": "fast-x"})
+                await _stream(h, {"conversation_id": mine, "text": "third"})
+                assert used[-1] == ("scribe", "fast-x")
+                await post("/chat/update", {"id": mine, "agent_id": other.id})
+
+                # rename, pin, validation
+                assert (await h.post("/chat/update", params=P, json={"id": mine, "title": "x"})).status_code == 403
+                assert (await post("/chat/update", {"id": mine, "title": "  "})).status_code == 400
+                assert (await post("/chat/update", {"id": mine, "pinned": "yes"})).status_code == 400
+                assert (await post("/chat/update", {"id": mine})).status_code == 400
+                assert (await post("/chat/update", {"id": 999999, "title": "z"})).status_code == 404
+                assert (await post("/chat/update", {"id": mine, "agent_id": 999999})).status_code == 404
+                r = (await post("/chat/update", {"id": plain, "title": " Renamed   one ", "pinned": True})).json()
+                assert r["title"] == "Renamed one" and r["pinned"] and r["updated_at"]
+                rows = (await h.get("/chat/list", params=P)).json()
+                assert rows[0]["id"] == plain and rows[0]["pinned"]
+                # agent filter: unassigned conversations belong to the current agent
+                assert [c["id"] for c in (await h.get("/chat/list", params={**P, "agent": other.id})).json()] == [mine]
+                assert plain in [c["id"] for c in (await h.get("/chat/list", params={**P, "agent": scribe.id})).json()]
+                assert mine not in [c["id"] for c in (await h.get("/chat/list", params={**P, "agent": scribe.id})).json()]
+
+                # side question: parent's recent messages as context, read-only tools, not saved in the parent
+                before = [m["id"] for m in (await h.get(f"/chat/c/{mine}", params=P)).json()["messages"]]
+                assert (await h.get(f"/chat/c/{mine}/side", params=P)).json()["id"] is None
+                assert (await post("/chat/send", {"side_of": 999999, "text": "q"})).status_code == 404
+                n = len(seen)
+                ev = await _stream(h, {"side_of": mine, "text": "what did I say first?"})
+                side = ev[0]["conversation_id"]
+                assert side != mine and ev[-1]["t"] == "final"
+                msgs = seen[n]["messages"]
+                assert SIDE_NOTE in msgs[0]["content"] and any(m["content"] == "hello" for m in msgs[1:-1])
+                assert "write_file" not in seen[n]["tools"]
+                assert [m["id"] for m in (await h.get(f"/chat/c/{mine}", params=P)).json()["messages"]] == before
+                sq = (await h.get(f"/chat/c/{mine}/side", params=P)).json()
+                assert sq["id"] == side and [m["role"] for m in sq["messages"]] == ["user", "assistant"]
+                ev = await _stream(h, {"side_of": mine, "text": "and then?"})
+                assert ev[0]["conversation_id"] == side            # same side thread
+                assert side not in [c["id"] for c in (await h.get("/chat/list", params=P)).json()]
+                assert (await h.get(f"/chat/c/{mine}", params=P)).json()["side_id"] == side
+                assert (await post("/chat/send", {"side_of": side, "text": "q"})).status_code == 404  # no side of a side
+
+                # delete (several at once); side threads go with their conversation
+                assert (await post("/chat/delete", {"ids": []})).status_code == 400
+                assert (await post("/chat/delete", {"ids": ["x"]})).status_code == 400
+                r = (await post("/chat/delete", {"ids": [mine, plain, 999999]})).json()
+                assert sorted(r["deleted"]) == sorted([mine, plain])
+                assert (await h.get(f"/chat/c/{mine}", params=P)).status_code == 404
+                assert await repo.get_conversation(side) is None
+        finally:
+            w.stop()
+    finally:
+        await db.close()
+
+
+async def test_mentions_search_and_expansion(dsn, monkeypatch, tmp_path):
+    """@ picker finds documents, entities (and incidents); @[...] tokens are spelled out for the model."""
+    import pymupdf
+    import dixie.agent_loop as al
+    import dixie.llm as llm
+    import dixie.runner as runner
+    from dixie.graph import GraphStore
+    from dixie.profile import Profile
+    from dixie.web_chat import expand_mentions
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    seen: list = []
+
+    async def fake_resolve(repo, agent, default):
+        return llm.ModelRef("fake/model")
+
+    async def fake_step(model, messages, temperature, tools, meta=None, max_tokens=None):
+        seen.append(messages)
+        yield al.TextDelta("ok")
+        yield SimpleNamespace(content="ok", tool_calls=None)
+    monkeypatch.setattr(runner, "resolve_model", fake_resolve)
+    monkeypatch.setattr(al, "_stream_step", fake_step)
+    try:
+        d = pymupdf.open()
+        d.new_page().insert_text((72, 100), "Zamora at Socorro", fontsize=12)
+        d.save(tmp_path / "Quokkaville report.pdf")
+        doc = (await rag.ingest_target(str(tmp_path / "Quokkaville report.pdf")))[0]
+        async with db.acquire() as c:
+            await c.execute("UPDATE documents SET title='Quokkaville report' WHERE id=$1", doc)
+        ent, _ = await GraphStore(db).upsert("Quokkaville Base", "place", description="A base near Quokkaville.")
+        await repo.create_agent("scribe", None, "You help.", tools=["read_file"])
+        await repo.set_setting("current_agent", "scribe")
+        note = await expand_mentions(repo, f"compare @[doc {doc}: Q] with @[entity {ent.id}: Base] and @[doc 999999: x]")
+        assert f"document {doc}: \"Quokkaville report\"" in note and f"read_pages(document_id={doc}" in note
+        assert "Quokkaville Base [place]" in note and "A base near Quokkaville." in note
+        assert "@[doc 999999]: no such document" in note
+        assert await expand_mentions(repo, "no tokens here") == ""
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                P = {"t": "tok"}
+                assert (await h.get("/chat/mentions", params={"q": "quokka"})).status_code == 403
+                hits = (await h.get("/chat/mentions", params={**P, "q": "quokka"})).json()
+                assert {"kind": "doc", "id": doc} in [{"kind": x["kind"], "id": x["id"]} for x in hits]
+                assert any(x["kind"] == "entity" and x["id"] == ent.id and "place" in x["sub"] for x in hits)
+                assert (await h.get("/chat/mentions", params={**P, "q": "q"})).json() == []
+                cid = (await h.post("/chat/new", params=P, headers=ORIGIN, json={})).json()["id"]
+                text = f"what is in @[doc {doc}: Quokkaville report]?"
+                await _stream(h, {"conversation_id": cid, "text": text})
+                assert f'document {doc}: "Quokkaville report"' in seen[-1][0]["content"]
+                assert [m["content"] for m in seen[-1] if m["role"] == "user"][-1] == text   # the prompt is kept as typed
+                assert (await h.get("/chat/todos", params=P)).status_code == 200
+        finally:
+            w.stop()
+    finally:
+        await db.close()

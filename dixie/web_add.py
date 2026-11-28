@@ -161,7 +161,7 @@ def routes(env) -> list:
         from .web_nav import TOPBAR_CSS, topbar
         html = (ADD.replace("__STYLE__", STYLE).replace("__TITLE__", _h(env.title)).replace("__T__", _h(t))
                 .replace("__TOPBAR__", TOPBAR_CSS + topbar(t, "Add documents", active="add", site=env.title))
-                .replace("__CHIPS__", "".join(f'<button type="button" class="cc">{_h(c)}</button>' for c in colls[:16]))
+                .replace("__CHIPS__", "".join(f'<button type="button" class="pill cc">{_h(c)}</button>' for c in colls[:16]))
                 .replace("__MAX__", str(MAX_MB))
                 .replace("__COLLS__", "".join(f"<option>{_h(c)}</option>" for c in colls))
                 .replace("__CFG__", json.dumps({"token": t, "max": MAX_MB * 1024 * 1024}).replace("<", "\\u003c")))
@@ -263,58 +263,69 @@ def routes(env) -> list:
 
 ADD = """<title>Add documents · __TITLE__</title>
 <style>__STYLE__
-main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; display: grid; gap: 14px }
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 16px }
+.stat { align-content: start }
 .k { font-size: 13px; color: var(--ink-2) }
-.intro { margin: 0; padding: 10px 14px; background: var(--surface); border: 1px solid var(--rule);
-  border-left: 4px solid var(--hue-2); border-radius: 6px }
-.opts { display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue-3);
-  border-radius: 6px; padding: 14px 16px }
-#drop { border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--rule)); border-radius: 10px; padding: 40px 16px;
-  text-align: center; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); cursor: pointer; display: grid;
+.opts { display: grid; gap: 12px }
+.opts h2, .listcard h2 { margin: 0; font-size: 15px }
+#drop { border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--rule)); border-radius: 12px; padding: 40px 16px;
+  text-align: center; background: var(--surface); cursor: pointer; display: grid;
   gap: 4px; justify-items: center; transition: background .12s, border-color .12s }
 #drop .ico { font-size: 30px; line-height: 1; color: var(--accent) }
 #drop b { font-size: 17px }
 #drop:hover { border-color: var(--accent) }
 #drop:focus-visible, #drop.over { border-color: var(--accent); border-style: solid; outline: none;
   background: var(--accent-soft); color: var(--accent) }
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 640px) { .row { grid-template-columns: 1fr } }
-label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2) }
-label.check { display: flex; gap: 8px; align-items: flex-start }
-.ccs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: -4px } .ccs:empty { display: none }
-.ccs .cc { font-size: 12px; padding: 1px 9px; border-radius: 11px; background: var(--paper); color: var(--ink-2) }
-.ccs .cc:hover, .ccs .cc.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft) }
-table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule);
-  border-top: 3px solid var(--hue-1) }
-table:has(tbody:empty) { display: none }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; font-size: 14px }
-th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2) }
-progress { width: 120px; accent-color: var(--accent) } .st { white-space: nowrap; font-weight: 600 }
-.st.done { color: var(--ok) } .st.failed { color: var(--bad) } .st.duplicate { color: var(--ink-3) }
-.st.queued, .st.importing, .st.processing, .st[class*="waiting"] { color: var(--accent-2) }
+.filters label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); flex: 1 1 240px; min-width: 0 }
+.filters label input { height: 34px; padding: 0 10px; border-radius: 8px; width: 100% }
+label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink-2) }
+label.check input { margin-top: 3px }
+.ccs { display: flex; flex-wrap: wrap; gap: 6px } .ccs:empty { display: none }
+.ccs .cc { cursor: pointer; color: var(--ink-2); background: var(--surface) }
+.ccs .cc:hover, .ccs .cc.on { color: var(--accent); background: var(--accent-soft) }
+.listcard { display: grid; gap: 10px }
+.listcard:has(tbody:empty) { display: none }
+.listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+progress { width: 120px; max-width: 100%; accent-color: var(--accent) }
+td.name { overflow-wrap: anywhere; font-weight: 600 } td.det { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere }
 #summary:empty { display: none }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 480px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
+  .stat .sub { display: none } .stat .val { font-size: 19px }
+  table.tbl { table-layout: fixed } table.tbl th, table.tbl td { padding: 8px } th.stc { width: 118px } }
 </style>
 __TOPBAR__
 <main>
-  <p class="k intro">PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON and HTML,
-    up to __MAX__ MB each. Files already in the library are recognised by their content and not imported twice.
-    Imports run one at a time on the server; you can leave this page and they carry on.</p>
-  <div class="opts">
-  <div class="row">
-    <label>Collection (pick one or type a new name)
-      <input id="coll" list="colls" placeholder="e.g. UAP books" autocomplete="off"><datalist id="colls">__COLLS__</datalist></label>
-    <label>Tags (optional, separated by spaces)<input id="tags" placeholder="hearings 2023" autocomplete="off"></label>
+  <div class="phead"><div><h1>Add documents</h1><p>PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON
+    and HTML, up to __MAX__ MB each.</p></div>
+    <a class="btn ghost" href="/library?t=__T__&amp;sort=added">Library, newest first</a></div>
+  <div class="statgrid" aria-live="polite">
+    <div class="stat g3"><span class="lab">In progress</span><span class="val" id="n-open">0</span><span class="sub">uploading, importing or processing</span></div>
+    <div class="stat g2"><span class="lab">Imported</span><span class="val" id="n-done">0</span><span class="sub">in the library now</span></div>
+    <div class="stat"><span class="lab">Already there</span><span class="val" id="n-dup">0</span><span class="sub">same content, not imported twice</span></div>
+    <div class="stat g1"><span class="lab">Failed</span><span class="val" id="n-fail">0</span><span class="sub">see the reason in the list</span></div>
   </div>
-  <div class="ccs" aria-label="Existing collections">__CHIPS__</div>
-  <label class="check"><input type="checkbox" id="proc"> <span>Process after import: graph, sightings, places, sky checks
-    and incidents for the collection (the same as <code>process -c</code>). Uses the model and can take a long time;
-    needs a collection.</span></label>
+  <div class="card opts">
+    <div class="filters">
+      <label>Collection (pick one or type a new name)
+        <input id="coll" list="colls" placeholder="e.g. UAP books" autocomplete="off"><datalist id="colls">__COLLS__</datalist></label>
+      <label>Tags (optional, separated by spaces)<input id="tags" placeholder="hearings 2023" autocomplete="off"></label>
+    </div>
+    <div class="ccs" aria-label="Existing collections">__CHIPS__</div>
+    <label class="check"><input type="checkbox" id="proc"> <span>Process after import: graph, sightings, places, sky checks
+      and incidents for the collection (the same as <code>process -c</code>). Uses the model and can take a long time;
+      needs a collection.</span></label>
   </div>
   <div id="drop" role="button" tabindex="0" aria-describedby="drophelp">
     <span class="ico" aria-hidden="true">⇪</span>
-    <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine</div></div>
+    <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine.
+    Files already in the library are recognised by their content and not imported twice. Imports run one at a time on the
+    server; you can leave this page and they carry on.</div></div>
   <input id="pick" type="file" multiple hidden>
-  <div class="k" id="summary" aria-live="polite"></div>
-  <table><thead><tr><th>file</th><th>status</th><th>details</th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="listcard">
+    <div class="listhead"><h2>Files</h2><div class="k" id="summary" aria-live="polite"></div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>File</th><th class="stc">Status</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
   <p class="k" style="margin:0">When they're in: <a href="/library?t=__T__&amp;sort=added">the library, newest first</a> ·
     <a href="/news?t=__T__">news feeds</a> bring in web articles on a schedule.</p>
 </main>
@@ -327,12 +338,21 @@ const rows = new Map();          // local key -> {tr, job}
 let n = 0, polling = null;
 const LABEL = {queued: "queued", importing: "importing…", "waiting to process": "imported, waiting to process",
                processing: "processing…", done: "done", duplicate: "already there", failed: "failed"};
+const PILL = {done: "ok", duplicate: "muted", failed: "bad", queued: "info", uploading: "info"};
 function draw(key, name, status, detail, pct) {
   let r = rows.get(key);
   if (!r) { const tr = document.createElement("tr"); $("rows").prepend(tr); r = {tr}; rows.set(key, r); }
-  r.tr.innerHTML = `<td>${esc(name)}</td><td class="st ${esc(status)}">` +
-    (pct != null ? `<progress max="100" value="${pct}" aria-label="uploading ${esc(name)}">${pct}%</progress>` : esc(LABEL[status] || status)) +
-    `</td><td>${detail || ""}</td>`;
+  r.status = status;
+  r.tr.innerHTML = `<td class="name">${esc(name)}</td><td class="st ${esc(status)}">` +
+    (pct != null ? `<progress max="100" value="${pct}" aria-label="uploading ${esc(name)}">${pct}%</progress>`
+                 : `<span class="pill dot ${PILL[status] || "warn"}">${esc(LABEL[status] || status)}</span>`) +
+    `</td><td class="det">${detail || ""}</td>`;
+  tally();
+}
+function tally() {
+  const c = {open: 0, done: 0, duplicate: 0, failed: 0};
+  for (const r of rows.values()) { if (r.status in c) c[r.status]++; else c.open++; }
+  $("n-open").textContent = c.open; $("n-done").textContent = c.done; $("n-dup").textContent = c.duplicate; $("n-fail").textContent = c.failed;
 }
 function docLink(j) { return j.doc_id ? `<a href="/doc/${j.doc_id}?t=${encodeURIComponent(T)}">open document ${j.doc_id}</a>` : ""; }
 function detail(j) { return [docLink(j), esc(j.message)].filter(Boolean).join(" · "); }

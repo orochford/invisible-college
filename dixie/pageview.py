@@ -11,6 +11,8 @@ the POST endpoints are in web_review.py and the page writes in pagefix.py (old t
 """
 from __future__ import annotations
 
+from .assets import asset
+
 import asyncio
 import json
 import re
@@ -191,31 +193,7 @@ async def png_for(repo, doc_id: int, idx: int, dpi: int) -> bytes:
 
 
 # ------------------------------------------------------------------ HTML
-STYLE = """
-:root { --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887; --rule: #e2ddd2;
-  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --mark: #ffe08a; --mark-2: #cfe0ff;
-  --box: rgba(255, 196, 0, .38); --band: #1c2a3a; --band-ink: #f3efe6;
-  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2;
-  --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #12151c; --surface: #1a1f29;
-  --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44;
-  --accent-2: #f0a54a; --mark: #6b5310; --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14;
-  --band-ink: #ebe7df; --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0;
-  --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c } }
-:root[data-theme="dark"] { color-scheme: dark; --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2;
-  --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --mark: #6b5310;
-  --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14; --band-ink: #ebe7df; --hue-1: #f0a54a;
-  --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c }
-:root[data-theme="light"] { color-scheme: light }
-* { box-sizing: border-box }
-body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; margin: 0 }
-a { color: var(--accent) }
-.mono { font: 12px/1.45 ui-monospace, Menlo, monospace }
-button, input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 4px; padding: 4px 9px }
-button { cursor: pointer } button:hover, button:focus-visible { border-color: var(--accent); outline: none }
-button:disabled { opacity: .45; cursor: default }
-"""
+STYLE = asset("style.css")
 
 DOC = """<title>__DOCTITLE__ · __TITLE__</title>
 <style>__STYLE__
@@ -234,9 +212,9 @@ header .back { font-size: 13px; text-decoration: none; white-space: nowrap; padd
 .nav { display: flex; gap: 6px; align-items: center } .nav input { width: 64px; text-align: center }
 #split { --side: 360px; --textmin: 260px; display: grid; min-height: 0; min-width: 0;
   /* the page column gives way first, so the text keeps --textmin and the panel stays whole */
-  grid-template-columns: minmax(0, min(var(--left, 58%), calc(100% - 6px - var(--textmin) - var(--side)))) 6px
+  grid-template-columns: minmax(0, min(var(--left, 44%), calc(100% - 6px - var(--textmin) - var(--side)))) 6px
     minmax(var(--textmin), 1fr) var(--side) }
-body.noside #split { grid-template-columns: minmax(0, min(var(--left, 58%), calc(100% - 6px - var(--textmin)))) 6px
+body.noside #split { grid-template-columns: minmax(0, min(var(--left, 44%), calc(100% - 6px - var(--textmin)))) 6px
   minmax(var(--textmin), 1fr) } body.noside #side { display: none }
 #right { min-width: 0 }
 body.notext #split { grid-template-columns: minmax(0, 1fr) var(--side) } body.notext #drag, body.notext #right { display: none }
@@ -258,7 +236,7 @@ body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
 .claim { display: block; border-radius: 4px; margin: 4px 0; padding: 3px 8px; line-height: 1.4;
   border-left: 3px solid var(--hc) }
 #entdetail { margin-top: 8px } #entdetail:empty { display: none }
-@media (max-width: 1250px) { #split { --side: 300px; --textmin: 240px } }
+@media (max-width: 1440px) { #split { --side: 300px; --textmin: 240px } }
 #side { border-left: 1px solid var(--rule); background: var(--surface); display: grid; grid-template-rows: auto 1fr;
   min-height: 0; min-width: 0 }
 #side .tabs { display: flex; border-bottom: 1px solid var(--rule) }
@@ -319,6 +297,41 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
 #edtext { width: 100%; min-height: 55vh; font: 15px/1.6 Georgia, "Times New Roman", serif; padding: 12px 14px;
   border: 1px solid var(--accent); border-radius: 4px; background: var(--surface); color: var(--ink); resize: vertical }
 .edbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .edbar b { font: 11px ui-monospace, monospace; opacity: .6 }
+/* highlights and notes: colours mixed into the surface so they read in light and dark */
+body { --hl-yellow: #f5c400; --hl-green: #2fb36b; --hl-blue: #3d8bff; --hl-pink: #ff5c9d }
+mark.ann { background: color-mix(in srgb, var(--hc) 40%, var(--surface)); cursor: pointer;
+  border-bottom: 2px solid color-mix(in srgb, var(--hc) 75%, transparent); border-radius: 1px }
+mark.ann.has-note { border-bottom-style: dotted } mark.ann.q { outline: 2px solid var(--accent); outline-offset: 0 }
+mark.ann.flash { animation: flash 1.2s ease-out 1 }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent) } 100% { box-shadow: 0 0 0 0 transparent } }
+.c-yellow { --hc: var(--hl-yellow) } .c-green { --hc: var(--hl-green) } .c-blue { --hc: var(--hl-blue) } .c-pink { --hc: var(--hl-pink) }
+.box.ann { background: color-mix(in srgb, var(--hc) 45%, transparent) }
+#seltool { position: fixed; z-index: 8; display: none; gap: 4px; align-items: center; padding: 4px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.25); font-size: 13px; max-width: calc(100vw - 16px) }
+#seltool.on { display: flex; flex-wrap: wrap }
+#seltool button { font-size: 13px; padding: 3px 8px }
+#seltool .sw { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--surface);
+  background: color-mix(in srgb, var(--hc) 70%, var(--surface)); box-shadow: 0 0 0 1px var(--rule) }
+#seltool .sw.cur { box-shadow: 0 0 0 2px var(--ink) }
+#seltool .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 2px }
+#seltool form { display: grid; gap: 6px; width: min(340px, calc(100vw - 32px)) } #seltool form[hidden] { display: none }
+#seltool textarea, .nedit textarea { width: 100%; min-height: 70px; font: inherit; font-size: 14px; padding: 6px 8px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink); resize: vertical }
+#seltool .k, .nedit .k { font-size: 12px }
+#notes h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
+#notes h3:first-child { margin-top: 0 }
+#notes .nt { padding: 7px 0 7px 9px; border-bottom: 1px solid var(--rule); border-left: 3px solid var(--hc, var(--rule));
+  font-size: 13px; margin-bottom: 2px }
+#notes .nt .qt { font: 13px/1.45 Georgia, "Times New Roman", serif; color: var(--ink); text-decoration: none; display: block }
+#notes .nt .qt:hover { text-decoration: underline } #notes .nt .nb { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere }
+#notes .nt .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; margin-top: 3px; font-size: 12px; color: var(--ink-3) }
+#notes .nt .meta button { font-size: 12px; padding: 0 6px } #notes .nt.lost .qt { color: var(--ink-3) }
+#notes .tag { font-size: 11px; color: var(--hue-4) } #notes .empty { color: var(--ink-3); font-size: 13px }
+.nedit { display: grid; gap: 6px; margin-top: 6px } .nedit .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.nedit .sw { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 2px solid var(--surface);
+  background: color-mix(in srgb, var(--hc) 70%, var(--surface)); box-shadow: 0 0 0 1px var(--rule) }
+.nedit .sw.cur { box-shadow: 0 0 0 2px var(--ink) }
+#side .tabs .n { font-weight: 400; font-size: 11px; color: var(--ink-3) }
 #zoomimg { position: fixed; inset: 0; background: #000d; display: none; place-items: center; z-index: 9; cursor: zoom-out }
 #zoomimg img { max-width: 96vw; max-height: 96vh }
 @media (max-width: 800px) { body { height: auto; overflow: auto } #split, body.noside #split { grid-template-columns: 1fr }
@@ -351,11 +364,12 @@ __TOPBAR__
     <div class="src" id="src"></div>
     <div id="editmsg" role="status"></div>
     <pre id="text"></pre>
-    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · Esc leaves a field · drag the divider to resize</div>
+    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · select text, then h highlight · n note · Esc leaves a field · drag the divider to resize</div>
   </div>
   <aside id="side">
-    <div class="tabs" role="tablist"><button data-tab="xref" class="on">This page</button><button data-tab="ask">Ask</button></div>
+    <div class="tabs" role="tablist"><button data-tab="xref" class="on">This page</button><button data-tab="notes">Notes <span class="n" id="ncount"></span></button><button data-tab="ask">Ask</button></div>
     <div id="xref" class="pane"><div id="extra"></div><div id="xrefs"></div></div>
+    <div id="notes" class="pane" hidden></div>
     <div id="ask" class="pane" hidden>
       <div id="msgs" aria-live="polite"></div>
       <div class="quick"><label class="k">Ask about <select id="askscope">
@@ -371,6 +385,15 @@ __TOPBAR__
   </aside>
 </div>
 <div id="zoomimg"><img alt=""></div>
+<div id="seltool" role="toolbar" aria-label="selected text">
+  <span id="swatches"></span><button id="st-hl" title="highlight the selection (h)">Highlight</button>
+  <button id="st-note" title="highlight it and write a note (n)">Note</button><span class="sep"></span>
+  <button id="st-copy" title="copy the selected text">Copy</button>
+  <button id="st-ask" title="ask about the selected text in the Ask tab">Ask about this</button>
+  <form id="st-form" hidden><textarea id="st-text" placeholder="Your note… #tags become tags. Ctrl+Enter saves, Esc cancels"></textarea>
+    <div style="display:flex;gap:6px;align-items:center"><button>Save note</button><button type="button" id="st-cancel">Cancel</button>
+    <span class="k" id="st-msg"></span></div></form>
+</div>
 <script>
 const T = __TOKEN__, DOC = __DOCJSON__, START = __START__, HL = __HL__;
 const $ = s => document.querySelector(s);
@@ -393,26 +416,37 @@ function pattern(str) {
   return words.slice(0, 40).map(w => w.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")).join("[^\\\\p{L}\\\\p{N}]+");
 }
 function highlight(text) {
-  let html = esc(text);
-  const marks = [];
+  // spans: [start, end, what, annotation]; what = "quote" (a sighting's or entity's quote), "q" (find words), "ann"
+  const spans = [];
   if (quote) {                                  // the sighting's quote: whole run, else its first words
     for (const part of [quote, quote.split(/\\s+/).slice(0, 8).join(" ")]) {
       const p = pattern(part); if (!p) continue;
       const m = new RegExp(p, "iu").exec(text);
-      if (m) { marks.push([m.index, m.index + m[0].length, ""]); break; }
+      if (m) { spans.push([m.index, m.index + m[0].length, "quote"]); break; }
     }
   }
   if (find) for (const w of find.split(/\\s+/).filter(x => x.length > 1)) {
     const re = new RegExp(w.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&"), "giu"); let m;
-    while ((m = re.exec(text))) marks.push([m.index, m.index + m[0].length, "q"]);
+    while ((m = re.exec(text))) spans.push([m.index, m.index + m[0].length, "q"]);
   }
-  if (!marks.length) return html;
-  marks.sort((a, b) => a[0] - b[0]);
-  let out = "", at = 0;
-  for (const [s, e, cls] of marks) { if (s < at) continue;
-    out += esc(text.slice(at, s)) + `<mark class="${cls}">` + esc(text.slice(s, e)) + "</mark>"; at = e; }
-  return out + esc(text.slice(at));
+  for (const a of pageAnns()) if (a.at && a.at[1] <= text.length) spans.push([a.at[0], a.at[1], "ann", a]);
+  if (!spans.length) return esc(text);
+  const cuts = [...new Set([0, text.length, ...spans.flatMap(x => [x[0], x[1]])])].sort((a, b) => a - b);
+  let out = "";
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const s = cuts[i], e = cuts[i + 1], seg = esc(text.slice(s, e));
+    const cov = spans.filter(x => x[0] <= s && x[1] >= e);
+    if (!cov.length) { out += seg; continue; }
+    const anns = cov.filter(x => x[2] === "ann").map(x => x[3]).sort((a, b) => a.id - b.id);
+    const hit = cov.some(x => x[2] !== "ann");
+    if (anns.length) { const a = anns[anns.length - 1];
+      out += `<mark class="ann c-${a.colour}${anns.some(x => x.note) ? " has-note" : ""}${hit ? " q" : ""}" data-a="${a.id}" ` +
+        `title="${esc(anns.map(x => x.note).filter(Boolean).join(" · ") || "highlight · click to edit")}">${seg}</mark>`;
+    } else out += `<mark class="${cov.some(x => x[2] === "quote") ? "" : "q"}">${seg}</mark>`;
+  }
+  return out;
 }
+const FOUND = "#text mark:not(.ann), #text mark.ann.q";  // what a search, sighting or entity marked (not highlights)
 function seconds(label) { const m = /^(\\d+):(\\d\\d):(\\d\\d)/.exec(label || ""); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null; }
 
 async function left(page) {
@@ -421,7 +455,7 @@ async function left(page) {
     const dpi = zoom ? [96, 144, 200, 300][zoom - 1] : 144;
     L.innerHTML = `<div class="imgwrap"><img id="pimg" alt="page ${esc(page.label)}"></div>`;
     const img = $("#pimg");
-    img.onload = () => { size(); boxes(page); };
+    img.onload = () => { size(); boxes(page); annBoxes(page); };
     img.onerror = () => { L.innerHTML = `<div class="none"><b>The page could not be rendered.</b></div>`; };
     img.src = q(`/doc/${DOC.id}/page/${page.idx}.jpg`, {dpi});
   } else if (DOC.view === "image") {
@@ -460,8 +494,26 @@ async function boxes(page) {
     wrap.appendChild(b);
   }
 }
+async function annBoxes(page) {    // highlights whose quote is on the PDF's text layer, drawn on the image too
+  if (DOC.view !== "pdf") return;
+  document.querySelectorAll(".imgwrap .box.ann").forEach(b => b.remove());
+  const shown = pos;
+  for (const a of pageAnns().filter(a => a.at && a.quote.split(/\\s+/).length >= 3).slice(0, 15)) {
+    const r = await fetch(q(`/doc/${DOC.id}/boxes/${page.idx}`, {q: a.quote})).catch(() => null);
+    if (!r || !r.ok || shown !== pos) return;
+    const wrap = $(".imgwrap"); if (!wrap) return;
+    for (const [x0, y0, x1, y1] of await r.json()) {
+      const b = document.createElement("div"); b.className = `box ann c-${a.colour}`; b.dataset.a = a.id;
+      Object.assign(b.style, {left: x0 * 100 + "%", top: y0 * 100 + "%", width: (x1 - x0) * 100 + "%", height: (y1 - y0) * 100 + "%"});
+      wrap.appendChild(b);
+    }
+  }
+}
+let showSeq = 0;
 async function show(i, push = true) {
+  const seq = ++showSeq;
   pos = Math.max(0, Math.min(DOC.pages.length - 1, i));
+  hideTool();
   if ($("#editor")) { $("#editor").remove(); $("#text").style.display = ""; }
   if (push) status("");
   const page = DOC.pages[pos];
@@ -471,10 +523,11 @@ async function show(i, push = true) {
   if (push) history.replaceState(null, "", q(`/doc/${DOC.id}`, {p: page.idx, ...(find ? {q: find} : {}), ...(HL.s ? {s: HL.s} : {})}));
   left(page);
   xref(page);
-  const r = await fetch(q(`/doc/${DOC.id}/text/${page.idx}`));
-  const d = await r.json();
-  textAuto = !(DOC.view === "pdf" && d.source === "the PDF's own text layer");   // scans, OCR, images, video: show it
-  applyText();
+  renderNotes();
+  let d;
+  try { const r = await fetch(q(`/doc/${DOC.id}/text/${page.idx}`)); if (!r.ok) throw new Error(`HTTP ${r.status}`); d = await r.json(); }
+  catch (e) { if (seq === showSeq) $("#text").textContent = `The text of this page could not be loaded (${e.message}).`; return; }
+  if (seq !== showSeq) return;        // a later page was asked for while this one loaded
   $("#src").innerHTML = `<span>page <b>${esc(d.label)}</b></span><span>text from <b>${esc(d.source)}</b></span>` +
     (d.history ? `<span>${d.history} earlier version(s) kept</span>` : "") +
     `<span class="tools"><button id="b-edit" title="correct the stored text by hand (e)">Edit text</button>` +
@@ -485,7 +538,7 @@ async function show(i, push = true) {
   if ($("#b-reread")) $("#b-reread").onclick = rereadPage;
   if ($("#b-revert")) $("#b-revert").onclick = revertPage;
   $("#text").innerHTML = highlight(d.text || "(no text stored for this page)");
-  const m = $("#text mark"); if (m) m.scrollIntoView({block: "center"}); else $("#right").scrollTop = 0;
+  const m = $(FOUND); if (m) m.scrollIntoView({block: "center"}); else $("#right").scrollTop = 0;
   let extra = "";
   const badge = r => r === "ok" ? '<span class="rb ok" title="checked by hand and kept">reviewed</span>'
     : r === "fixed" ? '<span class="rb fixed" title="corrected by hand">fixed</span>'
@@ -497,10 +550,11 @@ async function show(i, push = true) {
     ` · ${esc(s.date || "undated")} · ${esc(s.place || "")}` +
     (s.quote ? ` · <a data-quote="${esc(s.quote)}" class="hlq" href="#">show quote</a>` : "") +
     ` · <a href="${q("/review", {s: s.id})}">${s.review ? "review again" : "review it"}</a></li>`).join("") + `</ul></div>`;
-  if (d.notes.length) extra += `<div class="card marks"><h3>Marks</h3><ul>` + d.notes.map(n =>
-    `<li><b>${esc(n.kind)}</b> “${esc(n.quote.slice(0, 160))}”${n.note ? " · " + esc(n.note) : ""}</li>`).join("") + `</ul></div>`;
+  if (d.notes.length) extra += `<div class="card marks"><h3>Highlights and notes</h3>${d.notes.length} on this page · ` +
+    `<a href="#" id="tonotes">open Notes</a></div>`;
   $("#extra").innerHTML = extra + ($("#extra").dataset.hits || "");
   document.querySelectorAll(".hlq").forEach(a => a.onclick = ev => { ev.preventDefault(); quote = a.dataset.quote; show(pos, false); });
+  if ($("#tonotes")) $("#tonotes").onclick = ev => { ev.preventDefault(); tab("notes"); };
   wireHits();
 }
 let current = null;
@@ -575,6 +629,9 @@ $("#zoomimg").onclick = () => $("#zoomimg").style.display = "none";
 addEventListener("resize", size);
 addEventListener("keydown", e => {
   if (e.target.matches("input, textarea, select")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "h" || e.key === "n") { if (!(snap || selInfo())) return; e.preventDefault(); e.key === "h" ? mark() : noteForm(); return; }
+  if (e.key === "Escape" && $("#seltool").classList.contains("on")) { hideTool(); return; }
   if (e.key === "ArrowRight" || e.key === "PageDown") show(pos + 1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp") show(pos - 1);
   else if (e.key === "+" || e.key === "=") $("#zin").click(); else if (e.key === "-") $("#zout").click();
@@ -593,22 +650,29 @@ addEventListener("keydown", e => {
 // ---------------------------------------------------------------- side panel
 const docLink = (doc, idx, hq) => q(`/doc/${doc}`, {p: idx, ...(hq ? {hq: hq.replace(/…$/, "").slice(0, 300)} : {})});
 const pg = (label, idx) => `p. ${esc(label ?? (idx + 1))}`;
-let textAuto = true, ents = [], selEnt = null;
-const textMode = () => { try { return localStorage.getItem("pv-text"); } catch (e) { return null; } };
+let ents = [], selEnt = null;
+// The text column is one choice for the whole reader: shown unless you hid it, the same on every page, document
+// and reload. (It used to follow each page's text source, so a book whose pages mix a PDF text layer with OCR'd
+// or described pages showed it on some pages and not others, and a toggle that matched the page's default was
+// forgotten.) Kept in memory too, for browsers where localStorage throws.
+let textPref = (() => { try { return localStorage.getItem("pv-text"); } catch (e) { return null; } })();
 function applyText() {
-  const m = textMode(), on = m === "on" || (m !== "off" && textAuto);
+  const on = textPref !== "off" || DOC.view === "text";   // documents with no page image always show their text
   const was = !document.body.classList.contains("notext");
   document.body.classList.toggle("notext", !on);
   $("#b-text").classList.toggle("on", on);
-  $("#b-text").title = (on ? "hide" : "show") + " the stored text (t)" + (m ? " · your choice" : textAuto ? " · shown: this page's text came from OCR, vision or a transcript" : " · hidden: the page image has the same text");
+  $("#b-text").setAttribute("aria-pressed", on);
+  $("#b-text").title = (on ? "hide" : "show") + " the stored text beside the page (t)";
   if (was !== on) size();
 }
 function toggleText() {
-  const on = !document.body.classList.contains("notext"), want = !on;
-  try { if (want === textAuto) localStorage.removeItem("pv-text"); else localStorage.setItem("pv-text", want ? "on" : "off"); } catch (e) {}
+  textPref = document.body.classList.contains("notext") ? "on" : "off";
+  try { localStorage.setItem("pv-text", textPref); } catch (e) {}
   applyText();
+  if (textPref === "on" && innerWidth <= 800) $("#right").scrollIntoView({block: "start"});
 }
 $("#b-text").onclick = toggleText;
+applyText();
 const TYPES = [["person", "People"], ["org", "Organisations"], ["organization", "Organisations"],
   ["organisation", "Organisations"], ["place", "Places"], ["location", "Places"], ["event", "Events"], ["craft", "Objects"],
   ["object", "Objects"], ["artifact", "Objects"], ["uap", "Objects"], ["document", "Documents"], ["program", "Programs"],
@@ -672,13 +736,13 @@ async function xref(page) {
   entDetail();
 }
 function markPage() {          // re-mark the current page (text and image boxes) without reloading the panel
-  if (current) { $("#text").innerHTML = highlight(current.text || ""); const m = $("#text mark"); if (m) m.scrollIntoView({block: "center"}); }
+  if (current) { $("#text").innerHTML = highlight(current.text || ""); const m = $(FOUND); if (m) m.scrollIntoView({block: "center"}); }
   document.querySelectorAll(".imgwrap .box").forEach(b => b.remove());
   boxes(DOC.pages[pos]);
 }
 function tab(name) {
   document.querySelectorAll("#side .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  $("#xref").hidden = name !== "xref"; $("#ask").hidden = name !== "ask";
+  $("#xref").hidden = name !== "xref"; $("#ask").hidden = name !== "ask"; $("#notes").hidden = name !== "notes";
   try { localStorage.setItem("pv-tab", name); } catch (e) {}
   if (name === "ask") { loadChat(); $("#askt").focus(); }
 }
@@ -690,6 +754,193 @@ function togglePanel() {
 }
 $("#b-side").onclick = togglePanel;
 try { if (localStorage.getItem("pv-side") === "off") document.body.classList.add("noside"); } catch (e) {}
+
+// ---------------------------------------------------------------- highlights and notes (annotations)
+const COLOURS = ["yellow", "green", "blue", "pink"];
+let ANNS = [], colour = (() => { try { return localStorage.getItem("pv-colour") || "yellow"; } catch (e) { return "yellow"; } })();
+if (!COLOURS.includes(colour)) colour = "yellow";
+let snap = null;           // the selection the toolbar acts on: {page, start, end, quote, rect}
+const pageAnns = () => { const p = DOC.pages[pos]; return p ? ANNS.filter(a => a.page === p.idx) : []; };
+const labelOf = idx => { const p = DOC.pages.find(x => x.idx === idx); return p ? p.label : String(idx + 1); };
+async function loadAnns() {
+  try { const r = await fetch(q(`/doc/${DOC.id}/annotations`)); if (!r.ok) throw new Error(`HTTP ${r.status}`); ANNS = await r.json(); }
+  catch (e) { $("#notes").innerHTML = `<p class="empty">Highlights and notes could not be loaded (${esc(e.message)}).</p>`; return; }
+  refreshMarks(); renderNotes();
+}
+function refreshMarks() {   // re-draw highlights on the text and image without moving the page
+  if (current && current.text) { const y = $("#right").scrollTop; $("#text").innerHTML = highlight(current.text); $("#right").scrollTop = y; }
+  if (DOC.pages[pos]) annBoxes(DOC.pages[pos]);
+}
+function upsert(a) { const i = ANNS.findIndex(x => x.id === a.id); if (i >= 0) ANNS[i] = a; else ANNS.push(a);
+  ANNS.sort((x, y) => x.page - y.page || (x.at ? x.at[0] : 1e9) - (y.at ? y.at[0] : 1e9) || x.id - y.id); }
+function said(res, what) { status(res.warning ? `${what} · ${res.warning}` : what, !!res.warning); }
+
+function selInfo() {
+  const sel = getSelection(), T = $("#text");
+  if (!sel || sel.isCollapsed || !sel.rangeCount || !current || !current.text || $("#editor")) return null;
+  const r = sel.getRangeAt(0);
+  if (!T.contains(r.startContainer) || !T.contains(r.endContainer)) return null;
+  const pre = document.createRange(); pre.selectNodeContents(T); pre.setEnd(r.startContainer, r.startOffset);
+  let start = pre.toString().length, raw = r.toString();
+  const quote = raw.trim(); if (!quote) return null;
+  start += raw.length - raw.trimStart().length;
+  if (current.text.slice(start, start + quote.length) !== quote) return null;   // only text the page really has
+  return {page: DOC.pages[pos].idx, start, end: start + quote.length, quote, rect: r.getBoundingClientRect()};
+}
+function swatchHtml(cur, cls = "sw") { return COLOURS.map(c =>
+  `<button type="button" class="${cls} c-${c}${c === cur ? " cur" : ""}" data-c="${c}" title="${c}" aria-label="${c}"></button>`).join(""); }
+function hideTool() { const t = $("#seltool"); if (!t) return; t.classList.remove("on"); $("#st-form").hidden = true; snap = null; }
+function placeTool() {
+  const t = $("#seltool"), r = snap.rect;
+  t.classList.add("on");
+  const w = t.offsetWidth, h = t.offsetHeight;
+  let top = r.bottom + 8; if (top + h > innerHeight - 8) top = r.top - h - 8;
+  top = Math.max(8, Math.min(innerHeight - h - 8, top));      // a selection scrolled half out of view: keep it on screen
+  t.style.top = top + "px"; t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+}
+function showTool() {
+  if (!$("#st-form").hidden) return;           // writing a note: keep it open
+  const s = selInfo(); if (!s) { hideTool(); return; }
+  snap = s; $("#swatches").innerHTML = swatchHtml(colour);
+  $("#swatches").querySelectorAll(".sw").forEach(b => b.onclick = () => { setColour(b.dataset.c); mark(); });
+  placeTool();
+}
+function setColour(c) { colour = c; try { localStorage.setItem("pv-colour", c); } catch (e) {} }
+let selTimer = 0;
+document.addEventListener("selectionchange", () => { clearTimeout(selTimer); selTimer = setTimeout(showTool, 180); });
+$("#seltool").addEventListener("mousedown", e => { if (!e.target.matches("textarea")) e.preventDefault(); });   // keep the selection
+async function mark(note = "") {
+  const s = snap || selInfo(); if (!s) return false;
+  // shown at once, confirmed when the server has stored it (embedding the note can take a moment)
+  const tmp = {id: -Date.now(), page: s.page, label: labelOf(s.page), quote: s.quote, note, kind: note ? "note" : "highlight",
+    tags: [], colour, by: "you", at: [s.start, s.end], pending: true};
+  const here = () => DOC.pages[pos] && DOC.pages[pos].idx === s.page;
+  upsert(tmp); getSelection().removeAllRanges(); hideTool();
+  if (here()) refreshMarks(); renderNotes(); status("saving…");
+  try {
+    const res = await post(`/doc/${DOC.id}/annotations`, {page: s.page, start: s.start, end: s.end, quote: s.quote, note, colour});
+    ANNS = ANNS.filter(x => x.id !== tmp.id); upsert(res.annotation);
+    if (here()) refreshMarks(); renderNotes();
+    said(res, note ? `note saved on p. ${labelOf(s.page)}` : `highlighted (${colour}) on p. ${labelOf(s.page)}`);
+    return true;
+  } catch (e) {
+    ANNS = ANNS.filter(x => x.id !== tmp.id); if (here()) refreshMarks(); renderNotes();
+    status("Couldn't save: " + e.message, true); return false;
+  }
+}
+function noteForm() {
+  if (!snap) { const s = selInfo(); if (!s) return; snap = s; $("#swatches").innerHTML = swatchHtml(colour); placeTool(); }
+  $("#st-form").hidden = false; $("#st-msg").textContent = ""; placeTool(); $("#st-text").value = ""; $("#st-text").focus();
+}
+$("#st-hl").onclick = () => mark();
+$("#st-note").onclick = noteForm;
+$("#st-cancel").onclick = () => { $("#st-form").hidden = true; hideTool(); };
+$("#st-form").onsubmit = e => { e.preventDefault(); const v = $("#st-text").value.trim();
+  if (!v) { $("#st-msg").textContent = "write something, or use Highlight"; return; } $("#st-form").hidden = true; mark(v); };
+$("#st-text").addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#st-form").requestSubmit(); }
+  else if (e.key === "Escape") { e.preventDefault(); $("#st-cancel").click(); } });
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
+}
+$("#st-copy").onclick = async () => { const s = snap; if (!s) return; status(await copyText(s.quote) ? "copied" : "couldn't copy: use Ctrl+C", false); hideTool(); };
+$("#st-ask").onclick = () => { const s = snap; if (!s) return; hideTool(); askAbout(s.quote, s.page); };
+function askAbout(text, pageIdx) {
+  if (document.body.classList.contains("noside")) togglePanel();
+  tab("ask");
+  const t = $("#askt"); t.value = `About this passage (p. ${labelOf(pageIdx)}): “${text.slice(0, 1500)}”\\n\\n`;
+  t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+  if (innerWidth <= 800) $("#side").scrollIntoView({block: "start"});
+}
+$("#text").addEventListener("click", e => {      // click a highlight: its note in the Notes tab
+  const m = e.target.closest("mark.ann"); if (!m || !getSelection().isCollapsed) return;
+  openNote(+m.dataset.a, true);
+});
+
+function noteItem(a) {
+  const lost = a.quote && !a.at, more = a.quote.length > 300;
+  return `<div class="nt c-${a.colour}${lost ? " lost" : ""}" data-id="${a.id}">` +
+    (a.quote ? `<a class="qt" href="${q(`/doc/${DOC.id}`, {p: a.page})}" data-go="${a.id}">“${esc(a.quote.slice(0, 300))}${more ? "…" : ""}”</a>`
+             : `<a class="qt" href="${q(`/doc/${DOC.id}`, {p: a.page})}" data-go="${a.id}"><b>Note on the page</b></a>`) +
+    (a.note ? `<div class="nb">${esc(a.note)}</div>` : "") +
+    `<div class="meta"><span>p. ${esc(a.label ?? labelOf(a.page))}</span><span>${esc(a.kind)}</span>` +
+    a.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join("") +
+    (a.by && a.by !== "you" ? `<span>by ${esc(a.by)}</span>` : "") +
+    (lost ? `<span title="the page's text has changed and this quote is no longer on it">not found on the page now</span>` : "") +
+    (a.pending ? `<span>saving…</span>` : `<button data-edit>${a.note ? "Edit" : "Add note"}</button><button data-del>Delete</button>`) + `</div></div>`;
+}
+function renderNotes() {
+  const N = $("#notes"); if (!N) return;
+  $("#ncount").textContent = ANNS.length ? `(${ANNS.length})` : "";
+  const page = DOC.pages[pos], here = pageAnns(), rest = ANNS.filter(a => !page || a.page !== page.idx);
+  N.innerHTML = `<h3>This page${page ? ` (p. ${esc(page.label)})` : ""}</h3>` +
+    (here.length ? here.map(noteItem).join("") : `<p class="empty">Nothing marked on this page yet. Select text in the text column, then Highlight or Note (keys h and n).</p>`) +
+    `<div style="margin:8px 0"><button id="pagenote" title="a note on the whole page, without a quote">+ Note on this page</button></div>` +
+    `<h3>Elsewhere in this document</h3>` +
+    (rest.length ? rest.map(noteItem).join("") : `<p class="empty">No other highlights or notes in this document.</p>`);
+  N.querySelectorAll("[data-go]").forEach(el => el.onclick = e => { e.preventDefault(); goTo(+el.dataset.go); });
+  N.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editNote(+b.closest(".nt").dataset.id));
+  N.querySelectorAll("[data-del]").forEach(b => b.onclick = () => delNote(+b.closest(".nt").dataset.id));
+  $("#pagenote").onclick = pageNote;
+}
+function flash(id) {
+  const m = document.querySelector(`#text mark.ann[data-a="${id}"]`); if (!m) return;
+  m.scrollIntoView({block: "center"}); m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash");
+}
+async function goTo(id) {
+  const a = ANNS.find(x => x.id === id); if (!a) return;
+  const i = DOC.pages.findIndex(p => p.idx === a.page); if (i < 0) return;
+  if (i !== pos) await show(i);
+  if (document.body.classList.contains("notext") && a.quote) toggleText();
+  flash(id); openNote(id, false);
+}
+function openNote(id, focusPanel) {
+  if (focusPanel) { if (document.body.classList.contains("noside")) togglePanel(); tab("notes"); }
+  const el = document.querySelector(`#notes .nt[data-id="${id}"]`); if (!el) return;
+  el.scrollIntoView({block: "nearest"}); el.classList.remove("flash"); void el.offsetWidth;
+  if (focusPanel && innerWidth <= 800) el.scrollIntoView({block: "center"});
+}
+function editor(el, a, onSave) {
+  el.querySelector(".nedit")?.remove();
+  const text = a ? (a.note + (a.tags.length ? " " + a.tags.map(t => "#" + t).join(" ") : "")).trim() : "";
+  el.insertAdjacentHTML("beforeend", `<form class="nedit"><textarea placeholder="Your note… #tags become tags">${esc(text)}</textarea>` +
+    `<div class="row">${a && a.quote ? swatchHtml(a.colour) : ""}<button>Save</button><button type="button" data-x>Cancel</button>` +
+    `<span class="k">ctrl+enter saves · esc cancels</span></div></form>`);
+  const f = el.querySelector(".nedit"), ta = f.querySelector("textarea"); let c = a ? a.colour : colour;
+  f.querySelectorAll(".sw").forEach(b => b.onclick = () => { c = b.dataset.c; f.querySelectorAll(".sw").forEach(x => x.classList.toggle("cur", x === b)); });
+  f.querySelector("[data-x]").onclick = () => f.remove();
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); }
+    else if (e.key === "Escape") { e.preventDefault(); f.remove(); } });
+  f.onsubmit = async e => { e.preventDefault(); f.querySelector("button:not([type])").disabled = true;
+    try { await onSave(ta.value, c); } catch (err) { f.querySelector("button:not([type])").disabled = false; f.querySelector(".k").textContent = err.message; } };
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function editNote(id) {
+  const a = ANNS.find(x => x.id === id), el = document.querySelector(`#notes .nt[data-id="${id}"]`); if (!a || !el) return;
+  editor(el, a, async (note, c) => {
+    status("saving…");
+    const res = await post(`/doc/${DOC.id}/annotations/${id}`, {note, colour: c});
+    upsert(res.annotation); refreshMarks(); renderNotes(); said(res, "note saved");
+  });
+}
+async function delNote(id) {
+  const a = ANNS.find(x => x.id === id); if (!a) return;
+  if (!confirm(`Delete this ${a.note ? "note" : "highlight"}${a.quote ? ` on “${a.quote.slice(0, 60)}”` : ""}?`)) return;
+  try { await post(`/doc/${DOC.id}/annotations/${id}/delete`); ANNS = ANNS.filter(x => x.id !== id); refreshMarks(); renderNotes(); status("deleted"); }
+  catch (e) { status("Couldn't delete: " + e.message, true); }
+}
+function pageNote() {
+  const page = DOC.pages[pos]; if (!page) return;
+  const holder = $("#pagenote").parentElement;
+  editor(holder, null, async note => {
+    if (!note.trim()) throw new Error("write something first");
+    status("saving…");
+    const res = await post(`/doc/${DOC.id}/annotations`, {page: page.idx, quote: "", note});
+    upsert(res.annotation); renderNotes(); said(res, `note saved on p. ${page.label}`);
+  });
+}
 
 // Ask: a conversation per document, through the web chat's routes
 let conv = null, chatLoaded = false, busy = false;
@@ -777,7 +1028,8 @@ $("#askt").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftK
 document.querySelectorAll(".quick button").forEach(b => b.onclick = () => ask(b.dataset.q));
 (() => { const o = $("#askscope option[value=collection]");
   if (DOC.collection) o.textContent = `the whole collection (${DOC.collection})`; else o.disabled = true; })();
-try { if (localStorage.getItem("pv-tab") === "ask") tab("ask"); } catch (e) {}
+try { const t = localStorage.getItem("pv-tab"); if (t === "ask" || t === "notes") tab(t); } catch (e) {}
+loadAnns();
 find ? search(find) : show(pos);
 </script>"""
 

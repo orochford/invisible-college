@@ -164,6 +164,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 		}
 	}
 	srv := web.New(pool, p.WebTitle(), upstream, version, *worker)
+	srv.Profile = web.ProfileInfo{Conversation: p.Conversation, DefaultAgent: p.DefaultAgent,
+		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim}
 	host := "127.0.0.1"
 	if *lan {
 		host = "0.0.0.0"

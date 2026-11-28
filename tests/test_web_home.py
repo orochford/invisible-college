@@ -31,10 +31,11 @@ async def test_front_page_and_search(dsn, monkeypatch, tmp_path):
             async with httpx.AsyncClient(base_url="http://127.0.0.1:8794", timeout=30) as h:
                 assert (await h.get("/search", params={"q": "socorro"})).status_code == 403
                 home = (await h.get("/", params={"t": "tok"})).text
-                for bit in ("Start here", "Sources", "Explore", "Weigh the evidence", 'id="theme"',
-                            'action="/search"', "waiting for review", "/whatsnew?t=tok", "/retellings?t=tok"):
+                for bit in ("dx-side", 'data-active="home"', 'id="dx-theme"', 'action="/search"', "Dashboard",
+                            "Needs attention", "Recent jobs", "waiting for review", "/whatsnew?t=tok",
+                            "/retellings?t=tok", 'data-count="review"'):
                     assert bit in home, bit
-                assert home.index("What&#x27;s new") < home.index("Atlas") < home.index("Dossiers")
+                assert home.index("Research") < home.index("Explore") < home.index("Evidence")   # menu groups
                 page = (await h.get("/search", params={"t": "tok", "q": "zamora"})).text
                 assert f"/graph/entity/{ent}?t=tok" in page and "Search the full text" in page
                 assert "&lt;b&gt;" in (await h.get("/search", params={"t": "tok", "q": "<b>"})).text

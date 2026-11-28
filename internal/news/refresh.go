@@ -183,18 +183,19 @@ func Store(ctx context.Context, pool *pgxpool.Pool, feedID int64, items []Item) 
 	}
 	n := len(items)
 	guids, titles, summaries, contents := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
-	links, authors := make([]*string, n), make([]*string, n)
+	links, authors, images := make([]*string, n), make([]*string, n), make([]*string, n)
 	pubs := make([]*time.Time, n)
 	for i, it := range items {
 		guids[i], titles[i], summaries[i], contents[i] = it.GUID, it.Title, it.Summary, it.Content
-		links[i], authors[i], pubs[i] = it.Link, it.Author, it.Published
+		links[i], authors[i], pubs[i], images[i] = it.Link, it.Author, it.Published, it.Image
 	}
-	rows, err := pool.Query(ctx, `INSERT INTO rss_items(feed_id,guid,title,link,author,published,summary,content)
-		SELECT $1, x.guid, x.title, x.link, x.author, x.published, x.summary, x.content
-		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[], $8::text[])
-		AS x(guid,title,link,author,published,summary,content)
+	rows, err := pool.Query(ctx, `INSERT INTO rss_items(feed_id,guid,title,link,author,published,summary,content,image)
+		SELECT $1, x.guid, x.title, x.link, x.author, x.published, x.summary, x.content, x.image
+		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[], $8::text[],
+		            $9::text[])
+		AS x(guid,title,link,author,published,summary,content,image)
 		ON CONFLICT (feed_id, guid) DO NOTHING RETURNING id`,
-		feedID, guids, titles, links, authors, pubs, summaries, contents)
+		feedID, guids, titles, links, authors, pubs, summaries, contents, images)
 	if err != nil {
 		return nil, err
 	}

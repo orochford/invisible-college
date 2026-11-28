@@ -17,6 +17,7 @@ COPY dixie ./dixie
 COPY migrations ./migrations
 COPY profiles ./profiles
 COPY integrations ./integrations
+COPY webassets ./webassets
 RUN pip install --no-deps -e .
 
 # Runs as the host user (compose sets user:), with HOME set to the host home so ~/.cache/dixie and the

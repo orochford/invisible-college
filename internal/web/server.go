@@ -32,11 +32,14 @@ type Server struct {
 	Upstream *url.URL // the Python web UI (e.g. http://127.0.0.1:8767); nil = no proxy
 	Version  string
 	Worker   string // worker base URL for health, e.g. http://127.0.0.1:8770
+	Profile  ProfileInfo
 
 	mu       sync.RWMutex
 	token    string
 	tokenAt  time.Time
 	handlers map[string]http.Handler // path prefix -> Go handler (exact path when no trailing slash)
+	nav      map[string]int64
+	navAt    time.Time
 	proxy    *httputil.ReverseProxy
 }
 
@@ -59,6 +62,8 @@ func New(pool *pgxpool.Pool, title string, upstream *url.URL, version, worker st
 		}
 	}
 	s.Handle("/_go/health", http.HandlerFunc(s.health))
+	s.Handle("/_go/nav", http.HandlerFunc(s.navCounts))
+	s.registerSystem()
 	return s
 }
 
@@ -170,4 +175,34 @@ func probe(ctx context.Context, u string) any {
 		return map[string]any{"status": resp.StatusCode}
 	}
 	return v
+}
+
+// navCounts feeds the badges in the left menu: sightings waiting for review, and relevant news not yet read
+// from the last week. Cached for a minute.
+func (s *Server) navCounts(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	cached, at := s.nav, s.navAt
+	s.mu.RUnlock()
+	if cached == nil || time.Since(at) > time.Minute {
+		out := map[string]int64{}
+		var n int64
+		if s.Pool.QueryRow(r.Context(), "SELECT count(*) FROM sightings WHERE NOT quote_located AND review IS NULL").Scan(&n) == nil {
+			out["review"] = n
+		}
+		if s.Pool.QueryRow(r.Context(), `SELECT count(*) FROM jobs WHERE status='failed'
+			AND finished_at > now() - interval '1 day'`).Scan(&n) == nil {
+			out["jobs_failed"] = n
+		}
+		if s.Pool.QueryRow(r.Context(), `SELECT count(*) FROM rss_items WHERE NOT read AND relevance >= 2
+			AND created_at >= now() - interval '7 days'`).Scan(&n) == nil {
+			out["news"] = n
+		}
+		s.mu.Lock()
+		s.nav, s.navAt = out, time.Now()
+		s.mu.Unlock()
+		cached = out
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	json.NewEncoder(w).Encode(cached)
 }

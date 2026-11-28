@@ -128,13 +128,43 @@ async def test_add_and_news_pages(dsn, monkeypatch, tmp_path):
             assert [f["title"] for f in feeds] == ["The Black Vault"] and feeds[0]["items"] == 2
             items = (await h.get("/news/items", params={**t, "feed": fid})).json()
             assert {i["title"] for i in items["items"]} == {"AARO releases & new files", "FOIA update"}
-            assert items["counts"] == {"sightings": 0, "relevant": 2, "all": 2} and not items["more"]
+            assert items["counts"] == {"sightings": 0, "relevant": 2, "all": 2, "starred": 0, "unread": 2} and not items["more"]
             page1 = (await h.get("/news/items", params={**t, "view": "relevant", "limit": 1})).json()
             page2 = (await h.get("/news/items", params={**t, "view": "relevant", "limit": 1, "offset": 1})).json()
             assert page1["more"] and not page2["more"] and page1["items"][0]["id"] != page2["items"][0]["id"]
             assert (await h.get("/news/items", params={**t, "view": "sightings"})).json()["items"] == []
+            # the reader: search, star and read flags (POSTs need the origin), the full item, mark all read
+            first = items["items"][0]
+            assert "image" in first and "summary" in first and first["starred"] is False and first["read"] is False
+            found = (await h.get("/news/items", params={**t, "view": "all", "q": "aaro files"})).json()
+            assert [i["title"] for i in found["items"]] == ["AARO releases & new files"] and found["counts"]["all"] == 1
+            assert (await h.get("/news/items", params={**t, "view": "all", "q": "100%_"})).json()["items"] == []
+            aaro = found["items"][0]["id"]
+            assert (await h.post(f"/news/item/{aaro}", params=t, json={"starred": True})).status_code == 403
+            assert (await h.post(f"/news/item/{aaro}", params=t, headers=J, json={})).status_code == 400
+            assert (await h.post("/news/item/999999", params=t, headers=J, json={"read": True})).status_code == 404
+            st = (await h.post(f"/news/item/{aaro}", params=t, headers=J, json={"starred": True})).json()
+            assert st == {"ok": True, "id": aaro, "read": False, "starred": True}
+            starred = (await h.get("/news/items", params={**t, "view": "starred"})).json()
+            assert [i["id"] for i in starred["items"]] == [aaro] and starred["counts"]["starred"] == 1
+            rd = (await h.post(f"/news/item/{aaro}", params=t, headers=J, json={"read": True})).json()
+            assert rd["read"] and rd["starred"]
+            unread = (await h.get("/news/items", params={**t, "view": "unread"})).json()
+            assert aaro not in [i["id"] for i in unread["items"]] and unread["counts"]["unread"] == 1
+            full = (await h.get(f"/news/item/{aaro}", params=t)).json()
+            assert full["summary"] == "First para.\nSecond bold." and "content" in full and full["feed_title"] == "The Black Vault"
+            assert (await h.get("/news/item/999999", params=t)).status_code == 404
+            assert (await h.get(f"/news/item/{aaro}")).status_code == 403
+            assert (await h.post("/news/read-all", params=t, json={"view": "all"})).status_code == 403
+            ra = (await h.post("/news/read-all", params=t, headers=J, json={"view": "all", "feed": fid, "q": "foia"})).json()
+            assert ra == {"ok": True, "marked": 1}
+            assert (await h.get("/news/items", params={**t, "view": "unread"})).json()["counts"]["unread"] == 0
+            await h.post(f"/news/item/{aaro}", params=t, headers=J, json={"read": False, "starred": False})
             news = (await h.get("/news", params=t)).text
             assert 'data-tab="read"' in news and 'data-tab="feeds"' in news and "Reported sightings" in news
+            assert 'data-layout="cards"' in news and 'data-view="starred"' in news and 'id="rd"' in news
+            page = await h.get("/news", params=t)
+            assert "img-src 'self' data: https:" in page.headers["content-security-policy"]   # publishers' pictures
             assert news.index('id="p-read"') < news.index('id="addf"')       # the news comes before feed management
             ed = await h.post(f"/news/feed/{fid}", params=t, headers=J, json={"folder": "Gov", "enabled": False})
             assert ed.status_code == 200 and ed.json()["feed"]["folder"] == "Gov" and not ed.json()["feed"]["enabled"]

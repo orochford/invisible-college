@@ -17,58 +17,38 @@ PAGE = ("whatsnew", "What's new", "What arrived lately: new incidents, new accou
 
 CSS = """
 html { overflow-y: scroll }
-main { max-width: 1120px; margin: 0 auto; padding: 18px 16px 60px; display: grid; gap: 18px; min-width: 0 }
-.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 20px }
-h1 { margin: 0; font-size: 24px } h1 small { display: block; font-size: 13px; color: var(--ink-2); font-weight: 400 }
-.days { display: inline-flex; border: 1px solid var(--rule); border-radius: 18px; overflow: hidden; background: var(--surface) }
-.days a { padding: 4px 12px; font-size: 13.5px; text-decoration: none; color: var(--ink-2); border-left: 1px solid var(--rule) }
-.days a:first-child { border-left: 0 } .days a:hover { color: var(--ink); background: var(--accent-soft) }
-.days a.on { background: var(--accent-2); color: #1b1d24; font-weight: 600 }
-.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px }
-.strip a { display: block; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule);
-  border-left: 4px solid var(--hue); border-radius: 6px; color: var(--ink-2); text-decoration: none; font-size: 13px }
-.strip a:hover { border-color: var(--hue) }
-.strip b { display: block; font-size: 24px; line-height: 1.15; color: var(--hue); font-variant-numeric: tabular-nums }
-.h1 { --hue: var(--hue-1) } .h2 { --hue: var(--hue-2) } .h3 { --hue: var(--hue-3) } .h4 { --hue: var(--hue-4) }
-.note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 90ch }
-section.box { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue); border-radius: 6px;
-  min-width: 0; scroll-margin-top: 8px }
-section.box > h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 9px 14px; background: var(--surface);
-  border-bottom: 1px solid var(--rule); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--hue);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; border-radius: 6px 6px 0 0 }
-h2 .c { font-size: 12px; letter-spacing: 0; padding: 0 8px; border-radius: 10px; background: var(--hue); color: var(--surface);
-  font-variant-numeric: tabular-nums } h2 .sub { text-transform: none; letter-spacing: 0; color: var(--ink-3); font-weight: 400 }
-ul.rows { list-style: none; margin: 0; padding: 0 }
-ul.rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 14px;
-  border-bottom: 1px solid var(--rule); overflow-wrap: anywhere }
-ul.rows > li:last-child { border-bottom: 0 }
-.t { font-weight: 600 } .t a { text-decoration: none } .t a:hover { text-decoration: underline }
-.k { font-size: 12.5px; color: var(--ink-3) } .k b { color: var(--ink-2); font-weight: 600 }
-.d { font-size: 13.5px; color: var(--ink-2) }
-.n { grid-column: 2; grid-row: 1 / span 3; align-self: start; text-align: right; font-variant-numeric: tabular-nums;
-  font-size: 12px; color: var(--ink-3); white-space: nowrap } .n b { display: block; font-size: 16px; color: var(--hue) }
-details.more > summary { cursor: pointer; padding: 8px 14px; color: var(--accent); font-size: 13.5px; font-weight: 600;
-  border-top: 1px solid var(--rule); list-style: none } details.more > summary::-webkit-details-marker { display: none }
-details.more > summary::before { content: "▸ " } details.more[open] > summary::before { content: "▾ " }
-details.more[open] > summary { border-bottom: 1px solid var(--rule) }
-.two { display: grid; gap: 18px } @media (min-width: 900px) { .two { grid-template-columns: 1fr 1fr; align-items: start } }
-.titles { grid-column: 1 / -1; font-size: 13px; color: var(--ink-3); margin: 2px 0 0; padding: 0; list-style: none; min-width: 0 }
-.titles li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.docs .n { grid-row: 1 }
-.wrap { overflow-x: auto }
-table { border-collapse: collapse; width: 100% }
-th, td { text-align: left; padding: 6px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; font-size: 13.5px }
-th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); font-weight: 600 }
-td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
-td.warn { color: var(--warn); font-weight: 600 }
-.tag { font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 9px; padding: 0 7px;
-  text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; color: var(--ink-3) }
-.tag.new { color: var(--ok) } .tag.retelling { color: var(--warn) } .tag.none { color: var(--ink-3) }
-.rel { display: inline-block; min-width: 22px; text-align: center; border-radius: 4px; background: var(--accent-soft);
+main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; display: grid; gap: 18px; min-width: 0 }
+.stat { align-content: start }
+.note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 100ch }
+section.sec { display: grid; gap: 10px; min-width: 0; scroll-margin-top: calc(var(--bar-h) + 10px) }
+.sechead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px }
+.sechead h2 { margin: 0; font-size: 16px } .sechead .sub { font-size: 13px; color: var(--ink-2) }
+table.tbl td { overflow-wrap: anywhere }
+.t { font-weight: 600 } .t a { text-decoration: none; color: var(--ink) } .t a:hover { color: var(--accent); text-decoration: underline }
+.k { font-size: 12.5px; color: var(--ink-2); margin-top: 2px } .k b { color: var(--ink); font-weight: 600 }
+.d { font-size: 13.5px; color: var(--ink-2); margin-top: 2px }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; width: 1% }
+table.tbl th.r { text-align: right }
+td.r b { font-size: 15px } td.warn { color: var(--warn); font-weight: 600 }
+tr.more { display: none } section.sec:has(details.more[open]) tr.more { display: table-row }
+details.more > summary { cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 600; list-style: none; width: fit-content }
+details.more > summary::-webkit-details-marker { display: none }
+details.more[open] > summary .o { display: none } details.more:not([open]) > summary .c { display: none }
+.two { display: grid; gap: 18px; min-width: 0 } @media (min-width: 1000px) { .two { grid-template-columns: 1fr 1fr; align-items: start } }
+.titles { font-size: 13px; color: var(--ink-2); margin: 4px 0 0; padding: 0; list-style: none; min-width: 0 }
+.titles li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .titles a { color: var(--ink-2) }
+.titles a:hover { color: var(--accent) }
+.rel { display: inline-block; min-width: 22px; text-align: center; border-radius: 6px; background: var(--accent-soft);
   color: var(--accent); font-weight: 700; font-size: 12px }
+td.kind { width: 1%; white-space: nowrap }
 .empty { padding: 24px; text-align: center; color: var(--ink-2); background: var(--surface); border: 1px dashed var(--rule);
-  border-radius: 6px }
-@media (max-width: 600px) { h2 .sub { flex-basis: 100%; font-size: 12px } th, td { padding: 6px 8px } ul.rows > li { padding: 8px 10px } section.box > h2 { padding: 9px 10px } }
+  border-radius: 12px }
+@media (max-width: 900px) { main { padding: 16px 16px 40px } }
+@media (max-width: 600px) { table.tbl th, table.tbl td { padding: 8px } .phead .seg { max-width: 100%; overflow-x: auto }
+  .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px } .stat .val { font-size: 19px }
+  .stat .sub { font-size: 11.5px }
+  table.news td.kind, table.news th:first-child { display: none } .mobk { display: block; margin-bottom: 4px } }
+.mobk { display: none }
 """
 
 NEW_INCIDENTS = """
@@ -146,15 +126,16 @@ def _titles(ts, n=200) -> str:
     return _h("; ".join(t for t in (ts or []) if t)[:n])
 
 
-def _section(anchor: str, hue: str, title: str, count, items: list[str], sub: str = "", before: str = "") -> str:
-    """A section card: sticky heading with a count badge, the first SHOW rows, the rest behind "show all"."""
-    head = (f'<h2>{_h(title)} <span class="c">{count}</span>'
-            + (f' <span class="sub">{sub}</span>' if sub else "") + "</h2>")
-    body = f'<ul class="rows">{"".join(items[:SHOW])}</ul>'
-    if len(items) > SHOW:
-        body += (f'<details class="more"><summary>Show all {len(items):,}</summary>'
-                 f'<ul class="rows">{"".join(items[SHOW:])}</ul></details>')
-    return f'<section class="box {hue}" id="{anchor}">{head}{before}{body}</section>'
+def _section(anchor: str, hue: str, title: str, count, head: str, rows: list[str], sub: str = "", before: str = "",
+             cls: str = "") -> str:
+    """A section: heading with a count pill, a table with the first SHOW rows, the rest behind "show all"."""
+    top = (f'<div class="sechead"><h2>{_h(title)}</h2><span class="pill {hue}">{count}</span>'
+           + (f'<span class="sub">{sub}</span>' if sub else "") + "</div>")
+    body = "".join(r if i < SHOW else r.replace("<tr>", '<tr class="more">', 1) for i, r in enumerate(rows))
+    more = (f'<details class="more"><summary><span class="o">Show all {len(rows):,}</span><span class="c">Show fewer</span>'
+            f'</summary></details>' if len(rows) > SHOW else "")
+    return (f'<section class="sec" id="{anchor}">{top}{before}<div class="tblwrap"><table class="tbl {cls}"><thead><tr>{head}'
+            f'</tr></thead><tbody>{body}</tbody></table></div>{more}</section>')
 
 
 def page_html(env, token: str, d: dict) -> str:
@@ -167,16 +148,17 @@ def page_html(env, token: str, d: dict) -> str:
     period = f'the last {days} day{"s" if days != 1 else ""}' if days != 1 else "the last 24 hours"
     sel = "".join(f'<a href="/whatsnew?{_q(token, days=n)}"{" class=on" if n == days else ""}>{lab}</a>'
                   for n, lab in ((1, "24 h"), (7, "7 days"), (30, "30 days"), (90, "90 days"), (365, "year")))
-    out = [f'<div class="head"><h1>What\'s new <small>Arrived in {period}</small></h1>'
-           f'<nav class="days" aria-label="Period">{sel}</nav></div>']
+    out = [f'<div class="phead"><div><h1>What\'s new</h1><p>Arrived in {period}: new incidents, new accounts of old ones, '
+           f'documents and news</p></div><nav class="seg" aria-label="Period">{sel}</nav></div>']
 
-    def stat(anchor, hue, n, label):
-        return f'<a class="{hue}" href="#{anchor}"><b>{n}</b>{label}</a>'
-    out.append('<div class="strip">' + stat("new", "h1", _count(d["new"]), "new incidents")
-               + stat("joined", "h2", _count(d["joined"]), "older incidents with new accounts")
-               + stat("docs", "h3", f"{n_docs:,}", "documents added")
-               + stat("sightings", "h3", f"{n_s:,}", "sightings extracted")
-               + stat("news", "h4", f'{len(d["news"]):,}', f"relevant news items ({n_report} report a sighting)")
+    def stat(anchor, hue, n, label, sub):
+        return (f'<a class="stat {hue}" href="#{anchor}"><span class="lab">{label}</span><span class="val">{n}</span>'
+                f'<span class="sub">{sub}</span></a>')
+    out.append('<div class="statgrid">' + stat("new", "g1", _count(d["new"]), "New incidents", "every report is new")
+               + stat("joined", "g2", _count(d["joined"]), "New accounts", "of older incidents")
+               + stat("docs", "g3", f"{n_docs:,}", "Documents added", f'in {len(d["docs"])} collection{"s" if len(d["docs"]) != 1 else ""}')
+               + stat("sightings", "g3", f"{n_s:,}", "Sightings extracted", f"{ungrouped:,} in no incident yet")
+               + stat("news", "g4", f'{len(d["news"]):,}', "Relevant news", f"{n_report} report a sighting")
                + "</div>")
     built = d["built"].strftime("%d %b %Y %H:%M") if d["built"] else "never"
     note = f"Incidents are as of the last grouping run ({built})."
@@ -189,56 +171,62 @@ def page_html(env, token: str, d: dict) -> str:
     def inc_head(r):
         where = _h((r["place"] or r["country"] or "place unknown")[:70])
         link = f'/atlas?{_q(token, s=r["sighting"])}' if r.get("sighting") else "#"
-        return (f'<div class="t"><a href="{link}">{_h(r["date"] or "undated")} · {where}</a></div>'
-                f'<div class="n"><b>{r["n_documents"]}</b>doc{"s" if r["n_documents"] != 1 else ""}</div>')
+        return f'<div class="t"><a href="{link}">{_h(r["date"] or "undated")} · {where}</a></div>'
+
+    def docs_cell(r):
+        return f'<td class="r"><b>{r["n_documents"]}</b></td>'
 
     if d["new"]:
-        out.append(_section("new", "h1", "New incidents", _count(d["new"]), [
-            f'<li>{inc_head(r)}<div class="d">{_h((r["summary"] or "")[:220])}</div>'
-            f'<div class="k"><b>in</b> {_titles(r["titles"])}</div></li>' for r in d["new"]],
+        out.append(_section("new", "h1", "New incidents", _count(d["new"]), '<th>Incident</th><th class="r">Docs</th>', [
+            f'<tr><td>{inc_head(r)}<div class="d">{_h((r["summary"] or "")[:220])}</div>'
+            f'<div class="k"><b>in</b> {_titles(r["titles"])}</div></td>{docs_cell(r)}</tr>' for r in d["new"]],
             "every report of them arrived in this period"))
     if d["joined"]:
-        out.append(_section("joined", "h2", "Older incidents with new accounts", _count(d["joined"]), [
-            f'<li>{inc_head(r)}<div class="k"><b>new:</b> {_titles(r["new_titles"])}</div>'
-            f'<div class="k"><b>already in:</b> {_titles(r["old_titles"])}</div></li>' for r in d["joined"]],
+        out.append(_section("joined", "h2", "Older incidents with new accounts", _count(d["joined"]),
+                            '<th>Incident</th><th class="r">Docs</th>', [
+            f'<tr><td>{inc_head(r)}<div class="k"><b>new:</b> {_titles(r["new_titles"])}</div>'
+            f'<div class="k"><b>already in:</b> {_titles(r["old_titles"])}</div></td>{docs_cell(r)}</tr>' for r in d["joined"]],
             "a new document reports an incident we already had"))
     side = []
     if d["docs"]:
+        from .web_library import _hue
         items = []
         for r in d["docs"]:
             titles = "".join(f'<li><a href="/doc/{i}?{_q(token)}" title="{_h(t)}">{_h(t or "untitled")}</a></li>'
                              for i, t in zip(r["ids"], r["titles"]))
             more = (f'<li class="k">and {r["n"] - len(r["ids"]):,} more (newest shown)</li>'
                     if r["n"] > len(r["ids"]) else "")
-            items.append(f'<li><div class="t">{_h(r["coll"])}</div><div class="n"><b>{r["n"]:,}</b></div>'
-                         f'<ul class="titles">{titles}{more}</ul></li>')
-        side.append(_section("docs", "h3 docs", "Documents added", f"{n_docs:,}", items, "by collection"))
+            items.append(f'<tr><td><span class="pill dot h{_hue(r["coll"])}">{_h(r["coll"])}</span>'
+                         f'<ul class="titles">{titles}{more}</ul></td><td class="r"><b>{r["n"]:,}</b></td></tr>')
+        side.append(_section("docs", "h3", "Documents added", f"{n_docs:,}", '<th>Collection</th><th class="r">Added</th>',
+                             items, "by collection"))
     if d["sightings"]:
-        rows = "".join(f'<tr><td>{_h(r["coll"])}</td><td class="k">{_h(r["model"])}</td><td class="r">{r["n"]:,}</td>'
-                       f'<td class="r{" warn" if r["ungrouped"] else ""}">{r["ungrouped"]:,}</td></tr>' for r in d["sightings"])
-        side.append(f'<section class="box h3" id="sightings"><h2>Sightings extracted <span class="c">{n_s:,}</span> '
-                    f'<span class="sub">by collection and model</span></h2><div class="wrap"><table><thead><tr>'
-                    f'<th>Collection</th><th>Model</th><th class="r">Rows</th><th class="r">In no incident</th></tr>'
-                    f'</thead><tbody>{rows}</tbody></table></div></section>')
+        rows = [f'<tr><td>{_h(r["coll"])}</td><td class="k">{_h(r["model"])}</td><td class="r">{r["n"]:,}</td>'
+                f'<td class="r{" warn" if r["ungrouped"] else ""}">{r["ungrouped"]:,}</td></tr>' for r in d["sightings"]]
+        side.append(_section("sightings", "h3", "Sightings extracted", f"{n_s:,}",
+                             '<th>Collection</th><th>Model</th><th class="r">Rows</th><th class="r">In no incident</th>',
+                             rows, "by collection and model"))
     if side:
         out.append('<div class="two">' + "".join(side) + "</div>")
     if d["news"] or d["unscored"]:
         items = []
+        pill = {"new": "ok", "retelling": "warn", "none": "muted"}
         for r in d["news"]:
             kind = r["sighting_kind"] or "unsorted"
             label = {"new": "new sighting", "retelling": "retelling", "none": "no sighting"}.get(kind, kind)
             link = r["resolved_link"] or r["link"]
             got = (f' · <a href="/doc/{r["sightings_doc"]}?{_q(token)}">{r["sightings_rows"]} sighting'
                    f'{"s" if r["sightings_rows"] != 1 else ""} extracted</a>' if r["sightings_doc"] and r["sightings_rows"] else "")
-            items.append(f'<li><div class="t"><span class="tag {_h(kind)}">{_h(label)}</span> '
-                         f'<a href="{_h(link)}" rel="noreferrer">{_h((r["title"] or "")[:140])}</a></div>'
-                         f'<div class="n" title="relevance (2-3)"><span class="rel">{_h(r["relevance"])}</span></div>'
+            pl = f'<span class="pill dot {pill.get(kind, "muted")}">{_h(label)}</span>'
+            items.append(f'<tr><td class="kind">{pl}</td>'
+                         f'<td><div class="mobk">{pl}</div><div class="t"><a href="{_h(link)}" rel="noreferrer">{_h((r["title"] or "")[:140])}</a></div>'
                          f'<div class="k">{_h(r["feed"])}{got}</div>'
-                         + (f'<div class="d">{_h(r["sighting_why"])}</div>' if r["sighting_why"] else "") + "</li>")
-        extra = (f'<p class="note" style="padding:8px 14px 0">{d["unscored"]:,} news item(s) in this period aren\'t scored '
+                         + (f'<div class="d">{_h(r["sighting_why"])}</div>' if r["sighting_why"] else "")
+                         + f'</td><td class="r" title="relevance (2-3)"><span class="rel">{_h(r["relevance"])}</span></td></tr>')
+        extra = (f'<p class="note">{d["unscored"]:,} news item(s) in this period aren\'t scored '
                  f'for relevance yet.</p>' if d["unscored"] else "")
-        out.append(_section("news", "h4", "News", len(d["news"]), items,
-                            "relevant items; those reporting a sighting first", extra))
+        out.append(_section("news", "h4", "News", len(d["news"]), '<th>Kind</th><th>Item</th><th class="r">Rel.</th>', items,
+                            "relevant items; those reporting a sighting first", extra, cls="news"))
     if not (d["new"] or d["joined"] or side or d["news"] or d["unscored"]):
         out.append(f'<p class="empty">Nothing arrived in {period}. Try a longer period.</p>')
     page = (f"<title>What's new · {_h(env.title)}</title><style>{STYLE}{CSS}</style>{TOPBAR_CSS}"

@@ -1353,13 +1353,11 @@ PAGE_HTML = r"""<title>Patterns in reported UFO sightings · __TITLE__</title>
   --surface-1: #1a1f29; --text-1: #ebe7df; --text-2: #b2b6c2; --muted: #8a8f9c; --grid: #2a303c; --axis: #3a4650;
   --other: #5d6468; --small: #56606a;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 }
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr);
-  gap: 16px }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 18px }
+@media (max-width: 640px) { main { padding: 16px 16px 48px } }
 main > *, .card > *, .grid2 > * { min-width: 0 }
-h1 { margin: 0; font-size: 24px; letter-spacing: .01em }
-h2 { margin: 18px 0 0; font-size: 18px; border-top: 1px solid var(--rule); padding-top: 14px; display: flex;
-  align-items: center; gap: 9px }
-h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-2) }
+h2 { margin: 10px 0 -6px; font-size: 17px; font-weight: 600; scroll-margin-top: 120px }
 details > div { overflow-x: auto }
 /* narrow charts (drawn 560-620 wide) stay at a readable size in full-width cards */
 svg[viewBox^="0 0 560 "], svg[viewBox^="0 0 620 "] { max-width: 720px }
@@ -1369,26 +1367,24 @@ svg[viewBox^="0 0 560 "], svg[viewBox^="0 0 620 "] { max-width: 720px }
 h3 { margin: 0; font-size: 14px }
 p { margin: 0; color: var(--ink-2); max-width: 78ch } .sub { font-size: 13px; color: var(--ink-2) }
 .excl { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums }
-.filters { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; position: sticky; top: 0; z-index: 2;
-  background: var(--paper); padding: 8px 0; border-bottom: 1px solid var(--rule) }
-.filters input { width: 84px } .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden }
-.seg label { padding: 3px 10px; cursor: pointer; font-size: 13px } .seg input { position: absolute; opacity: 0; pointer-events: none }
-.seg label:has(input:checked) { background: var(--accent); color: var(--paper) }
+.filters.bar { position: sticky; top: var(--bar-h, 52px); z-index: 2; background: var(--paper); padding: 8px 0;
+  border-bottom: 1px solid var(--rule); margin: -8px 0 0 }
+.filters label.fld { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2) }
+.filters input[inputmode] { width: 84px; height: 34px; border-radius: 8px } .filters .push { margin-left: auto }
+.seg { flex-wrap: wrap; max-width: 100% }
+.seg label { padding: 4px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--ink-2); white-space: nowrap }
+.seg input { position: absolute; opacity: 0; pointer-events: none }
+.seg label:has(input:checked) { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
+nav.jump { font-size: 13px }
 .flowctl { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 4px 0 8px; font-size: 13px }
 #flow svg .band { fill-opacity: .42; transition: fill-opacity .12s } #flow svg .mk:hover .band, #flow svg .mk:focus .band { fill-opacity: .78 }
 #flow svg .mk:focus { outline: none } #flow svg .mk:focus rect.node, #flow svg .mk:focus .band { stroke: var(--ink); stroke-width: 1.5 }
 #flow svg text { font-size: 11px; fill: var(--ink) } #flow svg text.st { font-weight: 600; fill: var(--ink-2) }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px }
-@media (max-width: 600px) { .tiles { grid-template-columns: 1fr 1fr; gap: 8px } .tile { padding: 9px 10px } .tile .v { font-size: 21px } }
-.tile { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--accent));
-  border-radius: 6px; padding: 12px 14px }
-.tile:nth-child(1) { --hue: var(--hue-3) } .tile:nth-child(2) { --hue: var(--bad) } .tile:nth-child(3) { --hue: var(--hue-4) }
-.tile:nth-child(4) { --hue: var(--hue-2) } .tile .v { color: var(--hue, var(--ink)) }
-.tile .l { font-size: 13px; color: var(--ink-2) } .tile .v { font-size: 26px; font-weight: 600; line-height: 1.2 }
-.tile .d { font-size: 12px; color: var(--ink-2) }
-.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px;
-  display: grid; gap: 6px; min-width: 0; align-content: start }
+.statgrid .stat { align-content: start }
+.statgrid .stat:nth-child(1) { --hue: var(--hue-3) } .statgrid .stat:nth-child(2) { --hue: var(--bad) }
+.statgrid .stat:nth-child(3) { --hue: var(--hue-4) } .statgrid .stat:nth-child(4) { --hue: var(--hue-2) }
+.card { display: grid; gap: 6px; align-content: start } .card h3 { font-size: 15px; font-weight: 600 }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr } }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2) }
@@ -1404,7 +1400,7 @@ svg .lab { fill: var(--text-2); font-size: 12px } svg .val { fill: var(--text-1)
 .faded { opacity: .45 }
 details { font-size: 13px } summary { cursor: pointer; color: var(--accent) }
 summary:focus-visible, a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-.method { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px }
+.method { font-size: 13.5px; color: var(--ink-2) } .method summary { color: var(--ink); font-weight: 600 }
 .method ul { margin: 6px 0 0; padding-left: 20px } .method li { margin: 4px 0; max-width: 90ch }
 table { border-collapse: collapse; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums }
 th, td { padding: 3px 8px; border-bottom: 1px solid var(--rule); text-align: right } th:first-child, td:first-child { text-align: left }
@@ -1412,16 +1408,128 @@ td a { color: var(--accent) }
 #tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
   border-radius: 4px; padding: 6px 9px; font-size: 12px; box-shadow: 0 3px 12px rgba(0,0,0,.18); display: none; z-index: 5;
   max-width: 300px }
-.note { font-size: 13px; color: var(--ink-2); background: var(--surface); border-left: 3px solid var(--accent);
-  padding: 8px 12px; border-radius: 0 4px 4px 0; max-width: none }
+.note { font-size: 13px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 12px; max-width: none }
 .flag { display: inline-block; font-size: 11px; color: var(--ink-2); border: 1px dashed var(--small); border-radius: 3px; padding: 0 4px }
 #app.loading { opacity: .55; transition: opacity .15s }
+#app { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) } #app > * { min-width: 0 }
+@media (max-width: 700px) { .filters.bar { position: static; border-bottom: 0; padding: 0 } }
 </style>
 __TOPBAR__
 <main class="viz-root">
-  <h1>Patterns in reported UFO sightings</h1>
-  <p id="scope"></p>
-  <details class="method"><summary>How this page counts (methodology)</summary><ul>
+  <div class="phead"><div><h1>Patterns in reported UFO sightings</h1><p id="scope"></p></div>
+    <span class="seg" role="radiogroup" aria-label="count reports or incidents">
+      <label><input type="radio" name="mode" value="reports" checked>Reports</label>
+      <label><input type="radio" name="mode" value="incidents">Incidents</label></span></div>
+  <div class="statgrid" id="tiles"></div>
+  <div class="filters bar" role="group" aria-label="filters">
+    <select id="coll" aria-label="Collection"><option value="">All collections</option>__COLLS__</select>
+    <label class="fld">Years <input id="y0" inputmode="numeric" placeholder="from" aria-label="from year"> – <input id="y1" inputmode="numeric" placeholder="to" aria-label="to year"></label>
+    <nav class="seg jump" aria-label="Jump to a section"><a href="#s-when">When</a><a href="#s-what">What</a><a href="#s-time">Over time</a><a href="#s-out">Outcomes</a><a href="#s-src">Sources</a><a href="#s-trust">Trust</a></nav>
+    <span class="sub" id="status" aria-live="polite"></span>
+    <button id="reset" class="btn ghost push">Reset</button>
+  </div>
+  <div id="app">
+    <div class="card"><h3>How complete the data is</h3><div class="excl" id="comp-sub"></div><div id="compl"></div></div>
+
+    <h2 id="s-when">When were reports dated?</h2>
+    <div class="card"><h3 id="vol-h">Reports per decade</h3><div class="excl" id="vol-sub"></div>
+      <div class="legend" id="vol-leg"></div><div id="vol"></div>
+      <details><summary>Table, with links to the atlas</summary><div id="vol-t"></div></details></div>
+    <div class="card"><h3>Which source covers which years</h3><div class="excl" id="cov-sub"></div><div id="cov"></div></div>
+    <div class="card"><h3>Waves: years far above their neighbours</h3><div class="excl" id="wave-sub"></div>
+      <div class="legend" id="wave-leg"></div><div id="wave"></div>
+      <details id="ref-d" hidden><summary>Yearly totals reported elsewhere (the diamonds)</summary><div class="sub" id="ref-sub"></div><div id="ref-t" style="overflow-x:auto"></div></details>
+      <details open><summary>The waves, with where their reports come from</summary><div id="wave-t"></div></details></div>
+    <div class="grid2">
+      <div class="card"><h3>Month of the year</h3><div class="excl" id="mon-sub"></div><div id="mon"></div>
+        <details><summary>Table</summary><div id="mon-t"></div></details></div>
+      <div class="card"><h3>Hour of the day</h3><div class="excl" id="hr-sub"></div><div id="hr"></div>
+        <details><summary>Table</summary><div id="hr-t"></div></details></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h3>Day of the week <span class="flag">null check</span></h3><div class="excl" id="dow-sub"></div><div id="dow"></div>
+        <details><summary>Table</summary><div id="dow-t"></div></details></div>
+      <div class="card"><h3>Phase of the Moon <span class="flag">null check</span></h3><div class="excl" id="moon-sub"></div><div id="moon"></div>
+        <details><summary>Table</summary><div id="moon-t"></div></details></div>
+    </div>
+
+    <h2 id="s-what">What was described?</h2>
+    <div class="grid2"><div class="card"><h3>Country</h3><div class="excl" id="cty-sub"></div><div id="cty"></div>
+      <details><summary>Table</summary><div id="cty-t"></div></details></div>
+      <div class="card"><h3>How long it lasted</h3><div class="excl" id="dur-sub"></div><div id="dur"></div>
+      <details><summary>Table</summary><div id="dur-t"></div></details></div>
+      <div class="card"><h3>Number of objects</h3><div class="excl" id="obj-sub"></div><div id="obj"></div>
+      <details><summary>Table</summary><div id="obj-t"></div></details></div></div>
+
+    <h2 id="s-time">What changed over time?</h2>
+    <p class="sub">Share within each decade, so the busy decades don't drown the quiet ones; the n under each column is
+      its denominator, and faded columns have too few reports to read shares from. Click a column, or use the table
+      links, to see those reports on the atlas. A change in what is reported can come from a change in which documents
+      survive and were collected (the first chart), not only from a change in what people saw.</p>
+    <div class="grid2" id="comps-what"></div>
+
+    <h2 id="s-out">How do outcomes vary?</h2>
+    <div class="card" id="flow-card"><h3>How reports flow</h3>
+      <p class="sub" id="flow-how">Read left to right: each band is the reports that share both values, and its width is how
+        many. Pick the stages to follow; click a band or a box to see those reports on the atlas.</p>
+      <div class="flowctl" role="group" aria-label="Stages of the flow chart">
+        <label>1 <select id="fs1" aria-label="first stage"></select></label>
+        <label>2 <select id="fs2" aria-label="second stage"></select></label>
+        <label>3 <select id="fs3" aria-label="third stage"></select></label>
+        <label>4 <select id="fs4" aria-label="fourth stage"></select></label>
+        <label><input type="checkbox" id="fsm" checked> include “not stated”</label></div>
+      <div class="excl" id="flow-sub"></div><div id="flow"></div><div class="legend" id="flow-leg"></div>
+      <details><summary>The flows as a table</summary><div id="flow-t" style="overflow-x:auto"></div></details></div>
+    <div class="grid2" id="comps-out"></div>
+    <h3 style="margin-top:8px">How unresolved rates vary</h3>
+    <p class="sub">Share of reports with a stated outcome that are unresolved, with a 95% interval; the vertical line is
+      the rate for everything in view. Witness count, sensors and the number of documents measure different things,
+      and a pooled difference can simply reflect which collection the reports come from — compare within each
+      collection before reading much into a gap.</p>
+    <div class="filters"><span class="seg" role="radiogroup" aria-label="pooled or within each collection">
+      <label><input type="radio" name="within" value="pooled" checked>All pooled</label>
+      <label><input type="radio" name="within" value="within">Within each collection</label></span></div>
+    <div class="grid2" id="rates"></div>
+    <div class="card"><h3>What was in the sky at the time</h3><div class="excl" id="sky-sub"></div><div id="sky"></div>
+      <details><summary>By outcome and by decade</summary><div id="sky-t"></div></details></div>
+    <div class="card"><h3>Fireballs, weather balloons and the weather</h3><div class="excl" id="ctx-sub"></div><div id="ctx"></div>
+      <details><summary>By outcome and by decade</summary><div id="ctx-t"></div></details></div>
+
+    <h2 id="s-src">How do sources compare?</h2>
+    <p class="sub">The official sources side by side, one bar per source. This section ignores the filters above: it
+      always compares everything each source holds. Click a bar segment or a point to see those records on the atlas.</p>
+    <p class="note">Sources differ in era, country, intake and standards, so these comparisons describe the records, not the
+      phenomenon. GEIPAN's D is the small residue left after an investigation; Blue Book's “Unidentified” was a label
+      shaped by Air Force policy; the documents and books are the cases someone chose to keep or write about; NUFORC is
+      self-reported and never adjudicated, so it appears only where people's descriptions are compared.</p>
+    <div class="card"><h3>Verdicts by source</h3><div class="excl" id="cmp-out-sub"></div>
+      <div class="legend" id="cmp-out-leg"></div><div id="cmp-out"></div>
+      <details><summary>Table, with 95% intervals</summary><div id="cmp-out-t" style="overflow-x:auto"></div></details></div>
+    <div class="grid2">
+      <div class="card"><h3>What the explained cases turned out to be</h3><div class="excl" id="cmp-ex-sub"></div>
+        <div class="legend" id="cmp-ex-leg"></div><div id="cmp-ex"></div>
+        <details><summary>Table</summary><div id="cmp-ex-t" style="overflow-x:auto"></div></details></div>
+      <div class="card"><h3>Unexplained share by decade</h3><div class="excl" id="cmp-dec-sub"></div>
+        <div class="legend" id="cmp-dec-leg"></div><div id="cmp-dec"></div>
+        <details><summary>Table</summary><div id="cmp-dec-t" style="overflow-x:auto"></div></details></div>
+    </div>
+    <div class="card"><h3>The same incident in two sources: do the verdicts agree?</h3><div class="excl" id="cmp-ag-sub"></div>
+      <div id="cmp-ag" style="overflow-x:auto"></div>
+      <details id="cmp-dis-d"><summary>Where they disagree</summary><div id="cmp-dis" style="overflow-x:auto"></div></details></div>
+    <div class="card"><h3>What people describe, by source</h3><div class="excl" id="cmp-desc-sub"></div><div id="cmp-desc"></div></div>
+
+    <h2 id="s-trust">How far can the counts be trusted?</h2>
+    <div class="grid2">
+      <div class="card"><h3>How many times one incident is told</h3><div class="excl" id="rep-sub"></div>
+        <div class="sub">Reports per incident</div><div id="rep"></div><div class="sub">Documents per incident</div><div id="repd"></div></div>
+      <div class="card"><h3>The most retold incidents</h3><div class="excl" id="top-sub"></div><div id="top-t"></div></div>
+    </div>
+    <div class="card"><h3>Source coverage</h3><div class="excl" id="covt-sub"></div><div id="cov-t" style="overflow-x:auto"></div></div>
+    <div class="card"><h3>Data quality by collection</h3><div class="excl" id="q-sub"></div><div id="q-t" style="overflow-x:auto"></div></div>
+  </div>
+  <details class="method card"><summary>How this works (methodology)</summary><ul>
     <li><b>Reports, not events.</b> A report is one account of a sighting in one document. The same incident is often
       told in several documents — books retell cases, files copy each other — so more reports of an incident do not
       mean more independent witnesses. Switch <i>Count</i> to <b>Incidents</b> to count each incident once: reports
@@ -1454,115 +1562,6 @@ __TOPBAR__
       satellite/debris…); a text that names no cause stays <i>other</i> rather than being guessed. Blue Book verdicts
       are being read from the record cards, so its bars cover only the cases read so far.</li>
     <li>Rows a reviewer dropped are left out everywhere (the data-quality table counts them).</li></ul></details>
-  <div class="filters" role="group" aria-label="filters">
-    <label>Collection <select id="coll"><option value="">all</option>__COLLS__</select></label>
-    <label>Years <input id="y0" inputmode="numeric" placeholder="from" aria-label="from year"> – <input id="y1" inputmode="numeric" placeholder="to" aria-label="to year"></label>
-    <span>Count <span class="seg" role="radiogroup" aria-label="count reports or incidents">
-      <label><input type="radio" name="mode" value="reports" checked>Reports</label>
-      <label><input type="radio" name="mode" value="incidents">Incidents</label></span></span>
-    <button id="reset">Reset</button><span class="sub" id="status" aria-live="polite"></span>
-  </div>
-  <div id="app">
-    <div class="tiles" id="tiles"></div>
-    <div class="card" style="margin-top:14px"><h3>How complete the data is</h3><div class="excl" id="comp-sub"></div><div id="compl"></div></div>
-
-    <h2>When were reports dated?</h2>
-    <div class="card"><h3 id="vol-h">Reports per decade</h3><div class="excl" id="vol-sub"></div>
-      <div class="legend" id="vol-leg"></div><div id="vol"></div>
-      <details><summary>Table, with links to the atlas</summary><div id="vol-t"></div></details></div>
-    <div class="card"><h3>Which source covers which years</h3><div class="excl" id="cov-sub"></div><div id="cov"></div></div>
-    <div class="card"><h3>Waves: years far above their neighbours</h3><div class="excl" id="wave-sub"></div>
-      <div class="legend" id="wave-leg"></div><div id="wave"></div>
-      <details id="ref-d" hidden><summary>Yearly totals reported elsewhere (the diamonds)</summary><div class="sub" id="ref-sub"></div><div id="ref-t" style="overflow-x:auto"></div></details>
-      <details open><summary>The waves, with where their reports come from</summary><div id="wave-t"></div></details></div>
-    <div class="grid2">
-      <div class="card"><h3>Month of the year</h3><div class="excl" id="mon-sub"></div><div id="mon"></div>
-        <details><summary>Table</summary><div id="mon-t"></div></details></div>
-      <div class="card"><h3>Hour of the day</h3><div class="excl" id="hr-sub"></div><div id="hr"></div>
-        <details><summary>Table</summary><div id="hr-t"></div></details></div>
-    </div>
-
-    <div class="grid2">
-      <div class="card"><h3>Day of the week <span class="flag">null check</span></h3><div class="excl" id="dow-sub"></div><div id="dow"></div>
-        <details><summary>Table</summary><div id="dow-t"></div></details></div>
-      <div class="card"><h3>Phase of the Moon <span class="flag">null check</span></h3><div class="excl" id="moon-sub"></div><div id="moon"></div>
-        <details><summary>Table</summary><div id="moon-t"></div></details></div>
-    </div>
-
-    <h2>What was described?</h2>
-    <div class="grid2"><div class="card"><h3>Country</h3><div class="excl" id="cty-sub"></div><div id="cty"></div>
-      <details><summary>Table</summary><div id="cty-t"></div></details></div>
-      <div class="card"><h3>How long it lasted</h3><div class="excl" id="dur-sub"></div><div id="dur"></div>
-      <details><summary>Table</summary><div id="dur-t"></div></details></div>
-      <div class="card"><h3>Number of objects</h3><div class="excl" id="obj-sub"></div><div id="obj"></div>
-      <details><summary>Table</summary><div id="obj-t"></div></details></div></div>
-
-    <h2>What changed over time?</h2>
-    <p class="sub">Share within each decade, so the busy decades don't drown the quiet ones; the n under each column is
-      its denominator, and faded columns have too few reports to read shares from. Click a column, or use the table
-      links, to see those reports on the atlas. A change in what is reported can come from a change in which documents
-      survive and were collected (the first chart), not only from a change in what people saw.</p>
-    <div class="grid2" id="comps-what"></div>
-
-    <h2>How do outcomes vary?</h2>
-    <div class="card" id="flow-card"><h3>How reports flow</h3>
-      <p class="sub" id="flow-how">Read left to right: each band is the reports that share both values, and its width is how
-        many. Pick the stages to follow; click a band or a box to see those reports on the atlas.</p>
-      <div class="flowctl" role="group" aria-label="Stages of the flow chart">
-        <label>1 <select id="fs1" aria-label="first stage"></select></label>
-        <label>2 <select id="fs2" aria-label="second stage"></select></label>
-        <label>3 <select id="fs3" aria-label="third stage"></select></label>
-        <label>4 <select id="fs4" aria-label="fourth stage"></select></label>
-        <label><input type="checkbox" id="fsm" checked> include “not stated”</label></div>
-      <div class="excl" id="flow-sub"></div><div id="flow"></div><div class="legend" id="flow-leg"></div>
-      <details><summary>The flows as a table</summary><div id="flow-t" style="overflow-x:auto"></div></details></div>
-    <div class="grid2" id="comps-out"></div>
-    <h3 style="margin-top:8px">How unresolved rates vary</h3>
-    <p class="sub">Share of reports with a stated outcome that are unresolved, with a 95% interval; the vertical line is
-      the rate for everything in view. Witness count, sensors and the number of documents measure different things,
-      and a pooled difference can simply reflect which collection the reports come from — compare within each
-      collection before reading much into a gap.</p>
-    <div class="filters" style="position:static;border:0;padding:0"><span>Compare <span class="seg" role="radiogroup" aria-label="pooled or within each collection">
-      <label><input type="radio" name="within" value="pooled" checked>All pooled</label>
-      <label><input type="radio" name="within" value="within">Within each collection</label></span></span></div>
-    <div class="grid2" id="rates"></div>
-    <div class="card"><h3>What was in the sky at the time</h3><div class="excl" id="sky-sub"></div><div id="sky"></div>
-      <details><summary>By outcome and by decade</summary><div id="sky-t"></div></details></div>
-    <div class="card"><h3>Fireballs, weather balloons and the weather</h3><div class="excl" id="ctx-sub"></div><div id="ctx"></div>
-      <details><summary>By outcome and by decade</summary><div id="ctx-t"></div></details></div>
-
-    <h2>How do sources compare?</h2>
-    <p class="sub">The official sources side by side, one bar per source. This section ignores the filters above: it
-      always compares everything each source holds. Click a bar segment or a point to see those records on the atlas.</p>
-    <p class="note">Sources differ in era, country, intake and standards, so these comparisons describe the records, not the
-      phenomenon. GEIPAN's D is the small residue left after an investigation; Blue Book's “Unidentified” was a label
-      shaped by Air Force policy; the documents and books are the cases someone chose to keep or write about; NUFORC is
-      self-reported and never adjudicated, so it appears only where people's descriptions are compared.</p>
-    <div class="card"><h3>Verdicts by source</h3><div class="excl" id="cmp-out-sub"></div>
-      <div class="legend" id="cmp-out-leg"></div><div id="cmp-out"></div>
-      <details><summary>Table, with 95% intervals</summary><div id="cmp-out-t" style="overflow-x:auto"></div></details></div>
-    <div class="grid2">
-      <div class="card"><h3>What the explained cases turned out to be</h3><div class="excl" id="cmp-ex-sub"></div>
-        <div class="legend" id="cmp-ex-leg"></div><div id="cmp-ex"></div>
-        <details><summary>Table</summary><div id="cmp-ex-t" style="overflow-x:auto"></div></details></div>
-      <div class="card"><h3>Unexplained share by decade</h3><div class="excl" id="cmp-dec-sub"></div>
-        <div class="legend" id="cmp-dec-leg"></div><div id="cmp-dec"></div>
-        <details><summary>Table</summary><div id="cmp-dec-t" style="overflow-x:auto"></div></details></div>
-    </div>
-    <div class="card"><h3>The same incident in two sources: do the verdicts agree?</h3><div class="excl" id="cmp-ag-sub"></div>
-      <div id="cmp-ag" style="overflow-x:auto"></div>
-      <details id="cmp-dis-d"><summary>Where they disagree</summary><div id="cmp-dis" style="overflow-x:auto"></div></details></div>
-    <div class="card"><h3>What people describe, by source</h3><div class="excl" id="cmp-desc-sub"></div><div id="cmp-desc"></div></div>
-
-    <h2>How far can the counts be trusted?</h2>
-    <div class="grid2">
-      <div class="card"><h3>How many times one incident is told</h3><div class="excl" id="rep-sub"></div>
-        <div class="sub">Reports per incident</div><div id="rep"></div><div class="sub">Documents per incident</div><div id="repd"></div></div>
-      <div class="card"><h3>The most retold incidents</h3><div class="excl" id="top-sub"></div><div id="top-t"></div></div>
-    </div>
-    <div class="card"><h3>Source coverage</h3><div class="excl" id="covt-sub"></div><div id="cov-t" style="overflow-x:auto"></div></div>
-    <div class="card"><h3>Data quality by collection</h3><div class="excl" id="q-sub"></div><div id="q-t" style="overflow-x:auto"></div></div>
-  </div>
 </main>
 <div id="tip" role="tooltip"></div>
 <script>
@@ -1817,7 +1816,7 @@ function render(d) {
     [inc ? "Incidents in 2+ documents" : "Reports of multi-document incidents", fmt(d.corroborated),
      "repeats of one account, not independent witnesses"],
     ["Decades covered", d.decades.length ? `${decLab(d.decades[0])} – ${d.decades.at(-1)}` : "–", `dated ${unit()} only`],
-  ].map(([l, v, s]) => `<div class="tile"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="d">${esc(s)}</div></div>`).join("");
+  ].map(([l, v, s]) => `<div class="stat"><span class="lab">${esc(l)}</span><span class="val">${esc(v)}</span><span class="sub">${esc(s)}</span></div>`).join("");
 
   const cp = e.completeness;
   $("#comp-sub").textContent = `Share of the ${fmt(cp.total)} ${unit()} in view that state each field. Charts of a field can only use these.`;

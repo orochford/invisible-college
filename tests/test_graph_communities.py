@@ -63,7 +63,7 @@ async def test_build_and_pages(dsn, monkeypatch, tmp_path):
                 page = (await h.get("/graph/communities", params={"t": "tok"})).text
                 assert "Group one" in page and "Ivan Ingram" in page and "the committee" in page
                 ent = (await h.get(f"/graph/entity/{bridge}", params={"t": "tok"})).text
-                assert "<h2>Community</h2>" in ent and "a bridge to other communities" in ent
+                assert "<h2>Community <span class=\"pill h3\">" in ent and "a bridge to other communities" in ent
         finally:
             w.stop()
     finally:

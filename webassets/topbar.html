@@ -1,0 +1,65 @@
+<style>
+/* App shell (as in the ARTEX layout): a fixed left menu, a slim top bar, the page to the right. */
+:root { --side-w: 240px; --bar-h: 52px }
+html.dx-side-mini { --side-w: 64px }
+html { padding-left: var(--side-w) }
+.dx-side { position: fixed; inset: 0 auto 0 0; width: var(--side-w); z-index: 40; display: flex; flex-direction: column;
+  background: var(--surface); border-right: 1px solid var(--rule); padding: 10px 10px 8px; overflow: hidden;
+  font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: var(--ink) }
+.dx-side a { color: var(--ink); text-decoration: none }
+.dx-side .dx-brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; font-weight: 700;
+  letter-spacing: .03em; white-space: nowrap }
+.dx-side .dx-logo { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px;
+  background: var(--band); color: var(--accent-2); font-size: 16px }
+.dx-side nav { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px }
+.dx-side .dx-grp { font-size: 11.5px; color: var(--ink-2); padding: 10px 10px 4px; white-space: nowrap }
+.dx-side .dx-grp:first-child { padding-top: 4px }
+.dx-side nav a { display: flex; align-items: center; gap: 11px; padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+  position: relative }
+.dx-side nav a:hover { background: var(--paper) }
+.dx-side nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.dx-side nav a:focus-visible, .topbar button:focus-visible, .topbar input:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px }
+.dx-side svg, .topbar svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round }
+.dx-side .dx-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: none;
+  place-items: center; font: 600 11px/20px "Helvetica Neue", Arial, sans-serif; color: #fff; background: var(--accent-2) }
+.dx-side .dx-badge.on { display: inline-grid }
+.dx-side .dx-foot { display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid var(--rule);
+  margin-top: 6px; white-space: nowrap; font-size: 13px }
+.dx-side .dx-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%;
+  border: 1px solid var(--rule); color: var(--ink-2); font-size: 12px }
+html.dx-side-mini .dx-side .dx-lbl, html.dx-side-mini .dx-side .dx-grp, html.dx-side-mini .dx-side .dx-badge { display: none }
+html.dx-side-mini .dx-side .dx-grp { display: block; height: 1px; padding: 0; margin: 10px 8px; background: var(--rule); font-size: 0 }
+html.dx-side-mini .dx-side nav a, html.dx-side-mini .dx-side .dx-brand, html.dx-side-mini .dx-side .dx-foot { justify-content: center; padding-left: 0; padding-right: 0 }
+.topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; min-height: var(--bar-h);
+  padding: 6px 16px; background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--rule); font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: var(--ink) }
+.topbar a { color: var(--ink); text-decoration: none }
+.topbar .dx-iconbtn { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; padding: 0;
+  border: 1px solid transparent; background: none; color: var(--ink-2); cursor: pointer }
+.topbar .dx-iconbtn:hover { background: var(--surface); border-color: var(--rule); color: var(--ink) }
+.topbar #dx-theme { border-color: var(--rule); background: var(--surface) }
+.topbar .dx-here { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.topbar .dx-search { display: flex; align-items: center; gap: 6px; margin-left: 8px; padding: 0 8px; height: 34px;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); color: var(--ink-2); flex: 0 1 280px; min-width: 0 }
+.topbar .dx-search input[type=search] { border: 0; background: none; padding: 0; outline: none; flex: 1; min-width: 0;
+  font: inherit; color: var(--ink) }
+.topbar .dx-search kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rule); border-radius: 4px;
+  padding: 0 5px; color: var(--ink-2) }
+.topbar .extra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto }
+.topbar .extra a { font-size: 13px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--surface) }
+.topbar .extra a:hover { border-color: var(--accent); color: var(--accent) }
+.topbar .extra:empty + #dx-theme { margin-left: auto }
+.dx-scrim { position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .35) }
+.dx-scrim[hidden] { display: none }
+@media (max-width: 900px) {
+  html, html.dx-side-mini { padding-left: 0; --side-w: 260px }
+  .dx-side { transform: translateX(-100%); transition: transform .18s ease; box-shadow: 0 0 24px rgba(0, 0, 0, .25) }
+  html.dx-side-open .dx-side { transform: none }
+  html.dx-side-mini .dx-side .dx-lbl, html.dx-side-mini .dx-side .dx-grp { display: revert }
+  .topbar { padding: 6px 10px }
+  .topbar .dx-search { flex: 1 1 auto; margin-left: 0 }
+  .topbar .dx-search kbd, .topbar .dx-here { display: none }
+}
+@media print { html { padding-left: 0 } .dx-side, .topbar, .dx-scrim { display: none } }
+</style>

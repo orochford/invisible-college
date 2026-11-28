@@ -149,7 +149,7 @@ async def test_pages(dsn, monkeypatch, tmp_path):
                 one = await h.get(f"/disputes/{did}", params={"t": "tok"})
                 assert one.status_code == 200 and "Position 2" in one.text and "Carl Ward" in one.text
                 assert "/claims/e/" in one.text and "/doc/" in one.text and "Timeline" in one.text
-                assert "<script" not in one.text.split('class="topbar"', 1)[1]   # no script past the shared header
+                assert "<script" not in one.text.split('<main>', 1)[1]   # no script in the page body
                 assert (await h.get("/disputes/999999", params={"t": "tok"})).status_code == 404
         finally:
             w.stop()

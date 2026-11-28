@@ -8,6 +8,8 @@ not named in GROUPS still shows, under "More". Counts are cached for a minute, s
 """
 from __future__ import annotations
 
+from .assets import asset
+
 import html
 import time
 from urllib.parse import urlencode
@@ -74,6 +76,11 @@ async def status(repo, days: int = 7, ttl: float = 60.0) -> dict:
                     "relevance >= 2 AND created_at >= now() - make_interval(days => $1)) AS relevant FROM rss_items",
                     days)
                 out["news_unscored"], out["news_relevant"] = r["unscored"], r["relevant"]
+        out["jobs"] = []
+        if await reg("jobs"):
+            out["jobs"] = [dict(r) for r in await c.fetch(
+                "SELECT id, kind, status, created_by, coalesce(finished_at, started_at, created_at) AS at, "
+                "coalesce(result->>'summary', error, '') AS outcome FROM jobs ORDER BY id DESC LIMIT 8")]
     _cache[id(repo.db)] = (time.monotonic(), out)
     return out
 
@@ -110,27 +117,47 @@ def _attention(s: dict, t: str) -> list[str]:
     return [f'<li class="g{hues.get(href[1:].split("?")[0], 3)}"><a href="{href}">{txt}</a></li>' for href, txt in rows]
 
 
+ICONS = {
+    "docs": '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    "sightings": '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    "multi": '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    "new": '<polygon points="12 2 15 9 22 9 16.5 13.5 18.5 21 12 16.5 5.5 21 7.5 13.5 2 9 9 9"/>',
+    "review": '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+}
+
+
+def _stat(href: str, label: str, value, icon: str, hue: int, sub: str = "") -> str:
+    return (f'<a class="stat g{hue}" href="{href}"><span class="lab">{_h(label)}</span><span class="val">'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>{_n(value)}</span>'
+            + (f'<span class="sub">{_h(sub)}</span>' if sub else "") + "</a>")
+
+
+def _jobs(rows: list[dict]) -> str:
+    if not rows:
+        return '<p class="none">No background jobs yet.</p>'
+    trs = "".join(
+        f'<tr><td class="k">{_h(r["kind"])}</td><td><span class="pill {_h(r["status"])}">{_h(r["status"])}</span></td>'
+        f'<td class="w">{r["at"].strftime("%-d %b %H:%M") if r.get("at") else ""}</td>'
+        f'<td class="o">{_h(_clip(r["outcome"] or "", 110))}</td></tr>' for r in rows)
+    return ('<table class="jobs"><thead><tr><th>Job</th><th>Status</th><th>When (UTC)</th><th>Outcome</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table>")
+
+
 def index_html(title: str, t: str, pages: list[tuple[str, str, str]], s: dict) -> str:
-    by_slug = {slug: (name, blurb) for slug, name, blurb in pages}
-    placed: set[str] = set()
-    sections = []
-    for gi, (head, slugs) in enumerate(GROUPS + [("More", [p[0] for p in pages])]):
-        cards = []
-        for slug in slugs:
-            if slug in placed or slug not in by_slug:
-                continue
-            placed.add(slug)
-            name, blurb = by_slug[slug]
-            cards.append(f'<a class="page" href="{_q(t, slug)}"><b>{_h(name)}</b><span>{_h(blurb)}</span></a>')
-        if cards:
-            sections.append(f'<section class="g{gi + 1}"><h2>{_h(head)}</h2><div class="cards">{"".join(cards)}</div></section>')
-    stats = [(_q(t, "library"), s["docs"], "documents"), (_q(t, "atlas"), s["sightings"], "sightings")]
+    from .web_nav import TOPBAR_CSS, topbar
+    stats = [_stat(_q(t, "library"), "Documents", s["docs"], "docs", 3, f"{_n(s['new_docs'])} added this week"),
+             _stat(_q(t, "atlas"), "Sightings", s["sightings"], "sightings", 2,
+                   f"{_n(s['new_sightings'])} new this week")]
     if s.get("multi") is not None:
-        stats.append((_q(t, "atlas"), s["multi"], "incidents in 2+ documents"))
-    strip = "".join(f'<a href="{href}"><b>{_n(v)}</b><span>{label}</span></a>' for href, v, label in stats)
-    return (INDEX.replace("__TITLE__", _h(title)).replace("__T__", _h(t)).replace("__STATS__", strip)
-            .replace("__ATTN__", "".join(_attention(s, t))).replace("__SECTIONS__", "".join(sections))
-            .replace("__STYLE__", _style()).replace("__THEME__", THEME_JS))
+        stats.append(_stat(_q(t, "atlas"), "Incidents in 2+ documents", s["multi"], "multi", 4))
+    if s.get("new_incidents") is not None:
+        stats.append(_stat(_q(t, "whatsnew"), f"New incidents ({s['days']} days)", s["new_incidents"], "new", 1,
+                           f"{_n(s['joined'])} new accounts of known ones"))
+    stats.append(_stat(_q(t, "review"), "Waiting for review", s["review"], "review", 1, "quote not found on its page"))
+    nav = TOPBAR_CSS + topbar(t, "Dashboard", active="home", site=title)
+    return (INDEX.replace("__TITLE__", _h(title)).replace("__T__", _h(t)).replace("__STATS__", "".join(stats))
+            .replace("__ATTN__", "".join(_attention(s, t))).replace("__JOBS__", _jobs(s.get("jobs") or []))
+            .replace("__STYLE__", _style()).replace("__NAV__", nav))
 
 
 async def search(repo, q: str, limit: int = 12) -> dict:
@@ -176,8 +203,10 @@ def search_html(title: str, t: str, r: dict) -> str:
     body = ((block("Documents", docs, full) + block("Graph", ents,
              f'<p class="more"><a href="{_q(t, "graph", q=q)}">All graph matches →</a></p>') +
              block("Incidents", incs)) if q else "")
+    from .web_nav import TOPBAR_CSS, topbar
+    nav = TOPBAR_CSS + topbar(t, "Search", site=title)
     return (SEARCH.replace("__TITLE__", _h(title)).replace("__T__", _h(t)).replace("__Q__", _h(q))
-            .replace("__BODY__", body).replace("__STYLE__", _style()).replace("__THEME__", THEME_JS))
+            .replace("__BODY__", body).replace("__STYLE__", _style()).replace("__NAV__", nav))
 
 
 def _style() -> str:
@@ -185,105 +214,12 @@ def _style() -> str:
     return "<style>" + BASE + CSS + "</style>"
 
 
-CSS = """
-body { padding: 0 0 56px }
-.band { background: var(--band); color: var(--band-ink); padding: 26px 16px 22px;
-  border-bottom: 3px solid var(--accent-2) }
-.band > div { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px }
-main { max-width: 1112px; margin: 0 auto; padding: 22px 16px 0; display: grid; gap: 26px }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
-h1 { margin: 0; font-size: 24px; letter-spacing: .06em; text-transform: uppercase }
-h1 a { color: inherit; text-decoration: none }
-h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--hue, var(--ink-2));
-  display: flex; align-items: center; gap: 8px }
-h2::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--hue, var(--ink-3)) }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px }
-#theme { font: 12px ui-monospace, Menlo, monospace; background: none; border: 1px solid rgba(255,255,255,.25);
-  color: var(--band-ink); border-radius: 4px; padding: 3px 8px; cursor: pointer; opacity: .8; white-space: nowrap }
-.stats { display: flex; flex-wrap: wrap; gap: 8px 34px }
-.stats a { color: var(--band-ink); text-decoration: none } .stats a:hover span { text-decoration: underline }
-.stats b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--accent-2) }
-.stats a:nth-child(2) b { color: #6fd3b4 } .stats a:nth-child(3) b { color: #a9c1ff }
-.stats span { opacity: .8; font-size: 13px }
-form.search { display: flex; gap: 8px }
-form.search input { flex: 1; min-width: 0; font: inherit; padding: 11px 14px; border: 1px solid var(--rule);
-  border-radius: 6px; background: var(--surface); color: var(--ink) }
-.band form.search input { border-color: transparent }
-form.search button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 6px;
-  background: var(--accent-2); color: #1b1d24; cursor: pointer }
-ul.attn { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
-@media (min-width: 900px) { ul.attn { grid-template-columns: 1fr 1fr } }
-ul.attn a { display: block; height: 100%; padding: 11px 14px; background: var(--surface); color: var(--ink);
-  text-decoration: none; border: 1px solid var(--rule); border-left: 4px solid var(--hue, var(--accent)); border-radius: 6px }
-ul.attn a:hover { border-color: var(--hue, var(--accent)) }
-ul.attn b { font-variant-numeric: tabular-nums; color: var(--hue, var(--accent)); font-size: 16px }
-.cards { display: grid; gap: 10px }
-@media (min-width: 900px) { .cards { grid-template-columns: 1fr 1fr } }
-a.page { display: grid; align-content: start; gap: 2px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule);
-  border-top: 3px solid var(--hue, var(--accent)); border-radius: 6px; color: var(--ink); text-decoration: none;
-  transition: transform .12s ease, box-shadow .12s ease }
-a.page:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.08); border-color: var(--hue, var(--accent)) }
-a.page b { font-size: 16px; color: var(--ink) } a.page span { color: var(--ink-2); font-size: 14px }
-.g1 { --hue: var(--hue-1) } .g2 { --hue: var(--hue-2) } .g3 { --hue: var(--hue-3) } .g4 { --hue: var(--hue-4) }
-ul.hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
-ul.hits a { text-decoration: none; font-weight: 600 } ul.hits a:hover { text-decoration: underline }
-ul.hits li { display: grid; gap: 1px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 6px } ul.hits span, .none { color: var(--ink-2); font-size: 13px }
-p.more { margin: 8px 0 0; font-size: 14px }
-.results { display: grid; gap: 24px }
-@media (min-width: 900px) { .results { grid-template-columns: repeat(3, 1fr) } }
-.results section:nth-child(1) { --hue: var(--hue-2) } .results section:nth-child(2) { --hue: var(--hue-3) }
-.results section:nth-child(3) { --hue: var(--hue-1) }
-"""
+CSS = asset("home.css")
 
-THEME_JS = """<script>
-(function () {
-  var KEY = "dixie-theme", root = document.documentElement, order = ["auto", "light", "dark"];
-  function get() { try { return localStorage.getItem(KEY) || "auto" } catch (e) { return "auto" } }
-  function apply(v) { if (v === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", v);
-    var b = document.getElementById("theme"); if (b) b.textContent = "theme: " + v }
-  apply(get());
-  document.addEventListener("click", function (e) {
-    if (e.target.id !== "theme") return;
-    var v = order[(order.indexOf(get()) + 1) % 3];
-    try { localStorage.setItem(KEY, v) } catch (err) {}
-    apply(v);
-  });
-})();
-</script>"""
 
-INDEX = """<title>__TITLE__</title>
-__STYLE__
-<div class="band"><div>
-  <header><h1>__TITLE__</h1><button id="theme" type="button">theme: auto</button></header>
-  <div class="stats">__STATS__</div>
-  <form class="search" action="/search" method="get" role="search">
-    <input type="hidden" name="t" value="__T__">
-    <input type="search" name="q" placeholder="Search documents, people, places and incidents" aria-label="Search">
-    <button type="submit">Search</button>
-  </form>
-</div></div>
-<main>
-  <ul class="attn">__ATTN__</ul>
-  __SECTIONS__
-</main>
-__THEME__"""
+INDEX = asset("home_index.html")
 
-SEARCH = """<title>Search · __TITLE__</title>
-__STYLE__
-<div class="band"><div>
-  <header><h1><a href="/?t=__T__">__TITLE__</a></h1><button id="theme" type="button">theme: auto</button></header>
-  <form class="search" action="/search" method="get" role="search">
-    <input type="hidden" name="t" value="__T__">
-    <input type="search" name="q" value="__Q__" placeholder="Search documents, people, places and incidents"
-      aria-label="Search" autofocus>
-    <button type="submit">Search</button>
-  </form>
-</div></div>
-<main>
-  <div class="results">__BODY__</div>
-</main>
-__THEME__"""
+SEARCH = asset("home_search.html")
 
 
 def routes(env) -> list:

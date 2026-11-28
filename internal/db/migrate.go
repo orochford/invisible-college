@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"log"
 	"regexp"
 	"sort"
 	"strconv"
@@ -90,8 +91,9 @@ func pending(ms []Migration, done map[int]string) ([]Migration, error) {
 	}
 	for v, sha := range done {
 		m, ok := known[v]
-		if !ok {
-			return nil, fmt.Errorf("database has migration %04d, which this program doesn't know: update it", v)
+		if !ok { // a newer program applied it (migrations only add): carry on, but say so
+			log.Printf("warning: database has migration %04d, which this program doesn't know; update it", v)
+			continue
 		}
 		if m.SHA256 != sha {
 			return nil, fmt.Errorf("migration %s.sql was edited after it was applied (sha256 differs); "+

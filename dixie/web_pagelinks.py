@@ -46,4 +46,6 @@ def routes(env) -> list:
         doc_id, idx = request.path_params["doc_id"], request.path_params["idx"]
         return JSONResponse(await page_entities(await env.repo(), doc_id, idx), headers=env.headers)
 
-    return [Route("/doc/{doc_id:int}/entities/{idx:int}", entities)]
+    # the reader's highlights and notes live in web_annotations; mounted here with the reader's other page routes
+    from . import web_annotations
+    return [Route("/doc/{doc_id:int}/entities/{idx:int}", entities), *web_annotations.routes(env)]

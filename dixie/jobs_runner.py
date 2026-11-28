@@ -120,6 +120,8 @@ async def run_one(repo, rag, ws, me: str, kinds: list[str]) -> bool:
     if not row:
         return False
     fn = KINDS[row["kind"]]
+    from . import usage
+    await usage.load_prices(repo)       # prices may have changed in System → Models
     args = json.loads(row["args"]) if isinstance(row["args"], str) else (row["args"] or {})
 
     async def heartbeat():

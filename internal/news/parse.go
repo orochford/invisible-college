@@ -16,6 +16,7 @@ type Item struct {
 	Published *time.Time `json:"published"`
 	Summary   string     `json:"summary"`
 	Content   string     `json:"content"`
+	Image     *string    `json:"image"`
 }
 
 // Parse reads RSS/Atom/JSON feed bytes into items, with the same field rules as rss.parse_entries.
@@ -58,6 +59,9 @@ func Parse(data []byte) ([]Item, error) {
 		}
 		if a := author(e); a != "" {
 			it.Author = &a
+		}
+		if img := itemImage(e); img != "" {
+			it.Image = &img
 		}
 		out = append(out, it)
 	}

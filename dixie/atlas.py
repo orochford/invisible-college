@@ -151,7 +151,8 @@ async def atlas_html(repo, title: str = "Invisible College Atlas", full: bool = 
     from .web_nav import TOPBAR_CSS, topbar
     site = title[:-len(" Atlas")] if title.endswith(" Atlas") else title
     page = TEMPLATE.replace("__TITLE__", title).replace(
-        "__TOPBAR__", TOPBAR_CSS + topbar(TOKEN_SLOT, "Atlas", active="atlas", site=site))
+        "__TOPBAR__", TOPBAR_CSS + topbar(TOKEN_SLOT, "Atlas", active="atlas", site=site)).replace(
+    "__SITE__", site.replace("&", "&amp;").replace("<", "&lt;"))
     page = page.replace("__DATA__", json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
     page = page.replace("__WORLD__", json.dumps(_world(), separators=(",", ":")).replace("</", "<\\/"))
     placed = sum(1 for r in data if r[3] is not None and r[5] in ("place", "grid", "coordinates"))
@@ -193,41 +194,52 @@ TEMPLATE = r"""<title>__TITLE__</title>
   --ring: #1a1f29; --bar: #56636d; --bar-on: #7ea2ff; color-scheme: dark }
 * { box-sizing: border-box }
 body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; margin: 0 }
-.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 14px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 18px 28px }
+.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr);
+  padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 40px }
+.wrap > * { min-width: 0 }
+@media (max-width: 640px) { .wrap { padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px } }
 .topbar { font-family: "Helvetica Neue", Arial, sans-serif; line-height: 1.5 }
-body.standalone .topbar nav { display: none }
-body.served .wrap > header h1 { display: none }
-body.served .wrap > header { justify-content: flex-end }
-.wrap > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px }
-h1 { font-family: var(--display); font-stretch: 78%; font-weight: 760; font-size: 26px; letter-spacing: .01em;
-  margin: 0; text-wrap: balance; text-transform: uppercase }
-h1 span { color: var(--ink-3); font-weight: 500 }
-.built { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3) }
-.only { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 8px 12px; font-size: 13px;
-  border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); border-radius: 0 4px 4px 0; color: var(--ink-2) }
+body.standalone .dx-side, body.standalone .topbar .dx-search, body.standalone #dx-side-toggle { display: none }
+html:has(body.standalone) { padding-left: 0 }
+/* page header, stat cards, filter bar: the shared ARTEX-style components (webassets/style.css), restated here because
+   the atlas is also written as a standalone file with its own tokens */
+body.served .phead h1 .site { display: none }
+.phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.phead h1 { margin: 0; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 22px; line-height: 1.25; font-weight: 700 }
+.phead p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px }
+.built { font-size: 13px; color: var(--ink-2) }
+.statgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) }
+@media (max-width: 640px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.stat { display: grid; gap: 6px; align-content: start; padding: 14px 16px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 12px; font-family: "Helvetica Neue", Arial, sans-serif }
+.stat .lab { font-size: 13px; color: var(--ink-2) }
+.stat .val { font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--hue, var(--ink)) }
+.stat:nth-child(1) { --hue: var(--accent-2) } .stat:nth-child(2) { --hue: var(--hue-2) }
+.stat:nth-child(3) { --hue: var(--hue-4) } .stat:nth-child(4) { --hue: var(--g-unexplained) }
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; gap: 2px; border: 1px solid var(--rule);
+  border-radius: 10px; background: var(--paper) }
+.only { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 10px 14px; font-size: 13px;
+  background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 12px; color: var(--ink-2) }
 .only b { color: var(--ink) } .only a { color: inherit } .only[hidden] { display: none }
-.stats { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2) }
-.stats b { font-family: var(--display); font-stretch: 85%; font-size: 21px; font-weight: 700; color: var(--ink);
-  font-variant-numeric: tabular-nums; margin-right: 6px }
-.stats span:nth-child(1) b { color: var(--accent-2) } .stats span:nth-child(2) b { color: var(--hue-2) }
-.stats span:nth-child(3) b { color: var(--hue-4) } .stats span:nth-child(4) b { color: var(--g-unexplained) }
-.filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px;
-  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue-3); border-radius: 6px }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer }
-.filters .sep { width: 1px; align-self: stretch; background: var(--rule) }
-.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 999px;
-  padding: 3px 10px 3px 8px; font-size: 12.5px; background: transparent; color: var(--ink); cursor: pointer; font-family: var(--body) }
-.chip[aria-pressed="false"] { color: var(--ink-3); opacity: .65 }
+.filters label.box { height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface) }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px;
+  padding: 4px 10px; font-size: 13px; background: none; color: var(--ink-2); cursor: pointer; font-family: inherit; white-space: nowrap }
+.chip[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08) }
+.chip[aria-pressed="false"] { color: var(--ink-3); opacity: .7 }
 .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block }
 .chip:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-select, input[type="search"] { font: inherit; font-size: 13px; color: var(--ink); background: var(--paper);
-  border: 1px solid var(--rule); border-radius: 4px; padding: 4px 8px }
-input[type="search"] { width: 190px; max-width: 100% }
+select, input[type="search"] { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; max-width: 100% }
+.filters select, .filters input[type="search"] { height: 34px; padding: 0 10px; border-radius: 8px }
+input[type="search"] { flex: 1 1 220px; min-width: 0 }
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start }
 @media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr) } }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; min-width: 0 }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; min-width: 0 }
+.map { border-radius: 12px 12px 0 0 }
 .map { position: relative; overflow: hidden }
 .map svg { display: block; width: 100%; height: auto; touch-action: none; cursor: grab }
 .map svg:active { cursor: grabbing }
@@ -255,7 +267,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 .tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
   border-radius: 4px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgb(0 0 0 / .12) }
 .side { display: grid; gap: 14px; min-width: 0 }
-.card { padding: 14px 16px; display: grid; gap: 8px; border-top: 3px solid var(--card-hue, var(--hue-1)) }
+.card { padding: 14px 16px; display: grid; gap: 8px; border-left: 3px solid var(--card-hue, var(--rule)) }
 .card h2 { margin: 0; font-family: var(--display); font-stretch: 85%; font-size: 17px; font-weight: 700; text-wrap: balance }
 .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3) }
 .kv { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 10px; font-size: 13px }
@@ -265,9 +277,9 @@ input[type="search"] { width: 190px; max-width: 100% }
 .badge i { width: 9px; height: 9px; border-radius: 50% }
 .sky { font-size: 12.5px; color: var(--ink-2); border-left: 2px solid var(--rule); padding-left: 10px }
 .empty { color: var(--ink-3); font-size: 13px }
-.list { max-height: 420px; overflow: auto; border-top: 3px solid var(--hue-4) }
-.list h3 { margin: 0; padding: 10px 16px 6px; font-size: 12px; font-family: var(--mono); font-weight: 500; color: var(--ink-3);
-  letter-spacing: .05em; text-transform: uppercase; position: sticky; top: 0; background: var(--surface) }
+.list { max-height: 420px; overflow: auto }
+.list h3 { margin: 0; padding: 12px 16px 8px; font-size: 13px; font-weight: 500; color: var(--ink-2);
+  position: sticky; top: 0; background: var(--surface) }
 .list button { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; width: 100%; text-align: left;
   border: 0; border-top: 1px solid var(--rule); background: transparent; color: var(--ink); padding: 7px 16px;
   font: 12.5px var(--body); cursor: pointer }
@@ -275,7 +287,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 .list .d { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums }
 .list .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .list .n { font-family: var(--mono); font-size: 11px; color: var(--ink-3) }
-.timeline { padding: 10px 12px 6px; border-top: 3px solid var(--hue-2) }
+.timeline { padding: 12px 14px 8px }
 .tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px }
 .tl-head .eyebrow b { color: var(--ink); font-weight: 500 }
 .tl-tools { display: flex; gap: 6px }
@@ -289,22 +301,20 @@ input[type="search"] { width: 190px; max-width: 100% }
 
 __TOPBAR__
 <div class="wrap">
-  <header>
-    <h1>Invisible College <span>Atlas</span></h1>
-    <div class="built" id="built"></div>
+  <header class="phead">
+    <div><h1><span class="site">__SITE__ </span>Atlas</h1><p>Sightings on a world map with a year timeline, sky checks
+      and case cards. <span class="built" id="built"></span></p></div>
   </header>
   <div class="only" id="only" hidden></div>
-  <div class="stats" id="stats" aria-live="polite"></div>
+  <div class="statgrid" id="stats" aria-live="polite"></div>
   <div class="filters" role="group" aria-label="Filters">
-    <span id="groups"></span>
-    <span class="sep"></span>
-    <label><input type="checkbox" id="f-corr"> corroborated (2+ documents)</label>
-    <label><input type="checkbox" id="f-region"> include region-level places</label>
-    <span class="sep"></span>
-    <label>sky <select id="f-light"><option value="">any</option><option value="night">night</option>
-      <option value="twilight">twilight</option><option value="day">day</option><option value="none">no sky check</option></select></label>
-    <label>collection <select id="f-coll"><option value="">all</option></select></label>
-    <input type="search" id="f-text" placeholder="search place or summary" aria-label="Search place or summary">
+    <input type="search" id="f-text" placeholder="Search place or summary" aria-label="Search place or summary">
+    <span class="seg" id="groups" role="group" aria-label="Outcome"></span>
+    <select id="f-light" aria-label="Sky"><option value="">Any sky</option><option value="night">Night</option>
+      <option value="twilight">Twilight</option><option value="day">Day</option><option value="none">No sky check</option></select>
+    <select id="f-coll" aria-label="Collection"><option value="">All collections</option></select>
+    <label class="box"><input type="checkbox" id="f-corr"> Corroborated (2+ documents)</label>
+    <label class="box"><input type="checkbox" id="f-region"> Region-level places</label>
   </div>
   <div class="main">
     <div class="panel">
@@ -362,7 +372,10 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
   });
   // the shared header: put this page's token into its links (served), or hide the links (a file on its own)
   document.body.classList.add(TOKEN ? "served" : "standalone");
-  if (TOKEN) document.querySelectorAll(".topbar a").forEach(a => a.href = a.getAttribute("href").replace("atlas-token-slot", encodeURIComponent(TOKEN)));
+  if (TOKEN) {
+    document.querySelectorAll('a[href*="atlas-token-slot"]').forEach(a => a.href = a.getAttribute("href").replace("atlas-token-slot", encodeURIComponent(TOKEN)));
+    document.querySelectorAll('input[value="atlas-token-slot"]').forEach(i => i.value = TOKEN);
+  }
   const GROUPS = [["unexplained", "Unexplained"], ["explained", "Explained or hoax"],
                   ["insufficient", "Insufficient data"], ["unstated", "No verdict given"]];
   const GLABEL = Object.fromEntries(GROUPS);
@@ -382,7 +395,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
 
   const state = { groups: new Set(GROUPS.map(g => g[0])), corr: false, region: false, light: "", coll: "",
                   text: "", years: null, sel: null };
-  document.getElementById("built").textContent = `built ${RAW.built} · ${fmt(rows.length)} sightings in the table`;
+  document.getElementById("built").textContent = `Built ${RAW.built} · ${fmt(rows.length)} sightings in the table`;
   const collSel = document.getElementById("f-coll");
   RAW.collections.forEach(c => collSel.insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
 
@@ -574,9 +587,9 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
     // stats
     const ev = new Set(vis.filter(r => r.ev_docs >= 2).map(r => r.event));
     document.getElementById("stats").innerHTML =
-      `<span><b>${fmt(vis.length)}</b>reports match</span><span><b>${fmt(onMap.length)}</b>on the map</span>` +
-      `<span><b>${fmt(ev.size)}</b>incidents in 2+ documents</span>` +
-      `<span><b>${fmt(vis.filter(r => r.group === "unexplained").length)}</b>unexplained</span>`;
+      [["Reports match", vis.length], ["On the map", onMap.length], ["Incidents in 2+ documents", ev.size],
+       ["Unexplained", vis.filter(r => r.group === "unexplained").length]]
+        .map(([l, n]) => `<div class="stat"><span class="lab">${l}</span><span class="val">${fmt(n)}</span></div>`).join("");
     document.getElementById("range").textContent = state.years ? `${state.years[0]}–${state.years[1]}` : "all years";
     // dots
     const P = state.play;
