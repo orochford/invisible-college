@@ -48,59 +48,9 @@ Reply with JSON only:
 
 # ------------------------------------------------------------------ tables
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            CREATE TABLE IF NOT EXISTS disputes (
-                id SERIAL PRIMARY KEY,
-                kind TEXT NOT NULL,
-                title TEXT NOT NULL,
-                unit_key TEXT NOT NULL UNIQUE,
-                thread_id INTEGER,
-                event_id INTEGER,
-                community_cid INTEGER,
-                community TEXT,
-                n_positions INTEGER NOT NULL DEFAULT 0,
-                n_sources INTEGER NOT NULL DEFAULT 0,
-                first_year INTEGER,
-                last_year INTEGER,
-                live BOOLEAN NOT NULL DEFAULT false,
-                activity REAL NOT NULL DEFAULT 0,
-                summarised BOOLEAN NOT NULL DEFAULT false,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-            CREATE TABLE IF NOT EXISTS dispute_positions (
-                id SERIAL PRIMARY KEY,
-                dispute_id INTEGER NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
-                idx INTEGER NOT NULL,
-                stance TEXT NOT NULL,
-                label TEXT NOT NULL,
-                claim_ids INTEGER[] NOT NULL DEFAULT '{}',
-                thread_id INTEGER,
-                n_sources INTEGER NOT NULL DEFAULT 0,
-                independent INTEGER,
-                first_year INTEGER,
-                last_year INTEGER,
-                summary JSONB NOT NULL DEFAULT '[]'::jsonb,
-                dropped JSONB NOT NULL DEFAULT '[]'::jsonb);
-            CREATE TABLE IF NOT EXISTS dispute_assertions (
-                id SERIAL PRIMARY KEY,
-                dispute_id INTEGER NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
-                position_id INTEGER NOT NULL REFERENCES dispute_positions(id) ON DELETE CASCADE,
-                n INTEGER NOT NULL,
-                stance TEXT NOT NULL,
-                rel TEXT,
-                actor_id INTEGER,
-                actor TEXT,
-                actor_type TEXT,
-                document_id INTEGER,
-                page_idx INTEGER,
-                title TEXT,
-                author TEXT,
-                collection TEXT,
-                quote TEXT NOT NULL DEFAULT '',
-                year INTEGER,
-                date_basis TEXT);
-            CREATE INDEX IF NOT EXISTS dispute_positions_dispute ON dispute_positions(dispute_id);
-            CREATE INDEX IF NOT EXISTS dispute_assertions_dispute ON dispute_assertions(dispute_id);""")
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 # ------------------------------------------------------------------ candidates

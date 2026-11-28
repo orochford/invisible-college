@@ -35,18 +35,9 @@ Reply with JSON only: {{"1": {{"kind": "new|retelling|none", "why": "<a few word
 
 
 async def ensure_tables(repo) -> None:
-    from . import rss
-    await rss.ensure_tables(repo)
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sighting_kind TEXT;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sighting_why TEXT;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_doc INTEGER;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_rows INTEGER;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_text TEXT;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_at TIMESTAMPTZ;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS sightings_error TEXT;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS resolved_link TEXT;""")
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 async def enabled(repo) -> bool:

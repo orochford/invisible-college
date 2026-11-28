@@ -159,10 +159,6 @@ async def claim(repo, sha: str) -> bool:
     import socket
     host, pid = socket.gethostname(), os.getpid()
     async with repo.db.acquire() as c:
-        await c.execute("CREATE TABLE IF NOT EXISTS import_claims (sha256 TEXT PRIMARY KEY, "
-                        "claimed_at TIMESTAMPTZ NOT NULL DEFAULT now())")
-        await c.execute("ALTER TABLE import_claims ADD COLUMN IF NOT EXISTS host TEXT, "
-                        "ADD COLUMN IF NOT EXISTS pid INTEGER")
         await c.execute("DELETE FROM import_claims WHERE claimed_at < now() - interval '6 hours'")
         held = await c.fetchrow("SELECT host, pid FROM import_claims WHERE sha256=$1", sha)
         if held and held["host"] == host and held["pid"] and not _alive(held["pid"]):

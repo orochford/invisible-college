@@ -983,7 +983,7 @@ async def job_families(repo, rag, ws: Path, a, progress=_say, stop=None):
         return r
     if a.rebuild or not (await fm.families(repo))[0]:
         r = await fm.build(repo, a.k, a.sample, a.model, progress)
-        await progress(f"{r['k']} families ({r['merged']} near-duplicates merged) in {r['groups']} kinds, from "
+        await progress(f"{r['k']} families ({r['merged']} near-duplicates merged) grouped under {r['groups']} broad kinds of report, from "
                        f"{r['n_clustered']:,} of {r['n_rows']:,} reports in {r['seconds']} s; "
                        f"{r['outliers']:,} fit no family; {r['resembles_explained']:,} unexplained reports resemble "
                        f"explained ones. See /families in the web UI.")

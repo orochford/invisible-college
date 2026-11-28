@@ -99,6 +99,8 @@ async def test_build_store_pages_and_atlas(dsn, monkeypatch, tmp_path):
                 page = await h.get("/families", params=t)
                 assert page.status_code == 200 and "orange lights in formation" in page.text
                 assert "resemble explained" in page.text and "fit no family" in page.text and "<svg" in page.text
+                assert "report families" in page.text and " kinds\n" not in page.text and 'class="topbar"' in page.text
+                assert "families in" not in page.text                                  # not "N families in M kinds"
                 one = await h.get(f"/families/{orange['id']}", params=t)
                 assert one.status_code == 200 and "most typical first" in one.text and "case card" in one.text
                 assert (await h.get("/families/999999", params=t)).status_code == 404

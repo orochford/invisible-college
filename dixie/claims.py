@@ -39,24 +39,9 @@ Reply with JSON only: {{"same": [numbers of the pairs that are the same claim]}}
 
 # ------------------------------------------------------------------ tables
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            CREATE TABLE IF NOT EXISTS claim_threads (
-                id SERIAL PRIMARY KEY,
-                title TEXT NOT NULL,
-                method TEXT NOT NULL DEFAULT '',
-                n_claims INTEGER NOT NULL DEFAULT 0,
-                n_sources INTEGER NOT NULL DEFAULT 0,
-                n_asserts INTEGER NOT NULL DEFAULT 0,
-                n_disputes INTEGER NOT NULL DEFAULT 0,
-                earliest_year INTEGER,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-            CREATE TABLE IF NOT EXISTS claim_thread_members (
-                thread_id INTEGER NOT NULL REFERENCES claim_threads(id) ON DELETE CASCADE,
-                entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
-                PRIMARY KEY (thread_id, entity_id));
-            CREATE INDEX IF NOT EXISTS claim_thread_members_entity ON claim_thread_members(entity_id);
-        """)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 # ------------------------------------------------------------------ grouping

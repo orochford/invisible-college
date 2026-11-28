@@ -7,13 +7,19 @@ from urllib.parse import urlencode
 
 from .pageview import STYLE, _h
 
-PAGE = ("disputes", "Disputes", "Open disputes: claims some sources assert and others contradict, rival claims, and "
-                                "incidents whose verdicts disagree — each side's sources, dates and quotes.")
+PAGE = ("disputes", "Disputes", "Claims the sources contradict, and incidents whose verdicts disagree.")
 
-SIDE_COLOURS = ["#2e7d6b", "#b03a2e", "#5a4fa8", "#b8860b", "#2f6fa8"]
+# theme tokens (pageview.STYLE), so the sides read in light and dark: teal, red, violet, amber, cobalt
+SIDE_COLOURS = ["var(--hue-2)", "var(--bad)", "var(--hue-4)", "var(--hue-1)", "var(--hue-3)"]
 
 CSS = """
-main { max-width: 1240px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px }
+main { max-width: 1240px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+.lead { margin: 0; color: var(--ink-2); max-width: 82ch } .how { font-size: 13px; color: var(--ink-2); max-width: 90ch }
+.how summary { cursor: pointer; color: var(--accent) } .how p { margin: 6px 0 0 }
+.tw { overflow-x: auto } form.s label { display: inline-flex; gap: 5px; align-items: center; max-width: 100%; min-width: 0 }
+form.s select { min-width: 0; max-width: 100%; flex: 1 1 auto }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-2) }
 h1 { margin: 0; font-size: 22px } h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
 h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
 h3 { margin: 0 0 6px; font-size: 16px }
@@ -25,8 +31,12 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); font-weight: 600 }
 td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
 .k { font-size: 12px; color: var(--ink-3) }
-.kind { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px }
-.live { color: #2e7d6b; font-weight: 600; font-size: 12px }
+.kind { font-size: 11.5px; border: 1px solid var(--kc, var(--rule)); color: var(--kc, var(--ink-2)); border-radius: 9px;
+  padding: 0 7px; white-space: nowrap; background: color-mix(in srgb, var(--kc, var(--rule)) 10%, transparent) }
+.kind.contested { --kc: var(--bad) } .kind.rival { --kc: var(--hue-4) } .kind.verdicts { --kc: var(--hue-1) }
+.live { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap }
+.live::before { content: "●"; margin-right: 3px; font-size: 9px; vertical-align: 1px }
+form.s.panel { border-top: 3px solid var(--accent-2) } .list.panel { border-top: 3px solid var(--hue-4) }
 .bal { display: flex; height: 10px; width: 140px; border-radius: 3px; overflow: hidden; background: var(--rule) }
 .bal span { display: block; height: 100% }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start }
@@ -52,10 +62,16 @@ def _q(token: str, **kw) -> str:
 
 
 def _shell(env, title: str, body: str, token: str) -> str:
-    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style><main>"
-            f'<div><a href="/?t={_h(token)}">← {_h(env.title)}</a> · <a href="/disputes?t={_h(token)}">Disputes</a> · '
-            f'<a href="/claims?t={_h(token)}">Claims</a> · <a href="/graph?t={_h(token)}">Graph</a></div>{body}</main>')
+    from .web_nav import TOPBAR_CSS, topbar
+    extra = (f'<a href="/disputes?t={_h(token)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">All disputes</a>'
+             f'<a href="/claims?t={_h(token)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Claims</a>')
+    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style>{TOPBAR_CSS}"
+            f'{topbar(token, "Disputes", active="disputes", extra=extra, site=env.title)}<main>{body}</main>')
     return env.skeleton(page)
+
+
+def _kind(kind: str) -> str:
+    return f'<span class="kind {_h(kind)}">{_h(KIND_LABEL.get(kind, kind))}</span>'
 
 
 def _balance(positions: list[dict]) -> str:
@@ -75,12 +91,17 @@ def index_html(env, token: str, rows: list[dict], comms: list[dict], f: dict, to
     opts_order = "".join(f'<option value="{k}"{" selected" if f["order"] == k else ""}>{v}</option>' for k, v in (
         ("activity", "most active"), ("sources", "most sources"), ("recent", "most recent"), ("oldest", "oldest")))
     body = [f'<h1>Disputes <small>where sources disagree</small></h1>',
-            '<p class="k" style="margin:0">A dispute is a claim some sources assert and others contradict, two claims '
-            'that contradict each other, or an incident whose official verdicts differ between collections. Each '
-            'side lists its sources and quotes; "independent" counts the sources that cite no other source of the same '
-            'side (only citations the evidence shows are counted, so it is an upper bound). Summaries are written by '
-            'the model from the quotes only, and each sentence is checked against them. Nothing here says which side '
-            'is right.</p>',
+            '<p class="lead">Where the sources disagree, each side with its sources and quotes. Nothing here says '
+            'which side is right.</p>'
+            '<div class="kinds">' + "".join(f'<span>{_kind(k)} {_h(v)}</span>' for k, v in (
+                ("contested", "a claim some sources assert and others contradict"),
+                ("rival", "two claims that contradict each other"),
+                ("verdicts", "an incident whose official verdicts differ between collections"))) + '</div>'
+            '<details class="how"><summary>How sides are counted and summarised</summary><p>The bar shows how many '
+            'sources take each side. "Independent" counts the sources that cite no other source of the same side '
+            '(only citations the evidence shows are counted, so it is an upper bound). <b>Live</b> means some side was '
+            'asserted in the last ten years. Summaries are written by the model from the quotes '
+            'only, and each sentence is checked against them.</p></details>',
             f'<form class="s panel" method="get" action="/disputes"><input type="hidden" name="t" value="{_h(token)}">'
             f'<input type="search" name="q" value="{_h(f["q"] or "")}" placeholder="words in the dispute" '
             f'aria-label="Words in the dispute">'
@@ -97,12 +118,13 @@ def index_html(env, token: str, rows: list[dict], comms: list[dict], f: dict, to
             yrs = f'{d["first_year"] or "?"}–{d["last_year"] or "?"}'
             trs.append(f'<tr><td><a href="/disputes/{d["id"]}?{_q(token)}">{_h(d["title"])}</a>'
                        f'<div class="k">{" · ".join(_h(p["label"][:70]) for p in d["positions"][:3])}</div></td>'
-                       f'<td><span class="kind">{_h(KIND_LABEL.get(d["kind"], d["kind"]))}</span></td>'
+                       f'<td>{_kind(d["kind"])}</td>'
                        f'<td>{_balance(d["positions"])}</td><td class="n">{yrs}</td>'
-                       f'<td>{"<span class=live>live</span>" if d["live"] else ""}</td>'
+                       f'<td>{"<span class=live title=\"a side was asserted in the last ten years\">live</span>" if d["live"] else ""}</td>'
                        f'<td class="k">{_h((d.get("community") or "")[:50])}</td></tr>')
-        body.append('<div class="panel"><table><thead><tr><th>Dispute</th><th>kind</th><th>sources per side</th>'
-                    '<th>years</th><th></th><th>topic</th></tr></thead><tbody>' + "".join(trs) + '</tbody></table>'
+        body.append('<div class="panel list"><div class="tw"><table><thead><tr><th>Dispute</th><th>kind</th>'
+                    '<th>sources per side</th><th>years</th><th></th><th>topic</th></tr></thead><tbody>'
+                    + "".join(trs) + '</tbody></table></div>'
                     + (f'<p class="k">{len(rows)} shown{f" of {total}" if total else ""}.</p>' if rows else "")
                     + '</div>')
     return _shell(env, "Disputes", "".join(body), token)
@@ -125,7 +147,7 @@ def _actor(token: str, a: dict) -> str:
 
 
 def dispute_html(env, token: str, d: dict) -> str:
-    head = (f'<h1>{_h(d["title"])}</h1><div class="k"><span class="kind">{_h(KIND_LABEL.get(d["kind"], d["kind"]))}</span> · '
+    head = (f'<h1>{_h(d["title"])}</h1><div class="k">{_kind(d["kind"])} · '
             f'{d["n_sources"]} source(s) · {d["first_year"] or "?"}–{d["last_year"] or "?"} · '
             f'{"<span class=live>still live</span>" if d["live"] else "quiet since " + str(d["last_year"] or "?")}'
             + (f' · topic: {_h(d["community"])}' if d.get("community") else "")

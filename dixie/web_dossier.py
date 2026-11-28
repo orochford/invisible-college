@@ -16,8 +16,7 @@ import re
 import time
 from pathlib import Path
 
-PAGE = ("dossier", "Dossiers", "One cited document per incident: every report, the official verdicts, sky and "
-        "weather checks, the people involved and where the sources disagree.")
+PAGE = ("dossier", "Dossiers", "One cited document per incident: reports, verdicts, sky checks and disagreements.")
 KEEP_JOBS = 30
 
 
@@ -72,13 +71,22 @@ def routes(env) -> list:
             return env.denied()
         t = request.query_params["t"]
         made = dossier.list_dossiers(workspace())
+        def check(d) -> str:
+            c = d.get("check", {})
+            return (f'<span class="ck{" ok" if c.get("verified") else ""}" title="summary sentences supported by '
+                    f'the cited reports">{c.get("verified", 0)} verified</span>'
+                    f'<span class="ck{" warn" if c.get("partial") else ""}" title="supported in part">'
+                    f'{c.get("partial", 0)} partly</span><span class="ck{" bad" if d.get("dropped") else ""}" '
+                    f'title="sentences left out because the reports did not support them">{d.get("dropped", 0)} left '
+                    f'out</span>')
         rows = "".join(
             f'<tr><td><a href="/dossier/view/{_h(d["slug"])}?t={_h(t)}">{_h(d.get("label", d["slug"]))}</a></td>'
             f'<td class="n">{d.get("reports", "")}</td><td class="k">{_h(d.get("made", ""))}</td>'
-            f'<td class="k">{d.get("check", {}).get("verified", 0)} verified · {d.get("check", {}).get("partial", 0)} '
-            f'partly · {d.get("dropped", 0)} left out</td></tr>' for d in made) or \
-            '<tr><td colspan="4" class="k">none yet</td></tr>'
+            f'<td>{check(d)}</td></tr>' for d in made) or \
+            '<tr><td colspan="4" class="k">None yet: find an incident above and build its dossier.</td></tr>'
+        from .web_nav import TOPBAR_CSS, topbar
         html = (DOSSIER.replace("__STYLE__", STYLE).replace("__TITLE__", _h(env.title)).replace("__T__", _h(t))
+                .replace("__TOPBAR__", TOPBAR_CSS + topbar(t, "Dossiers", active="dossier", site=env.title))
                 .replace("__ROWS__", rows).replace("__CFG__", json.dumps({"token": t}).replace("<", "\\u003c"))
                 .replace("__Q__", _h(request.query_params.get("q", ""))))
         return HTMLResponse(env.skeleton(html), headers=env.headers)
@@ -146,9 +154,11 @@ def routes(env) -> list:
             return bad("no such dossier", 404)
         t = request.query_params["t"]
         inner = with_token(dossier.markdown_to_html(path.read_text()), t)
-        html = (f"<title>Dossier · {_h(env.title)}</title><style>{STYLE}{VIEW_CSS}</style><main>"
-                f'<div class="k"><a href="/?t={_h(t)}">← {_h(env.title)}</a> · <a href="/dossier?t={_h(t)}">Dossiers'
-                f'</a> · <a href="/dossier/view/{_h(slug)}?t={_h(t)}&amp;md=1">Markdown</a></div>{inner}</main>')
+        from .web_nav import TOPBAR_CSS, topbar
+        extra = (f'<a href="/dossier?t={_h(t)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">All dossiers</a>'
+                 f'<a href="/dossier/view/{_h(slug)}?t={_h(t)}&amp;md=1" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Markdown</a>')
+        html = (f"<title>Dossier · {_h(env.title)}</title><style>{STYLE}{VIEW_CSS}</style>{TOPBAR_CSS}"
+                f'{topbar(t, "Dossiers", active="dossier", extra=extra, site=env.title)}<main>{inner}</main>')
         if request.query_params.get("md"):
             from starlette.responses import PlainTextResponse
             return PlainTextResponse(path.read_text(), headers=env.headers)
@@ -161,7 +171,8 @@ def routes(env) -> list:
 
 VIEW_CSS = """
 main { max-width: 1040px; margin: 0 auto; padding: 22px 16px 60px }
-main h1 { font-size: 24px } main h2 { font-size: 16px; margin-top: 26px; border-bottom: 1px solid var(--rule); padding-bottom: 4px }
+main h1 { font-size: 24px; margin-top: 0 } main h2 { font-size: 16px; margin-top: 26px; border-bottom: 2px solid var(--accent-2);
+  padding-bottom: 4px }
 main table { border-collapse: collapse; width: 100%; font-size: 13px; display: block; overflow-x: auto }
 main th, main td { border-bottom: 1px solid var(--rule); padding: 4px 6px; text-align: left; vertical-align: top }
 main del { color: var(--ink-3) } a.cite { font-size: 12px; text-decoration: none }
@@ -169,22 +180,27 @@ main del { color: var(--ink-3) } a.cite { font-size: 12px; text-decoration: none
 """
 
 DOSSIER = """<title>Dossiers · __TITLE__</title><style>__STYLE__
-main { max-width: 980px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px }
+main { max-width: 980px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+h1 { margin: 0; font-size: 24px } .lead { margin: 0; color: var(--ink-2); max-width: 80ch }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+.panel.find { border-top: 3px solid var(--accent-2) } .panel.made { border-top: 3px solid var(--hue-3) }
+.tw { overflow-x: auto } .ck { display: inline-block; font-size: 11.5px; border: 1px solid var(--rule); border-radius: 9px;
+  padding: 0 7px; margin: 1px 4px 1px 0; color: var(--ink-3); white-space: nowrap }
+.ck.ok { color: var(--ok); border-color: var(--ok) } .ck.warn { color: var(--warn); border-color: var(--warn) }
+.ck.bad { color: var(--bad); border-color: var(--bad) }
 form { display: flex; gap: 8px; flex-wrap: wrap } form input { flex: 1; min-width: 240px }
 table { border-collapse: collapse; width: 100% } th, td { text-align: left; padding: 5px 8px;
   border-bottom: 1px solid var(--rule); vertical-align: top } td.n { text-align: right }
 .k { font-size: 12px; color: var(--ink-3) } #choices li { margin: 4px 0 } #msg { min-height: 1.4em }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-</style><main>
-<div class="k"><a href="/?t=__T__">← __TITLE__</a> · <a href="/atlas?t=__T__">Atlas</a> ·
-  <a href="/graph?t=__T__">Graph</a></div>
+</style>__TOPBAR__<main>
 <h1>Case dossiers</h1>
-<p class="k">One document per incident: every report across books, government files and case catalogues, the
+<p class="lead">One document per incident: every report across books, government files and case catalogues, the
 official verdicts side by side, sky and weather checks, the people cited on the same pages, and where the sources
 disagree. The model writes only the summary and the open questions; each summary sentence is checked against the
 reports it cites, and sentences that fail are left out.</p>
-<div class="panel">
+<div class="panel find">
   <form id="f"><label class="k" for="q">Incident</label>
     <input id="q" name="q" value="__Q__" placeholder="e.g. Socorro 1964, e:132305, s:4281, entity:35733" autocomplete="off">
     <button type="submit">Find</button></form>
@@ -192,9 +208,9 @@ reports it cites, and sentences that fail are left out.</p>
   <ul id="choices"></ul>
   <div id="jobs" aria-live="polite"></div>
 </div>
-<div class="panel"><h2 style="margin:0 0 8px;font-size:14px">Dossiers made</h2>
-  <table><thead><tr><th>Incident</th><th>Reports</th><th>Made</th><th>Summary check</th></tr></thead>
-  <tbody id="made">__ROWS__</tbody></table></div>
+<div class="panel made"><h2 style="margin:0 0 8px;font-size:14px">Dossiers made</h2>
+  <div class="tw"><table><thead><tr><th>Incident</th><th>Reports</th><th>Made</th><th>Summary check</th></tr></thead>
+  <tbody id="made">__ROWS__</tbody></table></div></div>
 </main>
 <script>
 (() => {

@@ -1,7 +1,8 @@
 """The web UI: analysis pages served from the app (or headless with `dixie web`), for the browser.
 
 Pages are built from the live database on each visit, so they are always current:
-  /          index of analysis pages
+  /          front page: live counts, what needs attention, search, and the pages by group (web_home)
+  /search    one search over document titles, graph entities and incidents
   /atlas     sightings on a world map with a year timeline (?s=<sighting id> opens that case)
   /library   the documents, searchable; each opens in the page view
   /doc/N     page view: the page image (scan, photo, video) beside its stored text (?p=<page idx>&q=<words>
@@ -29,41 +30,17 @@ SKELETON = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>:root{color-scheme:light dark}body{margin:0}</style>
+<script>try{var t=localStorage.getItem("dixie-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head><body>
 __PAGE__
 </body></html>"""
 
-INDEX = """<title>__TITLE__</title>
-<style>
-:root { --paper: #eef1f2; --surface: #fbfcfc; --ink: #14202a; --ink-2: #4b5965; --rule: #d5dcdf; --accent: #1f5f8f }
-@media (prefers-color-scheme: dark) { :root { --paper: #10171d; --surface: #151e25; --ink: #e6ecef; --ink-2: #a9b6bf;
-  --rule: #26323b; --accent: #6fb0e3 } }
-body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif;
-  padding: 32px max(16px, env(safe-area-inset-left, 0px)) }
-main { max-width: 760px; margin: 0 auto; display: grid; gap: 18px }
-h1 { margin: 0; font-size: 24px; letter-spacing: .02em; text-transform: uppercase }
-p { margin: 0; color: var(--ink-2) }
-a.page { display: grid; gap: 4px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 6px; color: var(--ink); text-decoration: none }
-a.page:hover, a.page:focus-visible { border-color: var(--accent); outline: none }
-a.page b { font-size: 17px } a.page span { color: var(--ink-2); font-size: 14px }
-.meta { font: 12px ui-monospace, Menlo, monospace; color: var(--ink-2) }
-</style>
-<main>
-  <h1>__TITLE__</h1>
-  <p>Analysis pages built from the library as it is now. Each opens fresh from the database.</p>
-  __LINKS__
-  <div class="meta">__COUNTS__</div>
-</main>"""
-
 # Extra page modules: each defines PAGE = (slug, name, blurb) or None, and routes(env) -> list[Route], where env
 # is a WebEnv (repo(), authorized(request), denied(), headers, title, skeleton(page_html)). Missing modules are skipped.
-EXTRA_MODULES = ("web_trends", "web_graph", "web_review", "web_pagelinks", "web_crossref", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance", "web_whatsnew")
+EXTRA_MODULES = ("web_home", "web_trends", "web_graph", "web_review", "web_pagelinks", "web_crossref", "web_chat", "web_add", "web_news", "web_dossier", "web_claims", "web_families", "web_timelines", "web_disputes", "web_retelling", "web_flaps", "web_resemblance", "web_whatsnew")
 
-PAGES = [("atlas", "Atlas", "Sightings on a world map with a year timeline: outcome, corroboration, the sky at the "
-                             "time, and case cards linked to their source pages."),
-         ("library", "Library", "Every document, searchable. Each opens in the page view: the scan, photo or video "
-                                "beside the text stored for it, to check OCR and descriptions against the source.")]
+PAGES = [("atlas", "Atlas", "Sightings on a world map with a year timeline, sky checks and case cards."),
+         ("library", "Library", "Every document, searchable; each opens beside its scan to check the stored text.")]
 
 
 from dataclasses import dataclass
@@ -142,16 +119,8 @@ class WebUI:
         async def index(request):
             if not self._authorized(request):
                 return denied()
-            r = await repo()
-            async with r.db.acquire() as c:
-                n = await c.fetchval("SELECT count(*) FROM sightings")
-                ev = await c.fetchval("SELECT count(*) FROM events WHERE n_documents >= 2")
-                docs = await c.fetchval("SELECT count(*) FROM documents")
-            t = request.query_params["t"]
-            links = "".join(f'<a class="page" href="/{slug}?t={t}"><b>{name}</b><span>{blurb}</span></a>'
-                            for slug, name, blurb in PAGES + extra_pages())
-            page = (INDEX.replace("__TITLE__", self.title).replace("__LINKS__", links)
-                    .replace("__COUNTS__", f"{docs:,} documents · {n:,} sightings · {ev:,} incidents in 2+ documents"))
+            from .web_home import index_html, status
+            page = index_html(self.title, request.query_params["t"], PAGES + extra_pages(), await status(await repo()))
             return HTMLResponse(SKELETON.replace("__PAGE__", page), headers=headers)
 
         async def atlas(request):
@@ -298,7 +267,12 @@ class WebUI:
             if "db" in state:
                 await state["db"].close()
 
-        return Starlette(routes=[
+        from starlette.middleware import Middleware
+        from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
+        # compress pages and JSON (the atlas data is tens of MB); never the chat's live NDJSON stream
+        gz = Middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
+                        exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/x-ndjson"))
+        return Starlette(middleware=[gz], routes=[
             Route("/", index), Route("/atlas", atlas), Route("/library", library),
             Route("/doc/{doc_id:int}", doc), Route("/doc/{doc_id:int}/page/{idx:int}.jpg", page_png),
             Route("/doc/{doc_id:int}/text/{idx:int}", page_text), Route("/doc/{doc_id:int}/boxes/{idx:int}", page_boxes),

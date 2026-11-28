@@ -11,8 +11,7 @@ from __future__ import annotations
 import html
 from urllib.parse import urlencode
 
-PAGE = ("resemblance", "Resembles explained", "Unexplained reports ranked by how much they resemble explained ones "
-        "(a review list, not verdicts), and explained reports that look unlike their stated explanation")
+PAGE = ("resemblance", "Resembles explained", "Unexplained reports that look like explained ones, and explained ones that don't.")
 PAGE_SIZE = 100
 
 
@@ -20,16 +19,29 @@ def _h(v) -> str:
     return html.escape("" if v is None else str(v))
 
 
+def _band(p: float) -> str:
+    """Colour of a probability bar: likely (≥ 0.7), possible (≥ 0.5), weak."""
+    return "hi" if p >= 0.7 else "mid" if p >= 0.5 else "lo"
+
+
 def _pct(v) -> str:
     return "—" if v is None else f"{100 * v:.0f}%"
 
 
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+.tw { overflow-x: auto } .caveat { background: var(--surface); border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent-2); border-radius: 6px; padding: 10px 14px; font-size: 13.5px; color: var(--ink-2) }
+.caveat p { margin: 0; max-width: 100ch } .caveat summary { cursor: pointer; color: var(--accent); margin-top: 4px }
+.panel.g-list { border-top: 3px solid var(--hue-2) } .panel.g-eval { border-top: 3px solid var(--hue-3) }
+.panel.g-why { border-top: 3px solid var(--hue-4) }
+.chips a.strong { border-color: var(--ok); color: var(--ok) }
+.pbar i.hi { background: var(--ok) } .pbar i.mid { background: var(--warn) } .pbar i.lo { background: var(--ink-3) }
 h1 { margin: 0; font-size: 24px } h2 { margin: 6px 0 0; font-size: 17px } h3 { margin: 0; font-size: 14px }
 .k { font-size: 12.5px; color: var(--ink-3) } .lead { margin: 0; color: var(--ink-2); max-width: 78ch }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
-.warn { border-left: 3px solid #c98500 }
+.warn { border-left: 3px solid var(--warn) }
 table { border-collapse: collapse; width: 100% }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2) }
@@ -58,12 +70,12 @@ class Pages:
 
     def shell(self, title: str, body: str) -> str:
         from .pageview import STYLE
-        nav = (f'<div class="k"><a href="{self.q("/")}">← {_h(self.env.title)}</a> · '
-               f'<a href="{self.q("/resemblance")}">Resembles explained</a> · '
-               f'<a href="{self.q("/families")}">Report families</a> · <a href="{self.q("/trends")}">Trends</a> · '
-               f'<a href="{self.q("/review")}">Review</a></div>')
+        from .web_nav import TOPBAR_CSS, topbar
+        extra = (f'<a href="{self.q("/resemblance")}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Overview</a>'
+                 f'<a href="{self.q("/families")}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Report families</a>')
+        bar = topbar(self.t, "Resembles explained", active="resemblance", extra=extra, site=self.env.title)
         return self.env.skeleton(f"<title>{_h(title)} · {_h(self.env.title)}</title><style>{STYLE}{CSS}</style>"
-                                 f"<main>{nav}{body}</main>")
+                                 f"{TOPBAR_CSS}{bar}<main>{body}</main>")
 
     def links(self, sid: int, doc, page) -> str:
         out = [f'<a href="{self.q("/atlas", s=sid)}">case card</a>']
@@ -73,13 +85,15 @@ class Pages:
         return " · ".join(out)
 
 
-CAVEAT = ("<p class='lead'><b>This ranks reports for a person to look at; it decides nothing.</b> The model learns "
+CAVEAT = ("<div class='caveat'><p><b>This ranks reports for a person to look at; it decides nothing.</b> A high "
+          "score means \"looks like explained reports\", nothing more.</p><details><summary>Why, and what the "
+          "scores can't tell you</summary><p>The model learns "
           "what reports that a source explained have in common, and how they differ from reports it left unexplained. "
           "Those records carry selection effects: which cases got investigated, by whom, to what standard, and how "
           "much the report says. Sources differ (GEIPAN investigates and grades every case; Blue Book's labels were "
-          "shaped by policy; books mostly retell cases that stayed unexplained). A high score means \"looks like "
-          "explained reports\", nothing more. Words that describe a cause are part of the description, so a report "
-          "that mentions Venus will look like reports explained as Venus.</p>")
+          "shaped by policy; books mostly retell cases that stayed unexplained). Words that describe a cause are part "
+          "of the description, so a report that mentions Venus will look like reports explained as Venus.</p>"
+          "</details></div>")
 
 
 def _cal_svg(bins: list[dict]) -> str:
@@ -123,7 +137,9 @@ def _metrics_table(m: dict) -> str:
 
 
 def index_html(p: Pages, run: dict | None, counts: list[dict], mis_counts: list[dict]) -> str:
-    head = "<h1>Resembles explained</h1>" + CAVEAT
+    head = ("<h1>Resembles explained</h1><p class='lead'>Unexplained reports that look like reports a source did "
+            "explain (a balloon, a planet, a satellite…), and explained reports that don't look like their stated "
+            "explanation: candidates for a second look.</p>" + CAVEAT)
     if not run:
         return p.shell("Resembles explained", head + "<div class='panel'>Not built yet: run <code>invisible-college "
                        "resemblance --train</code>.</div>")
@@ -139,7 +155,7 @@ def index_html(p: Pages, run: dict | None, counts: list[dict], mis_counts: list[
         f"<li>{_h(x['label'])} <span class='k'>{x['weight']:+.2f}</span></li>" for x in v[:10]) + "</ol></div>"
         for c, v in sorted(imp.items()))
     chips = lambda which, cs: "<div class='chips'>" + "".join(
-        f"<a href='{p.q(f'/resemblance/list/{which}', fam=c['family'])}'>{_h(c['family'])} · {c['strong']:,} "
+        f"<a class='{'strong' if c['strong'] else ''}' href='{p.q(f'/resemblance/list/{which}', fam=c['family'])}'>{_h(c['family'])} · {c['strong']:,} "
         f"of {c['n']:,}</a>" for c in cs) + "</div>"
     weak = [(s_, b.get("auc_explained_vs_unexplained")) for s_, b in (m.get("leave_one_source_out") or {}).items()
             if b.get("auc_explained_vs_unexplained") is not None and b["auc_explained_vs_unexplained"] < 0.75]
@@ -148,22 +164,22 @@ def index_html(p: Pages, run: dict | None, counts: list[dict], mis_counts: list[
             ", where 0.5 is chance). The scores reflect how each source words and explains its own reports; read "
             "them within a source, not across sources.</div>") if weak else ""
     body = head + warn + f"""
-<div class="panel"><h2>Lists</h2>
+<div class="panel g-list"><h2>Lists</h2>
 <p><a href="{p.q('/resemblance/list/resembles')}"><b>Unexplained and insufficient-data reports that resemble explained
 ones</b></a>: {sum(c['n'] for c in counts):,} scored. By the family they most resemble (count with p ≥ 0.5 of all):</p>
 {chips('resembles', counts)}
 <p><a href="{p.q('/resemblance/list/mislabel')}"><b>Explained reports that look unlike their stated explanation</b></a>:
 {sum(c['n'] for c in mis_counts):,} (out-of-fold p of the stated family under {_h(pr.get('mislabel_rule', ''))}).</p>
 {chips('mislabel', mis_counts)}</div>
-<div class="panel"><h2>How well it works</h2>
+<div class="panel g-eval"><h2>How well it works</h2>
 <p class="lead">Out-of-fold: every report is predicted by a model that never saw it, and folds are grouped by incident
 so retellings of one incident don't sit on both sides. "Trained on the other sources" tests whether what was
-learned carries over to a source the model never saw.</p>{_metrics_table(m)}
+learned carries over to a source the model never saw.</p><div class="tw">{_metrics_table(m)}</div>
 <div class="cols"><div><h3>Calibration (out of fold)</h3>{_cal_svg(m.get('calibration') or [])}
 <p class="k">Dots on the dashed line: when the model says 70% explained, about 70% were. Dot size: reports.</p></div>
-<div><h3>Training reports by source and class</h3>{size_tab}<p class="k">Families with fewer than
+<div><h3>Training reports by source and class</h3><div class="tw">{size_tab}</div><p class="k">Families with fewer than
 {pr.get('min_class')} reports joined "other": {_h(', '.join(pr.get('merged_into_other') or []) or 'none')}.</p></div></div></div>
-<div class="panel"><h2>What pushes a report toward each class</h2><p class="lead">The largest weights of the model,
+<div class="panel g-why"><h2>What pushes a report toward each class</h2><p class="lead">The largest weights of the model,
 per class. Words are from the description; fields are shape, time, duration, sensors, sky and context checks,
 country, decade and source.</p><div class="cols">{imp_html}</div></div>
 <details class="panel"><summary>Method</summary><p>{_h(pr.get('model'))}. Features: {_h(pr.get('features'))}.
@@ -197,7 +213,8 @@ def list_html(p: Pages, which: str, fam: str, total: int, rows: list[dict], offs
             f"<div class='feat'>pushed by: {feats}</div>"
             + (f"<details><summary class='k'>most similar explained reports</summary><ul class='nb'>{nbs}</ul></details>"
                if nbs else "") +
-            f"</td><td>{_h(r['family'])}</td><td class='n'><span class='pbar'><i style='width:{100 * r['p']:.0f}%'></i>"
+            f"</td><td>{_h(r['family'])}</td><td class='n'><span class='pbar'><i class='{_band(r['p'])}' "
+            f"style='width:{100 * r['p']:.0f}%'></i>"
             f"</span> {r['p']:.2f}</td></tr>")
     pager = []
     if offset > 0:
@@ -208,7 +225,8 @@ def list_html(p: Pages, which: str, fam: str, total: int, rows: list[dict], offs
             else "<th>Looks like</th><th title='out-of-fold probability of that class'>p</th>")
     body = (f"<h1>{_h(title)}</h1>{CAVEAT}{chips}<p class='k'>{total:,} report(s){' in ' + _h(fam) if fam else ''}; "
             f"showing {offset + 1 if rows else 0}–{offset + len(rows)}, highest first.</p>"
-            f"<table><tr><th>Date</th><th>Place · source</th><th>Report</th>{head}</tr>{''.join(out)}</table>"
+            f"<div class='tw'><table><tr><th>Date</th><th>Place · source</th><th>Report</th>{head}</tr>{''.join(out)}"
+            f"</table></div>"
             f"<nav class='pager'>{''.join(pager)}</nav>")
     return p.shell(title, body)
 

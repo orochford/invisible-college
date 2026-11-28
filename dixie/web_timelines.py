@@ -11,11 +11,17 @@ import json
 
 from .pageview import _h
 
-PAGE = ("timelines", "Timelines", "people, organisations and programmes on one time axis, with where each date "
-        "came from")
+PAGE = ("timelines", "Timelines", "People, organisations and programmes on one time axis, each date sourced.")
 
 CSS = """
 .tl-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.lead { margin: 0; color: var(--ink-2); max-width: 82ch }
+.start { border-top: 3px solid var(--accent-2) } .sg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 }
+.sg .k { width: 100px; flex: none } a.pick { font-size: 13px; border: 1px solid var(--rule); border-left: 3px solid var(--pc);
+  border-radius: 4px; padding: 2px 8px; text-decoration: none; color: var(--ink); background: var(--paper) }
+a.pick:hover { border-color: var(--pc) } .t-person { --pc: #3b6fb6 } .t-org { --pc: #c4572e } .t-program { --pc: #8a5bb0 }
+.facts-wrap { overflow-x: auto }
+@media (max-width: 700px) { #gantt { overflow-x: auto } #gantt svg { min-width: 760px } }
 .tl-form input[type=search] { flex: 1; min-width: 240px }
 .chips { display: flex; flex-wrap: wrap; gap: 6px } .chips span { border: 1px solid var(--rule); border-radius: 999px;
   padding: 1px 8px; font-size: 13px } .chips a { margin-left: 6px; text-decoration: none }
@@ -117,7 +123,24 @@ def _fact_row(token: str, f: dict) -> str:
             + f'</td><td>{src}</td></tr>')
 
 
-def page_html(env, token: str, data: list[dict], q: str, matches: list[dict], error: str = "") -> str:
+def _suggest(token: str, ids: list[int], sug: list[dict]) -> str:
+    """Starting points for an empty page: the most connected people, organisations and programmes."""
+    if not sug:
+        return ""
+    groups = [("person", "People"), ("org", "Organisations"), ("program", "Programmes")]
+    rows = []
+    for typ, label in groups:
+        got = [m for m in sug if m["type"] == typ][:8]
+        if got:
+            rows.append(f'<div class="sg"><span class="k">{label}</span> ' + "".join(
+                f'<a class="pick t-{typ}" href="/timelines?{_h(_qs(token, ids + [m["id"]]))}">{_h(m["name"])}</a>'
+                for m in got) + "</div>")
+    return ('<div class="panel start"><h2>Start with someone</h2><p class="k" style="margin:0 0 8px">The most '
+            'connected in the graph. Add two or three to see who overlapped with whom.</p>' + "".join(rows) + "</div>")
+
+
+def page_html(env, token: str, data: list[dict], q: str, matches: list[dict], error: str = "",
+              sug: list[dict] | None = None) -> str:
     from .web_graph import _shell
     ids = [t["entity"]["id"] for t in data]
     chips = "".join(
@@ -136,9 +159,13 @@ def page_html(env, token: str, data: list[dict], q: str, matches: list[dict], er
         f'<span style="color:{c}"><i style="background:{c}"></i>{k}</span>' for k, c in COLORS.items()) + (
         '<span><i style="background:var(--ink-3)"></i>solid: the link\'s own date or the case\'s date</span>'
         '<span><i class="hollow"></i>hollow: a year in the quote, or only the source\'s date</span></div>')
-    parts = ['<h1>Timelines <small>who was where, and when</small></h1>', form,
+    parts = ['<h1>Timelines <small>who was where, and when</small></h1>',
+             '<p class="lead">Put people, organisations and programmes side by side on one time axis: their roles, '
+             'cases, publications and statements, each mark dated and linked to the page it comes from.</p>', form,
              f'<div class="chips">{chips}</div>' if chips else "", found,
              f'<p class="k">{_h(error)}</p>' if error else ""]
+    if not data and not matches:
+        parts.append(_suggest(token, ids, sug or []))
     if data:
         parts.append('<div class="panel"><div class="legend" style="margin-bottom:6px">'
                      '<label><input type="checkbox" id="firm-only"> firmly dated only</label>'
@@ -156,17 +183,17 @@ def page_html(env, token: str, data: list[dict], q: str, matches: list[dict], er
                     + (f' · active {t["active"][0]}–{t["active"][1]}' if t.get("active") else "")
                     + " · dates from " + ", ".join(f"{k} {v}" for k, v in t["counts"].items()) + "</span></h2>")
             warn = "".join(
-                f'<div class="panel warn"><b>{_h(w["kind"])}</b>: {_h(w["detail"])}<table class="facts">'
-                + "".join(_fact_row(token, f) for f in w["facts"][:20]) + "</table></div>" for w in t["warnings"])
+                f'<div class="panel warn"><b>{_h(w["kind"])}</b>: {_h(w["detail"])}<div class="facts-wrap"><table class="facts">'
+                + "".join(_fact_row(token, f) for f in w["facts"][:20]) + "</table></div></div>" for w in t["warnings"])
             firm = [f for f in t["facts"] if f["basis"] in ("explicit", "case")]
             rows = "".join(_fact_row(token, f) for f in (firm or t["facts"])[:300])
             parts.append(f'<div class="panel">{head}{warn}<details><summary>'
                          f'{"firmly dated facts" if firm else "facts"} ({len(firm or t["facts"])})</summary>'
-                         f'<table class="facts"><tr><th>When</th><th>Kind</th><th>Fact</th><th>Source</th></tr>{rows}'
-                         f'</table></details></div>')
+                         f'<div class="facts-wrap"><table class="facts"><tr><th>When</th><th>Kind</th><th>Fact</th>'
+                         f'<th>Source</th></tr>{rows}</table></div></details></div>')
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     script = SCRIPT.replace("__TOKEN__", js(token)).replace("__DATA__", js(data)).replace("__COLORS__", js(COLORS))
-    return _shell(env, "Timelines", f"<style>{CSS}</style>" + "".join(parts) + script, token)
+    return _shell(env, "Timelines", f"<style>{CSS}</style>" + "".join(parts) + script, token, here="Timelines")
 
 
 def _qs(token: str, ids: list[int]) -> str:
@@ -179,6 +206,20 @@ def routes(env) -> list:
     from starlette.routing import Route
 
     from . import timelines as tl
+
+    cache: dict = {"at": 0.0, "sug": []}
+
+    async def suggestions(repo) -> list[dict]:
+        import time
+        if time.monotonic() - cache["at"] > 600:
+            async with repo.db.acquire() as c:
+                cache["sug"] = [dict(r) for r in await c.fetch(
+                    "SELECT e.id, e.name, e.type FROM (SELECT id, sum(n) AS n FROM (SELECT src_id AS id, count(*) AS n "
+                    "FROM relations GROUP BY 1 UNION ALL SELECT dst_id, count(*) FROM relations GROUP BY 1) u "
+                    "GROUP BY id) x JOIN entities e ON e.id = x.id WHERE e.type IN ('person','org','program') "
+                    "ORDER BY x.n DESC LIMIT 60")]
+            cache["at"] = time.monotonic()
+        return cache["sug"]
 
     async def page(request):
         if not env.authorized(request):
@@ -204,12 +245,13 @@ def routes(env) -> list:
                 matches = []
             elif not matches:
                 error = f"nothing matches “{q}”"
+        sug = await suggestions(repo) if not ids and not matches else []
         data = []
         for i in ids:
             try:
                 data.append(await tl.timeline(repo, i))
             except ValueError as exc:
                 error = str(exc)
-        return HTMLResponse(page_html(env, token, data, q, matches, error), headers=env.headers)
+        return HTMLResponse(page_html(env, token, data, q, matches, error, sug), headers=env.headers)
 
     return [Route("/timelines", page)]

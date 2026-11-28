@@ -349,8 +349,6 @@ async def clean_graph(repo, workspace: Path, apply: bool = False, review: bool =
     confirmed: list[tuple[dict, dict]] = []
     if review:
         async with db.acquire() as c:
-            await c.execute("CREATE TABLE IF NOT EXISTS graph_reviews (a INTEGER NOT NULL, b INTEGER NOT NULL, "
-                            "same BOOLEAN NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (a, b))")
             reviewed = {(r["a"], r["b"]) for r in await c.fetch("SELECT a, b FROM graph_reviews")}
         pairs = candidate_pairs(ents, max_pairs, reviewed)
         report["candidates"] = len(pairs)

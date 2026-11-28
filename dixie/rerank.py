@@ -54,7 +54,12 @@ async def score(model: str, query: str, passages: list[str]) -> list[float] | No
     if not model or not passages:
         return None
     try:
-        out = await asyncio.to_thread(score_sync, model, query, passages)
+        from .local_embed import worker_post, worker_url
+        if worker_url():
+            out = (await worker_post("/rerank", {"model": model, "query": query, "passages": passages},
+                                     timeout=60.0))["scores"]
+        else:
+            out = await asyncio.to_thread(score_sync, model, query, passages)
         last_error = None
         return out
     except Exception as exc:  # missing package, failed download, bad model name

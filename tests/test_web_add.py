@@ -127,7 +127,15 @@ async def test_add_and_news_pages(dsn, monkeypatch, tmp_path):
             feeds = (await h.get("/news/feeds", params=t)).json()
             assert [f["title"] for f in feeds] == ["The Black Vault"] and feeds[0]["items"] == 2
             items = (await h.get("/news/items", params={**t, "feed": fid})).json()
-            assert {i["title"] for i in items} == {"AARO releases & new files", "FOIA update"}
+            assert {i["title"] for i in items["items"]} == {"AARO releases & new files", "FOIA update"}
+            assert items["counts"] == {"sightings": 0, "relevant": 2, "all": 2} and not items["more"]
+            page1 = (await h.get("/news/items", params={**t, "view": "relevant", "limit": 1})).json()
+            page2 = (await h.get("/news/items", params={**t, "view": "relevant", "limit": 1, "offset": 1})).json()
+            assert page1["more"] and not page2["more"] and page1["items"][0]["id"] != page2["items"][0]["id"]
+            assert (await h.get("/news/items", params={**t, "view": "sightings"})).json()["items"] == []
+            news = (await h.get("/news", params=t)).text
+            assert 'data-tab="read"' in news and 'data-tab="feeds"' in news and "Reported sightings" in news
+            assert news.index('id="p-read"') < news.index('id="addf"')       # the news comes before feed management
             ed = await h.post(f"/news/feed/{fid}", params=t, headers=J, json={"folder": "Gov", "enabled": False})
             assert ed.status_code == 200 and ed.json()["feed"]["folder"] == "Gov" and not ed.json()["feed"]["enabled"]
             assert (await h.post("/news/feed/99999", params=t, headers=J, json={"folder": "x"})).status_code == 404

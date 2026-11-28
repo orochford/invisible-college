@@ -44,22 +44,9 @@ async def _tables(repo) -> None:
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS relevance SMALLINT;
-            ALTER TABLE rss_items ADD COLUMN IF NOT EXISTS relevance_why TEXT;
-            CREATE TABLE IF NOT EXISTS rss_item_entities (
-                item_id INTEGER NOT NULL REFERENCES rss_items(id) ON DELETE CASCADE,
-                entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
-                PRIMARY KEY (item_id, entity_id));
-            CREATE INDEX IF NOT EXISTS rss_item_entities_entity ON rss_item_entities(entity_id);
-            CREATE TABLE IF NOT EXISTS news_watch (
-                id SERIAL PRIMARY KEY, term TEXT NOT NULL, entity_id INTEGER REFERENCES entities(id) ON DELETE SET NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (term));
-            CREATE TABLE IF NOT EXISTS news_watch_hits (
-                watch_id INTEGER NOT NULL REFERENCES news_watch(id) ON DELETE CASCADE,
-                item_id INTEGER NOT NULL REFERENCES rss_items(id) ON DELETE CASCADE,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (watch_id, item_id));""")
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 def _norm(s: str) -> str:

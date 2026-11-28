@@ -251,3 +251,114 @@ async def test_ask_answer_saved_as_page_note(dsn, monkeypatch, tmp_path):
         assert "Ask panel, sonnet" in n["note"] and list(n["tags"]) == ["ask"] and n["embedding"] is not None
     finally:
         await db.close()
+
+
+async def test_stop_retry_search_feedback_sources(dsn, monkeypatch, tmp_path):
+    """Stop keeps the partial answer; `from` replaces a prompt and what follows; search, feedback, source cards."""
+    import asyncio
+    import pymupdf
+    import dixie.agent_loop as al
+    import dixie.llm as llm
+    import dixie.runner as runner
+    from dixie.profile import Profile
+    from dixie.webui import WebUI
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+
+    async def fake_resolve(repo, agent, default):
+        return llm.ModelRef("fake/model")
+
+    async def fake_step(model, messages, temperature, tools, meta=None, max_tokens=None):
+        last = messages[-1]["content"]
+        if "slow" in last:
+            yield al.TextDelta("Partial answer")
+            await asyncio.sleep(30)                 # stopped long before this
+        yield al.TextDelta(f"About {last}: “Lonnie Zamora saw a craft” (doc {doc}, p. 1).")
+        yield SimpleNamespace(content="ok", tool_calls=None)
+    monkeypatch.setattr(runner, "resolve_model", fake_resolve)
+    monkeypatch.setattr(al, "_stream_step", fake_step)
+    try:
+        d = pymupdf.open()
+        d.new_page().insert_text((72, 100), "On that day Lonnie Zamora saw a craft at Socorro", fontsize=12)
+        d.save(tmp_path / "z.pdf")
+        doc = (await rag.ingest_target(str(tmp_path / "z.pdf")))[0]
+        await repo.create_agent("scribe", None, "You help.", tools=["read_file"])
+        await repo.set_setting("current_agent", "scribe")
+        w = WebUI(dsn, "tok", port=PORT, profile=Profile(workspace=tmp_path))
+        w.start()
+        try:
+            async with httpx.AsyncClient(base_url=BASE, timeout=30) as h:
+                P = {"t": "tok"}
+                cid = (await h.post("/chat/new", params=P, json={"title": "socorro"}, headers=ORIGIN)).json()["id"]
+                other = (await h.post("/chat/new", params=P, json={"title": "misc"}, headers=ORIGIN)).json()["id"]
+                assert (await h.post("/chat/stop", params=P, headers=ORIGIN,
+                                     json={"conversation_id": cid})).status_code == 404
+                # stop a running turn
+                events = []
+                async with h.stream("POST", "/chat/send", params=P, headers=ORIGIN,
+                                    json={"conversation_id": cid, "text": "slow question"}) as r:
+                    async for line in r.aiter_lines():
+                        if not line.strip():
+                            continue
+                        events.append(json.loads(line))
+                        if events[-1]["t"] == "text":
+                            assert (await h.post("/chat/stop", params=P, headers=ORIGIN,
+                                                 json={"conversation_id": cid})).status_code == 200
+                kinds = [e["t"] for e in events]
+                assert kinds[-1] == "stopped" and "final" not in kinds
+                assert events[0]["t"] == "meta" and events[0]["user_id"] and events[0]["trimmed"] == 0
+                conv = (await h.get(f"/chat/c/{cid}", params=P)).json()
+                assert [m["role"] for m in conv["messages"]] == ["user", "assistant", "system"]
+                assert conv["messages"][1]["content"] == "Partial answer" and not conv["running"]
+                assert "Stopped" in conv["messages"][2]["content"]
+                # retry: replace the stopped prompt (and the partial answer) with a new one
+                uid = conv["messages"][0]["id"]
+                bad = await h.post("/chat/send", params=P, headers=ORIGIN,
+                                   json={"conversation_id": other, "text": "x", "from": uid})
+                assert bad.status_code == 404                      # another conversation's prompt
+                events = []
+                async with h.stream("POST", "/chat/send", params=P, headers=ORIGIN,
+                                    json={"conversation_id": cid, "text": "Socorro", "from": uid}) as r:
+                    async for line in r.aiter_lines():
+                        if line.strip():
+                            events.append(json.loads(line))
+                assert events[-1]["t"] == "final"
+                saved = [e for e in events if e["t"] == "saved"]
+                assert saved and [e["t"] for e in events][:2] == ["meta", "ctx"]
+                conv = (await h.get(f"/chat/c/{cid}", params=P)).json()
+                assert [(m["role"], m["content"][:7]) for m in conv["messages"]] == [("user", "Socorro"),
+                                                                                     ("assistant", "About S")]
+                aid = conv["messages"][1]["id"]
+                assert aid == saved[-1]["id"]
+                # feedback
+                fb = lambda body: h.post("/chat/feedback", params=P, headers=ORIGIN, json=body)
+                assert (await fb({"message_id": conv["messages"][0]["id"], "value": 1})).status_code == 404
+                assert (await fb({"message_id": aid, "value": 5})).status_code == 400
+                assert (await fb({"message_id": aid, "value": -1})).status_code == 200
+                assert (await h.get(f"/chat/c/{cid}", params=P)).json()["messages"][1]["feedback"] == -1
+                assert (await fb({"message_id": aid, "value": 0})).status_code == 200
+                assert (await h.get(f"/chat/c/{cid}", params=P)).json()["messages"][1]["feedback"] is None
+                # conversation search: messages and titles, case-insensitive, with a snippet
+                hits = (await h.get("/chat/list", params={**P, "q": "zamora"})).json()
+                assert [c["id"] for c in hits] == [cid] and "Zamora" in hits[0]["match"]
+                assert [c["id"] for c in (await h.get("/chat/list", params={**P, "q": "MISC"})).json()] == [other]
+                assert (await h.get("/chat/list", params={**P, "q": "100%_"})).json() == []
+                # source cards: the quote found on the cited page
+                refs = json.dumps([{"doc": doc, "page": "1", "quote": "Lonnie Zamora saw a craft"},
+                                   {"doc": doc, "page": "99"}, {"doc": 999999, "page": "1"}, "junk"])
+                cards = (await h.get("/chat/sources", params={**P, "refs": refs})).json()
+                assert len(cards) == 3 and cards[0]["title"] and cards[0]["idx"] == 0 and cards[0]["found"]
+                assert "Lonnie Zamora saw a craft" in cards[0]["excerpt"]
+                assert cards[1]["idx"] is None and cards[2]["title"] is None
+                assert (await h.get("/chat/sources", params={**P, "refs": "{"})).status_code == 400
+        finally:
+            w.stop()
+    finally:
+        await db.close()
+
+
+def test_trimmed_count():
+    from dixie.web_chat import HISTORY, trimmed_count
+    msg = lambda role: SimpleNamespace(role=role)
+    assert trimmed_count([msg("user")] * HISTORY) == 0
+    ms = [msg("user"), msg("tool"), msg("assistant")] + [msg("user")] * HISTORY
+    assert trimmed_count(ms) == 2

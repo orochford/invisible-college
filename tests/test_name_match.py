@@ -8,6 +8,10 @@ from tests.test_analysis import _setup
 def test_junk_and_words():
     assert nm.junk("the author") and nm.junk("Hynek, Jacques Vallée, and Claude Poher")
     assert not nm.junk("the 1945 Trinity crash") and not nm.junk("Trinity: The Best-Kept Secret")
+    assert nm.junk("Smith, Jones, Brown") and nm.junk("Hynek & Vallée")
+    for one in ("Newhouse family UFO sighting (Tremonton, Utah, 1952)", "Tremonton, Utah UFO sighting (1952)",
+                "Catalina Island UAP sighting (Avalon, 15 March 1955)", "Mariana film (Great Falls, Montana)"):
+        assert not nm.junk(one), one
     assert nm.words("the 1945 Trinity crash") == ["1945", "Trinity", "crash"]
 
 

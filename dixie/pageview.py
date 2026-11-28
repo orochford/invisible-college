@@ -192,10 +192,21 @@ async def png_for(repo, doc_id: int, idx: int, dpi: int) -> bytes:
 
 # ------------------------------------------------------------------ HTML
 STYLE = """
-:root { --paper: #eef1f2; --surface: #fbfcfc; --ink: #14202a; --ink-2: #4b5965; --ink-3: #6f7c86; --rule: #d5dcdf;
-  --accent: #1f5f8f; --mark: #ffe08a; --mark-2: #b8e0ff; --box: rgba(255, 196, 0, .38) }
-@media (prefers-color-scheme: dark) { :root { --paper: #10171d; --surface: #151e25; --ink: #e6ecef; --ink-2: #a9b6bf;
-  --ink-3: #82909a; --rule: #26323b; --accent: #6fb0e3; --mark: #6b5310; --mark-2: #1d4a6b; --box: rgba(255, 196, 0, .32) } }
+:root { --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887; --rule: #e2ddd2;
+  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --mark: #ffe08a; --mark-2: #cfe0ff;
+  --box: rgba(255, 196, 0, .38); --band: #1c2a3a; --band-ink: #f3efe6;
+  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2;
+  --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #12151c; --surface: #1a1f29;
+  --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44;
+  --accent-2: #f0a54a; --mark: #6b5310; --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14;
+  --band-ink: #ebe7df; --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0;
+  --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c } }
+:root[data-theme="dark"] { color-scheme: dark; --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2;
+  --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --mark: #6b5310;
+  --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14; --band-ink: #ebe7df; --hue-1: #f0a54a;
+  --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c }
+:root[data-theme="light"] { color-scheme: light }
 * { box-sizing: border-box }
 body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; margin: 0 }
 a { color: var(--accent) }
@@ -208,11 +219,18 @@ button:disabled { opacity: .45; cursor: default }
 
 DOC = """<title>__DOCTITLE__ · __TITLE__</title>
 <style>__STYLE__
-body { height: 100vh; display: grid; grid-template-rows: auto 1fr; overflow: hidden }
-header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: var(--surface);
+body { height: 100vh; display: grid; grid-template-rows: auto auto 1fr; overflow: hidden }
+.topbar { padding-block: 5px }
+header.doc { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: var(--surface);
   border-bottom: 1px solid var(--rule) }
 header .t { flex: 1; min-width: 220px } header .t b { display: block; font-size: 15px; line-height: 1.25 }
 header .t span { font-size: 12px; color: var(--ink-2) }
+header .back { font-size: 13px; text-decoration: none; white-space: nowrap; padding: 4px 9px; border: 1px solid var(--rule);
+  border-radius: 4px; color: var(--ink-2) } header .back:hover { border-color: var(--accent); color: var(--accent) }
+#dcoll { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 9px; margin-right: 6px; color: var(--hue-3);
+  background: color-mix(in srgb, var(--hue-3) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--hue-3) 35%, transparent) }
+#dcoll:empty { display: none }
+#of { color: var(--ink-3) }
 .nav { display: flex; gap: 6px; align-items: center } .nav input { width: 64px; text-align: center }
 #split { --side: 360px; --textmin: 260px; display: grid; min-height: 0; min-width: 0;
   /* the page column gives way first, so the text keeps --textmin and the panel stays whole */
@@ -227,9 +245,18 @@ body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
 #xref .card { margin-bottom: 10px } #xref .card ul { padding-left: 16px }
 .etype { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin: 8px 0 3px }
 .chips { display: flex; flex-wrap: wrap; gap: 5px }
-.chip { font-size: 13px; padding: 1px 8px; border: 1px solid var(--rule); border-radius: 11px; background: var(--paper);
-  color: var(--ink); cursor: pointer; line-height: 1.6 } .chip:hover { border-color: var(--accent) }
-.chip.sel { border-color: var(--accent); background: var(--mark-2) } .chip b { font-weight: 400; color: var(--ink-3); font-size: 11px }
+.chips { --hc: var(--ink-3) }
+.chip { font-size: 13px; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--hc) 40%, var(--rule));
+  border-radius: 11px; background: color-mix(in srgb, var(--hc) 9%, var(--surface)); color: var(--ink); cursor: pointer;
+  line-height: 1.6 } .chip:hover { border-color: var(--hc) }
+.chip.sel { border-color: var(--hc); background: var(--mark-2); box-shadow: 0 0 0 1px var(--hc) }
+.chip b { font-weight: 600; color: var(--hc); font-size: 11px }
+.etype { display: flex; align-items: center; gap: 6px } .etype::before { content: ""; width: 8px; height: 8px; border-radius: 2px;
+  background: var(--hc, var(--ink-3)) }
+.t-People { --hc: var(--hue-1) } .t-Organisations { --hc: var(--hue-3) } .t-Places { --hc: var(--hue-2) }
+.t-Events, .t-Programs { --hc: var(--ink-2) } .t-Objects { --hc: var(--hue-4) } .t-Claims { --hc: var(--bad) }
+.claim { display: block; border-radius: 4px; margin: 4px 0; padding: 3px 8px; line-height: 1.4;
+  border-left: 3px solid var(--hc) }
 #entdetail { margin-top: 8px } #entdetail:empty { display: none }
 @media (max-width: 1250px) { #split { --side: 300px; --textmin: 240px } }
 #side { border-left: 1px solid var(--rule); background: var(--surface); display: grid; grid-template-rows: auto 1fr;
@@ -237,10 +264,11 @@ body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
 #side .tabs { display: flex; border-bottom: 1px solid var(--rule) }
 #side .tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2);
   padding: 8px 6px; font: inherit; font-size: 13px; cursor: pointer }
-#side .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600 }
+#side .tabs button.on { color: var(--ink); border-bottom-color: var(--accent-2); font-weight: 600 }
 .pane { overflow: auto; padding: 10px 12px; min-height: 0 } .pane[hidden] { display: none }
-#xref h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
-#xref h3:first-child { margin-top: 0 }
+#xref h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2);
+  padding-top: 8px; border-top: 2px solid var(--rule) }
+#xref h3:first-child { margin-top: 0; padding-top: 0; border-top: 0 }
 #xref .it { padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13px }
 #xref .it:last-child { border-bottom: 0 } #xref .it a { text-decoration: none } #xref .it a:hover { text-decoration: underline }
 #xref .qt { color: var(--ink-2); font: 13px/1.45 Georgia, "Times New Roman", serif; margin-top: 2px }
@@ -250,21 +278,21 @@ body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
 #msgs { overflow: auto; display: grid; align-content: start; gap: 10px; min-height: 0 }
 .msg { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere } .msg p { margin: 0 0 8px } .msg ul { margin: 0 0 8px; padding-left: 18px }
 .msg.user { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; justify-self: end; max-width: 92% }
-.msg.tool, .msg.meta { font-size: 12px; color: var(--ink-3) } .msg.err { color: #b03a2e; font-size: 13px }
+.msg.tool, .msg.meta { font-size: 12px; color: var(--ink-3) } .msg.err { color: var(--bad); font-size: 13px }
+.msg.user { border-left: 3px solid var(--accent-2) }
 .msg a.cite { font-size: 12px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 8px; text-decoration: none; white-space: nowrap }
 .quick { display: flex; gap: 6px; flex-wrap: wrap } .quick button { font-size: 12px; padding: 2px 8px }
 .quick select { font: inherit; font-size: 12px } .savenote { font-size: 11px; padding: 1px 7px; margin-top: 2px }
 #askf { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end }
 #askt { width: 100%; resize: vertical; min-height: 54px; font: inherit; font-size: 14px; padding: 6px 8px;
   border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--ink) }
-#left { overflow: auto; background: #6b7378; position: relative; padding: 14px }
-@media (prefers-color-scheme: dark) { #left { background: #0a0f13 } }
+#left { overflow: auto; background: color-mix(in srgb, var(--band) 88%, var(--paper)); position: relative; padding: 14px }
 #drag { background: var(--rule); cursor: col-resize } #drag:hover { background: var(--accent) }
 #right { overflow: auto; padding: 14px 18px; display: grid; align-content: start; gap: 12px }
 .imgwrap { position: relative; margin: 0 auto; width: fit-content; box-shadow: 0 2px 14px rgba(0,0,0,.35) }
 .imgwrap img { display: block; max-width: none; background: #fff }
 .box { position: absolute; background: var(--box); mix-blend-mode: multiply; pointer-events: none; border-radius: 2px }
-.none { color: #e7ecef; padding: 30px; text-align: center } .none p { color: #c8d0d5 }
+.none { color: var(--band-ink); padding: 30px; text-align: center } .none p { color: var(--band-ink); opacity: .8 }
 video { display: block; max-width: 100%; margin: 0 auto; background: #000 }
 .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px }
 .frames img { width: 100%; display: block; cursor: zoom-in; border: 1px solid #0006 }
@@ -275,16 +303,18 @@ video { display: block; max-width: 100%; margin: 0 auto; background: #000 }
 mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { background: var(--mark-2) }
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; font-size: 13px }
 .rb { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--rule); color: var(--ink-2) }
-.rb.ok { border-color: #2e8b57; color: #2e8b57 } .rb.fixed { border-color: #1f5f8f; color: var(--accent) }
-.rb.dropped { border-color: #b03a2e; color: #b03a2e } .sg-dropped { color: var(--ink-3); text-decoration: line-through }
+.rb.ok { border-color: var(--ok); color: var(--ok) } .rb.fixed { border-color: var(--accent); color: var(--accent) }
+.rb.dropped { border-color: var(--bad); color: var(--bad) } .rb.open { border-color: var(--accent-2); color: var(--accent-2) } .sg-dropped { color: var(--ink-3); text-decoration: line-through }
 .sg-dropped .rb, .sg-dropped a { text-decoration: none; display: inline-block }
 .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
+#extra .card { border-left: 3px solid var(--hue-1) } #extra .card.marks { border-left-color: var(--hue-4) }
+#extra .card.hits { border-left-color: var(--accent) }
 .card ul { margin: 0; padding-left: 18px } .card li { margin: 3px 0 }
 #hits { max-height: 220px; overflow: auto } #hits a { cursor: pointer }
 #ents ul { max-height: 260px; overflow: auto; columns: 2 220px } #ents li { break-inside: avoid } .k { color: var(--ink-3); font-size: 12px }
 .keys { font-size: 12px; color: var(--ink-3) }
 .src .tools { margin-left: auto; display: flex; gap: 6px } .src .tools button { font-size: 12px; padding: 2px 8px }
-#editmsg { font-size: 13px; color: var(--ink-2); min-height: 0 } #editmsg.err { color: #b03a2e }
+#editmsg { font-size: 13px; color: var(--ink-2); min-height: 0 } #editmsg.err { color: var(--bad) }
 #editor { display: grid; gap: 8px }
 #edtext { width: 100%; min-height: 55vh; font: 15px/1.6 Georgia, "Times New Roman", serif; padding: 12px 14px;
   border: 1px solid var(--accent); border-radius: 4px; background: var(--surface); color: var(--ink); resize: vertical }
@@ -294,11 +324,13 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
 @media (max-width: 800px) { body { height: auto; overflow: auto } #split, body.noside #split { grid-template-columns: 1fr }
   body.notext #split, body.notext.noside #split { grid-template-columns: 1fr }
   #drag { display: none } #left { max-height: 70vh } #side { border-left: 0; border-top: 1px solid var(--rule) }
-  .pane { max-height: 80vh } }
+  .pane { max-height: 80vh } header.doc { gap: 6px 8px } header .t span { display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden } #find { width: 140px !important } }
 </style>
-<header>
-  <a href="/library?t=__T__" title="Library">☰</a>
-  <div class="t"><b id="dtitle"></b><span id="dmeta"></span></div>
+__TOPBAR__
+<header class="doc">
+  <a class="back" href="/library?t=__T__" title="Back to the library">← Library</a>
+  <div class="t"><b id="dtitle"></b><span id="dcoll"></span><span id="dmeta"></span></div>
   <div class="nav">
     <button id="prev" title="previous page (←)">←</button>
     <input id="goto" aria-label="page"><span id="of" class="mono"></span>
@@ -319,7 +351,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px } mark.q { ba
     <div class="src" id="src"></div>
     <div id="editmsg" role="status"></div>
     <pre id="text"></pre>
-    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · drag the divider to resize</div>
+    <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · Esc leaves a field · drag the divider to resize</div>
   </div>
   <aside id="side">
     <div class="tabs" role="tablist"><button data-tab="xref" class="on">This page</button><button data-tab="ask">Ask</button></div>
@@ -348,7 +380,8 @@ let pos = Math.max(0, DOC.pages.findIndex(p => p.idx === START));
 let zoom = +(localStorage.getItem("pv-zoom") || 0);  // 0 = fit width
 let find = HL.q || "", quote = HL.quote || "";
 $("#dtitle").textContent = DOC.title;
-$("#dmeta").textContent = [DOC.author, DOC.published, DOC.collection, DOC.kind, DOC.file,
+$("#dcoll").textContent = DOC.collection || "";
+$("#dmeta").textContent = [DOC.author, DOC.published, DOC.kind, DOC.file,
   `doc ${DOC.id}`].filter(Boolean).join(" · ");
 $("#find").value = find;
 if (DOC.view !== "pdf" && DOC.view !== "image") $("#zoombar").style.display = "none";
@@ -457,14 +490,14 @@ async function show(i, push = true) {
   const badge = r => r === "ok" ? '<span class="rb ok" title="checked by hand and kept">reviewed</span>'
     : r === "fixed" ? '<span class="rb fixed" title="corrected by hand">fixed</span>'
     : r === "dropped" ? '<span class="rb dropped" title="dropped in review: left out of the atlas, stats and exports">dropped</span>'
-    : '<span class="rb" title="not checked by hand yet">not reviewed</span>';
+    : '<span class="rb open" title="not checked by hand yet">not reviewed</span>';
   if (d.sightings.length) extra += `<div class="card"><h3>Sightings from this page</h3><ul>` + d.sightings.map(s =>
     `<li${s.review === "dropped" ? ' class="sg-dropped"' : ""}>${badge(s.review)} ` +
     (s.review === "dropped" ? `sighting ${s.id}` : `<a href="${q("/atlas", {s: s.id})}">sighting ${s.id}</a>`) +
     ` · ${esc(s.date || "undated")} · ${esc(s.place || "")}` +
     (s.quote ? ` · <a data-quote="${esc(s.quote)}" class="hlq" href="#">show quote</a>` : "") +
     ` · <a href="${q("/review", {s: s.id})}">${s.review ? "review again" : "review it"}</a></li>`).join("") + `</ul></div>`;
-  if (d.notes.length) extra += `<div class="card"><h3>Marks</h3><ul>` + d.notes.map(n =>
+  if (d.notes.length) extra += `<div class="card marks"><h3>Marks</h3><ul>` + d.notes.map(n =>
     `<li><b>${esc(n.kind)}</b> “${esc(n.quote.slice(0, 160))}”${n.note ? " · " + esc(n.note) : ""}</li>`).join("") + `</ul></div>`;
   $("#extra").innerHTML = extra + ($("#extra").dataset.hits || "");
   document.querySelectorAll(".hlq").forEach(a => a.onclick = ev => { ev.preventDefault(); quote = a.dataset.quote; show(pos, false); });
@@ -525,7 +558,7 @@ async function search(text) {
   if (find) {
     const r = await fetch(q(`/doc/${DOC.id}/find`, {q: find})); const hits = await r.json();
     const posOf = idx => DOC.pages.findIndex(p => p.idx === idx);
-    $("#extra").dataset.hits = `<div class="card"><h3>${hits.length} page(s) with “${esc(find)}”</h3><div id="hits"><ul>` +
+    $("#extra").dataset.hits = `<div class="card hits"><h3>${hits.length} page(s) with “${esc(find)}”</h3><div id="hits"><ul>` +
       hits.map(h => `<li><a data-pos="${posOf(h.idx)}">p. ${esc(h.label)}</a> <span class="mono">${esc(h.snippet)}</span></li>`).join("") + `</ul></div></div>`;
     if (hits.length && !hits.some(h => h.idx === DOC.pages[pos].idx)) return show(posOf(hits[0].idx));
   }
@@ -541,7 +574,7 @@ $("#fit").onclick = () => setZoom(0);
 $("#zoomimg").onclick = () => $("#zoomimg").style.display = "none";
 addEventListener("resize", size);
 addEventListener("keydown", e => {
-  if (e.target.matches("input, textarea")) { if (e.key === "Escape" && e.target.matches("input")) e.target.blur(); return; }
+  if (e.target.matches("input, textarea, select")) { if (e.key === "Escape") e.target.blur(); return; }
   if (e.key === "ArrowRight" || e.key === "PageDown") show(pos + 1);
   else if (e.key === "ArrowLeft" || e.key === "PageUp") show(pos - 1);
   else if (e.key === "+" || e.key === "=") $("#zin").click(); else if (e.key === "-") $("#zout").click();
@@ -605,11 +638,11 @@ async function xref(page) {
     for (const e of ents) { const t = (TYPES.find(([k]) => k === (e.type || "").toLowerCase()) || [0, "Other"])[1]; (groups[t] = groups[t] || []).push(e); }
     const order = ["People", "Organisations", "Places", "Dates", "Events", "Objects", "Programs", "Concepts", "Documents", "Other"];
     const claims = groups.Claims || [];
-    h += order.filter(t => groups[t]).map(t => `<div class="etype">${t}</div><div class="chips">` + groups[t].map(e =>
+    h += order.filter(t => groups[t]).map(t => `<div class="etype t-${t}">${t}</div><div class="chips t-${t}">` + groups[t].map(e =>
       `<span class="chip" data-id="${e.id}" title="${esc(e.quote || e.name)}">${esc(e.name)}` +
       (e.documents ? ` <b>+${e.documents}</b>` : "") + `</span>`).join("") + `</div>`).join("") +
-      (claims.length ? `<div class="etype">Claims</div>` + claims.map(e => `<div class="it"><span class="chip" data-id="${e.id}" ` +
-        `style="border-radius:4px;display:inline">${esc(e.name)}${e.documents ? ` <b>+${e.documents}</b>` : ""}</span></div>`).join("") : "") +
+      (claims.length ? `<div class="etype t-Claims">Claims</div><div class="t-Claims">` + claims.map(e => `<span class="chip claim" data-id="${e.id}">` +
+        `${esc(e.name)}${e.documents ? ` <b>+${e.documents}</b>` : ""}</span>`).join("") + `</div>` : "") +
       `<div class="k" style="margin-top:4px">+N: other documents naming it. Click a name to mark it on the page.</div><div id="entdetail"></div>`;
   } else h += `<p class="empty">No graph entities cited on this page${DOC.kind === "book" ? " (books are graphed from your highlights and notes)" : ""}.</p>`;
   if (d.families && d.families.length) {
@@ -756,6 +789,8 @@ def _h(s) -> str:
 
 def doc_html(info: dict, start: int, highlight: dict, token: str, title: str) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False).replace("</", "<\\/")
+    from .web_nav import TOPBAR_CSS, topbar
     return (DOC.replace("__STYLE__", STYLE).replace("__TITLE__", _h(title)).replace("__DOCTITLE__", _h(info["title"]))
+            .replace("__TOPBAR__", TOPBAR_CSS + topbar(token, "Reader", active="library", site=title))
             .replace("__T__", _h(token)).replace("__TOKEN__", js(token)).replace("__DOCJSON__", js(info))
             .replace("__START__", str(int(start))).replace("__HL__", js(highlight)))

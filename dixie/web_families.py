@@ -11,8 +11,7 @@ from __future__ import annotations
 import html
 from urllib.parse import urlencode
 
-PAGE = ("families", "Report families", "Reports grouped by what they describe, with the reports that resemble "
-        "explained ones and the ones that fit no group")
+PAGE = ("families", "Report families", "Reports grouped by what they describe, and the reports that fit no group.")
 
 SOURCES = ["Project Blue Book", "GEIPAN", "Documents and books", "NUFORC (self-reported)"]
 SOURCE_COLOR = {"Project Blue Book": "#2a78d6", "GEIPAN": "#6250d6", "Documents and books": "#e87ba4",
@@ -27,11 +26,40 @@ def _h(v) -> str:
     return html.escape("" if v is None else str(v))
 
 
+KINDS_JS = """<script>
+(function () {
+  function set(tb, open) { tb.classList.toggle("shut", !open);
+    var b = tb.querySelector(".tog"); if (b) b.setAttribute("aria-expanded", open ? "true" : "false") }
+  function fromHash() { var tb = location.hash && document.getElementById(location.hash.slice(1));
+    if (tb && tb.classList.contains("kgrp")) { set(tb, true); tb.scrollIntoView() } }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".tog");
+    if (b) { var tb = b.closest(".kgrp"); set(tb, tb.classList.contains("shut")); return }
+    if (e.target.id === "k-open" || e.target.id === "k-shut")
+      document.querySelectorAll(".kgrp").forEach(function (tb) { set(tb, e.target.id === "k-open") });
+  });
+  window.addEventListener("hashchange", fromHash); fromHash();
+})();
+</script>"""
+
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px }
-h1 { margin: 0; font-size: 24px } h2 { margin: 6px 0 0; font-size: 17px }
+main { max-width: 1180px; margin: 0 auto; padding: 18px 16px 48px; display: grid; gap: 16px; min-width: 0 }
+h1 { margin: 0; font-size: 24px } h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--hue, var(--ink-2)) }
+.h1 { --hue: var(--hue-1) } .h2 { --hue: var(--hue-2) } .h3 { --hue: var(--hue-3) } .h4 { --hue: var(--hue-4) }
+.crumb { font-size: 13px } .wrap { overflow-x: auto }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px }
+.strip > * { display: block; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule);
+  border-left: 4px solid var(--hue); border-radius: 6px; color: var(--ink-2); text-decoration: none; font-size: 13px }
+.strip a:hover { border-color: var(--hue) }
+.strip b { display: block; font-size: 24px; line-height: 1.15; color: var(--hue); font-variant-numeric: tabular-nums }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none }
+.kinds a { display: inline-flex; gap: 6px; align-items: baseline; padding: 2px 10px; border-radius: 12px; font-size: 13px;
+  text-decoration: none; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--hue) }
+.kinds a { flex-wrap: wrap } .kinds a:hover { border-color: var(--hue) } .kinds a span { color: var(--ink-3); font-size: 12px }
+.panel.top { border-top: 3px solid var(--hue) }
 .k { font-size: 12.5px; color: var(--ink-3) } .lead { margin: 0; color: var(--ink-2); max-width: 75ch }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; min-width: 0 }
 table { border-collapse: collapse; width: 100% }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2) }
@@ -48,13 +76,28 @@ svg.map text { font: 10.5px "Helvetica Neue", Arial, sans-serif; fill: var(--ink
 details summary { cursor: pointer; font-weight: 600 }
 nav.pager { display: flex; gap: 12px }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-tr.kind td { background: var(--paper); font-weight: 600; border-top: 2px solid var(--rule) }
-tr.kind td .k { font-weight: 400 }
+tr.kind td { background: var(--paper); font-weight: 600; border-top: 2px solid var(--rule); border-left: 4px solid var(--hue);
+  padding-top: 10px } tr.kind td .nm { color: var(--hue); font-size: 15px } tr.kind td .k { font-weight: 400 }
+.kgrp.shut tr:not(.kind) { display: none }
+tr.kind .tog { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline }
+tr.kind .tog::before { content: "▸"; color: var(--hue); font-size: 13px; transition: transform .15s; display: inline-block }
+tr.kind .tog[aria-expanded="true"]::before { transform: rotate(90deg) }
+tr.kind .tog:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px }
+tbody.kgrp { scroll-margin-top: 8px } .kbtns { margin: 0 0 8px } .kbtns button { font-size: 13px }
+tr.kind td .ds { display: block; font-weight: 400; font-size: 13px; color: var(--ink-2) } tr[id] { scroll-margin-top: 8px }
+@media (max-width: 760px) {
+  table.fams, table.fams tbody { display: block } table.fams tr.hd { display: none }
+  table.fams tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 8px 4px; border-bottom: 1px solid var(--rule) }
+  table.fams td { border: 0; padding: 0 } table.fams td:first-child { grid-column: 1 / -1 }
+  table.fams tr.kind td { padding: 8px 10px } table.fams td.n { text-align: left }
+  table.fams td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--ink-3) } .bar { width: 100%; max-width: 180px } }
 .stab { font-size: 11px; border-radius: 9px; padding: 0 6px; border: 1px solid var(--rule); white-space: nowrap }
-.stab.hi { color: #2e8b57; border-color: #2e8b57 } .stab.lo { color: #b03a2e; border-color: #b03a2e }
+.stab.hi { color: var(--ok); border-color: var(--ok) } .stab.lo { color: var(--bad); border-color: var(--bad) }
+.flag.cause { color: var(--warn); border-color: var(--warn) }
 svg.tl { width: 100%; height: auto; display: block } svg.tl rect { fill: var(--accent) } svg.tl rect.base { fill: var(--rule) }
 svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3) }
-.sig { margin: 4px 0 } .sig b { font-weight: 600 } .sig.notable { color: #8a5a00 }
+.sig { margin: 4px 0 } .sig b { font-weight: 600 } .sig.notable { color: var(--warn) }
 .nb { margin: 4px 0 0 0; padding-left: 16px; font-size: 12.5px } .nb li { margin: 2px 0 }
 """
 
@@ -68,6 +111,10 @@ def _bar(counts: dict, order: list[str], colors: dict, label: str) -> str:
                    for k in order if counts.get(k, 0))
     text = ", ".join(f"{k} {100 * counts.get(k, 0) / total:.0f}%" for k in order if counts.get(k, 0))
     return f'<div class="bar" role="img" aria-label="{_h(label)}: {_h(text)}">{segs}</div>'
+
+
+def _n(n: int, word: str) -> str:
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 def _legend(order: list[str], colors: dict) -> str:
@@ -149,11 +196,12 @@ class Pages:
 
     def shell(self, title: str, body: str) -> str:
         from .pageview import STYLE
-        nav = (f'<div class="k"><a href="{self.q("/")}">← {_h(self.env.title)}</a> · '
-               f'<a href="{self.q("/families")}">Report families</a> · <a href="{self.q("/trends")}">Trends</a> · '
-               f'<a href="{self.q("/atlas")}">Atlas</a></div>')
+        from .web_nav import TOPBAR_CSS, topbar
+        crumb = ("" if title == "Report families" else
+                 f'<div class="crumb"><a href="{self.q("/families")}">← all report families</a></div>')
         return self.env.skeleton(f"<title>{_h(title)} · {_h(self.env.title)}</title><style>{STYLE}{CSS}</style>"
-                                 f"<main>{nav}{body}</main>")
+                                 f"{TOPBAR_CSS}{topbar(self.t, 'Report families', site=self.env.title)}"
+                                 f"<main>{crumb}{body}</main>")
 
     nbs: dict = {}
 
@@ -193,7 +241,7 @@ class Pages:
     def table(self, rows: list[dict], show_family: bool = False) -> str:
         head = ("<tr><th>Date</th><th>Place · source</th>" + ("<th>Family</th>" if show_family else "")
                 + "<th>Summary</th><th>Flags</th><th title='1 = nearest the family's centre'>Typical</th></tr>")
-        return f"<table>{head}{''.join(self.report_rows(rows, show_family))}</table>"
+        return f"<div class='wrap'><table>{head}{''.join(self.report_rows(rows, show_family))}</table></div>"
 
 
 def _map(p: Pages, fams: list[dict]) -> str:
@@ -212,7 +260,7 @@ def _map(p: Pages, fams: list[dict]) -> str:
         adj = f["stats"].get("adjudicated", 0)
         col = VERDICT_COLOR["explained"] if adj >= 30 and share >= .6 else (
             VERDICT_COLOR["unexplained"] if adj >= 30 and share < .2 else "#2a78d6")
-        tip = (f"{f['name']}: {f['size']:,} reports; {adj:,} adjudicated, {100 * share:.0f}% of them explained")
+        tip = (f"{f['name']}: {f['size']:,} reports; {adj:,} with a verdict, {100 * share:.0f}% of those explained")
         dots.append(f'<a href="{p.q(f"/families/{f["id"]}")}" aria-label="{_h(tip)}"><title>{_h(tip)}</title>'
                     f'<circle cx="{sx(f["x"]):.1f}" cy="{sy(f["y"]):.1f}" r="{r:.1f}" fill="{col}" fill-opacity=".55" '
                     f'stroke="var(--surface)" stroke-width="1.5"/></a>')
@@ -231,57 +279,91 @@ def index_html(p: Pages, run: dict | None, fams: list[dict]) -> str:
     sil = notes.get("silhouettes") or {}
     n_out = sum(f["stats"].get("n_outliers", 0) for f in fams)
     n_res = sum(f["stats"].get("n_resembles", 0) for f in fams)
-    rows = []
+    rows, chips = [], []
     groups = run.get("groups") or {}
     order = sorted({f.get("group_idx") for f in fams}, key=lambda g: -(groups.get(g) or {}).get("size", 0))
+    n_kinds = len(groups) if len(groups) > 1 else 0
+    seen: dict = {}
+    kname = {}                         # display names: capitalised, and told apart when the model gave two the same name
     for g in order:
+        nm = ((groups.get(g) or {}).get("name") or f"kind {g + 1}").strip()
+        nm = nm[:1].upper() + nm[1:]
+        seen[nm.lower()] = seen.get(nm.lower(), 0) + 1
+        kname[g] = nm + (f" ({seen[nm.lower()]})" if seen[nm.lower()] > 1 else "")
+    for i, g in enumerate(order):
         members = [f for f in fams if f.get("group_idx") == g]
         gi = groups.get(g)
-        if gi and len(groups) > 1:
-            rows.append(f'<tr class="kind"><td colspan="6">{_h(gi["name"])} <span class="k">· {len(members)} '
-                        f'famil{"y" if len(members) == 1 else "ies"} · {gi["size"]:,} reports'
-                        f'{" · " + _h(gi["description"]) if gi.get("description") else ""}</span></td></tr>')
+        hue = f"h{i % 4 + 1}"
+        if gi and n_kinds:
+            nf = f'{len(members)} famil{"y" if len(members) == 1 else "ies"}'
+            chips.append(f'<li><a class="{hue}" href="#kind-{g}">{_h(kname[g])} <span>{nf} · {gi["size"]:,} reports'
+                         f'</span></a></li>')
+            rows.append(f'<tbody class="kgrp shut" id="kind-{g}"><tr class="kind {hue}"><td colspan="6">'
+                        f'<button type="button" class="tog" aria-expanded="false" aria-controls="kind-{g}">'
+                        f'<span class="nm">{_h(kname[g])}</span>'
+                        f' <span class="k">· {nf} · {gi["size"]:,} reports</span></button>'
+                        f'{"<span class=ds>" + _h(gi["description"]) + "</span>" if gi.get("description") else ""}</td></tr>')
         for f in members:
             st = f["stats"]
             verdicts = {**{k: v for k, v in st.get("verdicts", {}).items()}}
-            terms = [t for t in f["top_terms"]][:10]
+            terms = [t for t in f["top_terms"]][:8]
             notable = [x for x in st.get("signatures") or [] if x.get("notable")]
             rows.append(
                 f'<tr><td><a href="{p.q(f"/families/{f["id"]}")}"><b>{_h(f["name"])}</b></a> {_stab(f.get("stability"))}'
-                + (f' <span class="flag" title="{_h("; ".join(x["label"] for x in notable))}">dates point to a known cause</span>'
+                + (f' <span class="flag cause" title="{_h("; ".join(x["label"] for x in notable))}">dates point to a known cause</span>'
                    if notable else "")
                 + f'<div class="terms">{" · ".join(f"<code>{_h(_readable(t))}</code>" for t in terms)}</div></td>'
-                f'<td class="n">{f.get("now_size") or f["size"]:,}</td>'
-                f'<td>{_bar(st.get("sources", {}), SOURCES, SOURCE_COLOR, "sources")}</td>'
-                f'<td>{_bar(verdicts, VERDICTS, VERDICT_COLOR, "verdicts")}<div class="k">{st.get("adjudicated", 0):,} '
-                f'adjudicated{" · mostly explained" if st.get("mostly_explained") else ""}</div></td>'
-                f'<td class="n">{st.get("n_outliers", 0):,}</td><td class="n">{st.get("n_resembles", 0):,}</td></tr>')
+                f'<td class="n" data-l="Reports">{f.get("now_size") or f["size"]:,}</td>'
+                f'<td data-l="Sources">{_bar(st.get("sources", {}), SOURCES, SOURCE_COLOR, "sources")}</td>'
+                f'<td data-l="Verdicts">{_bar(verdicts, VERDICTS, VERDICT_COLOR, "verdicts")}<div class="k">{st.get("adjudicated", 0):,} '
+                f'with a verdict{" · mostly explained" if st.get("mostly_explained") else ""}</div></td>'
+                f'<td class="n" data-l="Fit no family">{st.get("n_outliers", 0):,}</td>'
+                f'<td class="n" data-l="Resemble explained">{st.get("n_resembles", 0):,}</td></tr>')
+        if gi and n_kinds:
+            rows.append("</tbody>")
+    nfam = f'{len(fams)} report famil{"y" if len(fams) == 1 else "ies"}'
+    heading = (f"{nfam}, grouped under {n_kinds} broad kinds of report" if n_kinds else nfam)
+    kinds_html = (f'<p class="k" style="margin:4px 0 0">Similar families are gathered into broad kinds of report (named '
+                  f'by the model from their families\' names). Jump to a kind:</p><ul class="kinds">{"".join(chips)}</ul>'
+                  if chips else "")
     body = f"""
 <h1>Report families</h1>
 <p class="lead">Reports grouped by what they describe: the words of each summary, plus its shape, part of day,
 duration, number of objects and sensors. Outcomes and explanations are left out of the grouping on purpose, so a
-family says what was seen, not how it was judged. {run['n_clustered']:,} of {run['n_rows']:,} reports describe
-enough to place ({run['n_rows'] - run['n_clustered']:,} don't, including every Project Blue Book row: its index
-holds only case number, place and verdict). Built {run['created_at']:%d %b %Y %H:%M}.</p>
-<div class="panel"><h2>Two lists to review</h2>
+family says what was seen, not how it was judged. Built {run['created_at']:%d %b %Y %H:%M}.</p>
+<div class="strip">
+<a class="h3" href="#families"><b>{len(fams):,}</b>report families</a>
+{f'<a class="h2" href="#families"><b>{n_kinds}</b>broad kinds of report</a>' if n_kinds else ''}
+<span class="h1"><b>{run['n_clustered']:,}</b>reports placed, of {run['n_rows']:,}</span>
+<a class="h4" href="{p.q('/families/list/resembles')}"><b>{n_res:,}</b>unexplained, resemble explained ones</a>
+<a class="h4" href="{p.q('/families/list/outliers')}"><b>{n_out:,}</b>fit no family well</a>
+</div>
+<p class="k" style="margin:0">{run['n_rows'] - run['n_clustered']:,} reports describe too little to place, including every
+Project Blue Book row: its index holds only case number, place and verdict.</p>
+<div class="panel top h4"><h2>Two lists to review</h2>
 <p class="k" style="margin:4px 0 8px">Both are prompts for a closer look, never verdicts.</p>
 <p style="margin:0"><a href="{p.q('/families/list/resembles')}"><b>{n_res:,} unexplained reports resemble explained
 ones</b></a>: they sit nearer the centre of a family than half its members, in a family where at least 60% of 30+
-adjudicated reports were explained. · <a href="{p.q('/atlas', fam='', fl='resembles')}">on the atlas</a></p>
+reports with a verdict were explained. · <a href="{p.q('/atlas', fam='', fl='resembles')}">on the atlas</a></p>
 <p style="margin:6px 0 0"><a href="{p.q('/families/list/outliers')}"><b>{n_out:,} reports fit no family well</b></a>:
 further from their family's centre than its median distance plus three median deviations. These are the unusual
 descriptions. · <a href="{p.q('/atlas', fam='', fl='outliers')}">on the atlas</a></p></div>
-<div class="panel"><h2>Map of the families</h2>
+<div class="panel top h3"><h2>Map of the families</h2>
 <p class="k" style="margin:4px 0 6px">Families placed by how similar their centres are (first two principal axes);
-circle area is the number of reports. Green: mostly explained (60%+ of 30+ adjudicated); orange: under 20%
-explained; blue: neither or too few adjudicated. Select a circle to open the family.</p>{_map(p, fams)}</div>
-<div class="panel"><h2>{len(fams)} families in {len(groups) or len(fams)} kinds</h2>
-<p class="k" style="margin:4px 0 8px">{run.get("assigned_later", 0):,} reports added since the build were placed into these
-families without refitting (the counts include them). Stability: how much of each family comes back when the
-clustering is refitted with other random seeds.</p>
+circle area is the number of reports. <b style="color:{VERDICT_COLOR['explained']}">Green</b>: mostly explained (60%+ of
+30+ reports with a verdict); <b style="color:{VERDICT_COLOR['unexplained']}">orange</b>: under 20% explained;
+<b style="color:#2a78d6">blue</b>: neither, or too few verdicts. Select a circle to open the family.</p>{_map(p, fams)}</div>
+<div class="panel top h2" id="families"><h2>{_h(heading)}</h2>
+{kinds_html}
+<p class="k" style="margin:10px 0 8px">Each family is named by the model from its top terms and most typical reports.
+Reports added since the build are placed into these families without refitting ({run.get("assigned_later", 0):,}
+so far; the counts include them). Stability: how much of a family comes back when the clustering is refitted with other random
+seeds.</p>
 {_legend(SOURCES, SOURCE_COLOR)}{_legend(VERDICTS, VERDICT_COLOR)}
-<table><tr><th>Family (named by the model from its terms and most typical reports) · top terms</th><th>Reports</th>
-<th>Sources</th><th>Verdicts</th><th>Fit no family</th><th>Resemble explained</th></tr>{''.join(rows)}</table></div>
+{'<p class="kbtns"><button type="button" id="k-open">Open all kinds</button> <button type="button" id="k-shut">Close all</button></p>' if n_kinds else ''}
+<div class="wrap"><table class="fams"><thead><tr class="hd"><th>Family · top terms</th><th>Reports</th>
+<th>Sources</th><th>Verdicts</th><th>Fit no family</th><th>Resemble explained</th></tr></thead>{''.join(rows)}</table></div></div>
+{KINDS_JS}
 <details class="panel"><summary>Method</summary>
 <p>{_h(params.get('method'))}. k = {run['k']} {_h(params.get('k_chosen_by') or '')}
 {('(silhouette ' + ', '.join(f'k={k}: {v:.3f}' for k, v in sorted(sil.items(), key=lambda kv: int(kv[0]))) + ')') if sil else ''};
@@ -313,25 +395,25 @@ def family_html(p: Pages, f: dict, total: int, rows: list[dict], offset: int, si
     body = f"""
 <h1>{_h(f['name'])} {_stab(f.get('stability'))}</h1>
 <p class="lead">{_h(f['description'])}</p>
-{('<p class="k" style="margin:0">Kind: <b>' + _h(f.get('kind') or '') + '</b>' + (' · related families: ' + ' · '.join(
+{('<p class="k" style="margin:0">One of the families of the broad kind <b>' + _h(f.get('kind') or '') + '</b>' + (' · other families of this kind: ' + ' · '.join(
     f'<a href="{p.q(f"/families/{s_["id"]}")}">{_h(s_["name"])}</a>' for s_ in (siblings or [])) if siblings else '')
   + '</p>') if f.get('kind') else ''}
 <p class="k" style="margin:0">{f['size']:,} reports · named by {_h(f['named_by'])} ·
 <a href="{p.q('/atlas', fam=f['id'])}">all on the atlas</a> ·
 <a href="{p.q('/atlas', fam=f['id'], fl='outliers')}">its {st.get('n_outliers', 0):,} that fit no family</a> ·
 <a href="{p.q('/atlas', fam=f['id'], fl='resembles')}">its {st.get('n_resembles', 0):,} that resemble explained reports</a></p>
-<div class="panel"><table>
+<div class="panel wrap"><table>
 <tr><th>Top terms</th><td class="terms">{" · ".join(f"<code>{_h(_readable(t))}</code>" for t in f['top_terms'])}</td></tr>
 <tr><th>Sources</th><td>{_bar(st.get('sources', {}), SOURCES, SOURCE_COLOR, 'sources')}<div class="k">{kv(st.get('sources', {}))}</div></td></tr>
 <tr><th>Collections</th><td class="k">{kv(st.get('collections', {}))}</td></tr>
 <tr><th>Verdicts</th><td>{_bar(st.get('verdicts', {}), VERDICTS, VERDICT_COLOR, 'verdicts')}<div class="k">{kv(st.get('verdicts', {}))} ·
-{st.get('adjudicated', 0):,} adjudicated, {100 * st.get('explained_share', 0):.0f}% explained{' (mostly explained)' if st.get('mostly_explained') else ''}</div></td></tr>
+{st.get('adjudicated', 0):,} with a verdict, {100 * st.get('explained_share', 0):.0f}% of those explained{' (mostly explained)' if st.get('mostly_explained') else ''}</div></td></tr>
 <tr><th>Explanations given</th><td class="k">{kv(st.get('explanations', {}))}</td></tr>
 <tr><th>Decades</th><td class="k">{kv(st.get('decades', {}), 20)}</td></tr>
 <tr><th>Countries</th><td class="k">{kv(st.get('countries', {}))}</td></tr>
 </table></div>
-<div class="panel"><h2>When</h2>{timelines_html(st)}</div>
-<div class="panel"><h2>Reports, most typical first</h2>
+<div class="panel top h3"><h2>When</h2>{timelines_html(st)}</div>
+<div class="panel top h2"><h2>Reports, most typical first</h2>
 <p class="k">{offset + 1:,}–{min(total, offset + PAGE_SIZE):,} of {total:,}. "Typical" is 1 at the family's centre and 0 at
 its edge.</p>{p.table(rows)}<nav class="pager">{' '.join(nav)}</nav></div>"""
     return p.shell(f["name"], body)

@@ -20,8 +20,7 @@ import os
 import time
 from pathlib import Path
 
-PAGE = ("add", "Add documents", "Upload PDFs, EPUBs, images and text files from this computer into the library, "
-                                "into a collection of your choice; scans are OCR'd on import.")
+PAGE = ("add", "Add documents", "Upload PDFs, EPUBs, images and text into a collection; scans are OCR'd.")
 
 MAX_MB = int(os.environ.get("DIXIE_WEB_UPLOAD_MB", "200"))
 TEXT_TYPES = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".xml"}
@@ -159,7 +158,10 @@ def routes(env) -> list:
         repo, _ = await ctx()
         colls = [c.name for c in await repo.list_collections()]
         t = request.query_params["t"]
+        from .web_nav import TOPBAR_CSS, topbar
         html = (ADD.replace("__STYLE__", STYLE).replace("__TITLE__", _h(env.title)).replace("__T__", _h(t))
+                .replace("__TOPBAR__", TOPBAR_CSS + topbar(t, "Add documents", active="add", site=env.title))
+                .replace("__CHIPS__", "".join(f'<button type="button" class="cc">{_h(c)}</button>' for c in colls[:16]))
                 .replace("__MAX__", str(MAX_MB))
                 .replace("__COLLS__", "".join(f"<option>{_h(c)}</option>" for c in colls))
                 .replace("__CFG__", json.dumps({"token": t, "max": MAX_MB * 1024 * 1024}).replace("<", "\\u003c")))
@@ -261,41 +263,60 @@ def routes(env) -> list:
 
 ADD = """<title>Add documents · __TITLE__</title>
 <style>__STYLE__
-main { max-width: 900px; margin: 0 auto; padding: 24px 16px 60px; display: grid; gap: 14px }
-h1 { margin: 0; font-size: 22px; text-transform: uppercase; letter-spacing: .02em }
+main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; display: grid; gap: 14px }
 .k { font-size: 13px; color: var(--ink-2) }
-#drop { border: 2px dashed var(--rule); border-radius: 8px; padding: 42px 16px; text-align: center; background: var(--surface);
-  cursor: pointer }
-#drop:focus-visible, #drop.over { border-color: var(--accent); outline: none; color: var(--accent) }
+.intro { margin: 0; padding: 10px 14px; background: var(--surface); border: 1px solid var(--rule);
+  border-left: 4px solid var(--hue-2); border-radius: 6px }
+.opts { display: grid; gap: 12px; background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue-3);
+  border-radius: 6px; padding: 14px 16px }
+#drop { border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--rule)); border-radius: 10px; padding: 40px 16px;
+  text-align: center; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); cursor: pointer; display: grid;
+  gap: 4px; justify-items: center; transition: background .12s, border-color .12s }
+#drop .ico { font-size: 30px; line-height: 1; color: var(--accent) }
+#drop b { font-size: 17px }
+#drop:hover { border-color: var(--accent) }
+#drop:focus-visible, #drop.over { border-color: var(--accent); border-style: solid; outline: none;
+  background: var(--accent-soft); color: var(--accent) }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 640px) { .row { grid-template-columns: 1fr } }
 label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2) }
 label.check { display: flex; gap: 8px; align-items: flex-start }
-table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule) }
+.ccs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: -4px } .ccs:empty { display: none }
+.ccs .cc { font-size: 12px; padding: 1px 9px; border-radius: 11px; background: var(--paper); color: var(--ink-2) }
+.ccs .cc:hover, .ccs .cc.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft) }
+table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule);
+  border-top: 3px solid var(--hue-1) }
+table:has(tbody:empty) { display: none }
 th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; font-size: 14px }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2) }
-progress { width: 120px } .st { white-space: nowrap }
-.st.done { color: #2e8b57 } .st.failed { color: #b03a2e } .st.duplicate { color: var(--ink-2) }
-@media (prefers-color-scheme: dark) { .st.done { color: #6fcf97 } .st.failed { color: #ff8a80 } }
+progress { width: 120px; accent-color: var(--accent) } .st { white-space: nowrap; font-weight: 600 }
+.st.done { color: var(--ok) } .st.failed { color: var(--bad) } .st.duplicate { color: var(--ink-3) }
+.st.queued, .st.importing, .st.processing, .st[class*="waiting"] { color: var(--accent-2) }
+#summary:empty { display: none }
 </style>
+__TOPBAR__
 <main>
-  <div><a href="/?t=__T__">← __TITLE__</a> · <a href="/library?t=__T__">Library</a> · <a href="/news?t=__T__">News feeds</a></div>
-  <h1>Add documents</h1>
-  <p class="k" style="margin:0">PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON and HTML,
+  <p class="k intro">PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON and HTML,
     up to __MAX__ MB each. Files already in the library are recognised by their content and not imported twice.
     Imports run one at a time on the server; you can leave this page and they carry on.</p>
+  <div class="opts">
   <div class="row">
     <label>Collection (pick one or type a new name)
       <input id="coll" list="colls" placeholder="e.g. UAP books" autocomplete="off"><datalist id="colls">__COLLS__</datalist></label>
     <label>Tags (optional, separated by spaces)<input id="tags" placeholder="hearings 2023" autocomplete="off"></label>
   </div>
+  <div class="ccs" aria-label="Existing collections">__CHIPS__</div>
   <label class="check"><input type="checkbox" id="proc"> <span>Process after import: graph, sightings, places, sky checks
     and incidents for the collection (the same as <code>process -c</code>). Uses the model and can take a long time;
     needs a collection.</span></label>
+  </div>
   <div id="drop" role="button" tabindex="0" aria-describedby="drophelp">
-    <b>Drop files here</b> or press Enter / click to choose<div id="drophelp" class="k">several files at once are fine</div></div>
+    <span class="ico" aria-hidden="true">⇪</span>
+    <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine</div></div>
   <input id="pick" type="file" multiple hidden>
   <div class="k" id="summary" aria-live="polite"></div>
   <table><thead><tr><th>file</th><th>status</th><th>details</th></tr></thead><tbody id="rows"></tbody></table>
+  <p class="k" style="margin:0">When they're in: <a href="/library?t=__T__&amp;sort=added">the library, newest first</a> ·
+    <a href="/news?t=__T__">news feeds</a> bring in web articles on a schedule.</p>
 </main>
 <script>
 (() => {
@@ -363,5 +384,13 @@ pick.onchange = () => { sendAll(pick.files); pick.value = ""; };
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => sendAll(e.dataTransfer.files));
+document.querySelectorAll(".ccs .cc").forEach(b => b.onclick = () => { $("coll").value = b.textContent; syncChips(); });
+function syncChips() { const v = $("coll").value.trim(); document.querySelectorAll(".ccs .cc").forEach(b => b.classList.toggle("on", b.textContent === v)); }
+$("coll").addEventListener("input", syncChips);
+// imports started earlier (this page reloaded, or left and come back): show them and keep following
+fetch(`/add/status?${new URLSearchParams({t: T})}`).then(r => r.ok ? r.json() : {jobs: []}).then(d => {
+  for (const j of d.jobs) { const key = "j" + j.id; draw(key, j.name, j.status, detail(j)); rows.get(key).job = j.id; }
+  if (d.jobs.some(j => !["done", "duplicate", "failed"].includes(j.status))) poll();
+}).catch(() => {});
 })();
 </script>"""

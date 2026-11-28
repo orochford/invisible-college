@@ -31,40 +31,14 @@ def is_shared(words: int, score: float, min_run: int = MIN_RUN) -> bool:
     was a real copy or a quotation of a common text; runs of 6-8 words were often stock phrases."""
     return words >= min_run or (words >= min(SHORT_RUN, min_run) and score >= MIN_OVERLAP)
 WINDOW = 1500         # characters of page text on each side of a report's quote
-TABLES = """
-CREATE TABLE IF NOT EXISTS retell_edges (
-  id SERIAL PRIMARY KEY,
-  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-  from_doc INTEGER NOT NULL,
-  to_doc INTEGER NOT NULL,
-  kind TEXT NOT NULL,                -- 'shared wording' | 'cites'
-  directed BOOLEAN NOT NULL,         -- false: same date or unknown dates, direction not known
-  words INTEGER,                     -- length of the longest shared run, in words
-  score REAL,                        -- share of the shorter passage's 5-word shingles found in the other
-  passage_from TEXT, passage_to TEXT,
-  from_page INTEGER, to_page INTEGER,
-  how TEXT NOT NULL DEFAULT '',
-  built_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE INDEX IF NOT EXISTS retell_edges_event ON retell_edges(event_id);
-CREATE TABLE IF NOT EXISTS incident_independence (
-  event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
-  n_documents INTEGER NOT NULL,
-  n_independent INTEGER NOT NULL,
-  echo REAL NOT NULL,
-  earliest_doc INTEGER, earliest_year INTEGER,
-  groups JSONB NOT NULL DEFAULT '[]',
-  built_at TIMESTAMPTZ NOT NULL DEFAULT now());
-"""
 
 OCR_FIX = [(r"(\w)-\s*\n\s*(\w)", r"\1\2"), (r"\bl(?=\d)", "1"), (r"(?<=\d)O\b", "0"), (r"[|]", "l")]
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        if await c.fetchval("SELECT to_regclass('incident_independence') IS NOT NULL AND "
-                            "to_regclass('retell_edges') IS NOT NULL"):
-            return
-        await c.execute(TABLES)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 def norm_words(text: str) -> list[str]:

@@ -36,24 +36,6 @@ BASE_YEARS = 3
 GAP_DAYS = 30
 PRECISE = ("place", "coordinates", "grid")
 
-TABLES = """
-CREATE TABLE IF NOT EXISTS flap_runs (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), params JSONB NOT NULL DEFAULT '{}',
-    n_points INTEGER NOT NULL, n_flaps INTEGER NOT NULL, seconds REAL, notes JSONB NOT NULL DEFAULT '{}');
-CREATE TABLE IF NOT EXISTS flaps (
-    id SERIAL PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES flap_runs(id) ON DELETE CASCADE,
-    name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', named_by TEXT NOT NULL DEFAULT '',
-    start_date TEXT NOT NULL, end_date TEXT NOT NULL, days INTEGER NOT NULL,
-    lat DOUBLE PRECISION, lon DOUBLE PRECISION, radius_km REAL, place TEXT NOT NULL DEFAULT '',
-    country TEXT, n_reports INTEGER NOT NULL, n_incidents INTEGER NOT NULL, n_documents INTEGER NOT NULL,
-    n_sources INTEGER NOT NULL, kind TEXT NOT NULL, expected REAL, ratio REAL, p REAL, source_wide REAL,
-    stats JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS flap_reports (
-    flap_id INTEGER NOT NULL REFERENCES flaps(id) ON DELETE CASCADE,
-    sighting_id INTEGER NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
-    typicality REAL NOT NULL DEFAULT 0, PRIMARY KEY (flap_id, sighting_id));
-CREATE INDEX IF NOT EXISTS flap_reports_sighting ON flap_reports(sighting_id);
-"""
 
 SQL = """
 SELECT s.id, s.date, s.lat, s.lon, s.location, s.region, s.country, s.shape, s.outcome, s.explanation,
@@ -68,8 +50,9 @@ US = {"usa", "us", "united states", "united states of america", "u.s.", "u.s.a."
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute(TABLES)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 async def load(repo) -> list[dict]:

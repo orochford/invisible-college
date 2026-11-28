@@ -37,23 +37,9 @@ Reply with JSON only: {{"1": {{"name": "...", "summary": "..."}}, "2": ...}}"""
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            CREATE TABLE IF NOT EXISTS graph_community_runs (
-                id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                method TEXT NOT NULL, params JSONB NOT NULL DEFAULT '{}'::jsonb, modularity REAL, stability REAL,
-                n_nodes INTEGER, n_edges INTEGER, excluded JSONB NOT NULL DEFAULT '[]'::jsonb, runtime_s REAL);
-            CREATE TABLE IF NOT EXISTS graph_communities (
-                run_id INTEGER NOT NULL REFERENCES graph_community_runs(id) ON DELETE CASCADE,
-                cid INTEGER NOT NULL, name TEXT, summary TEXT, size INTEGER NOT NULL,
-                top_members JSONB NOT NULL DEFAULT '[]'::jsonb, key_docs JSONB NOT NULL DEFAULT '[]'::jsonb,
-                links JSONB NOT NULL DEFAULT '[]'::jsonb, stability REAL, PRIMARY KEY (run_id, cid));
-            CREATE TABLE IF NOT EXISTS entity_community (
-                run_id INTEGER NOT NULL REFERENCES graph_community_runs(id) ON DELETE CASCADE,
-                entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
-                cid INTEGER NOT NULL, role TEXT NOT NULL, strength REAL, participation REAL, betweenness REAL,
-                bridges JSONB NOT NULL DEFAULT '[]'::jsonb, PRIMARY KEY (run_id, entity_id));
-            CREATE INDEX IF NOT EXISTS entity_community_entity ON entity_community(entity_id);""")
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 HEAD = re.compile(r"^(the|a|an|this|that|these|those|unnamed|unidentified|anonymous|unknown|subject|witness|"

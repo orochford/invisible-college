@@ -36,6 +36,12 @@ def _h(v) -> str:
     return html.escape("" if v is None else str(v))
 
 
+def _hue(name: str) -> int:
+    """A stable colour (1..4, the --hue-N tokens) for a collection name, so it reads the same on every row."""
+    import zlib
+    return zlib.crc32((name or "").encode()) % 4 + 1
+
+
 def parse(qp) -> dict:
     """Filters from the query string (repeatable keys for multi-select)."""
     def many(k):
@@ -132,12 +138,20 @@ def _url(token: str, flt: dict, /, **change) -> str:
     return "/library?" + urlencode(pairs)
 
 
+def _fmt_badge(fmt: str) -> str:
+    """Page images, image and video get a small badge (they open beside the scan or player); text-only gets none."""
+    if fmt not in ("pdf", "image", "video"):
+        return ""
+    return f'<span class="fmt f-{fmt}">{_h(FORMATS[fmt])}</span>'
+
+
 def _toggle(f: dict, key: str, v: str) -> dict:
     cur = list(f[key])
     return {key: [x for x in cur if x != v] if v in cur else cur + [v], "page": 1}
 
 
-def _facet(token: str, f: dict, key: str, title: str, items: list, label=lambda v: v, more: int = 12) -> str:
+def _facet(token: str, f: dict, key: str, title: str, items: list, label=lambda v: v, more: int = 12,
+           dot: bool = False) -> str:
     if not items:
         return ""
     lis = []
@@ -146,7 +160,8 @@ def _facet(token: str, f: dict, key: str, title: str, items: list, label=lambda 
         cls = ' class="more"' if i >= more and not on else ""
         lis.append(f'<li{cls}><a href="{_h(_url(token, f, **_toggle(f, key, v)))}" aria-pressed="{str(on).lower()}"'
                    f'{" class=on" if on else ""}><span class="box" aria-hidden="true">{"✓" if on else ""}</span>'
-                   f'<span class="lab">{_h(label(v))}</span><span class="n">{n:,}</span></a></li>')
+                   f'<span class="lab">{f'<i class="dot h{_hue(v)}"></i>' if dot else ""}{_h(label(v))}</span>'
+                   f'<span class="n">{n:,}</span></a></li>')
     extra = (f'<details class="morebox"><summary>{len(items) - more} more</summary></details>'
              if len(items) > more and sum(1 for v, _ in items[more:] if v not in f[key]) else "")
     return f'<section class="facet"><h3>{_h(title)}</h3><ul>{"".join(lis)}</ul>{extra}</section>'
@@ -154,7 +169,8 @@ def _facet(token: str, f: dict, key: str, title: str, items: list, label=lambda 
 
 def render(f: dict, d: dict, token: str, title: str) -> str:
     from .pageview import STYLE   # the shared look (colours, light and dark)
-    side = [_facet(token, f, "c", "Collection", d["c"]),
+    from .web_nav import TOPBAR_CSS, topbar
+    side = [_facet(token, f, "c", "Collection", d["c"], dot=True),
             _facet(token, f, "k", "Type", d["k"]),
             _facet(token, f, "f", "Format", d["f"], lambda v: FORMATS.get(v, v))]
     s_items = [(v, d["s"].get(v, 0)) for v in ("yes", "no") if d["s"].get(v)]
@@ -195,11 +211,16 @@ def render(f: dict, d: dict, token: str, title: str) -> str:
         meta = " · ".join(str(x) for x in (r.get("author"), r.get("published")) if x)
         tags = " ".join(f'<a class="tag" href="{_h(_url(token, f, **_toggle(f, "tag", t)))}">#{_h(t)}</a>'
                         for t in (r["tags"] or [])[:4])
+        sg = f'<b class="sg">{r["sightings"]:,}</b>' if r["sightings"] else '<span class="zero">0</span>'
         rows.append(
             f'<tr><td><a class="doc" href="/doc/{r["id"]}?t={_h(token)}">{_h(r["title"])}</a>'
-            f'{"<div class=k>" + _h(meta) + "</div>" if meta else ""}{"<div>" + tags + "</div>" if tags else ""}</td>'
-            f'<td>{_h(r["collection"])}</td><td>{_h(r["kind"])}<div class="k">{_h(FORMATS.get(r["fmt"], r["fmt"]))}</div></td>'
-            f'<td class="n">{r["pages"]:,}</td><td class="n">{r["sightings"]:,}</td>'
+            f'{"<div class=k>" + _h(meta) + "</div>" if meta else ""}{"<div>" + tags + "</div>" if tags else ""}'
+            f'<span class="mob"><span class="coll h{_hue(r["collection"])}">{_h(r["collection"])}</span>'
+            f'{_fmt_badge(r["fmt"])}</span></td>'
+            f'<td><span class="coll h{_hue(r["collection"])}">{_h(r["collection"])}</span></td>'
+            f'<td>{_h(r["kind"])}{_fmt_badge(r["fmt"])}</td>'
+            f'<td class="n">{r["pages"]:,}</td>'
+            f'<td class="n">{sg}</td>'
             f'<td class="n k">{r["created_at"]:%Y-%m-%d}</td></tr>')
     total, page, pages = d["total"], f["page"], d["pages"]
     first = (page - 1) * PER_PAGE + 1 if total else 0
@@ -212,15 +233,28 @@ def render(f: dict, d: dict, token: str, title: str) -> str:
                  + f'<label>Sort <select name="sort" onchange="this.form.submit()">{sort_opts}</select></label>'
                  f'<noscript><button>Sort</button></noscript></form>')
     pager = _pager(token, f, page, pages)
-    return (PAGE.replace("__STYLE__", STYLE).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
+    bar = topbar(token, "Library", active="library", site=title,
+                 extra=f'<a class="addbtn" href="/add?t={_h(token)}">+ Add documents</a>')
+    return (PAGE.replace("__STYLE__", STYLE).replace("__TOPBAR__", TOPBAR_CSS + bar).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
             .replace("__Q__", _h(f["q"])).replace("__INTEXT__", " checked" if f["in"] == "text" else "")
             .replace("__INTITLE__", "" if f["in"] == "text" else " checked")
             .replace("__HIDDEN__", "".join(f'<input type="hidden" name="{k}" value="{_h(v)}">'
                                            for k, v in _hidden(token, f, drop=("q", "in", "page", "t"))))
             .replace("__SIDE__", "".join(side)).replace("__CHIPS__", chip_html).replace("__COUNT__", count)
             .replace("__SORT__", sort_form).replace("__PAGER__", pager)
-            .replace("__ROWS__", "".join(rows) or '<tr><td colspan="6" class="empty">Nothing matches. Remove a filter, '
-                     'or search the full text instead of titles.</td></tr>'))
+            .replace("__ROWS__", "".join(rows) or _empty(token, f)))
+
+
+def _empty(token: str, f: dict) -> str:
+    """No rows: say why, and offer the next step that is most likely to find something."""
+    tips = []
+    if f["q"] and f["in"] != "text":
+        tips.append(f'<a href="{_h(_url(token, f, page=1, **{"in": "text"}))}">search the full text for “{_h(f["q"])}”</a>')
+    if any(f[k] for k in ("c", "k", "f", "tag", "s", "y0", "y1")):
+        tips.append(f'<a href="{_h(_url(token, {**f, "c": [], "k": [], "f": [], "tag": [], "s": "", "y0": None, "y1": None}, page=1))}">'
+                    'keep the search, drop the filters</a>')
+    tips.append(f'<a href="/add?t={_h(token)}">add documents</a>')
+    return ('<tr><td colspan="6" class="empty"><b>Nothing matches.</b><br>Try: ' + " · ".join(tips) + '</td></tr>')
 
 
 def _hidden(token: str, f: dict, drop=()) -> list[tuple[str, str]]:
@@ -256,13 +290,26 @@ def _pager(token: str, f: dict, page: int, pages: int) -> str:
 
 PAGE = """<title>Library · __TITLE__</title>
 <style>__STYLE__
-.wrap { max-width: 1320px; margin: 0 auto; padding: 18px 16px 40px }
-.top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 12px }
-h1 { margin: 0; font-size: 22px; text-transform: uppercase; letter-spacing: .02em }
-.top .links { color: var(--ink-3); font-size: 13px }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 16px 16px 40px }
+.topbar .addbtn { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 12px; background: var(--accent-2);
+  color: #1b1d24; white-space: nowrap }
+.coll { display: inline-block; font-size: 12px; line-height: 1.35; padding: 1px 8px; border-radius: 10px;
+  color: var(--hc); background: color-mix(in srgb, var(--hc) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--hc) 35%, transparent); white-space: nowrap }
+.mob { display: none } .mob .fmt { display: inline-block; margin: 0 0 0 5px }
+.h1 { --hc: var(--hue-1) } .h2 { --hc: var(--hue-2) } .h3 { --hc: var(--hue-3) } .h4 { --hc: var(--hue-4) }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hc); margin-right: 7px;
+  vertical-align: 1px }
+.fmt { display: block; width: fit-content; margin-top: 3px; font-size: 11px; padding: 0 6px; border-radius: 3px;
+  color: var(--ink-2); background: var(--paper); border: 1px solid var(--rule); white-space: nowrap }
+.fmt.f-pdf { color: var(--hue-3); border-color: color-mix(in srgb, var(--hue-3) 35%, transparent) }
+.fmt.f-video { color: var(--hue-4); border-color: color-mix(in srgb, var(--hue-4) 35%, transparent) }
+.fmt.f-image { color: var(--hue-2); border-color: color-mix(in srgb, var(--hue-2) 35%, transparent) }
+b.sg { color: var(--accent-2); font-weight: 700 } .zero { color: var(--ink-3); opacity: .6 }
+tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface)) }
 .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start }
 aside { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; background: var(--surface);
-  border: 1px solid var(--rule); border-radius: 6px; padding: 12px }
+  border: 1px solid var(--rule); border-top: 3px solid var(--hue-3); border-radius: 6px; padding: 12px }
 aside form.search { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--rule) }
 aside form.search input[type=search] { width: 100% }
 aside .in { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2) }
@@ -283,19 +330,20 @@ aside .in { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2) }
 .years { display: flex; gap: 6px; align-items: center } .years input { width: 64px }
 .k { font-size: 12px; color: var(--ink-3) } .facet p.k { margin: 6px 0 0 }
 .bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px }
-.count { font-size: 14px; color: var(--ink-2) } .count b { color: var(--ink); font-size: 16px }
+.count { font-size: 14px; color: var(--ink-2) } .count b { color: var(--ink); font-size: 18px }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px }
 .chip { font-size: 12.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--accent); text-decoration: none;
   background: color-mix(in srgb, var(--accent) 10%, var(--surface)) }
 .clear { font-size: 12.5px; align-self: center }
 table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top }
+table { border-top: 3px solid var(--hue-2) }
 th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); background: var(--surface);
-  position: sticky; top: 0 }
+  position: sticky; top: 0; z-index: 1; box-shadow: 0 1px 0 var(--rule) }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 td.n { color: var(--ink-2) } a.doc { font-weight: 600; text-decoration: none } a.doc:hover { text-decoration: underline }
 a.tag { font-size: 11.5px; color: var(--ink-3); margin-right: 6px; text-decoration: none } a.tag:hover { color: var(--accent) }
-td.empty { padding: 28px; text-align: center; color: var(--ink-2) }
+td.empty { padding: 36px 20px; text-align: center; color: var(--ink-2); line-height: 1.8 } td.empty b { color: var(--ink) }
 .pager { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 12px }
 .pager a, .pager span { padding: 3px 9px; border-radius: 4px; font-size: 13.5px; text-decoration: none }
 .pager a { border: 1px solid var(--rule); background: var(--surface) } .pager a:hover { border-color: var(--accent) }
@@ -306,15 +354,17 @@ a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid 
   .layout { grid-template-columns: 1fr }
   aside { position: static; max-height: none }
   .filters-toggle { display: block } details.side:not([open]) > aside { display: none }
-  th.hide, td:nth-child(2), td:nth-child(6), th:nth-child(2), th:nth-child(6) { display: none }
+  td:nth-child(2), td:nth-child(3), td:nth-child(6), th:nth-child(2), th:nth-child(3), th:nth-child(6) { display: none }
+  .mob { display: block; margin-top: 4px } th, td { padding: 7px 7px } .fmt { font-size: 10.5px }
+  table { table-layout: fixed } th:nth-child(1) { width: auto } th:nth-child(4), th:nth-child(5) { width: 76px }
+  a.doc { overflow-wrap: anywhere }
 }
 @media (min-width: 821px) { details.side > summary { display: none } }
 details.side > summary { list-style: none; cursor: pointer; padding: 8px 10px; border: 1px solid var(--rule);
   border-radius: 6px; background: var(--surface); margin-bottom: 8px; font-weight: 600 }
 </style>
+__TOPBAR__
 <div class="wrap">
-  <div class="top"><h1>Library</h1><span class="links"><a href="/?t=__T__">← __TITLE__</a> ·
-    <a href="/add?t=__T__">Add documents</a> · <a href="/news?t=__T__">News feeds</a></span></div>
   <div class="layout">
     <details class="side" open><summary>Search and filters</summary>
     <aside aria-label="Search and filters">
@@ -326,6 +376,8 @@ details.side > summary { list-style: none; cursor: pointer; padding: 8px 10px; b
         <button>Search</button>
       </form>
       __SIDE__
+      <p class="k" style="margin:10px 0 0">Elsewhere: <a href="/add?t=__T__">add documents</a> ·
+        <a href="/news?t=__T__">news feeds</a></p>
     </aside></details>
     <main>
       <div class="bar"><div class="count">__COUNT__</div>__SORT__</div>

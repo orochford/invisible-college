@@ -35,9 +35,14 @@ Reply with JSON only: {{"1": {{"match": 123, "same": [456], "new": null}}, "2": 
 
 
 def junk(name: str) -> bool:
+    """Names that can't be one entity: too short/long, placeholders, or a list of several things. A list needs
+    "and"/"&" or two commas outside brackets, so "Tremonton, Utah sighting (Utah, 1952)" is still one name."""
     n = name.strip().lower()
-    return (len(n) < 3 or len(n) > 90 or n in {"the author", "author", "unknown", "unnamed"}
-            or bool(re.search(r"\b(and|&)\b|,", n) and not re.search(r"\b(of|and) the\b", n)))
+    if len(n) < 3 or len(n) > 90 or n in {"the author", "author", "unknown", "unnamed"}:
+        return True
+    bare = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", n)
+    listy = bool(re.search(r"\band\b|&", bare)) or bare.count(",") >= 2
+    return listy and not re.search(r"\b(of|and) the\b", bare)
 
 
 def collect(plans: list[dict]) -> dict[str, dict]:

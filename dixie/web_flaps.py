@@ -12,7 +12,7 @@ import json
 from collections import Counter
 from urllib.parse import urlencode
 
-PAGE = ("flaps", "Flaps", "Bursts of reports close in place and time, against each place's usual rate")
+PAGE = ("flaps", "Flaps", "Bursts of reports close in place and time, against each place's usual rate.")
 
 KIND_COLOR = {"multi-source": "#1baf7a", "single source": "#2a78d6", "one document": "#b9b8b1"}
 KIND_HELP = {"multi-source": "reports from two or more collections",
@@ -30,7 +30,18 @@ def _stats(f: dict) -> dict:
 
 
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+.tw { overflow-x: auto } .note { margin: 0; font-size: 13px; color: var(--ink-2); background: var(--surface);
+  border-left: 3px solid var(--accent-2); padding: 8px 12px; border-radius: 0 4px 4px 0 }
+.panel.g-map { border-top: 3px solid var(--hue-2) } .panel.g-when { border-top: 3px solid var(--hue-3) }
+.panel.g-list { border-top: 3px solid var(--hue-1) } .panel.g-co { border-top: 3px solid var(--hue-4) }
+.stat { display: flex; flex-wrap: wrap; gap: 6px 26px } .stat b { display: block; font-size: 24px; line-height: 1.15;
+  font-variant-numeric: tabular-nums } .stat span { font-size: 12.5px; color: var(--ink-2) }
+td.n.x { font-weight: 600; color: var(--hue-1) }
+.fact th { width: 170px; text-transform: none; letter-spacing: 0; font-size: 13px }
+@media (max-width: 640px) { .fact th, .fact td { display: block; width: auto; border: 0; padding: 2px 0 }
+  .fact tr { display: block; border-bottom: 1px solid var(--rule); padding: 6px 0 } }
 h1 { margin: 0; font-size: 24px } h2 { margin: 6px 0 0; font-size: 17px }
 .k { font-size: 12.5px; color: var(--ink-3) } .lead { margin: 0; color: var(--ink-2); max-width: 78ch }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
@@ -45,6 +56,7 @@ svg { width: 100%; height: auto; display: block }
 svg a:focus-visible circle, svg a:focus-visible rect { stroke: var(--accent); stroke-width: 3 }
 svg text { font: 10.5px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3) }
 .grat { stroke: var(--rule); stroke-width: .6; fill: none }
+.grat, .land, svg circle { vector-effect: non-scaling-stroke }
 .land { fill: color-mix(in srgb, var(--ink-2) 14%, var(--surface)); stroke: color-mix(in srgb, var(--ink-2) 32%, var(--surface)); stroke-width: .5 }
 .ocean { fill: var(--surface) }
 .co li { margin: 2px 0 } .summary { max-width: 70ch }
@@ -61,11 +73,12 @@ class Pages:
 
     def shell(self, title: str, body: str) -> str:
         from .pageview import STYLE
-        nav = (f'<div class="k"><a href="{self.q("/")}">← {_h(self.env.title)}</a> · '
-               f'<a href="{self.q("/flaps")}">Flaps</a> · <a href="{self.q("/trends")}">Trends</a> · '
-               f'<a href="{self.q("/atlas")}">Atlas</a></div>')
+        from .web_nav import TOPBAR_CSS, topbar
+        extra = (f'<a href="{_h(self.q("/flaps"))}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">All flaps</a>'
+                 f'<a href="{_h(self.q("/trends"))}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">Trends</a>')
         return self.env.skeleton(f"<title>{_h(title)} · {_h(self.env.title)}</title><style>{STYLE}{CSS}</style>"
-                                 f"<main>{nav}{body}</main>")
+                                 f"{TOPBAR_CSS}{topbar(self.t, 'Flaps', active='flaps', extra=extra, site=self.env.title)}"
+                                 f"<main>{body}</main>")
 
 
 def _kind(k: str) -> str:
@@ -77,11 +90,35 @@ def _legend() -> str:
                                             for k, c in KIND_COLOR.items()) + "</div>"
 
 
+def _view(flaps: list[dict], W: float, H: float, pad: float = 12.0) -> tuple[float, float, float, float]:
+    """The part of the world the flaps are in (padded, at least a quarter of the width, the map's aspect), so a
+    map of flaps that are all in North America doesn't spend most of its area on empty oceans."""
+    pts = [(f["lon"], f["lat"]) for f in flaps if f.get("lat") is not None and f.get("lon") is not None]
+    if not pts:
+        return 0.0, 0.0, W, H
+    lo0, lo1 = min(p[0] for p in pts) - pad, max(p[0] for p in pts) + pad
+    la0, la1 = max(-90.0, min(p[1] for p in pts) - pad), min(90.0, max(p[1] for p in pts) + pad)
+    x0, x1 = (lo0 + 180) / 360 * W, (lo1 + 180) / 360 * W
+    y0, y1 = (90 - la1) / 180 * H, (90 - la0) / 180 * H
+    w, h = max(x1 - x0, W / 4), max(y1 - y0, 1.0)
+    if w / h > W / H:                         # keep the map's aspect: grow the shorter side around the centre
+        h = w * H / W
+    else:
+        w = h * W / H
+    w, h = min(w, W), min(h, H)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    vx, vy = min(max(0.0, cx - w / 2), W - w), min(max(0.0, cy - h / 2), H - h)
+    return vx, vy, w, h
+
+
 def _map(p: Pages, flaps: list[dict]) -> str:
-    """Equirectangular map: country outlines, and a dot per flap whose area is its number of reports."""
+    """Equirectangular map: country outlines, and a dot per flap whose area is its number of reports, framed on
+    the region the flaps are in."""
     W, H = 1100, 550
     sx = lambda lon: (lon + 180) / 360 * W
     sy = lambda lat: (90 - lat) / 180 * H
+    vx, vy, vw, vh = _view(flaps, W, H)
+    k = vw / W                                # dots keep their on-screen size when zoomed in (lines: CSS)
     grat = "".join(f'<line class="grat" x1="0" x2="{W}" y1="{sy(la):.0f}" y2="{sy(la):.0f}"/>' for la in range(-60, 90, 30)) + \
         "".join(f'<line class="grat" y1="0" y2="{H}" x1="{sx(lo):.0f}" x2="{sx(lo):.0f}"/>' for lo in range(-150, 180, 30))
     big = max((f["n_reports"] for f in flaps), default=1)
@@ -89,7 +126,7 @@ def _map(p: Pages, flaps: list[dict]) -> str:
     for f in sorted(flaps, key=lambda f: -f["n_reports"]):
         if f["lat"] is None:
             continue
-        r = 2.5 + 14 * (f["n_reports"] / big) ** .5
+        r = (2.5 + 14 * (f["n_reports"] / big) ** .5) * k
         tip = f"{f['name']}: {f['n_reports']} reports, {f['start_date']}"
         dots.append(f'<a href="{p.q(f"/flaps/{f["id"]}")}" aria-label="{_h(tip)}"><title>{_h(tip)}</title>'
                     f'<circle cx="{sx(f["lon"]):.1f}" cy="{sy(f["lat"]):.1f}" r="{r:.1f}" '
@@ -99,8 +136,9 @@ def _map(p: Pages, flaps: list[dict]) -> str:
         land = f'<path class="land" d="{land_svg_path(W, H)}"/>'
     except Exception:          # outlines are fetched once and cached; without them the dots still place
         land = ""
-    return (f'<svg viewBox="0 0 {W} {H}" role="group" aria-label="Where the flaps are">'
-            f'<rect class="ocean" width="{W}" height="{H}"/>{grat}{land}' + "".join(dots) + "</svg>")
+    return (f'<svg viewBox="{vx:.0f} {vy:.0f} {vw:.0f} {vh:.0f}" role="group" aria-label="Where the flaps are">'
+            f'<rect class="ocean" width="{W}" height="{H}"/>{grat}{land}'
+            + "".join(dots) + "</svg>")
 
 
 def _timeline(p: Pages, flaps: list[dict]) -> str:
@@ -141,8 +179,10 @@ def _co(items: list[dict], limit: int = 4) -> str:
 
 def index_html(p: Pages, run: dict | None, flaps: list[dict]) -> str:
     if not run:
-        return p.shell("Flaps", "<h1>Flaps</h1><p class='lead'>Not built yet. Run "
-                       "<code>invisible-college flaps --rebuild</code> (a few minutes).</p>")
+        return p.shell("Flaps", "<h1>Flaps</h1><p class='lead'>Bursts of reports close in place and time, each "
+                       "tested against the same place's usual rate.</p><div class='panel g-list'><b>Not built yet.</b> "
+                       "Run <code>invisible-college flaps --rebuild</code> (a few minutes); the flaps will then be "
+                       "mapped and listed here.</div>")
     params = run["params"] if isinstance(run["params"], dict) else json.loads(run["params"])
     notes = run["notes"] if isinstance(run["notes"], dict) else json.loads(run["notes"] or "{}")
     kinds = Counter(f["kind"] for f in flaps)
@@ -158,28 +198,35 @@ def index_html(p: Pages, run: dict | None, flaps: list[dict]) -> str:
             f'<td class="n">{_h(f["start_date"])}<div class="k">{f["days"]} day(s)</div></td>'
             f'<td class="n">{f["n_reports"]}<div class="k">{f["n_incidents"]} incident(s)</div></td>'
             f'<td>{_kind(f["kind"])}<div class="k">{srcs}</div>{wide}</td>'
-            f'<td class="n" title="reports against the expected count for this place and these days">×{f["ratio"]:.0f}'
+            f'<td class="n x" title="reports against the expected count for this place and these days">×{f["ratio"]:.0f}'
             f'<div class="k">exp. {f["expected"]:.1f}</div></td>'
             f'<td class="k">{_co(st.get("coincidences", []))}</td></tr>')
     sens = notes.get("sensitivity") or {}
     body = f"""
 <h1>Flaps</h1>
-<p class="lead">Bursts of reports close in place and time, each tested against the same place's usual rate. {len(flaps)}
-flaps among {run['n_points']:,} reports that have a full date and a precise place ({kinds.get('multi-source', 0)}
-multi-source, {kinds.get('single source', 0)} single-source, {kinds.get('one document', 0)} from one document).
-Built {run['created_at']:%d %b %Y %H:%M}.</p>
-<p class="k" style="margin:0">Most of these reports are NUFORC self-reports (US, 1974–2023), so most flaps are
+<p class="lead">Bursts of reports close in place and time, each tested against the same place's usual rate.
+Found among {run['n_points']:,} reports that have a full date and a precise place; built
+{run['created_at']:%d %b %Y %H:%M}.</p>
+<div class="stat"><div><b>{len(flaps)}</b><span>flaps</span></div>
+<div><b style="color:{KIND_COLOR['multi-source']}">{kinds.get('multi-source', 0)}</b><span>multi-source</span></div>
+<div><b style="color:{KIND_COLOR['single source']}">{kinds.get('single source', 0)}</b><span>single source</span></div>
+<div><b style="color:var(--ink-3)">{kinds.get('one document', 0)}</b><span>from one document</span></div></div>
+<p class="note">Most of these reports are NUFORC self-reports (US, 1974–2023), so most flaps are
 American and single-source. A single-source flap may be a real local burst or that source's intake; a high
 "source-wide" figure means the source's whole intake jumped those days, which usually points to something seen
 from far away (a launch, a fireball) or to how the source took reports in. Coincidences are listed, not claimed as
 explanations.</p>
 {_legend()}
-<div class="panel"><h2>Where</h2>{_map(p, flaps)}</div>
-<div class="panel"><h2>When</h2><p class="k" style="margin:2px 0 6px">Flaps per year by kind. The rise after
+<div class="panel g-map"><h2>Where</h2><p class="k" style="margin:2px 0 6px">Dot area: reports in the flap. Click a
+dot for the flap.</p>{_map(p, flaps)}</div>
+<div class="panel g-when"><h2>When</h2><p class="k" style="margin:2px 0 6px">Flaps per year by kind. The rise after
 1995 follows NUFORC's intake, not necessarily the sky.</p>{_timeline(p, flaps)}</div>
-<div class="panel"><h2>All flaps, largest first</h2>
-<table><tr><th>Flap (named by the model from its places, dates and reports)</th><th>Start</th><th>Reports</th>
-<th>Kind · sources</th><th>Excess</th><th>Coincides with</th></tr>{''.join(rows)}</table></div>
+<div class="panel g-list"><h2>All flaps, largest first</h2>
+<p class="k" style="margin:2px 0 6px">Names are written by the model from each flap's places, dates and reports.
+<b>Excess</b>: how many times the usual number of reports for that place and those days.</p>
+<div class="tw"><table><tr><th>Flap</th><th>Start</th><th>Reports</th>
+<th>Kind · sources</th><th title="reports against the expected count for this place and these days">Excess</th>
+<th>Coincides with</th></tr>{''.join(rows)}</table></div></div>
 <details class="panel"><summary>Method</summary>
 <p>Reports with a full date and a place precise to a town, site, grid square or coordinates are binned in grid cells
 about {params['eps_km']:g} km across and by day. For each occupied cell-day, the local count is the reports in the
@@ -232,7 +279,7 @@ def flap_html(p: Pages, f: dict, reports: list[dict]) -> str:
 {_h(f['place'])} (90% of reports within {f['radius_km']:.0f} km) · {_kind(f['kind'])} · named by {_h(f['named_by'])}</p>
 <p class="k" style="margin:0"><a href="{p.q('/atlas', flap=f['id'])}">show on the atlas</a> (press play there, window
 "1 year", to watch it) · <a href="{p.q('/flaps')}">all flaps</a></p>
-<div class="panel"><table>
+<div class="panel g-list"><table class="fact">
 <tr><th>Reports</th><td>{f['n_reports']} reports from {f['n_documents']} document(s); {f['n_incidents']} distinct
 incident(s) once retellings of the same incident are counted once</td></tr>
 <tr><th>Against the baseline</th><td>{f['n_reports']} reports where {f['expected']:.1f} would be usual for this place
@@ -243,10 +290,10 @@ and these days (×{f['ratio']:.0f}; Poisson p {f['p']:.1e}){wide}</td></tr>
 <tr><th>Outcomes</th><td class="k">{kv(st.get('outcomes', []))}</td></tr>
 <tr><th>Explanations given</th><td class="k">{kv(st.get('explanations', []))}</td></tr>
 </table></div>
-<div class="panel"><h2>Coincides with</h2><p class="k" style="margin:2px 0 4px">Listed because they happened near this
+<div class="panel g-co"><h2>Coincides with</h2><p class="k" style="margin:2px 0 4px">Listed because they happened near this
 place and time. A coincidence is not an explanation; read the reports.</p>{co_html}</div>
-<div class="panel"><h2>Reports</h2><p class="k">Ten most typical (nearest the flap's centre in place and time) are marked.</p>
-<table><tr><th>Date</th><th>Place · source</th><th>Summary</th><th>Shape</th></tr>{''.join(rows)}</table></div>"""
+<div class="panel g-when"><h2>Reports</h2><p class="k">Ten most typical (nearest the flap's centre in place and time) are marked.</p>
+<div class="tw"><table><tr><th>Date</th><th>Place · source</th><th>Summary</th><th>Shape</th></tr>{''.join(rows)}</table></div></div>"""
     return p.shell(f["name"], body)
 
 

@@ -10,6 +10,9 @@ GET /doc/<id>/xref/<idx>   where else in the library this page's content comes u
              no embedding call), best passage per document
   families   the report family of each sighting on the page, and the most similar reports in that family
 
+GET /atlas/sky/<sighting id>   {sky}: a sighting's sky-check text, for the atlas case card (the web UI's atlas
+                               is sent without it to keep the page small)
+
 Each item carries the document id, page index and a short quote, so the panel can link to
 /doc/<id>?p=<idx>&q=<words> (or &s=<sighting id>), which opens the page with the passage highlighted.
 """
@@ -175,4 +178,11 @@ def routes(env) -> list:
         doc_id, idx = request.path_params["doc_id"], request.path_params["idx"]
         return JSONResponse(await crossrefs(await env.repo(), doc_id, idx), headers=env.headers)
 
-    return [Route("/doc/{doc_id:int}/xref/{idx:int}", xref)]
+    async def atlas_sky(request):
+        # the atlas served here is sent without its sky-check text (the biggest part of it); its case card asks here
+        if not env.authorized(request):
+            return env.denied()
+        from .atlas import sky_text
+        return JSONResponse({"sky": await sky_text(await env.repo(), request.path_params["sid"])}, headers=env.headers)
+
+    return [Route("/doc/{doc_id:int}/xref/{idx:int}", xref), Route("/atlas/sky/{sid:int}", atlas_sky)]

@@ -19,6 +19,16 @@ COLS = ["id", "date", "year", "lat", "lon", "prec", "place", "country", "group",
         "time"]
 
 
+TOKEN_SLOT = "atlas-token-slot"   # the shared header is built once (the page is cached); the script puts the token in
+
+
+async def sky_text(repo, sid: int) -> str | None:
+    """One sighting's sky-check summary, for the case card of the lean (web UI) atlas."""
+    async with repo.db.acquire() as c:
+        v = await c.fetchval("SELECT summary FROM sky_checks WHERE sighting_id = $1", sid)
+    return (v or "")[:420] or None
+
+
 def _group(outcome: str | None, cls: str | None) -> str:
     o = (outcome or "").lower()
     if (cls or "").startswith("D") or o.startswith("unresolved"):
@@ -96,14 +106,18 @@ def land_svg_path(width: float, height: float) -> str:
 
 
 async def build_atlas(repo, out: Path, title: str = "Invisible College Atlas") -> dict:
-    page, stats = await atlas_html(repo, title)
+    page, stats = await atlas_html(repo, title, full=True)      # a file on its own: everything inline
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     return {**stats, "path": str(out), "bytes": out.stat().st_size}
 
 
-async def atlas_html(repo, title: str = "Invisible College Atlas") -> tuple[str, dict]:
-    """The atlas page (without the html/head/body skeleton) and its counts."""
+async def atlas_html(repo, title: str = "Invisible College Atlas", full: bool = False) -> tuple[str, dict]:
+    """The atlas page (without the html/head/body skeleton) and its counts.
+
+    Served by the web UI (full=False) the page stays lean: each row carries 1 instead of its sky-check text, which
+    the case card fetches from /atlas/sky/<id> when the case is opened (the sky text was over a third of the page).
+    Document titles and collection names go once into lookup tables either way, not on every row."""
     async with repo.db.acquire() as c:
         rows = await c.fetch(
             "SELECT s.id, s.date, s.year, s.lat, s.lon, s.geo_precision, s.location, s.country, s.outcome, "
@@ -114,22 +128,30 @@ async def atlas_html(repo, title: str = "Invisible College Atlas") -> tuple[str,
             "LEFT JOIN event_sightings es ON es.sighting_id=s.id LEFT JOIN events e ON e.id=es.event_id "
             "WHERE s.review IS DISTINCT FROM 'dropped' "      # dropped in hand review
             "ORDER BY s.year NULLS LAST, s.date NULLS LAST, s.id")
+    colls = sorted({r["coll"] for r in rows if r["coll"]})
+    cix = {c: i for i, c in enumerate(colls)}
+    docs: dict[int, str] = {}
     data = []
     for r in rows:
+        docs.setdefault(r["document_id"], (r["doc"] or "")[:110])
+        sky = (r["sky"] or "")[:420] or None
         data.append([r["id"], r["date"], r["year"],
                      round(r["lat"], 4) if r["lat"] is not None else None,
                      round(r["lon"], 4) if r["lon"] is not None else None,
                      r["geo_precision"], (r["location"] or "")[:120], r["country"],
                      _group(r["outcome"], r["source_class"]), r["outcome"], r["explanation"],
-                     (r["summary"] or "")[:420], (r["doc"] or "")[:110], r["document_id"],
-                     (r["page_idx"] + 1) if r["page_idx"] is not None else None, r["coll"],
-                     (r["sky"] or "")[:420] or None, r["light"], r["event_id"], r["n_documents"],
+                     (r["summary"] or "")[:420], None, r["document_id"],
+                     (r["page_idx"] + 1) if r["page_idx"] is not None else None, cix.get(r["coll"]),
+                     sky if full or sky is None else 1, r["light"], r["event_id"], r["n_documents"],
                      r["n_collections"], r["source_class"], r["shape"], ", ".join(r["sensors"] or []) or None,
                      r["time_of_day"]])
     payload = {"cols": COLS, "rows": data,
                "built": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-               "collections": sorted({r[15] for r in data if r[15]})}
-    page = TEMPLATE.replace("__TITLE__", title)
+               "collections": colls, "docs": docs}
+    from .web_nav import TOPBAR_CSS, topbar
+    site = title[:-len(" Atlas")] if title.endswith(" Atlas") else title
+    page = TEMPLATE.replace("__TITLE__", title).replace(
+        "__TOPBAR__", TOPBAR_CSS + topbar(TOKEN_SLOT, "Atlas", active="atlas", site=site))
     page = page.replace("__DATA__", json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
     page = page.replace("__WORLD__", json.dumps(_world(), separators=(",", ":")).replace("</", "<\\/"))
     placed = sum(1 for r in data if r[3] is not None and r[5] in ("place", "grid", "coordinates"))
@@ -145,45 +167,54 @@ TEMPLATE = r"""<title>__TITLE__</title>
 /* Layout: a plotting-room table. Header strip, filters in one row, the map beside a case card and list,
    the year strip underneath. */
 :root {
-  --paper: #eef1f2; --surface: #fbfcfc; --ink: #14202a; --ink-2: #4b5965; --ink-3: #7a8691;
-  --rule: #d5dcdf; --land: #dfe5e3; --land-edge: #c3ccc9; --ocean: #f6f8f9; --grat: #e4e9eb;
-  --accent: #1f5f8f;
+  --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887;
+  --rule: #e2ddd2; --land: #dfe5e3; --land-edge: #c3ccc9; --ocean: #f6f8f9; --grat: #e4e9eb;
+  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --band: #1c2a3a; --band-ink: #f3efe6;
+  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2; --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e;
   --g-unexplained: #2a78d6; --g-explained: #eb6834; --g-insufficient: #1baf7a; --g-unstated: #9aa4ab;
-  --ring: #fbfcfc; --bar: #8f9ba4; --bar-on: #1f5f8f;
+  --ring: #ffffff; --bar: #8f9ba4; --bar-on: #2b59c3;
   --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --paper: #10171d; --surface: #151e25; --ink: #e6ecef; --ink-2: #a9b6bf; --ink-3: #7d8a93;
-  --rule: #26323b; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
-  --accent: #6fb0e3;
+  --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c;
+  --rule: #2a303c; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
+  --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --band: #0b0e14; --band-ink: #ebe7df;
+  --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c;
   --g-unexplained: #3987e5; --g-explained: #d95926; --g-insufficient: #199e70; --g-unstated: #6c7880;
-  --ring: #151e25; --bar: #56636d; --bar-on: #6fb0e3; color-scheme: dark } }
+  --ring: #1a1f29; --bar: #56636d; --bar-on: #7ea2ff; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --paper: #10171d; --surface: #151e25; --ink: #e6ecef; --ink-2: #a9b6bf; --ink-3: #7d8a93;
-  --rule: #26323b; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
-  --accent: #6fb0e3;
+  --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c;
+  --rule: #2a303c; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
+  --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --band: #0b0e14; --band-ink: #ebe7df;
+  --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c;
   --g-unexplained: #3987e5; --g-explained: #d95926; --g-insufficient: #199e70; --g-unstated: #6c7880;
-  --ring: #151e25; --bar: #56636d; --bar-on: #6fb0e3; color-scheme: dark }
+  --ring: #1a1f29; --bar: #56636d; --bar-on: #7ea2ff; color-scheme: dark }
 * { box-sizing: border-box }
-body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45;
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; margin: 0 }
+.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 14px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 18px 28px }
-.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 14px }
-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px }
+.topbar { font-family: "Helvetica Neue", Arial, sans-serif; line-height: 1.5 }
+body.standalone .topbar nav { display: none }
+body.served .wrap > header h1 { display: none }
+body.served .wrap > header { justify-content: flex-end }
+.wrap > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px }
 h1 { font-family: var(--display); font-stretch: 78%; font-weight: 760; font-size: 26px; letter-spacing: .01em;
   margin: 0; text-wrap: balance; text-transform: uppercase }
 h1 span { color: var(--ink-3); font-weight: 500 }
 .built { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3) }
 .only { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 8px 12px; font-size: 13px;
   border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); border-radius: 0 4px 4px 0; color: var(--ink-2) }
-.only b { color: var(--ink) } .only a { color: inherit }
+.only b { color: var(--ink) } .only a { color: inherit } .only[hidden] { display: none }
 .stats { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2) }
-.stats b { font-family: var(--display); font-stretch: 85%; font-size: 19px; font-weight: 700; color: var(--ink);
+.stats b { font-family: var(--display); font-stretch: 85%; font-size: 21px; font-weight: 700; color: var(--ink);
   font-variant-numeric: tabular-nums; margin-right: 6px }
+.stats span:nth-child(1) b { color: var(--accent-2) } .stats span:nth-child(2) b { color: var(--hue-2) }
+.stats span:nth-child(3) b { color: var(--hue-4) } .stats span:nth-child(4) b { color: var(--g-unexplained) }
 .filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px;
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px }
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue-3); border-radius: 6px }
 .filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer }
 .filters .sep { width: 1px; align-self: stretch; background: var(--rule) }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); border-radius: 999px;
@@ -224,7 +255,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 .tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
   border-radius: 4px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgb(0 0 0 / .12) }
 .side { display: grid; gap: 14px; min-width: 0 }
-.card { padding: 14px 16px; display: grid; gap: 8px }
+.card { padding: 14px 16px; display: grid; gap: 8px; border-top: 3px solid var(--card-hue, var(--hue-1)) }
 .card h2 { margin: 0; font-family: var(--display); font-stretch: 85%; font-size: 17px; font-weight: 700; text-wrap: balance }
 .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3) }
 .kv { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 10px; font-size: 13px }
@@ -234,7 +265,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 .badge i { width: 9px; height: 9px; border-radius: 50% }
 .sky { font-size: 12.5px; color: var(--ink-2); border-left: 2px solid var(--rule); padding-left: 10px }
 .empty { color: var(--ink-3); font-size: 13px }
-.list { max-height: 420px; overflow: auto }
+.list { max-height: 420px; overflow: auto; border-top: 3px solid var(--hue-4) }
 .list h3 { margin: 0; padding: 10px 16px 6px; font-size: 12px; font-family: var(--mono); font-weight: 500; color: var(--ink-3);
   letter-spacing: .05em; text-transform: uppercase; position: sticky; top: 0; background: var(--surface) }
 .list button { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; width: 100%; text-align: left;
@@ -244,7 +275,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 .list .d { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums }
 .list .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .list .n { font-family: var(--mono); font-size: 11px; color: var(--ink-3) }
-.timeline { padding: 10px 12px 6px }
+.timeline { padding: 10px 12px 6px; border-top: 3px solid var(--hue-2) }
 .tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px }
 .tl-head .eyebrow b { color: var(--ink); font-weight: 500 }
 .tl-tools { display: flex; gap: 6px }
@@ -256,6 +287,7 @@ input[type="search"] { width: 190px; max-width: 100% }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 </style>
 
+__TOPBAR__
 <div class="wrap">
   <header>
     <h1>Invisible College <span>Atlas</span></h1>
@@ -322,7 +354,15 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
   // a selection handed over from the Trends page: only these sightings
   const ONLY = JSON.parse(document.getElementById("atlas-only").textContent);
   const keep = ONLY && new Set(ONLY.ids);
-  const rows = RAW.rows.filter(r => !keep || keep.has(r[0])).map(r => Object.fromEntries(RAW.cols.map((c, i) => [c, r[i]])));
+  const rows = RAW.rows.filter(r => !keep || keep.has(r[0])).map(r => {
+    const o = Object.fromEntries(RAW.cols.map((c, i) => [c, r[i]]));
+    if (o.doc == null && RAW.docs) o.doc = RAW.docs[o.doc_id] || "";            // titles and collections are sent once
+    if (typeof o.coll === "number") o.coll = RAW.collections[o.coll];
+    return o;
+  });
+  // the shared header: put this page's token into its links (served), or hide the links (a file on its own)
+  document.body.classList.add(TOKEN ? "served" : "standalone");
+  if (TOKEN) document.querySelectorAll(".topbar a").forEach(a => a.href = a.getAttribute("href").replace("atlas-token-slot", encodeURIComponent(TOKEN)));
   const GROUPS = [["unexplained", "Unexplained"], ["explained", "Explained or hoax"],
                   ["insufficient", "Insufficient data"], ["unstated", "No verdict given"]];
   const GLABEL = Object.fromEntries(GROUPS);
@@ -494,6 +534,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
   function card(d) {
     const el = document.getElementById("card");
     if (!d) {
+      el.style.removeProperty("--card-hue");
       el.innerHTML = `<div class="eyebrow">Case card</div><p class="empty">Pick a dot on the map or a row in the list to see the report:
         where and when, what the source says, the outcome, the sky at that hour, and other documents reporting the same incident.</p>`;
       return;
@@ -514,9 +555,17 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
         ${kv("collection", esc(d.coll))}
         ${d.ev_docs >= 2 ? kv("incident", `<b>${d.ev_docs} documents</b> in ${d.ev_colls} collection(s) · <span class="mono">event=${d.event}</span>`) : ""}
       </dl>
-      ${d.sky ? `<div class="sky"><div class="eyebrow">sky</div>${esc(d.sky)}</div>` : ""}
+      ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>${d.sky === 1 ? "looking up the sky check…" : esc(d.sky)}</div>` : ""}
       ${TOKEN ? `<div><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a></div>` : ""}
       <div class="mono" style="color:var(--ink-3)">In Invisible College: filter <b>event=${d.event ?? "—"}</b> in the Sightings tab, or ask the Curator about sighting ${d.id}.</div>`;
+    el.style.setProperty("--card-hue", `var(--g-${d.group})`);
+    if (d.sky === 1 && TOKEN) {                      // lean page: the sky text comes when the case is opened
+      fetch(`/atlas/sky/${d.id}?${new URLSearchParams({t: TOKEN})}`).then(r => r.ok ? r.json() : null).then(j => {
+        d.sky = j && j.sky ? j.sky : null;
+        const box = document.getElementById("skybox");
+        if (box && el.contains(box)) { if (d.sky) box.innerHTML = `<div class="eyebrow">sky</div>${esc(d.sky)}`; else box.remove(); }
+      }).catch(() => {});
+    }
   }
 
   function render() {

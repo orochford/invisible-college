@@ -71,7 +71,10 @@ async def test_crossref_route_and_reader_panel(dsn, monkeypatch, tmp_path):
     monkeypatch.setattr(pv, "CACHE", tmp_path / "cache")
     db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
     try:
-        (a, b, cp), _, _ = await _library(db, rag, tmp_path)
+        (a, b, cp), (s1, _, _), _ = await _library(db, rag, tmp_path)
+        async with db.acquire() as c:
+            await c.execute("INSERT INTO sky_checks(sighting_id, time_basis, summary) VALUES($1, 'stated', "
+                            "'Night. Venus low in the west.')", s1)
         w = WebUI(dsn, "tok", port=8795)
         w.start()
         try:
@@ -88,6 +91,12 @@ async def test_crossref_route_and_reader_panel(dsn, monkeypatch, tmp_path):
                 assert '"quote": "Zamora reported"' in hq.text
                 chat = (await h.get(f"/doc/{a}/chat", params={"t": "tok"})).json()
                 assert chat == {"id": None, "messages": [], "running": False}
+                assert 'class="topbar"' in page and 'href="/?t=tok"' in page         # the shared header, home link
+                # the served atlas leaves the sky text out (1 = there is one) and the case card fetches it
+                atlas = (await h.get("/atlas", params={"t": "tok"})).text
+                assert "Venus low" not in atlas and "atlas-token-slot" in atlas and '"docs":{' in atlas
+                assert (await h.get(f"/atlas/sky/{s1}")).status_code == 403
+                assert (await h.get(f"/atlas/sky/{s1}", params={"t": "tok"})).json() == {"sky": "Night. Venus low in the west."}
         finally:
             w.stop()
     finally:

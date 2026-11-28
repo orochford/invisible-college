@@ -37,7 +37,9 @@ async def test_whatsnew(dsn, monkeypatch, tmp_path):
             async with httpx.AsyncClient(base_url="http://127.0.0.1:8793", timeout=30) as h:
                 assert (await h.get("/whatsnew")).status_code == 403
                 page = await h.get("/whatsnew", params={"t": "tok", "days": "7"})
-                assert page.status_code == 200 and "Older incidents, new accounts" in page.text and "Rendlesham" in page.text
+                assert page.status_code == 200 and "Older incidents with new accounts" in page.text and "Rendlesham" in page.text
+                assert 'class="topbar"' in page.text and 'id="joined"' in page.text and 'class=on>7 days' in page.text
+                assert "100vh" not in page.text                     # nothing pins the page to the viewport
                 assert "What&#x27;s new" in (await h.get("/", params={"t": "tok"})).text or "What's new" in (await h.get("/", params={"t": "tok"})).text
         finally:
             w.stop()

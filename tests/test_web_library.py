@@ -61,6 +61,14 @@ async def test_full_text_year_and_tag(repo):
     assert d["total"] == 60 and 'value="added" selected' in html
 
 
+async def test_badges_header_and_empty_state(repo):
+    f, d, html = await run(repo, "t=tok")
+    assert 'class="topbar"' in html and 'href="/?t=tok"' in html and 'class="coll h' in html
+    f, d, html = await run(repo, "t=tok&q=Halt&c=Files")
+    assert d["total"] == 0 and "Nothing matches" in html
+    assert "in=text" in html and "keep the search, drop the filters" in html
+
+
 def test_bad_input_is_ignored():
     f = wl.parse(QueryParams("t=x&page=abc&sort=drop&f=nonsense&y0=19"))
     assert f["page"] == 1 and f["sort"] == "title" and f["f"] == [] and f["y0"] is None

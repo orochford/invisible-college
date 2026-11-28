@@ -1,0 +1,18 @@
+# Only code goes into the worker image: never environments, secrets, data or models.
+.venv/
+.env
+.env.*
+**/.env
+.git/
+models/
+uploads/
+bin/
+dist/
+*.zip
+*.png
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+*.egg-info/
+tests/
+docs/

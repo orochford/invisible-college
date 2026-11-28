@@ -50,5 +50,25 @@ def embed_sync(name: str, texts: list[str]) -> list[list[float]]:
     return [v.tolist() for v in _model(name).embed(texts, batch_size=8)]
 
 
+def worker_url() -> str:
+    """Set DIXIE_WORKER_URL (e.g. http://127.0.0.1:8770) to run local models in the worker, not this process."""
+    return os.environ.get("DIXIE_WORKER_URL", "").rstrip("/")
+
+
+async def worker_post(path: str, payload: dict, timeout: float = 120.0) -> dict:
+    import httpx
+    headers = {"x-dixie-worker-token": t} if (t := os.environ.get("DIXIE_WORKER_TOKEN")) else {}
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(worker_url() + path, json=payload, headers=headers)
+    if r.status_code != 200:
+        raise RuntimeError(f"worker {path} failed ({r.status_code}): {r.text[:300]}")
+    return r.json()
+
+
 async def embed(model: str, texts: list[str]) -> list[list[float]]:
+    if worker_url():
+        out = []
+        for i in range(0, len(texts), 64):          # bounded request size; the worker batches by 8 itself
+            out.extend((await worker_post("/embed", {"model": model, "texts": texts[i:i + 64]}))["vectors"])
+        return out
     return await asyncio.to_thread(embed_sync, model[len(PREFIX):], texts)

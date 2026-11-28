@@ -25,17 +25,9 @@ SEED = [
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            CREATE TABLE IF NOT EXISTS feeds (
-                id SERIAL PRIMARY KEY, name TEXT UNIQUE NOT NULL, url TEXT NOT NULL, collection TEXT NOT NULL,
-                match TEXT, follow TEXT, every_hours REAL NOT NULL DEFAULT 24, enabled BOOLEAN NOT NULL DEFAULT true,
-                last_checked TIMESTAMPTZ, last_new INTEGER, last_error TEXT, last_report TEXT,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-            CREATE TABLE IF NOT EXISTS feed_links (
-                feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, url TEXT NOT NULL,
-                first_seen TIMESTAMPTZ NOT NULL DEFAULT now(), status TEXT NOT NULL,
-                PRIMARY KEY (feed_id, url));""")
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 async def list_feeds(repo) -> list[dict]:

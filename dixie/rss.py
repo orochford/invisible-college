@@ -24,25 +24,9 @@ FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/feed+j
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute("""
-            CREATE TABLE IF NOT EXISTS rss_feeds (
-                id SERIAL PRIMARY KEY, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL, site TEXT,
-                folder TEXT NOT NULL DEFAULT '', every_minutes INTEGER NOT NULL DEFAULT 60,
-                enabled BOOLEAN NOT NULL DEFAULT true, auto_collection TEXT,
-                etag TEXT, modified TEXT, last_checked TIMESTAMPTZ, last_new INTEGER, last_error TEXT,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-            CREATE TABLE IF NOT EXISTS rss_items (
-                id SERIAL PRIMARY KEY, feed_id INTEGER NOT NULL REFERENCES rss_feeds(id) ON DELETE CASCADE,
-                guid TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', link TEXT, author TEXT,
-                published TIMESTAMPTZ, summary TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '',
-                read BOOLEAN NOT NULL DEFAULT false, starred BOOLEAN NOT NULL DEFAULT false,
-                document_id INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                UNIQUE (feed_id, guid));
-            CREATE INDEX IF NOT EXISTS rss_items_time ON rss_items (coalesce(published, created_at) DESC);
-            CREATE INDEX IF NOT EXISTS rss_items_unread ON rss_items (feed_id) WHERE NOT read;""")
-    from .news_intel import ensure_tables as triage_tables
-    await triage_tables(repo)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 # ------------------------------------------------------------------ text

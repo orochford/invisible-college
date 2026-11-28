@@ -15,10 +15,9 @@ import time
 
 from .pageview import STYLE, _h
 
-PAGE = ("trends", "Trends", "Patterns in reported UFO sightings: when reports are dated, what they describe, and "
-                            "how unresolved rates vary, with every denominator stated.")
+PAGE = ("trends", "Trends", "When reports are dated, what they describe, and how unresolved rates vary.")
 
-CACHE_SECONDS = 60
+CACHE_SECONDS = 300    # after this the next request triggers a background recount (about a minute)
 DECADES_FROM = 1940
 
 # ------------------------------------------------------------- normalising
@@ -1343,20 +1342,30 @@ def aggregate(prepared: list[dict], coll: str = "", y0: int | None = None, y1: i
 # ------------------------------------------------------------- page
 PAGE_HTML = r"""<title>Patterns in reported UFO sightings · __TITLE__</title>
 <style>__STYLE__
-.viz-root { color-scheme: light; --surface-1: #fbfcfc; --text-1: #14202a; --text-2: #4b5965; --muted: #6f7c86;
+.viz-root { color-scheme: light; --surface-1: #ffffff; --text-1: #1b1d24; --text-2: #4a4f5c; --muted: #737887;
   --grid: #e1e0d9; --axis: #c3c2b7; --other: #b9b8b1; --small: #a7a59c;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948 }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
-  --surface-1: #151e25; --text-1: #e6ecef; --text-2: #a9b6bf; --muted: #82909a; --grid: #26323b; --axis: #3a4650;
+  --surface-1: #1a1f29; --text-1: #ebe7df; --text-2: #b2b6c2; --muted: #8a8f9c; --grid: #2a303c; --axis: #3a4650;
   --other: #5d6468; --small: #56606a;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 } }
 :root[data-theme="dark"] .viz-root { color-scheme: dark;
-  --surface-1: #151e25; --text-1: #e6ecef; --text-2: #a9b6bf; --muted: #82909a; --grid: #26323b; --axis: #3a4650;
+  --surface-1: #1a1f29; --text-1: #ebe7df; --text-2: #b2b6c2; --muted: #8a8f9c; --grid: #2a303c; --axis: #3a4650;
   --other: #5d6468; --small: #56606a;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 }
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; display: grid; gap: 16px }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 16px }
+main > *, .card > *, .grid2 > * { min-width: 0 }
 h1 { margin: 0; font-size: 24px; letter-spacing: .01em }
-h2 { margin: 18px 0 0; font-size: 18px; border-top: 1px solid var(--rule); padding-top: 14px }
+h2 { margin: 18px 0 0; font-size: 18px; border-top: 1px solid var(--rule); padding-top: 14px; display: flex;
+  align-items: center; gap: 9px }
+h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-2) }
+details > div { overflow-x: auto }
+/* narrow charts (drawn 560-620 wide) stay at a readable size in full-width cards */
+svg[viewBox^="0 0 560 "], svg[viewBox^="0 0 620 "] { max-width: 720px }
+/* wide charts keep their labels legible on a phone: they scroll inside their card instead */
+@media (max-width: 700px) { #vol, #cov, #wave, #flow, #cmp-dec { overflow-x: auto }
+  svg[viewBox^="0 0 1100 "], svg[viewBox^="0 0 960 "] { min-width: 720px } }
 h3 { margin: 0; font-size: 14px }
 p { margin: 0; color: var(--ink-2); max-width: 78ch } .sub { font-size: 13px; color: var(--ink-2) }
 .excl { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums }
@@ -1370,8 +1379,12 @@ p { margin: 0; color: var(--ink-2); max-width: 78ch } .sub { font-size: 13px; co
 #flow svg .band { fill-opacity: .42; transition: fill-opacity .12s } #flow svg .mk:hover .band, #flow svg .mk:focus .band { fill-opacity: .78 }
 #flow svg .mk:focus { outline: none } #flow svg .mk:focus rect.node, #flow svg .mk:focus .band { stroke: var(--ink); stroke-width: 1.5 }
 #flow svg text { font-size: 11px; fill: var(--ink) } #flow svg text.st { font-weight: 600; fill: var(--ink-2) }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px }
-.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px }
+@media (max-width: 600px) { .tiles { grid-template-columns: 1fr 1fr; gap: 8px } .tile { padding: 9px 10px } .tile .v { font-size: 21px } }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--accent));
+  border-radius: 6px; padding: 12px 14px }
+.tile:nth-child(1) { --hue: var(--hue-3) } .tile:nth-child(2) { --hue: var(--bad) } .tile:nth-child(3) { --hue: var(--hue-4) }
+.tile:nth-child(4) { --hue: var(--hue-2) } .tile .v { color: var(--hue, var(--ink)) }
 .tile .l { font-size: 13px; color: var(--ink-2) } .tile .v { font-size: 26px; font-weight: 600; line-height: 1.2 }
 .tile .d { font-size: 12px; color: var(--ink-2) }
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px;
@@ -1404,8 +1417,8 @@ td a { color: var(--accent) }
 .flag { display: inline-block; font-size: 11px; color: var(--ink-2); border: 1px dashed var(--small); border-radius: 3px; padding: 0 4px }
 #app.loading { opacity: .55; transition: opacity .15s }
 </style>
+__TOPBAR__
 <main class="viz-root">
-  <div><a href="/?t=__T__">← __TITLE__</a></div>
   <h1>Patterns in reported UFO sightings</h1>
   <p id="scope"></p>
   <details class="method"><summary>How this page counts (methodology)</summary><ul>
@@ -1554,6 +1567,7 @@ td a { color: var(--accent) }
 <div id="tip" role="tooltip"></div>
 <script>
 const T = __TOKEN__, COLLS = __COLLSJSON__;
+const NARROW = matchMedia("(max-width: 600px)").matches;   // horizontal bars drawn narrower: labels stay legible
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = n => Number(n).toLocaleString("en-US");
@@ -1596,8 +1610,8 @@ function axis(max, most = 5) { if (max <= 0) return {top: 1, step: 1};
     if (Math.ceil(max / step) <= most) return {top: Math.ceil(max / step) * step, step}; }   // finest step, ≤ 5 intervals
   return {top: max, step: max}; }
 const tickFmt = v => v >= 10000 ? (v / 1000) + "K" : fmt(v);
-function table(head, rows) { return `<table><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
-  rows.map(r => `<tr>${r.map(c => `<td>${c && c.html ? c.html : esc(c)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`; }
+function table(head, rows) { return `<div style="overflow-x:auto;max-width:100%"><table><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+  rows.map(r => `<tr>${r.map(c => `<td>${c && c.html ? c.html : esc(c)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`; }
 function legend(node, items) { node.innerHTML = items.map(([c, l]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join(""); }
 const decLab = (d, many) => d.startsWith("before") ? "<" + d.slice(7) : d.replace(/^(\d\d)(\d\d)s$/, (m, a, b) => many ? "'" + b : a + b + "s");
 const atlasLink = (text, extra) => ({html: `<a href="${esc(atlasHref(extra))}">${esc(text)}</a>`});
@@ -1714,7 +1728,7 @@ function nullCheck(nodeId, data, labels, long, what) {
 // horizontal bars with labels (countries, explanations, completeness)
 function hbars(node, rows, opts) {
   node.innerHTML = "";
-  const W = 560, ROW = 22, LW = opts.lw || 170, RW = 92, TOP = 4, H = rows.length * ROW;
+  const W = NARROW ? 420 : 560, ROW = 22, LW = opts.lw || 170, RW = 92, TOP = 4, H = rows.length * ROW;
   const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 4}`, role: "group", "aria-label": opts.label}, node);
   const max = opts.max || Math.max(1, ...rows.map(r => r.n)), x = v => LW + v / max * (W - LW - RW);
   rows.forEach((r, i) => {
@@ -1739,7 +1753,7 @@ function ratePanel(node, panel, overall, within, collRate) {
   } else items = panel.rows.slice();
   if (!items.length) { card.insertAdjacentHTML("beforeend", `<div class="sub">No ${unit()} in view have this.</div>`); return; }
   if (within && panel.key === "collection") card.insertAdjacentHTML("beforeend", `<div class="sub">This panel is the comparison between collections.</div>`);
-  const W = 560, ROW = 28, LW = 196, RW = 118, TOP = 18, H = items.length * ROW;
+  const W = NARROW ? 440 : 560, ROW = 28, LW = 196, RW = 118, TOP = 18, H = items.length * ROW;
   const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 6}`, role: "group", "aria-label": panel.title + ": unresolved rate"});
   card.appendChild(svg);
   const x0 = LW, x1 = W - RW, x = v => x0 + v * (x1 - x0);
@@ -1995,7 +2009,7 @@ const cmpHref = extra => "/atlas?" + new URLSearchParams({t: T, ...extra});
 // 100% bars, one row per source; each segment focusable, with count, share and denominator
 function shareBars(node, rows, cats, colorOf, opts) {
   node.innerHTML = "";
-  const W = 560, ROW = 30, LW = 176, RW = 86, TOP = 4, H = rows.length * ROW;
+  const W = NARROW ? 420 : 560, ROW = 30, LW = 176, RW = 86, TOP = 4, H = rows.length * ROW;
   const svg = el("svg", {viewBox: `0 0 ${W} ${H + TOP + 4}`, role: "group", "aria-label": opts.label}, node);
   const x = v => LW + v * (W - LW - RW);
   rows.forEach((r, i) => {
@@ -2226,6 +2240,8 @@ async function load() {
   const params = {t: T, c: $("#coll").value, from: $("#y0").value.trim(), to: $("#y1").value.trim(), m: mode() === "incidents" ? "incidents" : "",
                   ...flowParams()};
   const mine = ++seq; $("#app").classList.add("loading"); $("#status").textContent = "counting…";
+  const slow = setTimeout(() => { if (mine === seq) $("#status").textContent =
+    "counting every report… the first count after the app starts takes about a minute"; }, 2500);
   try {
     const r = await fetch("/trends/data?" + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([k, v]) => v || k === "t"))));
     if (!r.ok) throw new Error(await r.text());
@@ -2233,7 +2249,7 @@ async function load() {
     render(d); $("#status").textContent = "";
     history.replaceState(null, "", "/trends?" + new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v))));
   } catch (e) { $("#status").textContent = "could not load: " + e.message; }
-  finally { if (mine === seq) $("#app").classList.remove("loading"); }
+  finally { clearTimeout(slow); if (mine === seq) $("#app").classList.remove("loading"); }
 }
 const later = () => { clearTimeout(timer); timer = setTimeout(load, 350); };
 $("#coll").onchange = load; $("#y0").oninput = later; $("#y1").oninput = later;
@@ -2259,7 +2275,9 @@ def page_html(colls: list[str], token: str, title: str) -> str:
     import json
     js = lambda v: json.dumps(v, ensure_ascii=False).replace("</", "<\\/")
     opts = "".join(f"<option>{_h(c)}</option>" for c in colls)
+    from .web_nav import TOPBAR_CSS, topbar
     return (PAGE_HTML.replace("__STYLE__", STYLE).replace("__TITLE__", _h(title)).replace("__T__", _h(token))
+            .replace("__TOPBAR__", TOPBAR_CSS + topbar(token, "Trends", active="trends", site=title))
             .replace("__COLLS__", opts).replace("__TOKEN__", js(token)).replace("__COLLSJSON__", js(colls))
             .replace("__SMALLN__", str(SMALL_N)).replace("__FADEN__", str(FADE_N)))
 
@@ -2400,34 +2418,66 @@ def routes(env) -> list:
     def default_view(prepared, colls, extra):
         return aggregate(prepared, "", None, None, colls, "reports", extra, list(SANKEY_DEFAULT), True)
 
+    lock = asyncio.Lock()
+
+    async def rebuild() -> None:
+        """Count everything into fresh objects, then swap them in at once: readers never see half a reload."""
+        repo = await env.repo()
+        async with repo.db.acquire() as c:
+            raw = [dict(x) for x in await c.fetch(SQL)]
+        prepared = await asyncio.to_thread(prepare, raw)      # the counting runs off the server's event loop
+        extra = await load_extra(repo)
+        first_id: dict[str, int] = {}
+        for x in prepared:
+            cid = x.get("coll_id")
+            first_id[x["coll"]] = min(first_id.get(x["coll"], 10 ** 9), cid if cid is not None else 10 ** 9)
+        # colour follows the collection's creation order, so adding a collection never recolours the others
+        colls = sorted(first_id, key=lambda k: (first_id[k], k))
+        # filter-independent parts, once per reload
+        extra["_incidents"] = await asyncio.to_thread(incidents, prepared)
+        extra["_quality"] = await asyncio.to_thread(quality, prepared, extra.get("review"))
+        extra["_compare"] = await asyncio.to_thread(compare, prepared, extra.get("geipan_expl"), extra.get("events"))
+        # the default view, counted now so the first page load doesn't wait for it
+        key = ("", None, None, "reports", tuple(SANKEY_DEFAULT), True)
+        results = {key: await asyncio.to_thread(default_view, prepared, colls, extra)}
+        cache.update(at=time.monotonic(), rows=prepared, colls=colls, extra=extra, results=results)
+
+    async def refresh() -> None:
+        async with lock:
+            if cache["rows"] is None or time.monotonic() - cache["at"] > CACHE_SECONDS:
+                await rebuild()
+
+    def refresh_later() -> None:
+        """Recount in the background; until it finishes, requests are answered from the previous count."""
+        task = cache.get("task")
+        if task is None or task.done():
+            cache["task"] = asyncio.get_running_loop().create_task(refresh())
+
     async def rows():
-        if cache["rows"] is None or time.monotonic() - cache["at"] > CACHE_SECONDS:
-            repo = await env.repo()
-            async with repo.db.acquire() as c:
-                raw = [dict(x) for x in await c.fetch(SQL)]
-            prepared = await asyncio.to_thread(prepare, raw)      # the counting runs off the server's event loop
-            cache["extra"] = await load_extra(repo)
-            first_id: dict[str, int] = {}
-            for x in prepared:
-                cid = x.get("coll_id")
-                first_id[x["coll"]] = min(first_id.get(x["coll"], 10 ** 9), cid if cid is not None else 10 ** 9)
-            # colour follows the collection's creation order, so adding a collection never recolours the others
-            cache.update(at=time.monotonic(), rows=prepared, colls=sorted(first_id, key=lambda k: (first_id[k], k)),
-                         results={})
-            # filter-independent parts, once per reload
-            cache["extra"]["_incidents"] = await asyncio.to_thread(incidents, prepared)
-            cache["extra"]["_quality"] = await asyncio.to_thread(quality, prepared, cache["extra"].get("review"))
-            cache["extra"]["_compare"] = await asyncio.to_thread(compare, prepared, cache["extra"].get("geipan_expl"),
-                                                                 cache["extra"].get("events"))
-            # the default view, counted now so the first page load doesn't wait for it
-            key = ("", None, None, "reports", tuple(SANKEY_DEFAULT), True)
-            cache["results"][key] = await asyncio.to_thread(default_view, prepared, cache["colls"], cache["extra"])
+        if cache["rows"] is None:                    # nothing counted yet: wait (one rebuild, however many ask)
+            await refresh()
+        elif time.monotonic() - cache["at"] > CACHE_SECONDS:
+            refresh_later()                          # stale: answer now, recount behind the scenes
         return cache["rows"], cache["colls"]
+
+    async def quick_colls() -> list[str]:
+        """The collections in creation order, without counting every report (for the page before the first count)."""
+        repo = await env.repo()
+        async with repo.db.acquire() as c:
+            got = await c.fetch(
+                "SELECT coalesce(c.name, '(no collection)') AS coll, min(coalesce(c.id, 1000000000)) AS k "
+                "FROM documents d LEFT JOIN collections c ON c.id = d.collection_id "
+                "WHERE EXISTS (SELECT 1 FROM sightings s WHERE s.document_id = d.id) GROUP BY 1")
+        return [r["coll"] for r in sorted(got, key=lambda r: (r["k"], r["coll"]))]
 
     async def trends(request):
         if not env.authorized(request):
             return env.denied()
-        _, colls = await rows()
+        if cache["rows"] is None:                    # first visit since start: draw the page now, count meanwhile
+            refresh_later()
+            colls = await quick_colls()
+        else:
+            _, colls = await rows()
         return HTMLResponse(env.skeleton(page_html(colls, request.query_params["t"], env.title)),
                             headers=env.headers)
 

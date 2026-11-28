@@ -17,8 +17,7 @@ import json
 from . import pageview as pv
 from . import sightings as sg
 
-PAGE = ("review", "Review", "Doubtful sightings one at a time beside their source page: keep, fix or drop them. "
-                            "Page text can be corrected or re-read in the page view.")
+PAGE = ("review", "Review", "Doubtful sightings one at a time beside their page: keep, fix or drop.")
 
 
 def _jsonable(d):
@@ -60,7 +59,10 @@ def routes(env) -> list:
         if not env.authorized(request):
             return env.denied()
         scope = request.query_params.get("scope", "unlocated")
+        from .web_nav import TOPBAR_CSS, topbar
         html = (REVIEW.replace("__STYLE__", pv.STYLE).replace("__TITLE__", pv._h(env.title))
+                .replace("__TOPBAR__", TOPBAR_CSS + topbar(request.query_params["t"], "Review", active="review",
+                                                            site=env.title))
                 .replace("__T__", pv._h(request.query_params["t"]))
                 .replace("__TOKEN__", json.dumps(request.query_params["t"]))
                 .replace("__SCOPE__", json.dumps(scope if scope in ("unlocated", "unplaced", "both") else "unlocated"))
@@ -153,53 +155,74 @@ def routes(env) -> list:
 
 REVIEW = """<title>Review · __TITLE__</title>
 <style>__STYLE__
-body { height: 100vh; display: grid; grid-template-rows: auto 1fr; overflow: hidden }
-header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: var(--surface);
+body { height: 100vh; display: grid; grid-template-rows: auto auto 1fr; overflow: hidden }
+header.ctl { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; padding: 8px 14px; background: var(--surface);
   border-bottom: 1px solid var(--rule) }
-header h1 { margin: 0; font-size: 16px; text-transform: uppercase; letter-spacing: .03em }
 #prog { flex: 1; min-width: 200px; font-size: 13px; color: var(--ink-2) }
-#bar { height: 4px; background: var(--rule); border-radius: 2px; margin-top: 3px; overflow: hidden }
-#bar i { display: block; height: 100%; background: var(--accent); width: 0 }
+#prog b { font-variant-numeric: tabular-nums } #prog .ok { color: var(--ok) } #prog .fx { color: var(--accent) }
+#prog .dr { color: var(--bad) } #prog .op { color: var(--accent-2) }
+#bar { display: flex; height: 6px; background: var(--rule); border-radius: 3px; margin-top: 4px; overflow: hidden }
+#bar i { display: block; height: 100%; width: 0; transition: width .2s }
+#bar i.ok { background: var(--ok) } #bar i.fx { background: var(--accent) } #bar i.dr { background: var(--bad) }
 #split { display: grid; grid-template-columns: 52% 1fr; min-height: 0 }
-#left { overflow: auto; background: #6b7378; padding: 12px }
-@media (prefers-color-scheme: dark) { #left { background: #0a0f13 } }
+#left { overflow: auto; background: color-mix(in srgb, var(--band) 88%, var(--paper)); padding: 12px }
 #left img { display: block; width: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.35) }
-#left .none { color: #e7ecef; padding: 30px; text-align: center }
+#left .none { color: var(--band-ink); padding: 30px; text-align: center; opacity: .85 }
 #right { overflow: auto; padding: 12px 16px; display: grid; align-content: start; gap: 10px }
 .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2) }
+#head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.coll { font-size: 11px; padding: 1px 8px; border-radius: 9px; color: var(--hue-3);
+  background: color-mix(in srgb, var(--hue-3) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--hue-3) 35%, transparent) }
+#doc { color: var(--ink-2) } #doc b { color: var(--ink); font-family: inherit }
+.flag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; margin-left: 4px; border: 1px solid }
+.flag.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent) }
+.flag.good { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent) }
 .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--rule) }
-.badge.ok { border-color: #2e8b57; color: #2e8b57 } .badge.fixed { border-color: #1f5f8f; color: var(--accent) }
-.badge.dropped { border-color: #b03a2e; color: #b03a2e }
-form { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; align-items: center }
+.badge.ok { border-color: var(--ok); color: var(--ok) } .badge.fixed { border-color: var(--accent); color: var(--accent) }
+.badge.dropped { border-color: var(--bad); color: var(--bad) }
+form { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; align-items: center; background: var(--surface);
+  border: 1px solid var(--rule); border-top: 3px solid var(--hue-4); border-radius: 6px; padding: 12px 14px 12px 8px }
 form label { font-size: 12px; color: var(--ink-2); text-align: right }
-form input, form textarea { width: 100%; font: 14px/1.4 inherit }
+form input, form textarea { width: 100%; font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 5px 8px }
 form textarea { min-height: 64px; resize: vertical; font-family: Georgia, serif }
-.pg { display: flex; gap: 6px; align-items: center } .pg input { width: 110px } #pg-note { color: var(--ink-2) }
-form .changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
-.acts { display: flex; gap: 8px; flex-wrap: wrap } .acts button b { font-family: ui-monospace, monospace; opacity: .6 }
-button.keep { border-color: #2e8b57 } button.drop { border-color: #b03a2e } button.fix { border-color: var(--accent) }
+.pg { display: flex; gap: 6px; align-items: center; flex-wrap: wrap } .pg input { width: 110px }
+#pg-note { color: var(--ink-2); flex-basis: 100% } #pg-note:empty { display: none }
+form .changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft) }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center } .acts button b { font-family: ui-monospace, monospace; opacity: .7;
+  font-weight: 400; margin-left: 3px }
+.acts button.keep, .acts button.fix, .acts button.drop { color: #fff; font-weight: 600; border: 0; padding: 6px 14px }
+button.keep { background: var(--ok) } button.fix { background: var(--accent) } button.drop { background: var(--bad) }
+:root[data-theme="dark"] .acts button.keep, :root[data-theme="dark"] .acts button.fix, :root[data-theme="dark"] .acts button.drop { color: #10131a }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .acts button.keep,
+  :root:not([data-theme="light"]) .acts button.fix, :root:not([data-theme="light"]) .acts button.drop { color: #10131a } }
+.acts button.keep:hover, .acts button.fix:hover, .acts button.drop:hover { filter: brightness(1.1) }
 #pagetext { white-space: pre-wrap; font: 14px/1.55 Georgia, serif; background: var(--surface); border: 1px solid var(--rule);
   border-radius: 4px; padding: 10px 12px; margin: 0; max-height: 46vh; overflow: auto }
 mark { background: var(--mark); color: inherit }
-#msg { font-size: 13px; min-height: 1.4em } #msg.err { color: #b03a2e }
-.keys { font-size: 12px; color: var(--ink-3) }
+#msg { font-size: 13px; min-height: 1.4em } #msg.err { color: var(--bad) } #msg.done { color: var(--ok) }
+.keys { font-size: 12px; color: var(--ink-3) } .keys kbd { font: 11px ui-monospace, monospace; padding: 0 4px;
+  border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--ink-2) }
+.emptyq { padding: 40px 20px; text-align: center; color: var(--ink-2); display: grid; gap: 8px; justify-items: center }
+.emptyq b { font-size: 18px; color: var(--ok) }
 @media (max-width: 900px) { body { height: auto; overflow: auto } #split { grid-template-columns: 1fr } #left { max-height: 60vh } }
+@media (max-width: 560px) { form { grid-template-columns: 1fr; gap: 2px; padding: 10px 12px } form label { text-align: left; margin-top: 6px } }
 </style>
-<header>
-  <a href="/?t=__T__">←</a><h1>Review</h1>
+__TOPBAR__
+<header class="ctl">
   <select id="scope" aria-label="queue">
     <option value="unlocated">quote not found on its page</option>
     <option value="unplaced">not placed on the map</option>
     <option value="both">either</option></select>
   <label class="mono"><input type="checkbox" id="all"> include reviewed</label>
-  <div id="prog"><span id="progt"></span><div id="bar"><i></i></div></div>
+  <div id="prog"><span id="progt"></span><div id="bar"><i class="ok"></i><i class="fx"></i><i class="dr"></i></div></div>
   <button id="prev" title="previous (←)">←</button><button id="next" title="next / skip (→)">→</button>
 </header>
 <div id="split">
   <div id="left"></div>
   <div id="right">
-    <div><span class="eyebrow" id="eyebrow"></span> <span id="state"></span></div>
-    <div id="doc" class="mono"></div>
+    <div id="head"><span class="eyebrow" id="eyebrow"></span><span id="coll"></span><span id="state"></span></div>
+    <div id="doc"></div>
     <form id="f" autocomplete="off">
       <label for="f-date">date</label><input id="f-date" name="date">
       <label for="f-time">time</label><input id="f-time" name="time_of_day">
@@ -224,8 +247,9 @@ mark { background: var(--mark); color: inherit }
     <div id="msg" role="status"></div>
     <div class="eyebrow">the page as stored</div>
     <pre id="pagetext"></pre>
-    <div class="keys">k keep · f save fix (ctrl+enter in a field) · d drop · s or → skip · ← back · q selection → quote ·
-      u undo fix · [ ] page. Dropped rows stay in the table but leave searches, the atlas and events.</div>
+    <div class="keys"><kbd>k</kbd> keep · <kbd>f</kbd> save fix (<kbd>ctrl</kbd>+<kbd>enter</kbd> in a field) · <kbd>d</kbd> drop ·
+      <kbd>s</kbd> or <kbd>→</kbd> skip · <kbd>←</kbd> back · <kbd>q</kbd> selection → quote · <kbd>u</kbd> undo fix ·
+      <kbd>[</kbd> <kbd>]</kbd> page. Dropped rows stay in the table but leave searches, the atlas and events.</div>
   </div>
 </div>
 <script>
@@ -238,7 +262,7 @@ let ids = [], pos = 0, cur = null, counts = {}, done = 0;
 $("#scope").value = __SCOPE__;
 let START = __START__;              // ?s=<id>: open this sighting first (from the page view)
 
-function say(text, err = false) { $("#msg").textContent = text; $("#msg").className = err ? "err" : ""; }
+function say(text, err = false) { $("#msg").textContent = text; $("#msg").className = err ? "err" : text ? "done" : ""; }
 async function post(url, data) {
   const r = await fetch(q(url), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
   const j = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
@@ -249,15 +273,20 @@ async function load() {
   const r = await fetch(q("/review/queue", {scope: $("#scope").value, all: $("#all").checked ? "1" : "0"}));
   const j = await r.json(); ids = j.ids; counts = j.counts; pos = 0; done = 0;
   if (START) { ids = [START, ...ids.filter(x => x !== START)]; START = 0; }
-  if (!ids.length) { $("#right").querySelector("#eyebrow").textContent = "nothing left in this queue";
-    $("#left").innerHTML = ""; $("#pagetext").textContent = ""; progress(); return; }
+  if (!ids.length) { cur = null; $("#eyebrow").textContent = "nothing left in this queue"; $("#coll").innerHTML = "";
+    $("#state").innerHTML = ""; $("#doc").textContent = "";
+    $("#left").innerHTML = `<div class="emptyq"><b>All done here.</b><span>Every sighting in this queue has been reviewed.</span>` +
+      `<span>Try another queue above, tick “include reviewed” to look again, or go to the <a style="color:inherit" href="${q("/atlas")}">atlas</a>.</span></div>`;
+    $("#pagetext").textContent = ""; progress(); return; }
   show(0);
 }
 function progress() {
   const open = counts.open || 0, total = Object.values(counts).reduce((a, b) => a + b, 0);
-  $("#progt").textContent = ids.length ? `${pos + 1} of ${ids.length} in the queue · ${open} open of ${total} · ` +
-    `${counts.ok || 0} kept, ${counts.fixed || 0} fixed, ${counts.dropped || 0} dropped` : `queue empty · ${total} in scope`;
-  $("#bar i").style.width = total ? ((total - open) / total * 100) + "%" : "0";
+  $("#progt").innerHTML = (ids.length ? `<b>${pos + 1}</b> of ${ids.length} in the queue · ` : `queue empty · `) +
+    `<b class="op">${open}</b> open of ${total} · <b class="ok">${counts.ok || 0}</b> kept, ` +
+    `<b class="fx">${counts.fixed || 0}</b> fixed, <b class="dr">${counts.dropped || 0}</b> dropped`;
+  for (const [cls, k] of [["ok", "ok"], ["fx", "fixed"], ["dr", "dropped"]])
+    $(`#bar i.${cls}`).style.width = total ? ((counts[k] || 0) / total * 100) + "%" : "0";
 }
 function pattern(str) {
   const words = (str || "").toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [];
@@ -314,14 +343,16 @@ async function showPage(idx) {
   $("#pagetext").innerHTML = marked(d.text || "(no text)", $("#f-quote").value);
   const m = $("#pagetext mark"); if (m) m.scrollIntoView({block: "center"});
 }
-async function show(i) {
-  pos = Math.max(0, Math.min(ids.length - 1, i)); progress(); say("");
+async function show(i, keepMsg = false) {
+  pos = Math.max(0, Math.min(ids.length - 1, i)); progress(); if (!keepMsg) say("");
   const r = await fetch(q(`/review/s/${ids[pos]}`)); cur = await r.json();
-  $("#eyebrow").textContent = `sighting ${cur.id} · ${cur.collection || ""}`;
+  $("#eyebrow").textContent = `sighting ${cur.id}`;
+  $("#coll").innerHTML = cur.collection ? `<span class="coll">${esc(cur.collection)}</span>` : "";
   $("#state").innerHTML = cur.review ? `<span class="badge ${esc(cur.review)}">${esc(cur.review)}</span>` : "";
   const page = cur.pages.find(p => p.idx === cur.page_idx);
-  $("#doc").textContent = `${cur.document} · doc ${cur.document_id}` + (page ? ` · p. ${page.label}` : " · no page") +
-    (cur.quote_located ? " · quote found" : " · quote not found on the page") + (cur.lat != null ? ` · placed ${cur.geo_precision || ""}` : " · not placed");
+  $("#doc").innerHTML = `<b>${esc(cur.document)}</b> <span class="mono">doc ${cur.document_id}` + (page ? ` · p. ${esc(page.label)}` : " · no page") +
+    `</span> ` + (cur.quote_located ? `<span class="flag good">quote found</span>` : `<span class="flag bad">quote not found on the page</span>`) +
+    (cur.lat != null ? `<span class="flag good">placed: ${esc(cur.geo_precision || "yes")}</span>` : `<span class="flag bad">not placed</span>`);
   for (const k of FIELDS) { const el = $(`#f [name=${k}]`); el.value = cur[k] ?? ""; el.dataset.orig = el.value; el.classList.remove("changed"); }
   const pg = $("#f-page"); pg.value = page ? page.label : ""; pg.dataset.orig = pg.value; pg.classList.remove("changed");
   $("#b-undo").disabled = !(cur.review_prev && cur.review_prev.length);
@@ -350,9 +381,9 @@ async function act(action) {
       drop: "dropped (kept in the table, left out of results)", undo: `undone: ${res.changed.join(", ")}`}[action] || action;
     if (res.rerun.length) note += ` · run ${res.rerun.join(", ")} to update the map, sky check and events`;
     say(note);
-    if (action === "undo") return show(pos);
-    if (!$("#all").checked) { ids.splice(pos, 1); if (!ids.length) return load(); return show(pos); }
-    show(pos + 1);
+    if (action === "undo") return show(pos, true);
+    if (!$("#all").checked) { ids.splice(pos, 1); if (!ids.length) return load(); return show(pos, true); }
+    show(pos + 1, true);
   } catch (e) { say(e.message, true); }
 }
 $("#b-ok").onclick = () => act("ok"); $("#b-fix").onclick = () => act("fix"); $("#b-drop").onclick = () => act("drop");

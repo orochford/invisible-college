@@ -10,14 +10,13 @@ Read-only. Large entities (thousands of links) show counts and the first rows of
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 
 from .pageview import STYLE, _h
 
-PAGE = ("graph", "Graph", "The research graph: search people, organisations, places, programmes and cases; each "
-                          "entity shows its relations, the quotes behind them linked to their pages, its "
-                          "neighbourhood, and warnings where names that don't belong together were merged.")
+PAGE = ("graph", "Graph", "People, organisations, places and cases, with the quotes behind every link.")
 
 GROUP_ROWS = 12          # rows per relation group before "more"
 EVIDENCE_ROWS = 25
@@ -52,6 +51,221 @@ async def top_per_type(c, per_type: int = 10, type_: str | None = None) -> list[
     out = [dict(r) for r in rows]
     _cache[key] = (time.monotonic(), out)
     return out
+
+
+# ------------------------------------------------------------------ outliers
+RECENT_DAYS = 14         # "rising": quotes added within this many days
+OUTLIER_TTL = 600        # seconds the outlier lists are kept before a background refresh
+OUTLIER_ROWS = 10        # per list with all types; OUTLIER_TYPE_ROWS when filtered to one type
+OUTLIER_TYPE_ROWS = 25
+AUDIT_CANDIDATES = 1200  # the most connected entities with 2+ aliases that the merge audit checks
+_tasks: dict[int, "object"] = {}
+
+# (key, title, one line on what it measures, hue token, types left out of the all-types list)
+MEASURES = [
+    ("wide", "Widely cited, thinly linked",
+     "Named in many documents (and collections) but tied to few other entities: it comes up more often "
+     "than the graph shows.", "--hue-2", {"date"}),
+    ("single", "Single source",
+     "Quoted many times, every time in the same document: nothing elsewhere corroborates it yet.",
+     "--hue-1", {"date", "document"}),
+    ("rising", "Rising",
+     f"Most of its quotes were added in the last {RECENT_DAYS} days: new material is pulling it in.", "--hue-3", set()),
+    ("time", "Odd time spread for its type",
+     "Dated links over many more decades than is usual for its type; a person active over a century is "
+     "probably two people merged.", "--hue-4", {"document"}),
+    ("bridge", "Between communities",
+     "Ties spread evenly over several communities of the community analysis, out of proportion to its "
+     "number of links: a go-between for groups that otherwise don't meet.", "--hue-2", set()),
+    ("loose", "Loose ends",
+     "Quoted or described at length but linked to at most one other entity: a lead nobody followed.",
+     "--hue-1", {"date"}),
+    ("merge", "Possible bad merges",
+     "Names the graph audit thinks belong to different people or things; the entity page shows the "
+     "warning and lets you split it.", "--bad", set()),
+]
+
+OUTLIER_SQL = """
+WITH ed AS (
+  SELECT x.eid, v.document_id doc, count(*) n,
+         count(*) FILTER (WHERE v.created_at > now() - make_interval(days => $1)) nr
+  FROM evidence v LEFT JOIN relations r ON r.id = v.relation_id
+  CROSS JOIN LATERAL unnest(CASE WHEN v.entity_id IS NOT NULL THEN ARRAY[v.entity_id]
+    WHEN r.src_id = r.dst_id THEN ARRAY[r.src_id] ELSE ARRAY[r.src_id, r.dst_id] END) x(eid)
+  GROUP BY 1, 2),
+ev AS (
+  SELECT eid, sum(n)::int nev, count(doc)::int ndocs, count(DISTINCT d.collection_id)::int ncoll,
+         sum(nr)::int nrecent, (array_agg(doc ORDER BY n DESC, doc))[1] top_doc
+  FROM ed LEFT JOIN documents d ON d.id = ed.doc GROUP BY eid),
+dg AS (
+  SELECT id, count(*)::int degree FROM (SELECT src_id id FROM relations UNION ALL
+    SELECT dst_id FROM relations WHERE dst_id <> src_id) x GROUP BY id),
+yr AS (
+  SELECT x.eid, min(d.y)::int y0, max(d.y)::int y1, count(DISTINCT d.y)::int ny, count(DISTINCT d.y / 10)::int nd
+  FROM relations r CROSS JOIN LATERAL (VALUES (r.src_id), (r.dst_id)) x(eid)
+  CROSS JOIN LATERAL (SELECT substring(f FROM '^[12][0-9]{3}')::int y FROM unnest(ARRAY[r.date_from, r.date_to]) f) d
+  WHERE d.y BETWEEN 1800 AND 2035 GROUP BY 1)
+SELECT e.id, e.type, length(e.description) dlen, cardinality(e.aliases) naliases,
+  e.created_at > now() - make_interval(days => $1) AS new,
+  coalesce(dg.degree, 0) degree, coalesce(ev.nev, 0) nev, coalesce(ev.ndocs, 0) ndocs, coalesce(ev.ncoll, 0) ncoll,
+  coalesce(ev.nrecent, 0) nrecent, ev.top_doc, yr.y0, yr.y1, coalesce(yr.ny, 0) ny, coalesce(yr.nd, 0) nd
+FROM entities e LEFT JOIN dg ON dg.id = e.id LEFT JOIN ev ON ev.eid = e.id LEFT JOIN yr ON yr.eid = e.id
+"""
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
+def rank_outliers(stats: list[dict], merges: list[dict] | None = None, bridges: list[dict] | None = None) -> dict:
+    """Each measure's candidates, best first: {key: [{id, type, n, unit, why, ...}]} (all of them, not cut)."""
+    import statistics
+    by = {s["id"]: s for s in stats}
+    out: dict[str, list[dict]] = {}
+
+    def item(s, n, unit, why, **kw):
+        return {"id": s["id"], "type": s["type"], "n": n, "unit": unit, "why": why, **kw}
+
+    wide = [s for s in stats if s["ndocs"] >= 4 and s["ndocs"] > 2 * s["degree"]]
+    wide.sort(key=lambda s: (-s["ndocs"] * max(1, s["ncoll"]) / (s["degree"] + 1), -s["ndocs"], s["id"]))
+    out["wide"] = [item(s, s["ndocs"], "documents", f'{_plural(s["ncoll"], "collection")} · only '
+                        f'{_plural(s["degree"], "link")}') for s in wide]
+
+    single = [s for s in stats if s["ndocs"] == 1 and s["nev"] >= 8]
+    single.sort(key=lambda s: (-s["nev"], s["id"]))
+    out["single"] = [item(s, s["nev"], "quotes", "all in one document", doc=s["top_doc"]) for s in single]
+
+    rising = [s for s in stats if s["nrecent"] >= 3 and s["nrecent"] >= 0.6 * s["nev"]]
+    rising.sort(key=lambda s: (-s["nrecent"], s["id"]))
+    out["rising"] = [item(s, s["nrecent"], "new quotes", (f'of {s["nev"]:,} in all' if s["nrecent"] < s["nev"]
+                                                          else "all of its quotes")
+                          + (" · new entity" if s["new"] else "")) for s in rising]
+
+    # decades with dated links, as a z-score within the type: unusual for a person, normal for a country
+    spread: dict[str, list[int]] = {}
+    for s in stats:
+        if s["ny"]:
+            spread.setdefault(s["type"], []).append(s["nd"])
+    norm = {t: (statistics.fmean(v), statistics.pstdev(v) or 1.0) for t, v in spread.items() if len(v) >= 5}
+    timed = [(s, (s["nd"] - norm[s["type"]][0]) / norm[s["type"]][1]) for s in stats
+             if s["ny"] >= 3 and s["nd"] >= 3 and s["type"] in norm]
+    timed = [(s, z) for s, z in timed if z >= 2]
+    timed.sort(key=lambda x: (-x[1], x[0]["id"]))
+    out["time"] = [item(s, s["nd"], "decades", f'{s["y0"]}–{s["y1"]}; a typical {s["type"]} spans '
+                        f'{norm[s["type"]][0]:.1f} decades') for s, z in timed]
+
+    loose = [s for s in stats if s["degree"] <= 1 and (s["nev"] >= 3 or s["dlen"] >= 80)]
+    loose.sort(key=lambda s: (-s["nev"], -s["dlen"], s["id"]))
+    out["loose"] = [item(s, s["nev"], "quotes", _plural(s["degree"], "link") + (" · described" if s["dlen"] >= 80 else ""),
+                         desc=True) for s in loose]
+
+    import math
+    brs = [b for b in (bridges or []) if b["id"] in by]
+    brs.sort(key=lambda b: (-b["participation"] / math.log10(by[b["id"]]["degree"] + 10), b["id"]))
+    out["bridge"] = [item(by[b["id"]], by[b["id"]]["degree"], "links", f'participation {b["participation"]:.2f}') for b in brs]
+    out["merge"] = [item(by[m["id"]], by[m["id"]]["degree"], "links", m["why"], warn=True)
+                    for m in (merges or []) if m["id"] in by]
+    return out
+
+
+def cut_outliers(ranked: dict) -> dict:
+    """The top of each list for all types (leaving out each measure's dull types) and for each single type."""
+    skip = {k: s for k, _, _, _, s in MEASURES}
+    res = {}
+    for k, xs in ranked.items():
+        by_type: dict[str, list] = {}
+        for x in xs:
+            lst = by_type.setdefault(x["type"], [])
+            if len(lst) < OUTLIER_TYPE_ROWS:
+                lst.append(x)
+        res[k] = {"all": [x for x in xs if x["type"] not in skip.get(k, set())][:OUTLIER_ROWS], "by_type": by_type,
+                  "total": len(xs)}
+    return res
+
+
+async def _merge_candidates(c, stats: list[dict]) -> list[dict]:
+    """Run the graph audit's name checks over the most connected entities with two or more aliases."""
+    from .graph_audit import check_entity
+    deg = {s["id"]: s["degree"] for s in stats if s["naliases"] >= 2}
+    ids = sorted(deg, key=lambda i: -deg[i])[:AUDIT_CANDIDATES]
+    rows = [dict(r) for r in await c.fetch("SELECT id, name, type, aliases FROM entities WHERE id = ANY($1::int[])", ids)]
+    weight = {"different surnames": 3, "catch-all": 3, "unrelated aliases": 3, "descriptions as aliases": 1}
+
+    def run():
+        found = []
+        for r in rows:
+            try:
+                probs = check_entity(r)
+            except Exception:
+                continue
+            if probs:
+                w = max(weight.get(p["kind"], 2) for p in probs)
+                if w >= 2:       # aliases that are mere descriptions are too common to be an outlier
+                    found.append({"id": r["id"], "score": deg[r["id"]] * w, "why": "; ".join(p["kind"] for p in probs)})
+        found.sort(key=lambda f: (-f["score"], f["id"]))
+        return found
+    return await asyncio.to_thread(run)
+
+
+async def _bridges(c) -> list[dict]:
+    if not await c.fetchval("SELECT to_regclass('public.entity_community') IS NOT NULL"):
+        return []
+    rows = await c.fetch(
+        "SELECT entity_id id, participation FROM entity_community "
+        "WHERE run_id = (SELECT max(run_id) FROM entity_community) AND role = 'bridge'")
+    return [{"id": r["id"], "participation": r["participation"] or 0.0} for r in rows]
+
+
+async def compute_outliers(db) -> dict:
+    """Every outlier list, with names and document titles for the rows shown. Read-only; a few seconds on 100k entities."""
+    t0 = time.monotonic()
+    async with db.acquire() as c:
+        async with c.transaction(readonly=True):
+            await c.execute("SET LOCAL jit = off; SET LOCAL work_mem = '64MB'")
+            stats = [dict(r) for r in await c.fetch(OUTLIER_SQL, RECENT_DAYS)]
+        t1 = time.monotonic()
+        merges = await _merge_candidates(c, stats)
+        bridges = await _bridges(c)
+        lists = cut_outliers(rank_outliers(stats, merges, bridges))
+        ids, docs = set(), set()
+        for v in lists.values():
+            for x in v["all"] + [y for ys in v["by_type"].values() for y in ys]:
+                ids.add(x["id"])
+                if x.get("doc"):
+                    docs.add(x["doc"])
+        ents = {r["id"]: dict(r) for r in await c.fetch(
+            "SELECT id, name, type, left(description, 160) description FROM entities WHERE id = ANY($1::int[])", list(ids))}
+        titles = {r["id"]: r["title"] for r in await c.fetch(
+            "SELECT id, title FROM documents WHERE id = ANY($1::int[])", list(docs))}
+    return {"lists": lists, "ents": ents, "titles": titles, "at": time.time(),
+            "secs": {"stats": round(t1 - t0, 2), "total": round(time.monotonic() - t0, 2)}}
+
+
+async def outliers(db, wait: bool = True, timeout: float | None = None) -> dict | None:
+    """The cached outlier lists. Stale lists are served while a refresh runs in the background; with nothing
+    cached, waits for the first computation (at most `timeout` seconds; with wait=False, just starts it), and
+    returns None if it isn't ready."""
+    key = f"outliers:{id(db)}"
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < OUTLIER_TTL:
+        return hit[1]  # type: ignore[return-value]
+    task = _tasks.get(id(db))
+    if task is None or task.done():
+        async def job():
+            res = await compute_outliers(db)
+            _cache[key] = (time.monotonic(), res)
+            return res
+        task = asyncio.ensure_future(job())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())   # never "exception was never retrieved"
+        _tasks[id(db)] = task
+    if hit:
+        return hit[1]  # type: ignore[return-value]
+    if not wait:
+        return None
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), timeout)
+    except asyncio.TimeoutError:
+        return None
 
 
 async def search(c, q: str, type_: str | None = None, limit: int = 100) -> list[dict]:
@@ -130,7 +344,7 @@ async def evidence(c, entity_id: int, offset: int = 0, limit: int = EVIDENCE_ROW
         f"LEFT JOIN doc_pages p ON p.document_id=v.document_id AND p.idx=v.page_idx "
         f"LEFT JOIN relations r ON r.id=v.relation_id LEFT JOIN entities s ON s.id=r.src_id "
         f"LEFT JOIN entities t ON t.id=r.dst_id WHERE {cond} "
-        f"ORDER BY (v.entity_id IS NOT NULL) DESC, v.document_id NULLS LAST, v.page_idx NULLS LAST, v.id "
+        f"ORDER BY (v.quote <> '') DESC, (v.entity_id IS NOT NULL) DESC, v.document_id NULLS LAST, v.page_idx NULLS LAST, v.id "
         f"OFFSET {int(offset)} LIMIT {int(limit)}", *args)
     out = []
     for r in rows:
@@ -182,35 +396,86 @@ def warnings(e: dict) -> list[dict]:
 
 # ------------------------------------------------------------------ HTML
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px }
-h1 { margin: 0; font-size: 22px; letter-spacing: .02em } h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
-h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
-form.s { display: flex; gap: 8px; flex-wrap: wrap } form.s input[type=search] { flex: 1; min-width: 240px }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; display: grid; gap: 16px; min-width: 0 }
+main > * { min-width: 0 }
+a { overflow-wrap: anywhere }
+h1 { margin: 0; font-size: 24px; letter-spacing: .01em; line-height: 1.25 }
+h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
+h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--hue, var(--ink-2));
+  display: flex; align-items: center; gap: 8px }
+h2::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--hue, var(--ink-3)); flex: none }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--rule));
+  border-radius: 6px; padding: 12px 14px; min-width: 0 }
 table { border-collapse: collapse; width: 100% }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); font-weight: 600 }
 td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
-.k { font-size: 12px; color: var(--ink-3) } .type { font: 11px ui-monospace, Menlo, monospace; color: var(--ink-2);
-  border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; white-space: nowrap }
-.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px }
-.warn { border-left: 3px solid #c98500; background: color-mix(in srgb, #eda100 10%, var(--surface)) }
+.k { font-size: 12px; color: var(--ink-3) }
+/* entity types: one colour each, from the shared hues */
+.tc-person { --tc: var(--hue-1) } .tc-org { --tc: var(--hue-3) } .tc-program { --tc: var(--hue-4) }
+.tc-place { --tc: var(--hue-2) } .tc-event { --tc: var(--bad) }
+.tc-artifact { --tc: color-mix(in srgb, var(--hue-2) 50%, var(--hue-3)) }
+.tc-document { --tc: color-mix(in srgb, var(--hue-3) 55%, var(--ink-2)) }
+.tc-concept { --tc: color-mix(in srgb, var(--hue-4) 55%, var(--ink-2)) }
+.tc-claim { --tc: color-mix(in srgb, var(--hue-1) 50%, var(--ink-2)) } .tc-date { --tc: var(--ink-3) }
+.type { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--tc, var(--ink-2)); white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 45%, transparent); border-radius: 3px; padding: 0 5px;
+  background: color-mix(in srgb, var(--tc, var(--ink-3)) 9%, var(--surface)); vertical-align: 1px }
+.head { display: grid; gap: 10px }
+form.s { display: flex; gap: 8px; flex-wrap: wrap } form.s input[type=search] { flex: 1; min-width: 0; flex-basis: 240px;
+  padding: 9px 12px; border-radius: 6px } form.s select { max-width: 100% }
+form.s button { font-weight: 600; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff }
+.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--rule); flex-wrap: wrap }
+.tabs a { padding: 7px 14px; color: var(--ink-2); text-decoration: none; border-bottom: 3px solid transparent;
+  margin-bottom: -2px; font-weight: 600; font-size: 14px }
+.tabs a.on { color: var(--ink); border-bottom-color: var(--accent-2) } .tabs a:hover { color: var(--ink) }
+.tabs .tab-k { margin-left: auto; align-self: center; font-size: 12px; color: var(--ink-3); padding: 0 4px }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chips a { font-size: 13px; padding: 2px 10px; border-radius: 12px; text-decoration: none; color: var(--tc, var(--ink-2));
+  border: 1px solid color-mix(in srgb, var(--tc, var(--ink-3)) 40%, var(--rule)); background: var(--surface) }
+.chips a b { font-weight: 400; color: var(--ink-3); font-size: 11px }
+.chips a.on { background: var(--tc, var(--accent)); color: var(--surface); border-color: transparent }
+.chips a.on b { color: inherit; opacity: .8 }
+.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px }
+.warn { --hue: var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--surface)) }
 .warn li { margin: 4px 0 } .warn b { color: var(--ink) }
 .aliases { display: flex; flex-wrap: wrap; gap: 4px 6px; max-height: 9.5em; overflow: auto }
 .aliases span { font-size: 13px; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; padding: 0 6px }
-.grp { margin-bottom: 12px } .grp h3 { margin: 0 0 4px; font-size: 14px } .grp h3 .k { font-weight: 400 }
+.rels { columns: 360px; column-gap: 28px }
+.grp { margin-bottom: 14px; break-inside: avoid } .grp h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500 }
+.grp h3 b { color: var(--accent) } .grp h3 .k { font-weight: 400 }
 .grp ul { margin: 0; padding-left: 18px } .grp li { margin: 2px 0 }
 button.more { font-size: 12px; padding: 2px 8px; margin-top: 4px }
-.ev { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
-.ev li { border-left: 2px solid var(--rule); padding: 2px 0 2px 10px }
+.ev { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px 24px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)) }
+.ev li { border-left: 3px solid color-mix(in srgb, var(--accent-2) 55%, var(--rule)); padding: 2px 0 2px 10px; min-width: 0 }
 .ev q { font-family: Georgia, "Times New Roman", serif } .ev .k a { color: var(--accent) }
+.grp .ev { grid-template-columns: 1fr }
+.stats-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--ink-2) }
+.stats-line b { color: var(--ink); font-variant-numeric: tabular-nums }
 #hood { position: relative } #hood svg { width: 100%; height: 520px; display: block; touch-action: none }
+@media (max-width: 640px) { #hood svg { height: 400px } }
 #tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule);
   border-radius: 4px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.18); display: none; max-width: 280px }
-.node-label { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); pointer-events: none }
+.node-label { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); pointer-events: none;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 3px }
 .node-label.c { font-weight: 700; fill: var(--ink); font-size: 12px }
-.topgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px }
-.topgrid ol { margin: 0; padding-left: 20px } .topgrid li { margin: 2px 0 }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--tc); margin-right: 4px }
+.topgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px }
+.topgrid .panel { --hue: var(--tc) }
+.topgrid ol { margin: 0; padding-left: 24px } .topgrid li { margin: 3px 0 } .topgrid li::marker { color: var(--ink-3); font-size: 12px }
+.olist { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px }
+.olist li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline;
+  padding-bottom: 7px; border-bottom: 1px solid var(--rule) } .olist li:last-child { border-bottom: 0; padding-bottom: 0 }
+.olist .num { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--hue); text-align: right; white-space: nowrap }
+.olist .num small { font-weight: 400; color: var(--ink-3); font-size: 11px; margin-left: 3px }
+.olist .why { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2) }
+.olist .why q { font-family: Georgia, serif; color: var(--ink-3) }
+.panel > p.k { margin: -2px 0 10px; font-size: 13px; color: var(--ink-2) }
+.empty { color: var(--ink-3); font-size: 13px }
+.jump { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 0 }
+.jump a { color: var(--hue); text-decoration: none; font-weight: 600 } .jump a:hover { text-decoration: underline }
 details.panel > summary { cursor: pointer } .sp-bar { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
 .sp-g { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 }
 .sp-g .sp-name { flex: 1; min-width: 220px }
@@ -220,45 +485,115 @@ details.panel > summary { cursor: pointer } .sp-bar { margin: 10px 0; display: f
 """
 
 
-def _shell(env, title: str, body: str, token: str) -> str:
-    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style><main>"
-            f'<div><a href="/?t={_h(token)}">← {_h(env.title)}</a> · <a href="/graph?t={_h(token)}">Graph</a> · '
-            f'<a href="/library?t={_h(token)}">Library</a></div>{body}</main>')
+def _tc(type_: str) -> str:
+    """The CSS class that colours an entity type."""
+    return "tc-" + "".join(ch for ch in (type_ or "").lower() if ch.isalnum())
+
+
+def _type(type_: str) -> str:
+    return f'<span class="type {_tc(type_)}">{_h(type_)}</span>'
+
+
+def _shell(env, title: str, body: str, token: str, here: str = "Graph", active: str | None = None) -> str:
+    """Page frame for the graph pages and pages that borrow it (timelines): `active` is the topbar pill to
+    highlight; by default "graph" for the graph pages and none for borrowers."""
+    from .web_nav import TOPBAR_CSS, topbar
+    if active is None:
+        active = "graph" if here in ("Graph", "Communities") else ""
+    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style>{TOPBAR_CSS}"
+            f'{topbar(token, here, active=active, site=env.title)}<main>{body}</main>')
     return env.skeleton(page)
 
 
-def _elink(token: str, eid: int, name: str) -> str:
-    return f'<a href="/graph/entity/{eid}?t={_h(token)}">{_h(name)}</a>'
+def _elink(token: str, eid: int, name: str, anchor: str = "") -> str:
+    return f'<a href="/graph/entity/{eid}?t={_h(token)}{anchor}">{_h(name)}</a>'
+
+
+def _gq(token: str, **kw) -> str:
+    from urllib.parse import urlencode
+    return "/graph?" + _h(urlencode({"t": token, **{k: v for k, v in kw.items() if v}}))
 
 
 def search_html(env, token: str, q: str, type_: str, types: list[tuple[str, int]], rows: list[dict] | None,
-                top: list[dict] | None) -> str:
+                top: list[dict] | None, view: str = "top", out: dict | None = None) -> str:
     opts = "".join(f'<option value="{_h(t)}"{" selected" if t == type_ else ""}>{_h(t)} ({n:,})</option>'
                    for t, n in types)
-    body = [f"<h1>Graph <small>{sum(n for _, n in types):,} entities · "
-            f'<a href="/graph/communities?t={_h(token)}">communities and brokers</a></small></h1>',
-            f'<form class="s" method="get" action="/graph"><input type="hidden" name="t" value="{_h(token)}">'
+    v = "outliers" if view == "outliers" else ""
+    body = [f'<div class="head"><h1>Graph <small>{sum(n for _, n in types):,} entities · '
+            f'<a href="/graph/communities?t={_h(token)}">communities and brokers</a></small></h1>'
+            f'<form class="s" method="get" action="/graph" role="search"><input type="hidden" name="t" value="{_h(token)}">'
             f'<input type="search" name="q" value="{_h(q)}" placeholder="name or alias: Hynek, Nimitz, Project Blue Book" '
-            f'autofocus><select name="type"><option value="">all types</option>{opts}</select><button>Search</button></form>']
+            f'aria-label="Search the graph"><select name="type" aria-label="type"><option value="">all types</option>{opts}'
+            f'</select><button>Search</button></form></div>']
     if rows is not None:
         trs = "".join(
             f'<tr><td>{_elink(token, r["id"], r["name"])}'
             + (f' <span class="k">as “{_h(r["via"])}”</span>' if r.get("via") else "")
-            + f'</td><td><span class="type">{_h(r["type"])}</span></td><td class="n">{r["degree"]:,}</td>'
+            + f'</td><td>{_type(r["type"])}</td><td class="n">{r["degree"]:,}</td>'
             f'<td class="n">{r["aliases"]:,}</td></tr>' for r in rows)
         body.append(f'<div class="k">{len(rows)} match(es){" (the first 100)" if len(rows) >= 100 else ""}</div>'
                     f'<div class="panel"><table><thead><tr><th>entity</th><th>type</th><th>links</th><th>aliases</th>'
                     f'</tr></thead><tbody>{trs or "<tr><td colspan=4>nothing matches</td></tr>"}</tbody></table></div>')
+        return _shell(env, "Graph", "".join(body), token)
+    tabs = (f'<nav class="tabs" aria-label="Views"><a href="{_gq(token, type=type_)}"{"" if v else " class=on"}>Most connected</a>'
+            f'<a href="{_gq(token, view="outliers", type=type_)}"{" class=on" if v else ""}>Outliers</a></nav>')
+    chips = (f'<div class="chips" aria-label="Filter by type"><a href="{_gq(token, view=v)}"{"" if type_ else " class=on"}>'
+             f'all types</a>' + "".join(
+                 f'<a class="{_tc(t)}{" on" if t == type_ else ""}" href="{_gq(token, view=v, type=t)}">{_h(t)} <b>{n:,}</b></a>'
+                 for t, n in types) + "</div>")
+    body += [tabs, chips]
+    if v:
+        body.append(outliers_html(token, type_, out))
     else:
         by: dict[str, list] = {}
         for r in top or []:
             by.setdefault(r["type"], []).append(r)
         cards = "".join(
-            f'<div class="panel"><h2>{_h(t)}</h2><ol>' + "".join(
+            f'<div class="panel {_tc(t)}"><h2>{_h(t)}</h2><ol>' + "".join(
                 f'<li>{_elink(token, r["id"], r["name"])} <span class="k">{r["degree"]:,} links</span></li>' for r in rs)
             + "</ol></div>" for t, rs in by.items())
-        body.append(f'<p class="k" style="margin:0">Most connected entities of each type.</p><div class="topgrid">{cards}</div>')
-    return _shell(env, "Graph", "".join(body), token)
+        body.append(f'<p class="k" style="margin:0">The most connected entities of '
+                    f'{"type " + _h(type_) if type_ else "each type"}. For the ones this hides, see '
+                    f'<a href="{_gq(token, view="outliers", type=type_)}">Outliers</a>.</p><div class="topgrid">{cards}</div>')
+    return _shell(env, "Graph" + (" outliers" if v else ""), "".join(body), token)
+
+
+def outliers_html(token: str, type_: str, out: dict | None) -> str:
+    if out is None:
+        return ('<meta http-equiv="refresh" content="4"><div class="panel"><p>Working out the outliers over the '
+                'whole graph; this takes a few seconds the first time and the page reloads itself.</p></div>')
+    cards = []
+    for key, title, what, hue, _skip in MEASURES:
+        m = out["lists"].get(key) or {"all": [], "by_type": {}, "total": 0}
+        xs = m["by_type"].get(type_, []) if type_ else m["all"]
+        lis = []
+        for x in xs:
+            e = out["ents"].get(x["id"])
+            if not e:
+                continue
+            why = _h(x["why"])
+            if x.get("doc"):
+                why = (f'all in <a href="/doc/{x["doc"]}?t={_h(token)}">'
+                       f'{_h((out["titles"].get(x["doc"]) or "document " + str(x["doc"]))[:90])}</a>')
+            if x.get("desc") and e.get("description"):
+                why += f' · <q>{_h(e["description"][:110])}</q>'
+            lis.append(f'<li><span>{_elink(token, e["id"], e["name"], "#warnings" if x.get("warn") else "")} '
+                       f'{_type(e["type"])}</span><span class="num">{x["n"]:,}<small>{_h(x["unit"])}</small></span>'
+                       f'<span class="why">{why}</span></li>')
+        extra = (f' <a href="/graph/communities?t={_h(token)}">All brokers</a>.' if key == "bridge" else "")
+        empty = ("Not computed yet: run the community analysis." if key == "bridge" and not m["total"]
+                 else "None of this type." if type_ else "None.")
+        cards.append(f'<section class="panel" style="--hue: var({hue})" id="o-{key}"><h2>{_h(title)}</h2>'
+                     f'<p class="k">{_h(what)}{extra}</p>'
+                     + (f'<ol class="olist">{"".join(lis)}</ol>' if lis else f'<p class="empty">{empty}</p>')
+                     + (f'<div class="k" style="margin-top:8px">{m["total"]:,} in all</div>' if m["total"] > len(lis) else "")
+                     + '</section>')
+    at = time.strftime("%H:%M", time.localtime(out["at"]))
+    return (f'<p class="k" style="margin:0">Entities worth a look that the most-connected lists hide. '
+            f'Computed at {at} over the whole graph (refreshed every {OUTLIER_TTL // 60} minutes).</p>'
+            '<p class="jump">' + "".join(f'<a href="#o-{k}" style="--hue: var({hue})">{_h(t)}</a>'
+                                         for k, t, _w, hue, _s in MEASURES) + '</p>'
+            f'<div class="cols">{"".join(cards)}</div>')
 
 
 def _quote_link(token: str, ev: dict) -> str:
@@ -287,7 +622,7 @@ def evidence_items(token: str, evs: list[dict]) -> str:
 
 def _rel_li(token: str, r: dict) -> str:
     when = " – ".join(x for x in (r.get("date_from"), r.get("date_to")) if x)
-    return (f'<li data-rid="{r["id"]}">{_elink(token, r["other_id"], r["other_name"])} <span class="type">{_h(r["other_type"])}</span>'
+    return (f'<li data-rid="{r["id"]}">{_elink(token, r["other_id"], r["other_name"])} {_type(r["other_type"])}'
             + (f' <span class="k">{_h(when)}</span>' if when else "")
             + (f' <span class="k">· {_h(r["note"][:120])}</span>' if r.get("note") else "")
             + (f' <a class="k evq" href="#" data-rid="{r["id"]}">{r["sources"]} quote(s)</a>' if r["sources"] else "")
@@ -328,21 +663,23 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                 hood: dict, items: list[dict], comm: dict | None = None) -> str:
     js = lambda v: json.dumps(v, ensure_ascii=False, default=str).replace("</", "<\\/")
     total = sum(g["n"] for g in groups)
-    head = (f'<h1>{_h(e["name"])} <span class="type">{_h(e["type"])}</span> <small>entity {e["id"]} · <a href="/timelines?t={_h(token)}&amp;e={e["id"]}">Timeline</a> · {total:,} links · '
-            f'{ev_n:,} quotes · {len(e["aliases"])} aliases</small></h1>')
+    head = (f'<div class="head"><h1>{_h(e["name"])} {_type(e["type"])}</h1><div class="stats-line"><span><b>{total:,}</b> links</span>'
+            f'<span><b>{ev_n:,}</b> quotes</span><span><b>{len(e["aliases"]):,}</b> aliases</span>'
+            f'<span><a href="/timelines?t={_h(token)}&amp;e={e["id"]}">Timeline</a></span>'
+            f'<span class="k">entity {e["id"]}</span></div>')
     if e.get("description"):
-        head += f'<p style="margin:0">{_h(e["description"])}</p>'
+        head += f'<p style="margin:0;max-width:80ch">{_h(e["description"])}</p>'
     extra = {k: v for k, v in (e.get("attrs") or {}).items() if v not in (None, "", [], {})}
     if extra or e.get("wikidata_id"):
         head += '<div class="k">' + " · ".join(
             [f'{_h(k)}: {_h(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))[:160]}' for k, v in list(extra.items())[:12]]
             + ([f'<a href="https://www.wikidata.org/wiki/{_h(e["wikidata_id"])}" rel="noreferrer" target="_blank">'
                 f'wikidata {_h(e["wikidata_id"])}</a>'] if e.get("wikidata_id") else [])) + "</div>"
-    parts = [head]
+    parts = [head + "</div>"]
     if comm:
         parts.append(community_panel(token, comm))
     if warns:
-        parts.append('<div class="panel warn"><h2>Possible bad merge</h2><ul>' + "".join(
+        parts.append('<div class="panel warn" id="warnings"><h2>Possible bad merge</h2><ul>' + "".join(
             f'<li><b>{_h(w["kind"])}</b>: {_h(w["detail"])}</li>' for w in warns)
             + '</ul><div class="k">From the graph audit. Use <a href="#split">Split this entity</a> below to sort '
               'its names.</div></div>')
@@ -351,11 +688,14 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                      + "".join(f"<span>{_h(a)}</span>" for a in e["aliases"]) + "</div></div>")
         parts.append(split_panel(e, bool(warns)))
     if len(hood["nodes"]) > 1:
-        parts.append('<div class="panel"><h2>Neighbourhood</h2><div class="k">The '
+        legend = "".join(f'<span class="{_tc(t)}"><i></i>{_h(t)}</span>' for t in
+                         sorted({n["type"] for n in hood["nodes"]}))
+        parts.append('<div class="panel" style="--hue: var(--hue-3)"><h2>Neighbourhood</h2><div class="k">The '
                      f'{len(hood["nodes"]) - 1} most strongly tied entities (more links, thicker line; larger circle, more '
                      'links overall). Lines between neighbours are links among them. Click a circle to open it; drag to '
                      'move; scroll to zoom.</div><div id="hood"><svg role="img" aria-label="network of '
-                     f'{_h(e["name"])} and its neighbours"></svg><div id="tip"></div></div></div>')
+                     f'{_h(e["name"])} and its neighbours"></svg><div id="tip"></div></div>'
+                     f'<div class="legend">{legend}</div></div>')
     grp_html = []
     for g in groups:
         arrow = "→" if g["dir"] == "out" else "←"
@@ -364,15 +704,15 @@ def entity_html(env, token: str, e: dict, groups: list[dict], warns: list[dict],
                 f'data-n="{g["n"]}">show more ({g["n"] - len(g["rows"]):,})</button>' if g["n"] > len(g["rows"]) else "")
         grp_html.append(f'<div class="grp"><h3>{lab} <span class="k">{g["n"]:,}</span></h3><ul>'
                         + "".join(_rel_li(token, r) for r in g["rows"]) + f"</ul>{more}</div>")
-    parts.append('<div class="cols"><div class="panel"><h2>Relations</h2>'
-                 + ("".join(grp_html) or '<span class="k">no relations</span>') + '</div>'
-                 f'<div class="panel"><h2>Evidence ({ev_n:,})</h2><ul class="ev" id="ev">{evidence_items(token, evs)}</ul>'
+    parts.append('<div class="panel" style="--hue: var(--hue-2)"><h2>Relations</h2><div class="rels">'
+                 + ("".join(grp_html) or '<span class="k">no relations</span>') + '</div></div>'
+                 f'<div class="panel" style="--hue: var(--hue-1)"><h2>Evidence ({ev_n:,})</h2><ul class="ev" id="ev">{evidence_items(token, evs)}</ul>'
                  + (f'<button class="more" id="evmore" data-off="{len(evs)}">show more ({ev_n - len(evs):,})</button>'
                     if ev_n > len(evs) else "")
                  + ("".join(['<h2 style="margin-top:16px">In the news</h2><ul>'] + [
                      f'<li><a href="{_h(i["link"])}" rel="noreferrer" target="_blank">{_h(i["title"])}</a> '
                      f'<span class="k">{_h(i["feed"])} · {str(i["at"])[:10]}</span></li>' for i in items] + ["</ul>"])
-                    if items else "") + "</div></div>")
+                    if items else "") + "</div>")
     script = SCRIPT.replace("__TOKEN__", js(token)).replace("__EID__", str(e["id"])).replace("__HOOD__", js(hood))
     if e["aliases"]:
         script += (SPLIT_SCRIPT.replace("__TOKEN__", js(token)).replace("__EID__", str(e["id"]))
@@ -552,7 +892,7 @@ function wireQuotes() {
 }
 wireQuotes();
 
-// neighbourhood: force layout, one neutral colour for neighbours and the accent for this entity; names are labels
+// neighbourhood: force layout, neighbours coloured by type (the page's .tc-* colours), this entity ringed; names are labels
 const svgEl = document.querySelector("#hood svg");
 if (svgEl && typeof d3 !== "undefined" && HOOD.nodes.length > 1) {
   const css = getComputedStyle(document.documentElement);
@@ -560,7 +900,12 @@ if (svgEl && typeof d3 !== "undefined" && HOOD.nodes.length > 1) {
   const ink2 = css.getPropertyValue("--ink-2").trim() || "#4b5965";
   const rule = css.getPropertyValue("--rule").trim() || "#d5dcdf";
   const surface = css.getPropertyValue("--surface").trim() || "#fff";
-  const W = svgEl.clientWidth || 900, H = 520;
+  const tcol = {};
+  for (const t of new Set(HOOD.nodes.map(d => d.type))) {
+    const s = document.createElement("span"); s.className = "type tc-" + String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+    document.body.appendChild(s); tcol[t] = getComputedStyle(s).color; s.remove();
+  }
+  const W = svgEl.clientWidth || 900, H = svgEl.clientHeight || 520;
   const svg = d3.select(svgEl).attr("viewBox", [0, 0, W, H]);
   const g = svg.append("g");
   svg.call(d3.zoom().scaleExtent([0.4, 4]).on("zoom", ev => g.attr("transform", ev.transform)));
@@ -577,8 +922,8 @@ if (svgEl && typeof d3 !== "undefined" && HOOD.nodes.length > 1) {
     .attr("stroke", l => l.among ? rule : ink2).attr("stroke-opacity", l => l.among ? 0.9 : 0.45)
     .attr("stroke-width", l => w(l.n));
   const node = g.append("g").selectAll("circle").data(nodes).join("circle")
-    .attr("r", d => r(d.degree)).attr("fill", d => d.center ? accent : ink2).attr("fill-opacity", d => d.center ? 1 : 0.7)
-    .attr("stroke", surface).attr("stroke-width", 2).style("cursor", d => d.center ? "default" : "pointer")
+    .attr("r", d => r(d.degree)).attr("fill", d => tcol[d.type] || ink2).attr("fill-opacity", d => d.center ? 1 : 0.8)
+    .attr("stroke", d => d.center ? accent : surface).attr("stroke-width", d => d.center ? 4 : 2).style("cursor", d => d.center ? "default" : "pointer")
     .on("click", (ev, d) => { if (!d.center) location.href = q(`/graph/entity/${d.id}`); })
     .call(d3.drag().on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
       .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
@@ -683,7 +1028,7 @@ def communities_html(env, token: str, o: dict | None) -> str:
     body = (head + mapp + brokers + '<div class="panel"><h2>Communities, largest first</h2>' + "".join(rows)
             + "</div>" + exc_html)
     script = COMM_SCRIPT.replace("__TOKEN__", js(token)).replace("__DATA__", js({"nodes": nodes, "links": links}))
-    return _shell(env, "Communities", body + script, token)
+    return _shell(env, "Communities", body + script, token, here="Communities")
 
 
 COMM_SCRIPT = """<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
@@ -751,12 +1096,19 @@ def routes(env) -> list:
             return env.denied()
         qp = request.query_params
         q, type_ = qp.get("q", "").strip()[:200], qp.get("type", "").strip() or None
+        view = "outliers" if qp.get("view") == "outliers" and not q else "top"
         r = await env.repo()
+        top = out = None
         async with r.db.acquire() as c:
             types = await _types(c)
             rows = await search(c, q, type_) if q else None
-            top = None if q else await top_per_type(c, 30 if type_ else 10, type_)
-        return HTMLResponse(search_html(env, qp["t"], q, type_ or "", types, rows, top), headers=env.headers)
+            if not q and view == "top":
+                top = await top_per_type(c, 30 if type_ else 10, type_)
+        if view == "outliers":
+            out = await outliers(r.db, timeout=2.0)
+        elif not q:
+            await outliers(r.db, wait=False)        # start working them out, so the Outliers tab opens at once
+        return HTMLResponse(search_html(env, qp["t"], q, type_ or "", types, rows, top, view, out), headers=env.headers)
 
     async def graph_entity(request):
         if not env.authorized(request):

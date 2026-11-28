@@ -26,35 +26,6 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
-TABLES = """
-CREATE TABLE IF NOT EXISTS report_family_runs (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), params JSONB NOT NULL DEFAULT '{}',
-    k INTEGER NOT NULL, silhouette REAL, n_rows INTEGER NOT NULL, n_clustered INTEGER NOT NULL,
-    seconds REAL, notes JSONB NOT NULL DEFAULT '{}');
-CREATE TABLE IF NOT EXISTS report_families (
-    id SERIAL PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES report_family_runs(id) ON DELETE CASCADE,
-    idx INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
-    named_by TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL, top_terms JSONB NOT NULL DEFAULT '[]',
-    stats JSONB NOT NULL DEFAULT '{}', x REAL, y REAL, method JSONB NOT NULL DEFAULT '{}',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS sighting_family (
-    sighting_id INTEGER PRIMARY KEY REFERENCES sightings(id) ON DELETE CASCADE,
-    family_id INTEGER NOT NULL REFERENCES report_families(id) ON DELETE CASCADE,
-    distance REAL NOT NULL, typicality REAL NOT NULL, outlier BOOLEAN NOT NULL DEFAULT false,
-    resembles_explained BOOLEAN NOT NULL DEFAULT false);
-CREATE INDEX IF NOT EXISTS sighting_family_fam ON sighting_family(family_id);
-CREATE TABLE IF NOT EXISTS report_family_groups (
-    id SERIAL PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES report_family_runs(id) ON DELETE CASCADE,
-    idx INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
-    named_by TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0);
-ALTER TABLE report_families ADD COLUMN IF NOT EXISTS group_idx INTEGER;
-ALTER TABLE report_families ADD COLUMN IF NOT EXISTS stability REAL;
-ALTER TABLE sighting_family ADD COLUMN IF NOT EXISTS assigned_later BOOLEAN NOT NULL DEFAULT false;
-CREATE TABLE IF NOT EXISTS sighting_family_neighbors (
-    sighting_id INTEGER NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
-    neighbor_id INTEGER NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
-    rank INTEGER NOT NULL, sim REAL NOT NULL, PRIMARY KEY (sighting_id, rank));
-"""
 
 SQL = """
 SELECT s.id, s.summary, s.shape, s.color, s.time_of_day, s.duration, s.object_count, s.sensors, s.outcome,
@@ -223,8 +194,9 @@ def document(row: dict) -> tuple[str, str] | None:
 
 
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute(TABLES)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 async def load(repo) -> list[dict]:

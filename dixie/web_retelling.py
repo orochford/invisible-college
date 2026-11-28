@@ -7,29 +7,38 @@ from urllib.parse import urlencode
 
 from .pageview import STYLE, _h
 
-PAGE = ("retellings", "Retellings", "Incidents told in several documents: which documents repeat each other word for "
-                                    "word or cite each other, and how many independent accounts are left.")
+PAGE = ("retellings", "Retellings", "Incidents told in several documents, and how many accounts are independent.")
 
 CSS = """
-main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr) } main > * { min-width: 0 }
+.lead { margin: 0; color: var(--ink-2); max-width: 82ch } .tw { overflow-x: auto }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2); margin: 0 0 8px }
+.legend i { display: inline-block; width: 18px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0 }
+.big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums }
+.big.rep { color: var(--hue-1) } .big.ind { color: var(--hue-2) }
+.panel.empty { --hue: var(--accent-2) } .empty p { margin: 4px 0 }
 h1 { margin: 0; font-size: 22px } h1 small { font-size: 13px; color: var(--ink-2); font-weight: 400 }
 h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2) }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--hue, var(--rule));
+  border-radius: 6px; padding: 12px 14px } .g-rep { --hue: var(--hue-1) } .g-ind { --hue: var(--hue-2) }
+.g-cite { --hue: var(--hue-3) } h2 { color: var(--hue, var(--ink-2)) }
 table { border-collapse: collapse; width: 100% }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); font-weight: 600 }
 td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap }
 .k { font-size: 12px; color: var(--ink-3) } .bar { display: inline-block; height: 9px; border-radius: 2px;
-  background: var(--accent); vertical-align: middle } .bar.ind { background: var(--ink-3) }
+  background: var(--hue-1); vertical-align: middle } .bar.ind { background: var(--hue-2) }
+td.n.ind { color: var(--hue-2); font-weight: 600 }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } @media (max-width: 760px) { .pair { grid-template-columns: 1fr } }
 .pair blockquote { margin: 0; padding: 8px 10px; border-left: 3px solid var(--rule); font-family: Georgia, serif; font-size: 14px }
 .edge { border-top: 1px solid var(--rule); padding: 10px 0 } .tag { font-size: 11px; border: 1px solid var(--rule);
-  border-radius: 9px; padding: 0 6px } .tag.cites { color: #2e6f9e; border-color: #2e6f9e }
-.tag.shared { color: #8a5a00; border-color: #c98500 }
+  border-radius: 9px; padding: 0 6px } .tag.cites { color: var(--hue-3); border-color: var(--hue-3) }
+.tag.shared { color: var(--hue-1); border-color: var(--hue-1) }
 .grp { margin: 0 0 8px; padding-left: 10px; border-left: 4px solid var(--rule) } .grp li { margin: 2px 0 }
 #dag svg { width: 100%; display: block } #dag text { font: 11px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2) }
 #dag .n { stroke: var(--ink-2); stroke-width: 1 } #dag .e { fill: none; stroke-width: 1.4 }
-#dag .e.shared { stroke: #c98500 } #dag .e.cites { stroke: #2e6f9e; stroke-dasharray: 4 3 }
+#dag .e.shared { stroke: var(--hue-1) } #dag .e.cites { stroke: var(--hue-3); stroke-dasharray: 4 3 }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 """
 GROUP_COLOURS = ["#3a6ea5", "#c0603a", "#4f8a4a", "#8a5aa8", "#b08d1a", "#3a8f8f", "#a5475e", "#6b6b6b"]
@@ -40,10 +49,10 @@ def _q(token: str, **kw) -> str:
 
 
 def _shell(env, title: str, body: str, token: str) -> str:
-    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style><main>"
-            f'<div><a href="/?t={_h(token)}">← {_h(env.title)}</a> · <a href="/retellings?t={_h(token)}">Retellings</a>'
-            f' · <a href="/trends?t={_h(token)}">Trends</a> · <a href="/library?t={_h(token)}">Library</a></div>'
-            f"{body}</main>")
+    from .web_nav import TOPBAR_CSS, topbar
+    extra = f'<a href="/retellings?t={_h(token)}" style="font-size:13px;opacity:.85;padding:3px 4px;white-space:nowrap">All incidents</a>'
+    page = (f"<title>{_h(title)} · {_h(env.title)}</title><style>{STYLE}{CSS}</style>{TOPBAR_CSS}"
+            f'{topbar(token, "Retellings", active="retellings", extra=extra, site=env.title)}<main>{body}</main>')
     return env.skeleton(page)
 
 
@@ -63,13 +72,18 @@ METHOD = ("<details><summary>How this is worked out</summary><p class=\"k\">For 
 
 def index_html(env, token: str, rows: list[dict], total: dict) -> str:
     body = ['<h1>Retellings <small>how many accounts are really one</small></h1>',
-            f'<div class="panel"><p style="margin:0">{total["incidents"]:,} incidents are told in two or more '
-            f'documents. In {total["echo"]:,} of them some documents repeat or cite each other: '
-            f'{total["docs"]:,} documents tell those incidents, but they amount to {total["independent"]:,} '
-            f'independent accounts.</p>{METHOD}</div>']
+            '<p class="lead">Books and files often retell the same incident from one another, so five documents can '
+            'be one account told five times. This page finds the documents that share wording or cite each other, '
+            'and counts the <b>independent accounts</b> that are left.</p>']
     if not rows:
-        body.append('<p class="k">Nothing built yet. Run <code>invisible-college retellings</code>.</p>')
+        body.append('<div class="panel empty"><p><b>Not worked out yet.</b> Run <code>invisible-college '
+                    'retellings</code> to compare the documents of every incident told in two or more of them; '
+                    'the incidents with the most repeated accounts will be listed here.</p>' + METHOD + '</div>')
         return _shell(env, "Retellings", "".join(body), token)
+    body.append(f'<div class="panel g-ind"><p style="margin:0">{total["incidents"]:,} incidents are told in two or '
+                f'more documents. In {total["echo"]:,} of them some documents repeat or cite each other: '
+                f'<span class="big rep">{total["docs"]:,}</span> documents tell those incidents, but they amount to '
+                f'<span class="big ind">{total["independent"]:,}</span> independent accounts.</p>{METHOD}</div>')
     mx = max(r["n_documents"] for r in rows)
     trs = []
     for r in rows:
@@ -77,13 +91,17 @@ def index_html(env, token: str, rows: list[dict], total: dict) -> str:
         trs.append(
             f'<tr><td><a href="/retellings/{r["event_id"]}?{_q(token)}">{_h(r["date"] or "undated")} · '
             f'{_h((r["place"] or r["country"] or "")[:60])}</a><div class="k">{_h((r["summary"] or "")[:140])}</div></td>'
-            f'<td class="n">{r["n_documents"]}</td><td class="n">{r["n_independent"]}</td>'
+            f'<td class="n">{r["n_documents"]}</td><td class="n ind">{r["n_independent"]}</td>'
             f'<td><span class="bar" style="width:{w(r["n_documents"])}" title="{r["n_documents"]} documents"></span><br>'
             f'<span class="bar ind" style="width:{w(r["n_independent"])}" title="{r["n_independent"]} independent"></span></td>'
             f'<td class="n">{r["n_shared"]}</td><td class="n">{r["n_cites"]}</td><td class="n">{r["earliest_year"] or "?"}</td></tr>')
-    body.append('<div class="panel"><h2>Incidents with the most repeated accounts</h2><table><thead><tr><th>Incident</th>'
+    body.append('<div class="panel g-rep"><h2>Incidents with the most repeated accounts</h2>'
+                '<div class="legend"><span><i style="background:var(--hue-1)"></i>documents telling it</span>'
+                '<span><i style="background:var(--hue-2)"></i>independent accounts left</span>'
+                '<span>shared wording, citations: links found between its documents</span></div>'
+                '<div class="tw"><table><thead><tr><th>Incident</th>'
                 '<th>documents</th><th>independent</th><th></th><th>shared wording</th><th>citations</th>'
-                f'<th>earliest</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>')
+                f'<th>earliest</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div></div>')
     return _shell(env, "Retellings", "".join(body), token)
 
 
@@ -142,10 +160,10 @@ def incident_html(env, token: str, data: dict) -> str:
         grp_html.append(f'<div class="grp" style="border-left-color:{col}"><b>Account {i}</b>'
                         + (f' <span class="k">earliest {g["earliest_year"]}</span>' if g["earliest_year"] else "")
                         + f"<ul>{items}</ul></div>")
-    body.append('<div class="panel"><h2>Independent accounts</h2>' + "".join(grp_html)
+    body.append('<div class="panel g-ind"><h2>Independent accounts</h2>' + "".join(grp_html)
                 + '<p class="k">Documents in one account share wording or cite each other. Separate accounts mean no '
                   'such link was found, not proven independence.</p></div>')
-    body.append(f'<div class="panel" id="dag"><h2>Who repeats whom</h2>{_dag(token, data)}<p class="k">Dots are '
+    body.append(f'<div class="panel g-rep" id="dag"><h2>Who repeats whom</h2>{_dag(token, data)}<p class="k">Dots are '
                 'documents by year, coloured by account; amber lines are shared wording, blue dashed lines are '
                 'citations; arrows follow the dates.</p></div>')
     if edges:
@@ -165,7 +183,7 @@ def incident_html(env, token: str, data: dict) -> str:
                     f'{_q(token, p=e["from_page"])}">open the page</a></div></blockquote>'
                     f'<blockquote>{_h(e["passage_to"] or "")}<div class="k"><a href="/doc/{e["to_doc"]}?'
                     f'{_q(token, p=e["to_page"])}">open the page</a></div></blockquote></div></div>')
-        body.append('<div class="panel"><h2>The links, with the shared passages</h2>' + "".join(rows) + "</div>")
+        body.append('<div class="panel g-cite"><h2>The links, with the shared passages</h2>' + "".join(rows) + "</div>")
     else:
         body.append('<p class="k">No shared wording or citations found between these documents.</p>')
     body.append(f'<div class="panel">{METHOD}</div>')

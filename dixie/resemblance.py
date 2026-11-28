@@ -34,20 +34,6 @@ SEED = 42
 MISLABEL_P = 0.15         # explained reports whose stated family gets less than this out-of-fold…
 MISLABEL_OTHER = 0.5      # …while another class gets more than this
 
-TABLES = """
-CREATE TABLE IF NOT EXISTS resemblance_runs (
-    id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), model_version TEXT NOT NULL,
-    params JSONB NOT NULL DEFAULT '{}'::jsonb, metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
-    importances JSONB NOT NULL DEFAULT '{}'::jsonb, n_train INTEGER NOT NULL DEFAULT 0, seconds REAL);
-CREATE TABLE IF NOT EXISTS resemblance_scores (
-    sighting_id INTEGER NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL,                       -- resembles | mislabel
-    run_id INTEGER REFERENCES resemblance_runs(id) ON DELETE CASCADE,
-    family TEXT NOT NULL, p REAL NOT NULL, p_unexplained REAL, stated TEXT, model_version TEXT NOT NULL,
-    top_features JSONB NOT NULL DEFAULT '[]'::jsonb, neighbours JSONB NOT NULL DEFAULT '[]'::jsonb,
-    PRIMARY KEY (sighting_id, kind));
-CREATE INDEX IF NOT EXISTS resemblance_scores_rank ON resemblance_scores(kind, p DESC);
-"""
 
 SQL = """
 SELECT s.id, s.summary, s.shape, s.color, s.time_of_day, s.duration, s.object_count, s.sensors, s.outcome,
@@ -393,8 +379,9 @@ def score(t: dict, limit_neighbours: int = 3) -> list[dict]:
 
 # ------------------------------------------------------------------ storage
 async def ensure_tables(repo) -> None:
-    async with repo.db.acquire() as c:
-        await c.execute(TABLES)
+    """Kept for callers: the tables are created by migrations (migrations/0001_baseline.sql), applied when the
+    database is opened. Schema changes go in a new numbered migration, never here."""
+    return None
 
 
 async def load(repo) -> list[dict]:
