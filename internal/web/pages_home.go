@@ -238,7 +238,9 @@ func homeJobs(rows []homeJob) string {
 		"<tbody>" + b.String() + "</tbody></table>"
 }
 
-func homeStyle() string { return "<style>" + webassets.Get("style.css") + webassets.Get("home.css") + "</style>" }
+func homeStyle() string {
+	return "<style>" + webassets.Get("style.css") + webassets.Get("home.css") + "</style>"
+}
 
 // homeReplace applies Python's chained str.replace calls in order (each replaces every occurrence).
 func homeReplace(s string, kv ...string) string {
@@ -286,10 +288,10 @@ type homeDoc struct {
 }
 
 type homeIncident struct {
-	ID, NDocs              int64
-	Date, Place, Country   *string
-	Summary                string
-	Sighting               *int64
+	ID, NDocs            int64
+	Date, Place, Country *string
+	Summary              string
+	Sighting             *int64
 }
 
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {

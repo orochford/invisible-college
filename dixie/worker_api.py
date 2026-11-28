@@ -7,6 +7,14 @@ Synchronous, low-latency calls only; long work (imports, OCR, transcription, fam
   POST /embed   {"model": "fastembed/BAAI/bge-m3", "texts": [...]}       -> {"model", "dim", "vectors"}
   POST /rerank  {"model": "...", "query": "...", "passages": [...]}      -> {"model", "scores"}
   POST /warm    {"embed": "<model>"?, "rerank": "<model>"?}             -> loads in the background, returns at once
+  POST /render  {"path", "page", "dpi"?, "key"?, "inline"?}             -> {"path", "dpi"}: a PDF page rendered to
+                the JPEG cache (pageview.render_pdf_page; ~/.cache/dixie/pages); "inline": true returns the JPEG
+                itself. 404 {"error"} for a missing file or a page out of range.
+  POST /boxes   {"path", "page", "q"}                                   -> [[x0, y0, x1, y1], ...]: where a quote sits
+                on a PDF page's text layer (pageview.pdf_boxes)
+  POST /family-neighbours {"db", "run", "rows": [sighting rows], "families": {"<sid>": family idx}, "n"?}
+                -> {"similar": {"<sid>": [sighting ids]}}: the n reports in the same family most like each row,
+                with the saved family model of that run (families.model_path; the reader's "Report family")
   GET  /health                                                          -> version, loaded models, idle seconds, RSS
 
 Models load on first use and are unloaded after DIXIE_MODEL_IDLE seconds without use (default 600), then the
@@ -25,7 +33,7 @@ import threading
 import time
 
 log = logging.getLogger("dixie.worker")
-VERSION = 1
+VERSION = 2
 IDLE = float(os.environ.get("DIXIE_MODEL_IDLE", "600"))
 
 _last_used: dict[str, float] = {}      # "embed:<model>" / "rerank:<model>" -> monotonic time of last use
@@ -79,6 +87,34 @@ def unload_idle(now: float | None = None, idle: float = IDLE) -> list[str]:
 def loaded() -> list[str]:
     from . import local_embed, rerank
     return [f"embed:{m}" for m in local_embed._models] + [f"rerank:{m}" for m in rerank._encoders]
+
+
+def neighbours(db: str, run: int, rows: list[dict], fam_idx: dict[int, int], n: int = 3) -> dict[int, list[int]]:
+    """families.similar_reports without the database: for each describable row whose family index is given, the
+    n most similar other reports of that family in the run's saved model (ids, best first)."""
+    import joblib
+    import numpy as np
+
+    from . import families as fm
+    key = (db, run)
+    if key not in fm._models:
+        path = fm.model_path(db, run)
+        if not path.exists():
+            raise FileNotFoundError(f"no family model for {db} run {run}")
+        fm._models.clear()
+        fm._models[key] = joblib.load(path)
+    m = fm._models[key]
+    keep, Z = fm.vectorise(m, rows)
+    mlabs, ids = np.array(m["labels"]), np.array(m["ids"])
+    out: dict[int, list[int]] = {}
+    for r, z in zip(keep, Z):
+        f = fam_idx.get(r["id"])
+        if f is None:
+            continue
+        pool = np.where((mlabs == f) & (ids != r["id"]))[0]
+        s_ = m["Z"][pool] @ z
+        out[r["id"]] = [int(ids[pool[b]]) for b in np.argsort(-s_)[:n]]
+    return out
 
 
 def build_app(token: str | None = None):
@@ -148,6 +184,74 @@ def build_app(token: str | None = None):
         threading.Thread(target=load, daemon=True).start()
         return JSONResponse({"warming": True})
 
+    def pdf_arg(d: dict):
+        """The PDF a render/boxes call names, and its page: (Path, idx) or an error response."""
+        from pathlib import Path
+        p, idx = d.get("path"), d.get("page")
+        if not isinstance(p, str) or not p or not isinstance(idx, int) or isinstance(idx, bool):
+            return bad("want {path, page}")
+        path = Path(p)
+        if path.suffix.lower() != ".pdf" or not path.is_absolute():
+            return bad("only absolute paths to PDF files")
+        if not path.is_file():
+            return bad(f"no such file: {p}", 404)
+        return path, idx
+
+    async def render(request):
+        if not ok(request):
+            return bad("forbidden", 403)
+        from starlette.responses import Response
+        from . import pageview
+        d = await body(request)
+        if d is None:
+            return bad("want {path, page, dpi?, key?}")
+        got = pdf_arg(d)
+        if not isinstance(got, tuple):
+            return got
+        path, idx = got
+        dpi = d.get("dpi") if isinstance(d.get("dpi"), int) else 144
+        key = d.get("key") if isinstance(d.get("key"), str) and d.get("key") else None
+        if key and not all(ch.isalnum() or ch in "-_" for ch in key):
+            return bad("bad cache key")
+        try:
+            jpg = await asyncio.to_thread(pageview.render_pdf_page, path, idx, dpi, key)
+        except IndexError as exc:
+            return bad(str(exc), 404)
+        if d.get("inline"):
+            return Response(jpg, media_type="image/jpeg")
+        out = pageview.page_cache_path(path, idx, dpi, key)
+        return JSONResponse({"path": str(out), "dpi": int(out.stem.rsplit("-", 1)[1]), "bytes": len(jpg)})
+
+    async def boxes(request):
+        if not ok(request):
+            return bad("forbidden", 403)
+        from . import pageview
+        d = await body(request)
+        if d is None or not isinstance(d.get("q", ""), str):
+            return bad("want {path, page, q}")
+        got = pdf_arg(d)
+        if not isinstance(got, tuple):
+            return got
+        path, idx = got
+        return JSONResponse(await asyncio.to_thread(pageview.pdf_boxes, path, idx, d.get("q", "")[:4000]))
+
+    async def family_neighbours(request):
+        if not ok(request):
+            return bad("forbidden", 403)
+        import re
+        d = await body(request)
+        if (not d or not isinstance(d.get("db"), str) or not re.fullmatch(r"[\w-]+", d["db"])
+                or not isinstance(d.get("run"), int) or not isinstance(d.get("rows"), list)
+                or not isinstance(d.get("families"), dict)):
+            return bad("want {db, run, rows, families}")
+        n = d.get("n") if isinstance(d.get("n"), int) else 3
+        try:
+            similar = await asyncio.to_thread(neighbours, d["db"], d["run"], d["rows"],
+                                              {int(k): int(v) for k, v in d["families"].items()}, n)
+        except FileNotFoundError as exc:
+            return bad(str(exc), 404)
+        return JSONResponse({"similar": {str(k): v for k, v in similar.items()}})
+
     async def health(request):
         if not ok(request):
             return bad("forbidden", 403)
@@ -174,7 +278,10 @@ def build_app(token: str | None = None):
         task.cancel()
 
     return Starlette(routes=[Route("/embed", embed, methods=["POST"]), Route("/rerank", do_rerank, methods=["POST"]),
-                             Route("/warm", warm, methods=["POST"]), Route("/health", health)], lifespan=lifespan)
+                             Route("/warm", warm, methods=["POST"]), Route("/render", render, methods=["POST"]),
+                             Route("/boxes", boxes, methods=["POST"]),
+                             Route("/family-neighbours", family_neighbours, methods=["POST"]),
+                             Route("/health", health)], lifespan=lifespan)
 
 
 def main(argv: list[str] | None = None) -> None:

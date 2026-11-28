@@ -22,7 +22,10 @@ class Database:
             await self._ensure_schema(conn)
         finally:
             await conn.close()
-        self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=10, init=register_vector)
+        # force_custom_plan: after 5 runs of a prepared query Postgres may switch to a generic plan, which for the
+        # vector search is an exact scan (slow, and different neighbours from the HNSW index): always plan with values
+        self.pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=10, init=register_vector,
+                                              server_settings={"plan_cache_mode": "force_custom_plan"})
 
     @staticmethod
     async def _ensure_schema(conn: asyncpg.Connection) -> None:

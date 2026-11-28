@@ -1,0 +1,212 @@
+package web
+
+// The review queue (/review), ported from dixie/web_review.py: the page and its GET JSON (the queue with its
+// counts, one sighting with its document's pages). Every POST (keep, fix, drop, page edits, re-read) stays in
+// Python: /review/s/<id>/act and /doc/... aren't registered here, and other methods go back with pyToPython.
+// Template: webassets/review.html.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"dixie/webassets"
+)
+
+func (s *Server) registerReview() {
+	s.Handle("/review", http.HandlerFunc(s.reviewPage))
+	s.Handle("/review/queue", http.HandlerFunc(s.reviewQueue))
+	s.Handle("/review/s/", http.HandlerFunc(s.reviewOne))
+}
+
+var reviewScopes = map[string]string{"unlocated": "NOT s.quote_located", "unplaced": "s.lat IS NULL",
+	"both": "(NOT s.quote_located OR s.lat IS NULL)"}
+
+const reviewBase = "FROM sightings s JOIN documents d ON d.id = s.document_id LEFT JOIN collections c ON c.id = d.collection_id"
+
+func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
+	if !newsIsGet(r) {
+		s.pyToPython(w, r)
+		return
+	}
+	t := pyLastQ(r, "t", "")
+	scope := pyLastQ(r, "scope", "unlocated")
+	if reviewScopes[scope] == "" {
+		scope = "unlocated"
+	}
+	start := int64(0)
+	if n, ok := pyInt(pyLastQ(r, "s", "")); ok {
+		start = max(0, n)
+	}
+	html := webassets.Get("review.html")
+	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)},
+		{"__TOPBAR__", webassets.Get("topbar.html") + Nav(t, "Review", "review", "", s.Title)}, {"__T__", H(t)},
+		{"__TOKEN__", pyDumpsC(t, true)}, {"__SCOPE__", pyDumpsC(scope, true)}, {"__START__", strconv.FormatInt(start, 10)}} {
+		html = strings.ReplaceAll(html, kv[0], kv[1])
+	}
+	nwHTML(w, pyCSP, html)
+}
+
+// reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts.
+func (s *Server) reviewQueue(w http.ResponseWriter, r *http.Request) {
+	if !newsIsGet(r) {
+		s.pyToPython(w, r)
+		return
+	}
+	scope := pyLastQ(r, "scope", "unlocated")
+	cond := reviewScopes[scope]
+	if cond == "" {
+		nwBad(w, r, http.StatusBadRequest, "scope must be unlocated, unplaced or both")
+		return
+	}
+	qcond := cond
+	if pyLastQ(r, "all", "") != "1" {
+		qcond += " AND s.review IS NULL"
+	}
+	ctx := r.Context()
+	rows, err := s.Pool.Query(ctx, "SELECT s.id "+reviewBase+" WHERE "+qcond+
+		" ORDER BY (c.name ILIKE 'PURSUE%') DESC, c.name NULLS LAST, s.document_id, s.page_idx NULLS LAST, s.id LIMIT 2000")
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	ids := []any{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			anServerErr(w, err)
+			return
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		anServerErr(w, err)
+		return
+	}
+	crows, err := s.Pool.Query(ctx, "SELECT coalesce(s.review, 'open') AS k, count(*) AS n FROM sightings s WHERE "+cond+
+		" GROUP BY 1")
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	counts := grObj{}
+	for crows.Next() {
+		var k string
+		var n int64
+		if err := crows.Scan(&k, &n); err != nil {
+			crows.Close()
+			anServerErr(w, err)
+			return
+		}
+		counts = append(counts, grKV{k, n})
+	}
+	crows.Close()
+	nwWriteJSON(w, r, http.StatusOK, grObj{{"ids", ids}, {"counts", counts}})
+}
+
+// pySuffix is pathlib's Path(p).suffix.
+func pySuffix(p string) string {
+	name := p[strings.LastIndexByte(p, '/')+1:]
+	i := strings.LastIndexByte(name, '.')
+	if i <= 0 || i == len(name)-1 {
+		return ""
+	}
+	return name[i:]
+}
+
+var reviewImageTypes = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+	".bmp": true, ".tif": true, ".tiff": true}
+var reviewVideoTypes = map[string]bool{".mp4": true, ".m4v": true, ".mov": true, ".webm": true, ".mkv": true}
+
+// reviewDocView is pageview.doc_info's "view" and "pages": what the left side shows (from the original file's
+// suffix, when the file is still on disk) and the document's pages.
+func (s *Server) reviewDocView(ctx context.Context, docID int64) (string, []any, bool, error) {
+	var meta []byte
+	err := s.Pool.QueryRow(ctx, "SELECT d.meta::text FROM documents d WHERE d.id=$1", docID).Scan(&meta)
+	if err != nil {
+		return "", nil, false, nil
+	}
+	rows, err := s.Pool.Query(ctx, "SELECT idx, label FROM doc_pages WHERE document_id=$1 ORDER BY idx", docID)
+	if err != nil {
+		return "", nil, false, err
+	}
+	objs, err := pyRowObjs(rows, pyStrTime)
+	if err != nil {
+		return "", nil, false, err
+	}
+	pages := []any{}
+	for _, o := range objs {
+		pages = append(pages, o)
+	}
+	view := "text"
+	var m map[string]any
+	if json.Unmarshal(meta, &m) == nil {
+		if p, ok := m["original_path"].(string); ok && p != "" {
+			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+				switch suf := strings.ToLower(pySuffix(p)); {
+				case suf == ".pdf":
+					view = "pdf"
+				case reviewImageTypes[suf]:
+					view = "image"
+				case reviewVideoTypes[suf]:
+					view = "video"
+				}
+			}
+		}
+	}
+	return view, pages, true, nil
+}
+
+// reviewOne is GET /review/s/<id>: the sighting (s.*, document, collection), its document's view and pages,
+// as json.loads(json.dumps(s, default=str)) gives it (timestamps as str()).
+func (s *Server) reviewOne(w http.ResponseWriter, r *http.Request) {
+	sid, ok := pyPathInt(strings.TrimPrefix(r.URL.Path, "/review/s/"))
+	if !ok || !newsIsGet(r) {
+		s.pyToPython(w, r)
+		return
+	}
+	ctx := r.Context()
+	rows, err := s.Pool.Query(ctx, "SELECT s.*, d.title AS document, c.name AS collection "+reviewBase+" WHERE s.id=$1", sid)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	objs, err := pyRowObjs(rows, pyStrTime)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	if len(objs) == 0 {
+		nwBad(w, r, http.StatusNotFound, "no sighting "+strconv.FormatInt(sid, 10))
+		return
+	}
+	out := grObj{}
+	var docID int64
+	for _, kv := range objs[0] {
+		switch kv.K {
+		case "embedding":
+			continue
+		case "review_prev":
+			if txt, ok := kv.V.(string); ok {
+				kv.V = grDecode([]byte(txt))
+			}
+		case "document_id":
+			docID, _ = kv.V.(int64)
+		}
+		out = append(out, kv)
+	}
+	view, pages, found, err := s.reviewDocView(ctx, docID)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	if !found {
+		view, pages = "text", []any{}
+	}
+	nwWriteJSON(w, r, http.StatusOK, append(out, grKV{"view", view}, grKV{"pages", pages}))
+}

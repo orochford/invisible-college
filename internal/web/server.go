@@ -75,6 +75,12 @@ func New(pool *pgxpool.Pool, title string, upstream *url.URL, version, worker st
 	s.registerRetellings()
 	s.registerDossier()
 	s.registerGraph()
+	s.registerReader()
+	s.registerNews()
+	s.registerReview()
+	s.registerAdd()
+	s.registerTrends()
+	s.registerAtlas()
 	return s
 }
 

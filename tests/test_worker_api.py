@@ -76,3 +76,73 @@ async def test_worker_down_is_reported_not_hidden(monkeypatch):
     with pytest.raises(Exception):
         await local_embed.embed("fastembed/BAAI/bge-m3", ["a"])
     assert await rerank.score("m", "q", ["p"]) is None and rerank.last_error
+
+
+@pytest.fixture
+def pdf(tmp_path, monkeypatch):
+    """A two-page PDF with a text layer, and the page cache moved to tmp."""
+    import pymupdf
+    from dixie import pageview
+    monkeypatch.setattr(pageview, "CACHE", tmp_path / "pages")
+    path = tmp_path / "doc.pdf"
+    with pymupdf.open() as doc:
+        for text in ("The object hovered over the field at dusk", "Second page"):
+            doc.new_page().insert_text((72, 72), text)
+        doc.save(path)
+    return path
+
+
+def test_render_caches_the_page_like_the_web_ui(pdf):
+    from dixie import pageview
+    with TestClient(worker_api.build_app("sekret")) as c:
+        h = {"x-dixie-worker-token": "sekret"}
+        assert c.post("/render", json={"path": str(pdf), "page": 0}).status_code == 403
+        r = c.post("/render", json={"path": str(pdf), "page": 1, "dpi": 150, "key": "abc123"}, headers=h).json()
+        want = pageview.CACHE / "abc123" / "1-144.jpg"         # dpi snaps to the nearest of pageview.DPI
+        assert r == {"path": str(want), "dpi": 144, "bytes": want.stat().st_size}
+        assert want.read_bytes()[:2] == b"\xff\xd8"
+        assert want.read_bytes() == pageview.render_pdf_page(pdf, 1, 144, "abc123")      # the same cache file
+        inline = c.post("/render", json={"path": str(pdf), "page": 1, "dpi": 150, "key": "abc123", "inline": True},
+                        headers=h)
+        assert inline.headers["content-type"] == "image/jpeg" and inline.content == want.read_bytes()
+        # no key: the cache folder is the path made safe, as pageview.png_for does without a sha256
+        r = c.post("/render", json={"path": str(pdf), "page": 0}, headers=h).json()
+        assert r["path"] == str(pageview.page_cache_path(pdf, 0, 144)) and r["dpi"] == 144
+        assert c.post("/render", json={"path": str(pdf), "page": 5}, headers=h).json() == {"error": "page 6 of 2"}
+        assert c.post("/render", json={"path": str(pdf), "page": 5}, headers=h).status_code == 404
+        assert c.post("/render", json={"path": str(pdf.with_name("gone.pdf")), "page": 0}, headers=h).status_code == 404
+        assert c.post("/render", json={"path": "/etc/passwd", "page": 0}, headers=h).status_code == 400
+        assert c.post("/render", json={"path": "rel.pdf", "page": 0}, headers=h).status_code == 400
+        assert c.post("/render", json={"path": str(pdf), "page": 0, "key": "../x"}, headers=h).status_code == 400
+        assert c.post("/render", json={"path": str(pdf), "page": "0"}, headers=h).status_code == 400
+
+
+def test_boxes(pdf):
+    from dixie import pageview
+    with TestClient(worker_api.build_app()) as c:
+        got = c.post("/boxes", json={"path": str(pdf), "page": 0, "q": "hovered over the field"}).json()
+        assert got == pageview.pdf_boxes(pdf, 0, "hovered over the field") and len(got) == 4
+        assert all(0 <= v <= 1 for b in got for v in b)
+        assert c.post("/boxes", json={"path": str(pdf), "page": 0, "q": ""}).json() == []
+        assert c.post("/boxes", json={"path": str(pdf), "page": 9, "q": "field"}).json() == []
+        assert c.post("/boxes", json={"path": str(pdf), "page": 0, "q": 5}).status_code == 400
+
+
+def test_family_neighbours(tmp_path, monkeypatch):
+    import joblib
+    import numpy as np
+    from dixie import families as fm
+    monkeypatch.setattr(fm, "MODEL_DIR", tmp_path)
+    fm._models.clear()
+    # three reports in family 0, one in family 1; vectorise is stubbed to read a vector off the row
+    m = {"labels": [0, 0, 0, 1], "ids": [10, 11, 12, 13],
+         "Z": np.array([[1, 0], [0.9, 0.1], [0, 1], [1, 0]], dtype=np.float32)}
+    joblib.dump(m, fm.model_path("dixie", 2))
+    monkeypatch.setattr(fm, "vectorise", lambda m, rows: (rows, np.array([r["v"] for r in rows], dtype=np.float32)))
+    with TestClient(worker_api.build_app()) as c:
+        r = c.post("/family-neighbours", json={"db": "dixie", "run": 2, "n": 2, "families": {"10": 0},
+                                               "rows": [{"id": 10, "v": [1, 0]}, {"id": 99, "v": [0, 1]}]}).json()
+        assert r == {"similar": {"10": [11, 12]}}         # itself and other families left out; unknown rows skipped
+        assert c.post("/family-neighbours", json={"db": "dixie", "run": 7, "rows": [], "families": {}}).status_code == 404
+        assert c.post("/family-neighbours", json={"db": "../x", "run": 2, "rows": [], "families": {}}).status_code == 400
+    fm._models.clear()

@@ -56,12 +56,12 @@ func libHue(name string) int { return int(crc32.ChecksumIEEE([]byte(name))%4) + 
 
 // libFilter is web_library.parse's dict. Y0/Y1 are 0 when unset.
 type libFilter struct {
-	Q, In          string
-	C, K, F, Tag   []string
-	S              string
-	Y0, Y1         int
-	Sort           string
-	Page           int64
+	Q, In        string
+	C, K, F, Tag []string
+	S            string
+	Y0, Y1       int
+	Sort         string
+	Page         int64
 }
 
 var libYearRe = regexp.MustCompile(`^[0-9]{4}$`)
@@ -172,13 +172,13 @@ func (f libFilter) where(skip string) (string, []any) {
 }
 
 type libRow struct {
-	ID                    int64
-	Title, Kind           string
-	Author, Published     *string
-	CreatedAt             time.Time
-	Tags                  []string
-	Collection, Fmt       string
-	Pages, Sightings      int64
+	ID                int64
+	Title, Kind       string
+	Author, Published *string
+	CreatedAt         time.Time
+	Tags              []string
+	Collection, Fmt   string
+	Pages, Sightings  int64
 }
 
 type libFacet struct {

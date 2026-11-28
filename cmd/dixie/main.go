@@ -150,6 +150,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 		return err
 	}
 	pcfg.MaxConns = 10
+	// plan every query with its values: a cached generic plan turns the vector search into an exact scan
+	pcfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
 	pool, err := pgxpool.NewWithConfig(ctx, pcfg)
 	if err != nil {
 		return err
