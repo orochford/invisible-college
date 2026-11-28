@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +23,8 @@ import (
 
 	"dixie/internal/config"
 	"dixie/internal/db"
+	"dixie/internal/jobs"
+	"dixie/internal/news"
 	"dixie/internal/profile"
 	"dixie/internal/web"
 	"dixie/migrations"
@@ -33,7 +36,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `dixie %s
 
 usage:
-  dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL]
+  dixie [--profile NAME] serve [--port 8766] [--lan] [--python URL] [--worker URL] [--no-schedule]
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie version
 `, version)
@@ -60,6 +63,8 @@ func main() {
 		err = runMigrate(cfg, *prof, args[1:])
 	case "serve":
 		err = runServe(cfg, *prof, args[1:])
+	case "debug":
+		err = runDebug(args[1:])
 	default:
 		usage()
 		os.Exit(2)
@@ -123,6 +128,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
 	py := fs.String("python", envStr("DIXIE_PY_WEB", "http://127.0.0.1:8767"), "Python web UI for routes not yet in Go (\"\" = none)")
 	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL")
+	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
 	fs.Parse(args)
 
 	p, err := profile.Load(cfg, name)
@@ -144,6 +150,12 @@ func runServe(cfg config.Config, name string, args []string) error {
 		return err
 	}
 	defer pool.Close()
+
+	q := jobs.Queue{Pool: pool}
+	go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool)})
+	if !*noSchedule {
+		q.Run(ctx, jobs.Default)
+	}
 
 	var upstream *url.URL
 	if *py != "" {
@@ -205,4 +217,52 @@ func envInt(k string, def int) int {
 		return n
 	}
 	return def
+}
+
+// runDebug holds developer checks: `debug parse-feed FILE` prints the items Go parses from a saved feed, as
+// JSON, for comparison with dixie/rss.py (parity tests).
+func runDebug(args []string) error {
+	if len(args) == 2 && args[0] == "parse-feed" {
+		data, err := os.ReadFile(args[1])
+		if err != nil {
+			return err
+		}
+		items, err := news.Parse(data)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(items)
+	}
+	return fmt.Errorf("usage: dixie debug parse-feed FILE")
+}
+
+// newsFetch is job news.fetch: fetch due feeds in Go, then queue news.process so the Python runner scores the
+// new items, saves auto-collection items and runs a few sighting checks (as rss.refresh did after fetching).
+func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var args struct {
+			FeedIDs []int64 `json:"feed_ids"`
+			All     bool    `json:"all"`
+		}
+		json.Unmarshal(raw, &args)
+		res, err := news.Refresh(ctx, pool, args.FeedIDs, !args.All, 6)
+		if err != nil || res.Skipped {
+			return map[string]any{"summary": "another news refresh is running", "skipped": res.Skipped}, err
+		}
+		var newIDs []int64
+		var auto []map[string]any
+		for _, r := range res.Results {
+			newIDs = append(newIDs, r.NewIDs...)
+			if r.Auto != nil && *r.Auto != "" && len(r.NewIDs) > 0 {
+				auto = append(auto, map[string]any{"feed": r.Feed, "collection": *r.Auto, "ids": r.NewIDs})
+			}
+		}
+		id, err := q.Enqueue(ctx, "news.process", map[string]any{"new_ids": newIDs, "auto": auto,
+			"by_feed": res.ByFeed, "errors": res.Errors, "feeds": res.Feeds}, "news.fetch", false)
+		summary := fmt.Sprintf("news: %d feed(s) checked, %d new item(s); scoring queued as job %d", res.Feeds, res.New, id)
+		if len(res.Errors) > 0 {
+			summary += fmt.Sprintf("; %d failed", len(res.Errors))
+		}
+		return map[string]any{"summary": summary, "fetch": res, "process_job": id}, err
+	}
 }

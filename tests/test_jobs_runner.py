@@ -1,0 +1,59 @@
+"""The Python job runner: claims a queued job of its kinds, records the result or the error (with retry)."""
+import json
+
+from dixie import jobs_runner
+from tests.test_analysis import _setup
+
+
+async def test_run_one_done_and_failed(dsn, monkeypatch, tmp_path):
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        async def ok(repo, rag, ws, args):
+            return {"summary": f"did {args.get('n')}"}
+
+        async def boom(repo, rag, ws, args):
+            raise RuntimeError("feed down")
+        monkeypatch.setattr(jobs_runner, "KINDS", {"t.ok": ok, "t.boom": boom})
+        async with db.acquire() as c:
+            a = await c.fetchval("INSERT INTO jobs(kind, args) VALUES('t.ok', '{\"n\": 3}') RETURNING id")
+            b = await c.fetchval("INSERT INTO jobs(kind) VALUES('t.boom') RETURNING id")
+            await c.execute("INSERT INTO jobs(kind) VALUES('other.kind')")
+        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["t.ok", "t.boom"])
+        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["t.ok", "t.boom"])
+        assert not await jobs_runner.run_one(repo, rag, tmp_path, "me", ["t.ok", "t.boom"])   # other.kind left
+        async with db.acquire() as c:
+            ra = await c.fetchrow("SELECT status, result FROM jobs WHERE id=$1", a)
+            rb = await c.fetchrow("SELECT status, error, attempts, run_after > now() AS later FROM jobs WHERE id=$1", b)
+        assert ra["status"] == "done" and json.loads(ra["result"])["summary"] == "did 3"
+        assert rb["status"] == "queued" and "feed down" in rb["error"] and rb["attempts"] == 1 and rb["later"]
+    finally:
+        await db.close()
+
+
+async def test_news_process_scores_saves_and_reports(dsn, monkeypatch, tmp_path):
+    from dixie import news_intel, news_sightings, rss
+    db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
+    try:
+        seen = {}
+
+        async def process_items(repo, ids, progress=None):
+            seen["scored"] = ids
+            return {"scored": len(ids), "linked": 1, "hits": []}
+
+        async def save_item(repo, rag, item_id, collection, created_by="you"):
+            seen.setdefault("saved", []).append((item_id, collection))
+            return 1
+
+        async def enabled(repo):
+            return False
+        monkeypatch.setattr(news_intel, "process_items", process_items)
+        monkeypatch.setattr(rss, "save_item", save_item)
+        monkeypatch.setattr(news_sightings, "enabled", enabled)
+        res = await jobs_runner.run_news_process(repo, rag, tmp_path, {
+            "new_ids": [5, 6], "auto": [{"feed": "F", "collection": "News reports", "ids": [6]}],
+            "by_feed": {"F": 2}, "errors": [["G", "HTTPStatusError: 404"]], "feeds": 2})
+        assert seen == {"scored": [5, 6], "saved": [(6, "News reports")]}
+        assert res["summary"].startswith("news: 2 feed(s) checked, 2 new item(s), 1 saved to the library (F 2)")
+        assert "1 failed: G: HTTPStatusError: 404" in res["summary"]
+    finally:
+        await db.close()
