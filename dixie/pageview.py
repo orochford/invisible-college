@@ -219,6 +219,12 @@ body.noside #split { grid-template-columns: minmax(0, min(var(--left, 44%), calc
 #right { min-width: 0 }
 body.notext #split { grid-template-columns: minmax(0, 1fr) var(--side) } body.notext #drag, body.notext #right { display: none }
 body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
+#b-side.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600 }
+#side-reopen { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl;
+  z-index: 20; padding: 12px 6px; border: 1px solid var(--accent); border-right: 0; border-radius: 8px 0 0 8px;
+  background: var(--accent); color: #fff; font: 600 12px/1 "Helvetica Neue", Arial, sans-serif; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .15) } #side-reopen[hidden] { display: none }
+@media (max-width: 800px) { #side-reopen { display: none } }
 #b-text.on { border-color: var(--accent); color: var(--accent) }
 #xref .card { margin-bottom: 10px } #xref .card ul { padding-left: 16px }
 .etype { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin: 8px 0 3px }
@@ -356,7 +362,7 @@ __TOPBAR__
   <form id="findf" class="nav"><input id="find" type="search" placeholder="find in document" style="width:180px">
   </form>
   <button id="b-text" title="show the stored text beside the page (t)">Text</button>
-  <button id="b-side" title="this page's details, cross-references and Ask (x)">⇥ panel</button>
+  <button id="b-side" title="this page's people and places, cross-references, notes and Ask (x)">Hide panel</button>
 </header>
 <div id="split">
   <div id="left"></div><div id="drag" title="drag to resize"></div>
@@ -747,13 +753,24 @@ function tab(name) {
   if (name === "ask") { loadChat(); $("#askt").focus(); }
 }
 document.querySelectorAll("#side .tabs button").forEach(b => b.onclick = () => tab(b.dataset.tab));
+function sideLabel() {
+  const off = document.body.classList.contains("noside");
+  $("#b-side").textContent = off ? "Show panel" : "Hide panel";
+  $("#b-side").classList.toggle("on", off);
+  $("#side-reopen").hidden = !off;
+}
 function togglePanel() {
   document.body.classList.toggle("noside");
   try { localStorage.setItem("pv-side", document.body.classList.contains("noside") ? "off" : "on"); } catch (e) {}
+  sideLabel();
   size();
 }
 $("#b-side").onclick = togglePanel;
+{ const r = document.createElement("button");    // an edge tab, so a hidden panel is easy to bring back
+  r.id = "side-reopen"; r.type = "button"; r.textContent = "‹ Panel: this page, notes, Ask";
+  r.title = "Show the side panel (x)"; r.onclick = togglePanel; document.body.appendChild(r); }
 try { if (localStorage.getItem("pv-side") === "off") document.body.classList.add("noside"); } catch (e) {}
+sideLabel();
 
 // ---------------------------------------------------------------- highlights and notes (annotations)
 const COLOURS = ["yellow", "green", "blue", "pink"];

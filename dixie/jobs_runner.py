@@ -79,6 +79,69 @@ async def run_news_process(repo, rag, ws, args) -> dict:
     return res
 
 
+DEFAULT_TRIGGER_MESSAGE = ("The trigger \"{trigger}\" fired: {reason}.\n\n{events}\n\n"
+                           "Look into these, using the library and your tools, and report briefly what matters and "
+                           "what (if anything) should be done next.")
+PROFILE = None      # the runner's profile (set by serve), for agent runs
+
+
+async def run_agent_run(repo, rag, ws, args) -> dict:
+    """Job agent.run, queued by an agent trigger (internal/web/triggers.go): one chat turn by the trigger's
+    agent, written into the trigger's conversation (or a new one), with no one there to approve tools."""
+    from datetime import datetime, timezone
+
+    from .web_chat import Turn, run_turn
+    tid = int(args.get("trigger_id") or 0)
+    async with repo.db.acquire() as c:
+        tr = await c.fetchrow("SELECT t.*, a.name AS agent_name FROM agent_triggers t JOIN agents a ON a.id = t.agent_id "
+                              "WHERE t.id=$1", tid)
+        if tr is None:
+            raise ValueError(f"trigger {tid} no longer exists")
+        cid = tr["conversation_id"] if tr["conversation_mode"] == "thread" else None
+        if cid is not None and not await c.fetchval("SELECT 1 FROM conversations WHERE id=$1", cid):
+            cid = None
+        if cid is None:
+            stamp = "" if tr["conversation_mode"] == "thread" else " · " + datetime.now(timezone.utc).strftime("%-d %b %H:%M")
+            cid = await c.fetchval("INSERT INTO conversations(title, agent_id, updated_at) VALUES($1, $2, now()) RETURNING id",
+                                   f"⚡ {tr['name']}{stamp}", tr["agent_id"])
+            if tr["conversation_mode"] == "thread":
+                await c.execute("UPDATE agent_triggers SET conversation_id=$2 WHERE id=$1", tid, cid)
+        else:
+            await c.execute("UPDATE conversations SET agent_id=$2, updated_at=now() WHERE id=$1", cid, tr["agent_id"])
+    events = [str(e) for e in (args.get("events") or [])]
+    listing = "\n".join(f"- {e}" for e in events[:50]) or "- (no items: a scheduled run)"
+    template = tr["message"].strip() or DEFAULT_TRIGGER_MESSAGE
+    text = (template.replace("{events}", listing).replace("{count}", str(len(events)))
+            .replace("{trigger}", tr["name"]).replace("{reason}", str(args.get("reason") or "")))
+    if "{events}" not in template and events and tr["message"].strip():
+        text += "\n\nNew items:\n" + listing
+    text = f"[Automatic run · trigger “{tr['name']}”]\n\n" + text
+
+    allow = bool(tr["allow_approval_tools"])
+    refused: list[str] = []
+
+    async def approve(agent, tool_name: str, tool_args: dict) -> bool:
+        if not allow:
+            refused.append(tool_name)
+        return allow
+
+    turn = Turn(cid)
+    from .profile import load_profile
+    profile = PROFILE or load_profile(None)
+    await run_turn(repo, rag, ws, profile, cid, text, turn, approve)
+    await turn.finish()
+    final = "".join(e.get("v", "") for e in turn.events if e.get("t") == "text")
+    errors = [str(e.get("v")) for e in turn.events if e.get("t") == "error"]
+    calls = sum(1 for e in turn.events if e.get("t") == "call")
+    if errors and not final.strip():
+        raise RuntimeError("; ".join(errors)[:1000])
+    summary = " ".join(final.split())[:240] or "(no text answer)"
+    if refused:
+        summary += f" — refused (needs approval): {', '.join(sorted(set(refused)))}"
+    return {"summary": f"{tr['agent_name']}: {summary}", "conversation_id": cid, "tool_calls": calls,
+            "refused": sorted(set(refused)), "errors": errors, "events": len(events)}
+
+
 async def run_backup_graph(repo, rag, ws, args) -> dict:
     from . import backup
     files = backup.list_backups(ws)
@@ -89,7 +152,7 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
 
 
 KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
-         "backup.graph": run_backup_graph}
+         "backup.graph": run_backup_graph, "agent.run": run_agent_run}
 
 
 async def claim(conn, me: str, kinds: list[str]):
@@ -150,6 +213,9 @@ async def serve(profile_name: str | None, kinds: list[str]) -> None:
     import asyncpg
 
     from .cli import _env
+    from .profile import load_profile
+    global PROFILE
+    PROFILE = load_profile(profile_name)
     db, repo, rag, ws = await _env(profile_name)
     me = f"py:{socket.gethostname()}:{os.getpid()}"
     wake = asyncio.Event()

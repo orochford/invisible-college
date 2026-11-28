@@ -31,7 +31,7 @@ func TestSystemPages(t *testing.T) {
 	c.Release()
 	pool.Exec(ctx, "INSERT INTO settings(key, value) VALUES('web_token', 'tok')")
 	pool.Exec(ctx, "INSERT INTO agents(name, system_prompt, tools) VALUES('curator', 'Be careful.', '{search_knowledge}')")
-	pool.Exec(ctx, "INSERT INTO collections(name) VALUES('UFO books')")
+	pool.Exec(ctx, "INSERT INTO collections(name, slug) VALUES('UFO books', 'ufo-books')")
 	py := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/tools" {
 			w.Write([]byte(`{"tools":[{"name":"search_knowledge","group":"library","description":"search","source":"built-in","approval_default":false,"enabled":true,"approval":null},

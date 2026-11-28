@@ -362,6 +362,10 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		if !postGuard(s, w, r) {
 			return
 		}
+		if action == "triggers" {
+			s.triggersPage(w, r, id)
+			return
+		}
 		switch action {
 		case "use":
 			var name string
@@ -391,6 +395,10 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		default:
 			http.NotFound(w, r)
 		}
+		return
+	}
+	if action == "triggers" && id != 0 {
+		s.triggersPage(w, r, id)
 		return
 	}
 	if action != "" || (idStr != "new" && id == 0) {
@@ -482,6 +490,11 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, `<a role="tab" href="%s" data-tab="%s" aria-selected="%t">%s%s</a>`,
 			H(Q(t, "/system/agents/"+idStr, kv...)), x.ID, x.ID == tab, H(x.Label), n)
+	}
+	if idStr != "new" {
+		var nt int
+		s.Pool.QueryRow(ctx, "SELECT count(*) FROM agent_triggers WHERE agent_id=$1", id).Scan(&nt)
+		fmt.Fprintf(&b, `<a href="%s">Triggers<span class="n">%d</span></a>`, H(Q(t, "/system/agents/"+idStr+"/triggers")), nt)
 	}
 	b.WriteString(`</nav>`)
 

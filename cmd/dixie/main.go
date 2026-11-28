@@ -155,6 +155,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool)})
 	if !*noSchedule {
 		q.Run(ctx, jobs.Default)
+		go web.RunTriggers(ctx, pool)
 	}
 
 	var upstream *url.URL
