@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main, go-port]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # the tests create and drop throwaway databases through this admin connection
+  DIXIE_TEST_ADMIN_DSN: postgresql://dixie:dixie@127.0.0.1:5433/dixie
+  DATABASE_URL: postgresql://dixie:dixie@127.0.0.1:5433/dixie
+
+jobs:
+  go:
+    name: Go vet and tests
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: dixie, POSTGRES_PASSWORD: dixie, POSTGRES_DB: dixie }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dixie -d dixie" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: dixie, POSTGRES_PASSWORD: dixie, POSTGRES_DB: dixie }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dixie -d dixie" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/requirements.lock.txt
+      - run: pip install -r worker/requirements.lock.txt pytest pytest-asyncio && pip install --no-deps -e .
+      - run: python -m pytest -q -p no:cacheprovider
+
+  build:
+    name: Build dixie (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: go
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: windows, goarch: amd64, ext: .exe }
+          - { goos: darwin, goarch: arm64, ext: "" }
+          - { goos: darwin, goarch: amd64, ext: "" }
+          - { goos: linux, goarch: amd64, ext: "" }
+          - { goos: linux, goarch: arm64, ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build (pure Go, no cgo)
+        env: { GOOS: "${{ matrix.goos }}", GOARCH: "${{ matrix.goarch }}", CGO_ENABLED: "0" }
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::12}" \
+            -o dist/dixie-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }} ./cmd/dixie
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dixie-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/
+          retention-days: 14
