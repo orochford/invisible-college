@@ -22,7 +22,7 @@ BIN_DIR=${BIN_DIR:-$HOME/.local/share/dixie/bin}
 TESSDATA=${TESSDATA:-$HOME/.cache/dixie/tessdata}
 JOBS=${JOBS:-2}
 EXE=; WIN=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; WIN=1 ;; esac
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
 PREFIX=$SRC/tesseract-prefix   # leptonica is installed here for tesseract's build, then deleted
 
 if [ "${MODELS_ONLY:-0}" != 1 ]; then

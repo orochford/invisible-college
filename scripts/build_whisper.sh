@@ -24,7 +24,7 @@ MODEL_DIR=${MODEL_DIR:-$HOME/.cache/dixie/whisper/ggml}
 VAD=ggml-silero-v5.1.2.bin
 JOBS=${JOBS:-$(( $(nproc 2>/dev/null || sysctl -n hw.ncpu) ))}
 EXE=; WIN=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; WIN=1 ;; esac
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
 
 if [ "${MODELS_ONLY:-0}" != 1 ]; then
 CMAKE=${CMAKE:-$(command -v cmake || true)}

@@ -20,7 +20,7 @@ SRC=${SRC:-$HOME/.local/src}
 BIN_DIR=${BIN_DIR:-$HOME/.local/share/dixie/bin}
 JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
 EXE=; WIN=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; WIN=1 ;; esac
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
 
 mkdir -p "$SRC"
 tarball=$SRC/ffmpeg-$VER.tar.xz

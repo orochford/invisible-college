@@ -98,7 +98,7 @@ jobs:
           { echo "FFmpeg 7.1.1, LGPL-2.1-or-later. Source: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz"
             echo "Built by scripts/build_ffmpeg.sh with:"; cat "$OUT/ffmpeg-buildconf.txt"; } > "$L/ffmpeg-BUILDCONFIG.txt"
           rm -f "$OUT/ffmpeg-buildconf.txt"
-          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          sha() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
           tag() { grep -m1 "^$2=" "scripts/$1" | sed -E 's/^[A-Z_]+=\$\{[A-Z_]+:-([^}]*)\}.*/\1/'; }
           {
             echo "target: ${{ matrix.target }} (runner ${{ matrix.runner }}, $(uname -sm))"
