@@ -49,6 +49,9 @@ usage:
                                      (commands ported to Go run here unless --detach; the rest in the Python runner)
   dixie models [status | fetch [NAME...]]   the local embedding and reranking models (llama.cpp GGUF files)
   dixie stop | status                 stop the running server (as the tray's Quit does) / say whether one runs
+  dixie update check | download | install FILE | keygen | sign   the packaged app's updates (signed latest.json)
+  dixie backups [list | create [--with-files] | restore NAME [--yes] | prune | settings [--daily on|off] ...]
+                                     whole-install backups: pg_dump per research area, config/, workspace metadata
   dixie paths [show | backfill [--from DIR] [--dry-run]]   the data folders; add library-relative file paths
   dixie [--profile NAME] starter flags | flag SLUG ... | export --out FILE.zip ... | install FILE.zip
   dixie version
@@ -99,6 +102,10 @@ func main() {
 		err = runStop()
 	case "status":
 		err = runStatus()
+	case "update":
+		err = runUpdate(args[1:])
+	case "backups":
+		err = withDB(&cfg, func() error { return runBackups(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] != "list" && args[1] != "settings")
 	case "paths":
 		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
 	case "starter":
@@ -166,6 +173,10 @@ func migrateOne(ctx context.Context, cfg config.Config, p profile.Profile, statu
 		}
 		fmt.Printf("%s (%s): latest %04d, applied %v, pending %v\n", p.Name, p.Database, latest, applied, pending)
 		return nil
+	}
+	// a backup before migrations change a database that has data (the setting is on in the app by default)
+	if _, applied, pending, err := db.Status(ctx, conn, migrations.FS); err == nil && len(pending) > 0 && len(applied) > 0 {
+		preMigrationBackup(ctx, cfg, p, len(applied), len(pending))
 	}
 	done, err := db.Apply(ctx, conn, migrations.FS, cfg.EmbeddingDim, "30s")
 	for _, l := range done {

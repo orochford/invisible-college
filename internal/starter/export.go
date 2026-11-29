@@ -56,7 +56,7 @@ var copies = []copySpec{
 		}},
 	{Table: "relations", Where: "id IN {R}",
 		Expr: map[string]string{"note": "CASE WHEN EXISTS (SELECT 1 FROM evidence e WHERE e.relation_id = relations.id AND " +
-			outside + ") THEN NULL ELSE note END"}},
+			outside + ") THEN '' ELSE note END"}}, // NOT NULL
 	{Table: "evidence", Where: "document_id IN {D}", Expr: map[string]string{"annotation_id": "NULL"}},
 }
 
@@ -84,6 +84,7 @@ type Options struct {
 	AdminDSN   string // a server where the export database may be created (and dropped unless Keep)
 	ExportDB   string // its name ("" = dixie_starter_<time>)
 	Keep       bool   // keep the export database afterwards
+	DropLeaks  bool   // leave out the sightings and evidence whose quote is found only in unflagged documents (then check again)
 	Licences   LicenceFile
 	LibRoot    string // the library root the source's original_path values start with (library_path)
 	Out        string // the zip to write ("" = check and size only, no file)
@@ -140,6 +141,8 @@ type Checks struct {
 	QuotesUnlocated  int      `json:"quotes_not_found_anywhere"`
 	QuoteLeaks       int      `json:"quotes_found_only_in_unflagged_documents"`
 	LeakSamples      []string `json:"leak_samples,omitempty"`
+	DroppedLeaks     int      `json:"rows_dropped_for_leaks,omitempty"` // with DropLeaks: rows left out, then checked again
+	DroppedSamples   []string `json:"dropped_samples,omitempty"`
 	OtherTables      []string `json:"unshipped_tables_with_rows,omitempty"`
 	OK               bool     `json:"ok"`
 }
@@ -277,8 +280,27 @@ func Export(ctx context.Context, o Options) (*Manifest, error) {
 		return nil, err
 	}
 
-	if err := checkRows(ctx, src, tgt, D, m); err != nil {
+	leaks, err := checkRows(ctx, src, tgt, D, m)
+	if err != nil {
 		return nil, err
+	}
+	if len(leaks) > 0 && o.DropLeaks {
+		// a quote seen only in an unflagged document (a book quoting the record, a model's paraphrase): the row
+		// isn't shipped; then every check runs again on what is left
+		dropped, samples := 0, m.Checks.LeakSamples
+		for _, l := range leaks {
+			tag, err := tgt.Exec(ctx, "DELETE FROM "+l.table+" WHERE id=$1", l.id)
+			if err != nil {
+				return nil, err
+			}
+			dropped += int(tag.RowsAffected())
+		}
+		o.say("left out %d row(s) whose quote is found only in unflagged documents; checking again", dropped)
+		m.Checks = Checks{}
+		if leaks, err = checkRows(ctx, src, tgt, D, m); err != nil {
+			return nil, err
+		}
+		m.Checks.DroppedLeaks, m.Checks.DroppedSamples = dropped, samples
 	}
 	o.say("checks: %d quote(s), %d in their own document, %d found nowhere, %d leak(s); %d row(s) on unflagged documents",
 		m.Checks.Quotes, m.Checks.QuotesLocated, m.Checks.QuotesUnlocated, m.Checks.QuoteLeaks, m.Checks.ForeignDocuments)
@@ -447,7 +469,13 @@ func norm(s string) string {
 // checkRows proves the export: no row in the export database points at a document outside the flagged
 // collections, and every quote in a derived row (sightings.quote, evidence.quote) is either found in its own
 // (flagged) document or found nowhere in the unflagged documents of the source.
-func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) error {
+// leak is a row whose quote is found only in unflagged documents.
+type leak struct {
+	table string
+	id    int64
+}
+
+func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) ([]leak, error) {
 	flagged := map[int64]bool{}
 	for _, c := range m.Included {
 		flagged[c.ID] = true
@@ -471,7 +499,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 			args = append(args, ids)
 		}
 		if err := tgt.QueryRow(ctx, q, args...).Scan(&n); err != nil {
-			return err
+			return nil, err
 		}
 		bad += n
 	}
@@ -479,22 +507,24 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 
 	// the quotes
 	type quote struct {
-		doc int64
-		q   string
+		table string
+		id    int64
+		doc   int64
+		q     string
 	}
 	var quotes []quote
-	for _, q := range []string{"SELECT document_id, quote FROM sightings WHERE coalesce(quote,'') <> ''",
-		"SELECT document_id, quote FROM evidence WHERE coalesce(quote,'') <> ''"} {
-		rows, err := tgt.Query(ctx, q)
+	var leaks []leak
+	for _, table := range []string{"sightings", "evidence"} {
+		rows, err := tgt.Query(ctx, "SELECT id, document_id, quote FROM "+table+" WHERE coalesce(quote,'') <> ''")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for rows.Next() {
-			var d int64
+			var id, d int64
 			var s string
-			if err := rows.Scan(&d, &s); err != nil {
+			if err := rows.Scan(&id, &d, &s); err != nil {
 				rows.Close()
-				return err
+				return nil, err
 			}
 			if n := norm(s); len(n) >= 20 {
 				if len(n) > 160 {
@@ -503,12 +533,12 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 						n = n[:i]
 					}
 				}
-				quotes = append(quotes, quote{d, n})
+				quotes = append(quotes, quote{table, id, d, n})
 			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	m.Checks.Quotes = len(quotes)
@@ -526,7 +556,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 	for _, q := range quotes {
 		t, err := docText(q.doc)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if strings.Contains(t, q.q) {
 			m.Checks.QuotesLocated++
@@ -539,7 +569,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 		var b strings.Builder
 		rows, err := src.Query(ctx, "SELECT text FROM doc_pages WHERE document_id NOT IN "+D)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for rows.Next() {
 			var t string
@@ -551,7 +581,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 		rows, err = src.Query(ctx, "SELECT content FROM chunks WHERE document_id NOT IN "+D+
 			" AND document_id NOT IN (SELECT document_id FROM doc_pages)")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for rows.Next() {
 			var t string
@@ -564,6 +594,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 		for _, q := range pending {
 			if strings.Contains(corpus, q.q) {
 				m.Checks.QuoteLeaks++
+				leaks = append(leaks, leak{q.table, q.id})
 				if len(m.Checks.LeakSamples) < 10 {
 					m.Checks.LeakSamples = append(m.Checks.LeakSamples, fmt.Sprintf("document %d: %q", q.doc, q.q))
 				}
@@ -572,7 +603,7 @@ func checkRows(ctx context.Context, src, tgt *pgx.Conn, D string, m *Manifest) e
 			}
 		}
 	}
-	return nil
+	return leaks, nil
 }
 
 // otherTables lists tables with rows that the pack leaves out (besides the export's own working rows).

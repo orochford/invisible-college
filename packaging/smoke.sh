@@ -4,7 +4,9 @@
 # Starts the server headless with a fresh data folder, waits for /_go/health, checks that Postgres's initdb and
 # the migrations ran, creates a second research area through the setup wizard's API, finishes the wizard, and
 # shuts down cleanly (dixie stop: the server stops and stops its Postgres); then starts once more on the same
-# data folder (the restart path) and stops again.
+# data folder (the restart path), makes a backup (System > Backups and `dixie backups`), stops, restores it, and
+# checks the restored areas. The wizard must offer all three research areas, and the Bestiary (cryptozoology)
+# must have its seed creature register once it is created.
 set -euo pipefail
 BIN=$1
 EXE=dixie; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=dixie.exe; WIN=1 ;; *) WIN=0 ;; esac
@@ -56,9 +58,20 @@ code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 303 ]
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/setup/api/state"); [ "$code" = 403 ] || { echo "wizard without token: $code" >&2; exit 1; }
 curl -sf "$B/setup/api/state?t=$TOKEN" | head -c 600; echo
 areas=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"name":"[a-z-]*"' | head -20 | tr '\n' ' '); echo "areas offered: $areas"
-curl -sf -XPOST -H 'X-Setup: 1' -H 'Content-Type: application/json' "$B/setup/api/areas?t=$TOKEN" -d '{"areas":["invisible-college","esoteric"]}'; echo
-"$DIXIE" -p esoteric migrate --status | tee "$HOME_DIR/migrate2.txt"
-grep -q "pending \[\]" "$HOME_DIR/migrate2.txt" || { echo "the new area is not migrated" >&2; exit 1; }
+for a in invisible-college esoteric cryptozoology; do
+  case "$areas" in *"\"name\":\"$a\""*) ;; *) echo "the wizard does not offer $a" >&2; exit 1 ;; esac
+done
+case "$areas" in *flatline*) echo "the wizard offers the stock flatline profile" >&2; exit 1 ;; esac
+curl -sf -XPOST -H 'X-Setup: 1' -H 'Content-Type: application/json' "$B/setup/api/areas?t=$TOKEN" -d '{"areas":["invisible-college","esoteric","cryptozoology"]}'; echo
+for a in esoteric cryptozoology; do
+  "$DIXIE" -p $a migrate --status | tee "$HOME_DIR/migrate-$a.txt"
+  grep -q "pending \[\]" "$HOME_DIR/migrate-$a.txt" || { echo "the new area $a is not migrated" >&2; exit 1; }
+done
+# the Bestiary's seed register is there as soon as the area is
+bestiary() { curl -sf -H 'X-Dixie-Profile: cryptozoology' "$B/creatures?t=$TOKEN"; }
+bestiary > "$HOME_DIR/creatures.html" || { echo "no Bestiary page" >&2; exit 1; }
+grep -q "Bigfoot" "$HOME_DIR/creatures.html" || { echo "the Bestiary's seed register is missing" >&2; head -c 2000 "$HOME_DIR/creatures.html" >&2; exit 1; }
+echo "Bestiary seed register: $(grep -o 'href="/creatures/[a-z0-9-]*' "$HOME_DIR/creatures.html" | sort -u | wc -l | tr -d ' ') creature link(s)"
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN&profile=esoteric"); echo "switch to esoteric: $code"
 curl -sf -XPOST -H 'X-Setup: 1' -H 'Content-Type: application/json' "$B/setup/api/keys?t=$TOKEN" -d '{"HF_TOKEN":"hf_smoke_not_a_key"}'; echo
 curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/finish?t=$TOKEN"; echo
@@ -72,5 +85,28 @@ step "restart on the same data folder"
 start
 "$DIXIE" status
 curl -sf "$B/_go/health" >/dev/null
+# the System menu links the wizard (app only) and Backups
+curl -sf "$B/library?t=$TOKEN" | grep -q 'href="/setup?t=' || { echo "no setup wizard link in the System menu" >&2; exit 1; }
+
+step "backups"
+"$DIXIE" backups settings
+"$DIXIE" backups create | tee "$HOME_DIR/backup.txt"
+NAME=$("$DIXIE" backups list | grep -o '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]_[0-9]\{6\}-manual[-0-9]*' | head -1)
+[ -n "$NAME" ] || { echo "no backup listed" >&2; exit 1; }
+ls -la "$HOME_DIR/Backups/$NAME"
+for f in manifest.json config.tar.gz; do [ -f "$HOME_DIR/Backups/$NAME/$f" ] || { echo "backup lacks $f" >&2; exit 1; }; done
+[ "$(ls "$HOME_DIR/Backups/$NAME"/*.dump | wc -l | tr -d ' ')" = 3 ] || { echo "want 3 database dumps" >&2; exit 1; }
+curl -sf "$B/system/backups?t=$TOKEN" | grep -q "$NAME" || { echo "System > Backups does not list $NAME" >&2; exit 1; }
+code=$(curl -s -o /dev/null -w "%{http_code}" "$B/system/backups/restore?t=$TOKEN&name=$NAME"); [ "$code" = 200 ] || { echo "restore confirmation page: $code" >&2; exit 1; }
+stop
+"$DIXIE" backups restore "$NAME" | grep -q -- "--yes" || { echo "restore without --yes did not ask" >&2; exit 1; }
+"$DIXIE" backups restore "$NAME" --yes | tee "$HOME_DIR/restore.txt"
+[ "$(grep -c "^  .* restored; paths" "$HOME_DIR/restore.txt")" = 3 ] || { echo "want 3 areas restored" >&2; exit 1; }
+start
+for a in invisible-college esoteric cryptozoology; do
+  "$DIXIE" -p $a migrate --status | grep -q "pending \[\]" || { echo "$a is not migrated after the restore" >&2; exit 1; }
+done
+bestiary | grep -q "Bigfoot" || { echo "the Bestiary's register is missing after the restore" >&2; exit 1; }
+code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); [ "$code" = 200 ] || { echo "library after the restore: $code" >&2; exit 1; }
 stop
 echo; echo "SMOKE TEST PASSED"

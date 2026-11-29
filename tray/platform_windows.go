@@ -30,3 +30,8 @@ func setLogin(on bool) error {
 	hideWindow(cmd)
 	return cmd.Run()
 }
+
+// detach: the updater gets its own process group (and no console), so it outlives the tray.
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | 0x00000200} // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+}

@@ -49,6 +49,8 @@ Name: "{userstartup}\Invisible College"; Filename: "{app}\dixie-tray.exe"; Tasks
 
 [Run]
 Filename: "{app}\dixie-tray.exe"; Description: "Start Invisible College now"; Flags: nowait postinstall skipifsilent
+; an update from the tray (dixie update install: /SILENT /UPDATE=1): start the tray again when it is done
+Filename: "{app}\dixie-tray.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 ; stop the server (and its Postgres) before the files go
@@ -60,6 +62,12 @@ const DataDirName = 'Invisible College';
 function DataDir(): String;
 begin
   Result := ExpandConstant('{localappdata}\') + DataDirName;
+end;
+
+{ /UPDATE=1 on the command line: the tray's own update, which restarts the tray at the end }
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -65,12 +65,14 @@ func seed(t *testing.T, c *pgx.Conn, leak bool) {
 	exec(t, c, `INSERT INTO entities(id, name, type, description, attrs) VALUES
 		(1, 'Pilot A', 'person', 'a pilot', '{"k":1}'), (2, 'Airfield', 'place', 'from the book: haunted', '{"b":2}'),
 		(3, 'Author', 'person', 'book author', '{}')`)
-	exec(t, c, `INSERT INTO relations(id, src_id, rel, dst_id, note) VALUES (1, 1, 'saw_at', 2, 'note from gov'), (2, 3, 'wrote_about', 2, 'book note')`)
+	exec(t, c, `INSERT INTO relations(id, src_id, rel, dst_id, note) VALUES (1, 1, 'saw_at', 2, 'note from gov'), (2, 3, 'wrote_about', 2, 'book note'),
+		(3, 2, 'near', 2, 'from the book: near itself')`)
 	exec(t, c, `INSERT INTO annotations(id, document_id, page_idx, quote, note) VALUES (5, 10, 0, 'airfield', 'Oliver thinks')`)
 	exec(t, c, `INSERT INTO evidence(entity_id, relation_id, document_id, page_idx, quote, annotation_id) VALUES
 		(1, NULL, 10, 0, 'two pilots who reported a bright light', 5), (2, NULL, 10, 0, 'over the airfield at dusk by two', NULL),
 		(2, NULL, 20, 0, 'what they saw that night', NULL), (NULL, 1, 10, 0, 'seen over the airfield at dusk', NULL),
-		(NULL, 2, 20, 0, 'in my opinion the witnesses', NULL), (3, NULL, 20, 0, 'in my opinion', NULL)`)
+		(NULL, 2, 20, 0, 'in my opinion the witnesses', NULL), (3, NULL, 20, 0, 'in my opinion', NULL),
+		(NULL, 3, 10, 0, 'over the airfield at dusk', NULL), (NULL, 3, 20, 0, 'the witnesses were sincere', NULL)`)
 }
 
 var lic = LicenceFile{Collections: map[string]Licence{"gov": {Shippable: true, Licence: "Public domain", Attribution: "Gov"}}}
@@ -122,7 +124,7 @@ func TestExportInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]int64{"collections": 1, "documents": 1, "doc_pages": 1, "chunks": 1, "sightings": 1, "sky_checks": 1,
-		"entities": 2, "relations": 1, "evidence": 3}
+		"entities": 2, "relations": 2, "evidence": 4}
 	for k, v := range want {
 		if res.Tables[k] != v {
 			t.Errorf("%s: %d rows, want %d (all: %v)", k, res.Tables[k], v, res.Tables)
@@ -142,6 +144,13 @@ func TestExportInstall(t *testing.T) {
 	dst.QueryRow(ctx, "SELECT description FROM entities WHERE id=2").Scan(&d2)
 	if d1 != "a pilot" || d2 != "" {
 		t.Errorf("descriptions: %q %q (the airfield's has book evidence and must be dropped)", d1, d2)
+	}
+	// a relation with book evidence loses its note (NOT NULL: blanked, not NULL)
+	var n1, n3 string
+	dst.QueryRow(ctx, "SELECT note FROM relations WHERE id=1").Scan(&n1)
+	dst.QueryRow(ctx, "SELECT note FROM relations WHERE id=3").Scan(&n3)
+	if n1 != "note from gov" || n3 != "" {
+		t.Errorf("relation notes: %q %q", n1, n3)
 	}
 	var ann *int64
 	dst.QueryRow(ctx, "SELECT annotation_id FROM evidence WHERE entity_id=1").Scan(&ann)
@@ -170,6 +179,26 @@ func TestExportRefusesLeak(t *testing.T) {
 	m, err := Export(context.Background(), Options{SourceDSN: srcDSN, AdminDSN: adminDSN(), Licences: lic, Dim: 3})
 	if err == nil || m == nil || m.Checks.QuoteLeaks != 1 {
 		t.Fatalf("leak not caught: err %v, checks %+v", err, m)
+	}
+}
+
+func TestExportDropLeaks(t *testing.T) {
+	// with DropLeaks the leaking row is left out, the checks run again and pass
+	srcDSN, src := migrated(t)
+	seed(t, src, true)
+	out := filepath.Join(t.TempDir(), "pack.zip")
+	m, err := Export(context.Background(), Options{SourceDSN: srcDSN, AdminDSN: adminDSN(), Licences: lic, Dim: 3,
+		Out: out, DropLeaks: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Checks.OK || m.Checks.QuoteLeaks != 0 || m.Checks.DroppedLeaks != 1 || len(m.Checks.DroppedSamples) != 1 {
+		t.Fatalf("checks: %+v", m.Checks)
+	}
+	for _, ti := range m.Tables {
+		if ti.Name == "sightings" && ti.Rows != 0 {
+			t.Errorf("the leaking sighting was shipped: %+v", ti)
+		}
 	}
 }
 

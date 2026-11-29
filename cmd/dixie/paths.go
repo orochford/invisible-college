@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"path/filepath"
 
-	"github.com/jackc/pgx/v5"
-
+	"dixie/internal/backup"
 	"dixie/internal/config"
 	"dixie/internal/paths"
 	"dixie/internal/pgembed"
@@ -52,7 +50,7 @@ func runPaths(cfg config.Config, name string, args []string) error {
 		if err != nil {
 			return err
 		}
-		res, err := backfillLibraryPaths(ctx, p.DSN(cfg), root, *dry)
+		res, err := backup.BackfillLibraryPaths(ctx, p.DSN(cfg), root, *dry)
 		if err != nil {
 			return fmt.Errorf("%s: %w", n, err)
 		}
@@ -61,90 +59,7 @@ func runPaths(cfg config.Config, name string, args []string) error {
 			verb = "would update"
 		}
 		fmt.Printf("%s (%s): %d document(s) with a file path, %d already relative, %s %d, %d outside %s\n",
-			n, p.Database, res.withPath, res.already, verb, res.updated, res.outside, root)
+			n, p.Database, res.WithPath, res.Already, verb, res.Updated, res.Outside, root)
 	}
 	return nil
-}
-
-type backfillResult struct{ withPath, already, updated, outside int }
-
-func backfillLibraryPaths(ctx context.Context, dsn, root string, dry bool) (backfillResult, error) {
-	var r backfillResult
-	conn, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		return r, err
-	}
-	defer conn.Close(ctx)
-	mode := pgx.ReadWrite
-	if dry {
-		mode = pgx.ReadOnly
-	}
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: mode})
-	if err != nil {
-		return r, err
-	}
-	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `SELECT id, meta->>'original_path', meta->'frames', meta ? 'library_path'
-		FROM documents WHERE meta ? 'original_path' OR jsonb_typeof(meta->'frames') = 'array' ORDER BY id`)
-	if err != nil {
-		return r, err
-	}
-	type upd struct {
-		id    int64
-		patch map[string]any
-	}
-	var todo []upd
-	for rows.Next() {
-		var id int64
-		var orig *string
-		var framesRaw []byte
-		var has bool
-		if err := rows.Scan(&id, &orig, &framesRaw, &has); err != nil {
-			rows.Close()
-			return r, err
-		}
-		r.withPath++
-		if has {
-			r.already++
-			continue
-		}
-		patch := map[string]any{}
-		if orig != nil {
-			if rel := paths.LibraryRelFrom(root, *orig); rel != "" {
-				patch["library_path"] = rel
-			}
-		}
-		var frames []string
-		if json.Unmarshal(framesRaw, &frames) == nil && len(frames) > 0 {
-			rel := make([]string, len(frames))
-			ok := false
-			for i, f := range frames {
-				rel[i] = paths.LibraryRelFrom(root, f)
-				ok = ok || rel[i] != ""
-			}
-			if ok {
-				patch["library_frames"] = rel
-			}
-		}
-		if len(patch) == 0 {
-			r.outside++
-			continue
-		}
-		todo = append(todo, upd{id, patch})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return r, err
-	}
-	r.updated = len(todo)
-	if dry {
-		return r, nil
-	}
-	for _, u := range todo {
-		js, _ := json.Marshal(u.patch)
-		if _, err := tx.Exec(ctx, `UPDATE documents SET meta = meta || $2::jsonb WHERE id=$1 AND NOT meta ? 'library_path'`, u.id, js); err != nil {
-			return r, err
-		}
-	}
-	return r, tx.Commit(ctx)
 }
