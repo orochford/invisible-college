@@ -24,9 +24,31 @@ import (
 // runStarter is `starter flags | flag SLUG ... | export ... | install FILE`.
 func runStarter(cfg config.Config, name string, args []string) error {
 	usage := fmt.Errorf("usage: dixie starter flags [--licences FILE] | flag SLUG --shippable|--not-shippable [--licence T] [--attribution T] [--source URL]" +
-		" | export --out FILE.zip [--licences FILE] [--admin DSN] [--keep] [--no-families] [--lib-root DIR] [--dry-run] | install FILE.zip")
+		" | export --out FILE.zip [--licences FILE] [--admin DSN] [--keep] [--no-families] [--lib-root DIR] [--dry-run] | install FILE.zip" +
+		" | index --zip FILE.zip --url URL --key KEYFILE [--out starter.json]")
 	if len(args) == 0 {
 		return usage
+	}
+	if args[0] == "index" { // the signed starter.json for a published pack (no database)
+		fs := flag.NewFlagSet("starter index", flag.ExitOnError)
+		zipf := fs.String("zip", "", "the pack (dixie starter export)")
+		u := fs.String("url", "", "where the pack is published (https)")
+		key := fs.String("key", "", "the signing key file (dixie update keygen)")
+		lic := fs.String("licence", "", "licence summary (default: each collection's from the manifest)")
+		out := fs.String("out", "starter.json", "the index to write")
+		fs.Parse(args[1:])
+		if *zipf == "" || *u == "" || *key == "" {
+			return fmt.Errorf("usage: dixie starter index --zip FILE.zip --url URL --key KEYFILE [--licence TEXT] [--out starter.json]")
+		}
+		b, err := starter.SignIndex(*zipf, *u, *key, *lic)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(*out, b, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("wrote %s for %s\n", *out, *u)
+		return nil
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

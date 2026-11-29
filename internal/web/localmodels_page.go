@@ -525,7 +525,7 @@ func (s *Server) localChatSections(ctx context.Context, r *http.Request, t strin
 		installed[m.ID] = true
 	}
 	gi := gpuDetect(ctx)
-	b.WriteString(`<section class="card"><h2>Download a model</h2><p class="note">Small language models with free licences, checked against pinned SHA-256 hashes. Your machine: ` + H(gi.Summary()) + `. Sizes are what the model needs in RAM or GPU memory with an 8k context; speeds are rough classes.</p><div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Model</th><th class="num">Download</th><th class="num">Needs</th><th>On this machine</th><th>Licence</th><th></th></tr></thead><tbody>`)
+	b.WriteString(`<section class="card"><h2>Download a model</h2><p class="note">Small language models with free licences, checked against pinned SHA-256 hashes. Your machine: ` + H(gi.Summary()) + `. Sizes are what the model needs in RAM or GPU memory with a 16k context; speeds are rough classes.</p><div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Model</th><th class="num">Download</th><th class="num">Needs</th><th>On this machine</th><th>Licence</th><th></th></tr></thead><tbody>`)
 	for _, e := range localmodels.ChatCatalog {
 		est := estimateFor(ctx, e.Size, e.ParamsB, "", e.Ctx)
 		action := ""

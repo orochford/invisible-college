@@ -117,7 +117,7 @@ func main() {
 	case "paths":
 		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
 	case "starter":
-		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) })
+		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) }, !(len(args) > 1 && args[1] == "index"))
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])

@@ -4,7 +4,10 @@
 //     as Cryptozoology, appears without a new wizard);
 //  2. API keys, written to the app's settings file (paths.EnvFile, mode 600) and into the running process;
 //  3. the local models, with their sizes and a progress bar each (sha256-checked downloads);
-//  4. the starter pack (the disclosure records the app may redistribute), when the install has one.
+//  4. "run models on this computer?": a chat model recommended for its GPU and memory, or one LM Studio,
+//     Ollama or another local server already has (nothing is added without a click);
+//  5. the starter collection (the disclosure records the app may redistribute): bundled, or downloaded from the
+//     signed index at starter.FeedURL, resumable, checked against its size and sha256; skippable.
 //
 // Its state is paths.Config()/setup.json. Until it is done, the app's front page sends the browser here. Every
 // request needs the web token, as every page does.
@@ -85,6 +88,12 @@ type Deps struct {
 	// StarterPack is the bundled pack's path ("" = none); InstallStarter loads it into an area.
 	StarterPack    func() string
 	InstallStarter func(ctx context.Context, path string, say func(string)) error
+	// StarterFeed is the signed starter.json to download the pack from when none is bundled (starter.FeedURL).
+	StarterFeed func() string
+	// UseModel makes model (with alias, when not "") the default chat model of every area; apiBase "" = none.
+	UseModel func(ctx context.Context, alias, model, apiBase, toolMode string) error
+	// DefaultModel is the first area's default chat model.
+	DefaultModel func() string
 }
 
 // Key is an API key the wizard asks for.
@@ -202,6 +211,9 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("/setup/api/keys", w.keys)
 	mux.HandleFunc("/setup/api/models", w.fetchModels)
 	mux.HandleFunc("/setup/api/starter", w.installStarter)
+	mux.HandleFunc("/setup/api/starter/skip", w.skipStarter)
+	mux.HandleFunc("/setup/api/chatmodel", w.chatModel)
+	mux.HandleFunc("/setup/api/usemodel", w.useModel)
 	mux.HandleFunc("/setup/api/finish", w.finish)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !d.Authorized(r) {
@@ -243,21 +255,16 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 	for _, j := range localmodels.Downloads.List() {
 		prog[j.Name] = progress{Done: j.Done, Total: j.Total, Status: j.Status}
 	}
-	w.mu.Lock()
-	starterLines := append([]string(nil), w.starter...)
-	w.mu.Unlock()
-	var starter map[string]any
+	starterSt := w.starterState(r.Context(), st)
 	if p := w.d.StarterPack(); p != "" {
-		st2, _ := os.Stat(p)
-		var size int64
-		if st2 != nil {
-			size = st2.Size()
+		if st2, err := os.Stat(p); err == nil {
+			starterSt["size"] = st2.Size()
 		}
-		starter = map[string]any{"file": filepath.Base(p), "size": size, "installed": st.Starter, "lines": starterLines}
+		starterSt["file"] = filepath.Base(p)
 	}
 	free, _ := localmodels.FreeBytes(paths.Cache())
 	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog,
-		"starter": starter, "free": free, "data": paths.Root(), "env_file": paths.EnvFile()})
+		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile()})
 }
 
 func (w *wizard) areas(rw http.ResponseWriter, r *http.Request) {
@@ -405,7 +412,7 @@ func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {
 	}
 	p := w.d.StarterPack()
 	if p == "" {
-		http.Error(rw, "this install has no starter pack", http.StatusNotFound)
+		w.installFromFeed(rw, r)
 		return
 	}
 	w.mu.Lock()

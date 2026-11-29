@@ -77,7 +77,7 @@ func TestGGUFInfoAndAddFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ID != "my-model.q4_k_m" || m.Ref() != "local/my-model.q4_k_m" || m.ToolMode() != "native" || m.Ctx != 8192 || m.Path != p {
+	if m.ID != "my-model.q4_k_m" || m.Ref() != "local/my-model.q4_k_m" || m.ToolMode() != "native" || m.Ctx != 16384 || m.Path != p {
 		t.Fatalf("%+v", m)
 	}
 	if lib := Library(); len(lib) != 1 || lib[0].ID != m.ID {
@@ -245,7 +245,7 @@ func TestChatServerStartsWithPlan(t *testing.T) {
 	}
 	b, _ := os.ReadFile(argsFile)
 	args := string(b)
-	for _, want := range []string{"--jinja", "-c 8192", "-ngl 999", "--alias local/qwen", "-m " + p} {
+	for _, want := range []string{"--jinja", "-c 16384", "-ngl 999", "--alias local/qwen", "-m " + p} {
 		if !strings.Contains(args, want) {
 			t.Errorf("args %q lack %q", args, want)
 		}

@@ -105,8 +105,11 @@ func TestExportInstall(t *testing.T) {
 	if !m.Checks.OK || m.Checks.QuoteLeaks != 0 || m.Checks.ForeignDocuments != 0 {
 		t.Fatalf("checks: %+v", m.Checks)
 	}
-	if len(m.Included) != 1 || m.Included[0].Slug != "gov" || len(m.Excluded) != 1 {
-		t.Fatalf("included %+v excluded %+v", m.Included, m.Excluded)
+	if len(m.Included) != 1 || m.Included[0].Slug != "gov" || len(m.Excluded) != 0 || m.ExcludedCount != 1 || m.ExcludedNote == "" {
+		t.Fatalf("included %+v excluded %+v (%d: %s)", m.Included, m.Excluded, m.ExcludedCount, m.ExcludedNote)
+	}
+	if b, _ := os.ReadFile(strings.TrimSuffix(out, ".zip") + ".manifest.json"); strings.Contains(string(b), "Books") || strings.Contains(string(b), `"books"`) {
+		t.Error("the manifest names an excluded collection")
 	}
 	if _, err := os.Stat(strings.TrimSuffix(out, ".zip") + ".manifest.json"); err != nil {
 		t.Error(err)

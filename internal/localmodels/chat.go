@@ -39,6 +39,10 @@ type ChatModel struct {
 	Args    []string `json:"args,omitempty"`
 }
 
+// DefaultChatCtx is the context a chat model runs with: an agent turn (system prompt, tool definitions, the
+// library's passages) needs about 9-12k tokens.
+const DefaultChatCtx = 16384
+
 // ToolMode is how internal/llm calls tools with it.
 func (m ChatModel) ToolMode() string {
 	if m.Tools {
@@ -138,7 +142,7 @@ func AddChatFile(path, id, label, source string) (ChatModel, error) {
 			label = strings.TrimSuffix(filepath.Base(abs), ".gguf")
 		}
 	}
-	ctx := 8192
+	ctx := DefaultChatCtx
 	if in.CtxTrain > 0 && in.CtxTrain < ctx {
 		ctx = in.CtxTrain
 	}

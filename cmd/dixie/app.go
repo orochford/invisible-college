@@ -322,6 +322,43 @@ func runServe(cfg config.Config, name string, args []string) error {
 		},
 		Apply:       applyAreas,
 		StarterPack: bundledStarterPack,
+		StarterFeed: starter.FeedURL,
+		UseModel: func(uctx context.Context, alias, model, apiBase, toolMode string) error {
+			name := model
+			for _, a := range cur.Load().site.Areas {
+				if a.Server == nil {
+					continue
+				}
+				if alias != "" {
+					var base any
+					if apiBase != "" {
+						base = apiBase
+					}
+					if _, err := a.Server.Pool.Exec(uctx, `INSERT INTO model_aliases(alias, model, api_base, tool_mode, description)
+						VALUES($1,$2,$3,$4,$5) ON CONFLICT (alias) DO UPDATE SET model=EXCLUDED.model, api_base=EXCLUDED.api_base,
+						tool_mode=EXCLUDED.tool_mode, description=EXCLUDED.description`, alias, model, base, toolMode,
+						"Found on this computer (setup wizard)"); err != nil {
+						return err
+					}
+					name = alias
+				}
+				if _, err := a.Server.Pool.Exec(uctx, `INSERT INTO settings(key, value) VALUES('default_model', $1)
+					ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, name); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		DefaultModel: func() string {
+			var v string
+			for _, a := range cur.Load().site.Areas {
+				if a.Server != nil {
+					a.Server.Pool.QueryRow(context.Background(), "SELECT value FROM settings WHERE key='default_model'").Scan(&v)
+					break
+				}
+			}
+			return v
+		},
 		InstallStarter: func(sctx context.Context, path string, say func(string)) error {
 			m, err := starter.ReadManifest(path)
 			if err != nil {
