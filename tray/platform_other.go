@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 )
 
 func hideWindow(*exec.Cmd) {}
@@ -25,3 +26,5 @@ func setLogin(on bool) error {
 	os.MkdirAll(filepath.Dir(autostartFile()), 0o755)
 	return os.WriteFile(autostartFile(), []byte("[Desktop Entry]\nType=Application\nName="+appName+"\nExec=\""+exe+"\"\n"), 0o644)
 }
+
+func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }

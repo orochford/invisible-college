@@ -91,6 +91,9 @@ type tray struct {
 	starting                                  bool
 	openWhenUp                                bool
 	status, open, toggle, login, folder, quit *systray.MenuItem
+	update, checkNow                          *systray.MenuItem
+	offer                                     updateCheck // the update on offer (Available) or the last check
+	updating                                  bool
 }
 
 func main() {
@@ -112,12 +115,17 @@ func (t *tray) ready() {
 	t.login = systray.AddMenuItemCheckbox("Start at login", "Start "+appName+" when you log in", loginEnabled())
 	t.folder = systray.AddMenuItem("Show data folder", "Your library, settings and database")
 	systray.AddSeparator()
+	t.update = systray.AddMenuItem("Update", "Download and install the new version")
+	t.update.Hide()
+	t.checkNow = systray.AddMenuItem("Check for updates", "Ask whether a newer version is out (nothing installs without your click)")
+	systray.AddSeparator()
 	t.quit = systray.AddMenuItem("Quit "+appName, "Stop the server and quit")
 
 	if _, up := readState(); !up {
 		t.start()
 	}
 	go t.watch()
+	go t.checkDaily()
 	go func() {
 		for {
 			select {
@@ -143,6 +151,10 @@ func (t *tray) ready() {
 						t.login.Uncheck()
 					}
 				}
+			case <-t.checkNow.ClickedCh:
+				go t.check(true)
+			case <-t.update.ClickedCh:
+				go t.applyUpdate()
 			case <-t.folder.ClickedCh:
 				os.MkdirAll(dataRoot(), 0o700)
 				openURL(dataRoot())

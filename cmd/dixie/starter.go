@@ -91,6 +91,7 @@ func runStarter(cfg config.Config, name string, args []string) error {
 		noFam := fs.Bool("no-families", false, "skip families --rebuild (it names families with the model)")
 		root := fs.String("lib-root", paths.Library(), "the library root the stored file paths start with")
 		dry := fs.Bool("dry-run", false, "build and check, report the sizes, write no file")
+		dropLeaks := fs.Bool("drop-leaks", false, "leave out the sightings and evidence whose quote is found only in unflagged documents, then check again")
 		fs.Parse(args[1:])
 		if *out == "" && !*dry {
 			return usage
@@ -114,7 +115,7 @@ func runStarter(cfg config.Config, name string, args []string) error {
 				}
 			}
 		}
-		m, err := starter.Export(ctx, starter.Options{SourceDSN: p.DSN(cfg), AdminDSN: *admin, Keep: *keep, Licences: lf,
+		m, err := starter.Export(ctx, starter.Options{SourceDSN: p.DSN(cfg), AdminDSN: *admin, Keep: *keep, DropLeaks: *dropLeaks, Licences: lf,
 			LibRoot: *root, Out: *out, Dim: cfg.EmbeddingDim, Steps: steps, AreaName: p.Name, AppVersion: version,
 			Say: func(s string) { fmt.Println(s) },
 			Recompute: func(ctx context.Context, dsn, ws string, pool *pgxpool.Pool, argv []string) error {

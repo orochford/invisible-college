@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/agent"
+	"dixie/internal/asr"
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/db"
@@ -49,6 +50,9 @@ usage:
                                      (commands ported to Go run here unless --detach; the rest in the Python runner)
   dixie models [status | fetch [NAME...]]   the local embedding and reranking models (llama.cpp GGUF files)
   dixie stop | status                 stop the running server (as the tray's Quit does) / say whether one runs
+  dixie update check | download | install FILE | keygen | sign   the packaged app's updates (signed latest.json)
+  dixie backups [list | create [--with-files] | restore NAME [--yes] | prune | settings [--daily on|off] ...]
+                                     whole-install backups: pg_dump per research area, config/, workspace metadata
   dixie paths [show | backfill [--from DIR] [--dry-run]]   the data folders; add library-relative file paths
   dixie [--profile NAME] starter flags | flag SLUG ... | export --out FILE.zip ... | install FILE.zip
   dixie version
@@ -99,6 +103,10 @@ func main() {
 		err = runStop()
 	case "status":
 		err = runStatus()
+	case "update":
+		err = runUpdate(args[1:])
+	case "backups":
+		err = withDB(&cfg, func() error { return runBackups(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] != "list" && args[1] != "settings")
 	case "paths":
 		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
 	case "starter":
@@ -122,18 +130,72 @@ func main() {
 	}
 }
 
+// modelsCheck is `models check [NAME...]`: run each downloaded local model (all by default) once and say
+// where it ran (GPU or CPU) and how long it took, to see GPU acceleration work.
+func modelsCheck(names []string) error {
+	fmt.Printf("device: %s\n", localmodels.Device())
+	if len(names) == 0 {
+		for _, m := range localmodels.All() {
+			if _, err := os.Stat(m.Path()); err == nil {
+				names = append(names, m.Name)
+			}
+		}
+		if len(names) == 0 {
+			return fmt.Errorf("no local model is downloaded (dixie models fetch)")
+		}
+	}
+	ctx := context.Background()
+	passages := []string{"Sightings of a large ape-like creature were reported in the Pacific Northwest.",
+		"The committee approved the budget for the next fiscal year.", "Bigfoot is said to roam the forests."}
+	for _, n := range names {
+		m := localmodels.Lookup(n)
+		if m == nil {
+			return fmt.Errorf("no local model %q", n)
+		}
+		start := time.Now()
+		var err error
+		if m.Kind == "rerank" {
+			_, err = localmodels.Default.Rerank(ctx, m.Name, "bigfoot sightings", passages)
+		} else {
+			_, err = localmodels.Default.Embed(ctx, m.Name, passages)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		first := time.Since(start)
+		start = time.Now()
+		if m.Kind == "rerank" {
+			_, err = localmodels.Default.Rerank(ctx, m.Name, "bigfoot sightings", passages)
+		} else {
+			_, err = localmodels.Default.Embed(ctx, m.Name, passages)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		fmt.Printf("%-32s ok  first call %v (with start-up), then %v  on %s\n", m.Name,
+			first.Round(time.Millisecond), time.Since(start).Round(time.Millisecond), localmodels.Default.Server(m).Where())
+	}
+	fmt.Printf("device: %s\n", localmodels.Device())
+	return nil
+}
+
 // runModels is `models status` (each local model's file, hash-checked) and `models fetch [NAME...]` (download
 // and verify them; all by default).
 func runModels(args []string) error {
 	if len(args) == 0 || args[0] == "status" {
 		fmt.Printf("backend: %s (DIXIE_MODELS_BACKEND)  llama-server: %s\n", localmodels.Backend(), localmodels.Binary())
+		fmt.Printf("device: %s\n", localmodels.Device())
+		fmt.Printf("speech to text: %s\n", asr.Device())
 		for _, l := range localmodels.Status() {
 			fmt.Println(l)
 		}
 		return nil
 	}
+	if args[0] == "check" {
+		return modelsCheck(args[1:])
+	}
 	if args[0] != "fetch" {
-		return fmt.Errorf("usage: dixie models [status | fetch [NAME...]]")
+		return fmt.Errorf("usage: dixie models [status | fetch [NAME...] | check [NAME...]]")
 	}
 	names := args[1:]
 	if len(names) == 0 {
@@ -166,6 +228,10 @@ func migrateOne(ctx context.Context, cfg config.Config, p profile.Profile, statu
 		}
 		fmt.Printf("%s (%s): latest %04d, applied %v, pending %v\n", p.Name, p.Database, latest, applied, pending)
 		return nil
+	}
+	// a backup before migrations change a database that has data (the setting is on in the app by default)
+	if _, applied, pending, err := db.Status(ctx, conn, migrations.FS); err == nil && len(pending) > 0 && len(applied) > 0 {
+		preMigrationBackup(ctx, cfg, p, len(applied), len(pending))
 	}
 	done, err := db.Apply(ctx, conn, migrations.FS, cfg.EmbeddingDim, "30s")
 	for _, l := range done {

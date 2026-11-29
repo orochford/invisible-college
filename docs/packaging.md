@@ -29,7 +29,81 @@ honoured, so nothing moves there. `dixie paths` prints the layout in use.
 Bundled read-only files sit beside the executable on Windows and in `Contents/Resources` in the macOS app. The
 `.dixie-bundle` marker tells `paths.Resources()` where they are. They are `profiles/`, `pgsql/`, `tessdata/` and
 `licenses/`. Helpers are looked up in this order: the environment variable (`DIXIE_LLAMA_SERVER`,
-`DIXIE_WHISPER`, `DIXIE_TESSERACT`, `DIXIE_FFMPEG`), next to the executable, Resources, `bin/`, then `PATH`.
+`DIXIE_WHISPER`, `DIXIE_TESSERACT`, `DIXIE_FFMPEG`), next to the executable, Resources, `bin/`, then `PATH`. The
+Windows GPU builds (`llama-server-vulkan`, `whisper-cli-vulkan`) are found the same way, or set with
+`DIXIE_LLAMA_SERVER_GPU` and `DIXIE_WHISPER_GPU` (see "GPU acceleration").
+
+## GPU acceleration (`internal/gpu`, Windows)
+
+The Windows app ships two builds of the two model helpers:
+- `llama-server.exe` and `whisper-cli.exe`: CPU only (AVX2), as before;
+- `llama-server-vulkan.exe` and `whisper-cli-vulkan.exe`: the same sources and patches (the BERT pair-types
+  patch, the whisper VAD-thread patch) with ggml's Vulkan backend.
+
+Vulkan runs on NVIDIA, AMD and Intel GPUs from one binary. The only thing it needs at run time is the
+`vulkan-1.dll` that every current GPU driver installs into System32, so nothing extra ships. The Vulkan
+backend and its shaders are compiled in, with the static C runtime as for the CPU builds. On macOS the one
+build uses Metal by itself, and nothing changes there.
+
+**Builds.** `scripts/build_llama.sh` and `scripts/build_whisper.sh` take `VARIANT=vulkan`. The `vulkan` job
+in `helpers.yml` installs the LunarG Vulkan SDK (1.4.357.0, as llama.cpp's own release builds use) on the
+Windows runner. It uploads `helpers-windows-amd64-vulkan` (the two `-vulkan.exe` files,
+`licenses/vulkan-NOTICE.txt` and `BUILDINFO-vulkan.txt`). `package.yml` adds them to the Windows bundle.
+- **Licences.** The SDK is used only to build: the Vulkan headers are Apache-2.0 OR MIT, glslc is
+  Apache-2.0, and the shaders are ggml's (MIT). The loader is Khronos' Vulkan-Loader (Apache-2.0). It is part
+  of the driver and is not shipped. `licenses/vulkan-NOTICE.txt` says so.
+- **CUDA.** CUDA is the other option (`-DGGML_CUDA=ON`), and it can be faster on NVIDIA. It only runs on
+  NVIDIA, though, and it needs cudart and cublas DLLs of several hundred MB beside the exe. Vulkan covers all
+  three vendors for a few MB. If NVIDIA users need more speed, a CUDA build could be a third, optional
+  variant chosen the same way.
+
+**Choosing at run time.** Once per process, the first time a local model starts:
+1. `DIXIE_GPU=off` (also `0`, `false`, `no`, `cpu`) means the CPU builds, with no probing.
+2. No `llama-server-vulkan` found means the CPU builds. It is looked up like the other helpers, or set by
+   `DIXIE_LLAMA_SERVER_GPU` and `DIXIE_WHISPER_GPU`.
+3. No `vulkan-1.dll` in System32 means the CPU builds. Nothing is started that Windows would refuse to load.
+4. `llama-server-vulkan --list-devices` runs with a 20 s timeout. Software rasterisers (llvmpipe and the
+   like) are ignored. A discrete card is preferred over an integrated one, then the device with the most free
+   memory. No device, an error or a timeout means the CPU builds.
+5. Per model: about the weights plus compute buffers plus a margin, minus what this process's other GPU
+   servers already took (bge-m3 F16 is about 3.1 GB at its 8192-token batch; the reranker about 0.6 GB).
+   - It fits: `--device VulkanN -ngl 99` (every layer).
+   - At least 768 MB free: `-ngl auto`, and llama.cpp's `--fit` decides how many layers fit.
+   - Less than that: the CPU build.
+6. whisper-cli uses `whisper-cli-vulkan -dev N` on the same device.
+
+**Fallback.** These all fall back to the CPU build:
+- The GPU llama-server exits while starting or never becomes healthy. It gets one attempt, not three.
+- It crashes later.
+- The GPU whisper-cli fails on a file. That file is then done again on the CPU.
+
+Each case logs a `gpu: WARNING: the GPU build of … failed, falling back to the CPU: …` line, which goes to
+`logs/dixie.log` in the app. The GPU build is then set aside for the rest of that process, and the Models
+page says why. Restarting the app tries the GPU again. `DIXIE_GPU=force` uses the GPU builds even when no
+device is listed. It is for a driver the probe misjudges, and for testing the fallback: CI does this on the
+GPU-less runner.
+
+**Where it shows.**
+- System > Models has a line for the local models and one for speech to text. It comes from
+  `localmodels.Device()` and `asr.Device()`.
+- `dixie models status` prints `device:` and `speech to text:`.
+- `dixie models check` runs each downloaded model twice and prints where it ran, with timings.
+
+**What Oliver should see on the RTX machine (6 GB).**
+- System > Models: `Local models: GPU: Vulkan, NVIDIA GeForce RTX … (Vulkan0, NNNN of 6144 MiB free)`, and
+  the same for speech to text.
+- In a terminal in the install folder (`%LOCALAPPDATA%\Programs\Invisible College`):
+  - `dixie models status`: the same device line.
+  - `dixie models check`: each model `ok … on GPU Vulkan0, NVIDIA … (--device Vulkan0 -ngl 99)`. The second
+    call should be much faster than on the CPU (`set DIXIE_GPU=off` and run it again to compare).
+- Task Manager > Performance > GPU shows dedicated memory in use while a search or an import embeds. That is
+  about 3 GB with both models loaded, freed when they go idle after 10 minutes.
+- If it says CPU:
+  - the reason is in brackets;
+  - `llama-server-vulkan.exe --list-devices` in the install folder shows what Vulkan sees;
+  - `logs/dixie.log` has the `gpu:` lines.
+  - An old driver can lack Vulkan 1.2 features that ggml needs, and updating the NVIDIA driver is the first
+    fix to try.
 
 ## Library root: portable file paths
 
@@ -69,10 +143,24 @@ paths break when the library moves to another machine, user or OS. Since this ch
   plus a `dixie job` run from a terminal.
 - **Which commands use it.** `serve`, `migrate`, `job`, `starter` and `paths backfill` all use the bundled
   server.
+- **Windows trim.** `packaging/windows/trim-pgsql.sh` runs on the bundle in `package.yml`. It keeps what the
+  seven programs and pgvector load (checked with `objdump -p`, transitively): libpq, libintl and libiconv, ICU
+  (uc, in and the data DLL), OpenSSL, zlib, lz4, zstd and libxml2. It removes:
+  - ECPG (`libecpg*`, `libpgtypes`), libcurl, libxslt, and ICU's io and tool libraries;
+  - the test and sample modules;
+  - PL/Perl, PL/Python and PL/Tcl with their transforms (we ship none of those interpreters);
+  - EDB's debugger and `system_stats`, and `pgxml`, which needs libxslt;
+  - the client DLLs duplicated in `lib/`;
+  - `share/locale`, the message translations (22 MB). The macOS and Linux builds have none either.
+
+  The bundle goes from 90 MB to 64 MB (33.7 MB to 25.5 MB compressed). The script fails if a needed file is
+  missing, and it notes the trim in `pgsql/BUILDINFO.txt`.
 - **Licences.** PostgreSQL and pgvector use the PostgreSQL Licence. EDB's Windows zip adds no terms of its
-  own (`server_license.txt` is the PostgreSQL Licence). Its third-party DLLs are ICU, OpenSSL, curl, zlib, lz4,
-  zstd, libxml2 and libxslt, all permissive, plus libintl and libiconv, which are LGPL-3.0. Those two ship as
+  own (`server_license.txt` is the PostgreSQL Licence). After the trim, its third-party DLLs are ICU, OpenSSL,
+  zlib, lz4, zstd and libxml2, all permissive, plus libintl and libiconv, which are LGPL-3.0. Those two ship as
   separate, replaceable DLLs, with their licence text and a source offer in `licenses/NOTICE.txt`.
+  `edb-commandlinetools_3rd_party_licenses.txt` still covers the removed curl and libxslt; it is a superset,
+  which is harmless.
 
 ## First-run setup wizard (`internal/setup`, `/setup`)
 
@@ -97,11 +185,17 @@ the web token, and every POST needs the `X-Setup: 1` header (a same-origin fetch
    installs the pack into its area.
 
 The app has one web token, in `config/web_token`, for every area. That way the tray's link keeps working when
-the set of areas changes.
+the set of areas changes. The System menu links back to the wizard (**Setup wizard**, app only) and to
+**Backups**.
+
+In the app, the bundled profiles' `workspace = "~/dixie-workspace[/sub]"` (the dev box's folder) means the
+app's own `workspace[/sub]`, not a folder in the person's home (`profile.appWorkspace`). Before this fix the
+packaged app would have used `~/dixie-workspace`.
 
 ## Tray (`tray/`, `dixie-tray`)
 
-The menu has: Open Invisible College, a status line, Start/Stop, Start at login, Show data folder and Quit.
+The menu has: Open Invisible College, a status line, Start/Stop, Start at login, Show data folder, Check for
+updates (and **Update to X** when there is one; see `docs/update-and-backup.md`) and Quit.
 - **Starting.** If no server answers, the tray runs `dixie serve` beside itself, with output going to
   `logs/dixie.log` and no console window. It opens the browser the first time the server is up.
 - **Status.** It reads `run/serve.json` and the liveness `/_go/health`, which needs no token.
@@ -122,7 +216,8 @@ which is fragile, or putting a web view in the menu. Neither is worth it for a m
 
 ## Installers and CI (`.github/workflows/package.yml`)
 
-The workflow runs on a push to `packaging`, or by dispatch with the `pg_run` and `helpers_run` inputs. It
+The workflow runs on a push to `packaging` or `packaging-2`, or by dispatch with the `pg_run`, `helpers_run`,
+`starter_url` and `starter_sha256` inputs. It
 takes the Postgres and helper artifacts from earlier green runs of `postgres.yml` and `helpers.yml`, whose
 run ids are in its `env`.
 
@@ -146,13 +241,31 @@ dmg):
 1. Fresh data folder (`DIXIE_HOME`), `dixie serve`, then wait for `/_go/health`.
 2. Check that `PG_VERSION` exists and `migrate --status` shows no pending migrations.
 3. Check that the front page redirects to `/setup` and that the wizard refuses requests without the token.
-4. Create Scriptorium through the wizard and check that it is migrated.
-5. Save a dummy key and finish the wizard. The front page then returns 200, and so does `/library`.
-6. `dixie stop`: the server exits and no `postmaster.pid` is left.
-7. Restart on the same folder, check `dixie status`, stop again.
+4. Check that the wizard offers all three research areas (Invisible College, Scriptorium, Bestiary) and not
+   `flatline`. Create all three and check that each is migrated.
+5. Check that the Bestiary's page lists its seed register (Bigfoot among them).
+6. Save a dummy key and finish the wizard. The front page then returns 200, and so does `/library`.
+7. `dixie stop`: the server exits and no `postmaster.pid` is left.
+8. Restart on the same folder and check `dixie status`. The System menu must link the setup wizard.
+9. Backups:
+   - `dixie backups create`: three dumps, `config.tar.gz` and `manifest.json`;
+   - System > Backups lists the backup, and its restore confirmation page answers;
+   - stop, then `dixie backups restore NAME`, which only asks without `--yes`, then with `--yes`: three areas
+     restored;
+   - start: every area is migrated, the Bestiary's register is there, and `/library` returns 200.
 
 On Windows the job then uninstalls silently and checks that the data folder is still there. On macOS it also
 starts `dixie-tray` and checks that it brought the server up.
+
+**macOS sizes.** In the first runs the arm64 dmg (63 MB) was twice the Intel one (31 MB). Nothing was
+duplicated: the Intel job had found no `helpers-darwin-amd64` artifact in that helpers run, so it shipped
+without llama-server, whisper-cli, tesseract and ffmpeg ("no helper binaries" warning). With the green helpers
+run both carry them: arm64 63.2 MB, Intel 68.7 MB (the x86_64 binaries are larger). The helper artifacts hold
+one copy of each binary, plus an `ffprobe` that the bundle doesn't take.
+
+**Actions.** checkout v5, setup-go v6, upload-artifact v6, download-artifact v7 and setup-python v6 all run
+on Node 24. `ilammy/msvc-dev-cmd` exists only for Node 20, so `postgres.yml` sets up MSVC itself: vswhere
+finds `vcvars64.bat`, and its environment goes into `GITHUB_ENV`.
 
 ## Starter pack (`internal/starter`, `dixie starter …`)
 
@@ -193,6 +306,16 @@ starts `dixie-tray` and checks that it brought the server up.
    model file. The manifest is also written beside the zip, with per-table rows, bytes and compressed size,
    the included and excluded collections with their licences, the attribution list, the checks and the
    recompute results.
+
+**Leaks.** With `--drop-leaks`, a sighting or evidence row whose quote is found only in unflagged documents is
+left out of the pack rather than failing the export, and every check then runs again. The manifest records the
+rows dropped (`rows_dropped_for_leaks`, `dropped_samples`). Without the flag, the export fails as before.
+
+**Hosting.** The pack is not in git and not in the installers yet. When Oliver decides, upload the zip, for
+example as a release asset, and dispatch `package.yml` with `starter_url` and `starter_sha256`.
+`packaging/starter.sh` downloads it, checks the hash, and puts it in `Resources/starter/` (macOS) or
+`starter\` beside the executable (Windows), where the wizard's step 4 finds it. A pack can also be dropped into
+`config/starter/` by hand.
 
 **Install.** `dixie starter install X.zip`, or the wizard's step 4, loads the pack into an area that has no
 documents yet: it checks the schema version and columns, loads all tables in one transaction, then sets the

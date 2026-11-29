@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"dixie/internal/paths"
 	"dixie/webassets"
 )
 
@@ -66,7 +67,22 @@ func navHTML(token, here, active, extra, site, brand, prof string) string {
 // Nav is the app shell for this server's research area: the menu without the entries of modules the area
 // doesn't have, and the research-area switcher in its header when the install has more than one (areas.go).
 func (s *Server) Nav(token, here, active, extra string) string {
-	return navFilter(navHTML(token, here, active, extra, s.Title, s.switcher(token), s.Profile.Name), s.Profile.Features)
+	return appOnly(navFilter(navHTML(token, here, active, extra, s.Title, s.switcher(token), s.Profile.Name), s.Profile.Features))
+}
+
+// appOnly drops the menu's link to the setup wizard outside the packaged app (only the app serves /setup).
+func appOnly(html string) string {
+	if paths.AppLayout() {
+		return html
+	}
+	lines := strings.Split(html, "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if !strings.Contains(l, `data-slug="setup"`) {
+			kept = append(kept, l)
+		}
+	}
+	return strings.Join(kept, "\n")
 }
 
 // Page wraps body in the document skeleton with the shared style, the shell and page CSS.

@@ -116,10 +116,29 @@ func Load(cfg config.Config, name string) (Profile, error) {
 	}
 	if f.Storage.Workspace != "" {
 		p.Workspace = expand(f.Storage.Workspace, home)
+		if paths.AppLayout() {
+			p.Workspace = appWorkspace(f.Storage.Workspace, p.Workspace, cfg.WorkspacePath)
+		}
 	} else {
 		p.Workspace = filepath.Join(cfg.WorkspacePath, name)
 	}
 	return p, nil
+}
+
+// devWorkspace is the dev box's workspace, which the bundled profiles name.
+const devWorkspace = "~/dixie-workspace"
+
+// appWorkspace: in the packaged app the bundled profiles' "~/dixie-workspace[/sub]" is the app's own workspace
+// (<data folder>/workspace[/sub]), not a folder in the person's home; any other folder is kept as given.
+func appWorkspace(raw, expanded, base string) string {
+	raw = filepath.ToSlash(raw)
+	if raw == devWorkspace {
+		return base
+	}
+	if rest, ok := strings.CutPrefix(raw, devWorkspace+"/"); ok {
+		return filepath.Join(base, filepath.FromSlash(rest))
+	}
+	return expanded
 }
 
 // DSN swaps the database name in DATABASE_URL, as Profile.dsn does.

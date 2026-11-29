@@ -29,7 +29,7 @@ jobs:
           - { os: macos-15-intel, target: darwin-amd64 }
           - { os: ubuntu-22.04, target: linux-amd64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'
@@ -37,8 +37,15 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -qq patchelf >/dev/null; fi
           OUT=dist scripts/build_postgres.sh
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: MSVC environment (vcvars64; ilammy/msvc-dev-cmd only runs on Node 20)
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio with the C++ tools" }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -82,7 +89,7 @@ jobs:
           tar czf "pgsql-${{ matrix.target }}.tar.gz" -C dist pgsql
           ls -l "pgsql-${{ matrix.target }}.tar.gz"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: pgsql-${{ matrix.target }}
           path: pgsql-${{ matrix.target }}.tar.gz

@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"dixie/internal/backup"
 	"dixie/internal/config"
 	"dixie/internal/localmodels"
 	"dixie/internal/mcp"
@@ -248,6 +249,44 @@ func runServe(cfg config.Config, name string, args []string) error {
 
 	// the wizard: the install's profiles, and areas created and served now
 	var applyMu sync.Mutex
+	// applyAreas serves names from now on: a new generation of areas is swapped in (the wizard, a restore)
+	applyAreas := func(actx context.Context, names []string) error {
+		applyMu.Lock()
+		defer applyMu.Unlock()
+		if len(names) == 0 {
+			return errors.New("no research area to serve")
+		}
+		no := o
+		no.def, no.only = names[0], names
+		ng, err := openGeneration(ctx, cfg, no, !*noJobs, !*noSchedule, token)
+		if err != nil {
+			return err
+		}
+		for _, a := range ng.areas {
+			if a.err != nil {
+				ng.close()
+				return fmt.Errorf("%s: %w", a.p.Name, a.err)
+			}
+		}
+		old := cur.Swap(ng)
+		go func() { time.Sleep(5 * time.Second); old.close() }() // let requests in flight finish
+		return nil
+	}
+	// backups: the System page's runner, and the daily backup when its setting is on (on in the app, off on a
+	// dev box by default)
+	if !*readOnly {
+		runner := &backupRunner{ctx: ctx, cfg: cfg, reopen: applyAreas, areas: func() []backup.Area {
+			var names []string
+			for _, a := range cur.Load().site.Areas {
+				if a.Server != nil {
+					names = append(names, a.Name)
+				}
+			}
+			return installAreas(cfg, names)
+		}}
+		web.Backups = runner
+		go runner.schedule(ctx)
+	}
 	authorized := func(r *http.Request) bool {
 		return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("t")), []byte(token)) == 1
 	}
@@ -267,25 +306,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 			}
 			return out
 		},
-		Apply: func(actx context.Context, names []string) error {
-			applyMu.Lock()
-			defer applyMu.Unlock()
-			no := o
-			no.def, no.only = names[0], names
-			ng, err := openGeneration(ctx, cfg, no, !*noJobs, !*noSchedule, token)
-			if err != nil {
-				return err
-			}
-			for _, a := range ng.areas {
-				if a.err != nil {
-					ng.close()
-					return fmt.Errorf("%s: %w", a.p.Name, a.err)
-				}
-			}
-			old := cur.Swap(ng)
-			go func() { time.Sleep(5 * time.Second); old.close() }() // let requests in flight finish
-			return nil
-		},
+		Apply:       applyAreas,
 		StarterPack: bundledStarterPack,
 		InstallStarter: func(sctx context.Context, path string, say func(string)) error {
 			m, err := starter.ReadManifest(path)

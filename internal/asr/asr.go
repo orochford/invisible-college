@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"dixie/internal/extract"
+	"dixie/internal/gpu"
 	"dixie/internal/paths"
 )
 
@@ -58,13 +59,17 @@ var Junk = map[string]bool{"thank you.": true, "thanks for watching!": true, "th
 
 // Options configure a Transcriber. Zero values take the defaults described on each field.
 type Options struct {
-	Binary   string  // whisper-cli: $DIXIE_WHISPER, else ~/.local/share/dixie/bin/whisper-cli, else PATH
-	Model    string  // ggml model name ("small", "medium", "large-v3-turbo-q5_0") or path: $DIXIE_WHISPER_MODEL
-	VADModel string  // Silero VAD ggml file; default next to the model. "off" disables voice detection
-	Threads  int     // $DIXIE_ASR_THREADS, else cores-1 (at least 1)
-	Language string  // "auto" (detect, as faster-whisper does) unless set
-	Beam     int     // beam size, 5 as in transcribe_local
-	MaxSecs  float64 // transcribe only the first MaxSecs seconds (0: all)
+	Binary string // whisper-cli: $DIXIE_WHISPER, else ~/.local/share/dixie/bin/whisper-cli, else PATH
+	// GPUBinary is the GPU (Vulkan) whisper-cli, used while internal/gpu reports a usable device: "" = the
+	// installed whisper-cli-vulkan when Binary is the default one too (a caller that names Binary gets only
+	// that), "-" = never.
+	GPUBinary string
+	Model     string  // ggml model name ("small", "medium", "large-v3-turbo-q5_0") or path: $DIXIE_WHISPER_MODEL
+	VADModel  string  // Silero VAD ggml file; default next to the model. "off" disables voice detection
+	Threads   int     // $DIXIE_ASR_THREADS, else cores-1 (at least 1)
+	Language  string  // "auto" (detect, as faster-whisper does) unless set
+	Beam      int     // beam size, 5 as in transcribe_local
+	MaxSecs   float64 // transcribe only the first MaxSecs seconds (0: all)
 	// Progress, if set, receives whisper.cpp's percentage as decoding advances.
 	Progress func(percent int)
 }
@@ -76,6 +81,8 @@ type Transcriber struct{ o Options }
 func New(o Options) *Transcriber {
 	if o.Binary == "" {
 		o.Binary = Binary()
+	} else if o.GPUBinary == "" {
+		o.GPUBinary = "-"
 	}
 	if o.Model == "" {
 		o.Model = ModelName()
@@ -123,6 +130,33 @@ func Binary() string {
 	}
 	_ = exe
 	return paths.Helper("whisper-cli", "DIXIE_WHISPER")
+}
+
+// Device says where speech to text runs ("GPU: Vulkan, NVIDIA ..." or "CPU (...)"), as localmodels.Device.
+func Device() string {
+	if p := gpu.Detect(); p.GPU() && gpu.WhisperBinary() == "" {
+		return "CPU (no GPU build of whisper-cli installed: whisper-cli-vulkan)"
+	}
+	return gpu.Status("whisper-cli")
+}
+
+// gpuRun is the GPU whisper-cli and its device flag, or "" for the CPU build.
+func (t *Transcriber) gpuRun() (string, []string) {
+	if t.o.GPUBinary == "-" {
+		return "", nil
+	}
+	p, ok := gpu.Use("whisper-cli")
+	if !ok {
+		return "", nil
+	}
+	bin := t.o.GPUBinary
+	if bin == "" {
+		bin = gpu.WhisperBinary()
+	}
+	if bin == "" {
+		return "", nil
+	}
+	return bin, []string{"-dev", strconv.Itoa(p.Device.Index)}
 }
 
 // ModelDir is where ggml models live: <cache>/whisper/ggml (~/.cache/dixie/whisper/ggml on Linux).
@@ -326,7 +360,20 @@ func (t *Transcriber) TranscribePCM(ctx context.Context, pcm []byte) ([]Segment,
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "out")
-	cmd := exec.CommandContext(ctx, t.o.Binary, t.Args(out)...)
+	if bin, extra := t.gpuRun(); bin != "" {
+		segs, err := t.run(ctx, pcm, out, bin, extra)
+		if err == nil || ctx.Err() != nil {
+			return segs, err
+		}
+		// the GPU build failed: say so, and do this file (and the rest of the run) on the CPU build
+		gpu.Failed("whisper-cli", err)
+		os.Remove(out + ".json")
+	}
+	return t.run(ctx, pcm, out, t.o.Binary, nil)
+}
+
+func (t *Transcriber) run(ctx context.Context, pcm []byte, out, bin string, extra []string) ([]Segment, error) {
+	cmd := exec.CommandContext(ctx, bin, append(t.Args(out), extra...)...)
 	cmd.Stdin = bytes.NewReader(WAV(pcm))
 	cmd.Stdout = io.Discard
 	cmd.WaitDelay = 5 * time.Second // after a kill, don't wait on pipes held by stray children

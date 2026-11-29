@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"dixie/internal/gpu"
 	"dixie/internal/paths"
 )
 
@@ -26,11 +27,14 @@ import (
 // it holds a lock file in RunDir and writes the port and pids beside it; the others find it there and use it,
 // and take over (or restart it) when its owner has gone. A crashed server is restarted on the next request.
 type Server struct {
-	Model   *Model
-	Binary  string        // llama-server ("" = Binary())
-	Threads int           // -t (0 = Threads())
-	Idle    time.Duration // stop after this long unused (0 = IdleTimeout())
-	HTTP    *http.Client
+	Model  *Model
+	Binary string // llama-server, the CPU build ("" = Binary())
+	// GPUBinary is the GPU (Vulkan) llama-server: "" = the one internal/gpu found, if it found a device and
+	// DIXIE_GPU is not off; "-" = never use a GPU build.
+	GPUBinary string
+	Threads   int           // -t (0 = Threads())
+	Idle      time.Duration // stop after this long unused (0 = IdleTimeout())
+	HTTP      *http.Client
 
 	mu      sync.Mutex
 	base    string    // http://127.0.0.1:PORT of the running server ("" = none known)
@@ -43,6 +47,8 @@ type Server struct {
 	crashes []time.Time
 	stderr  *tailBuffer
 	reaper  bool
+	onGPU   bool   // our child is the GPU build
+	where   string // where our child runs: "CPU" or the GPU's name
 }
 
 // state is the file beside the lock: where the server listens and who runs it.
@@ -257,15 +263,93 @@ func (s *Server) Args(port int) []string {
 	return append(args, m.Args...)
 }
 
-func (s *Server) start(ctx context.Context) (string, error) {
-	bin := s.Binary
+// launch is one way to start llama-server: the CPU build, or the GPU build with its device and layers.
+type launch struct {
+	bin    string
+	extra  []string // --device, -ngl
+	gpu    bool
+	device string // "Vulkan0, NVIDIA GeForce RTX 4050 Laptop GPU"
+	vram   int    // MiB this server is expected to take on the device
+}
+
+func (s *Server) cpuBinary() string {
+	if s.Binary != "" {
+		return s.Binary
+	}
+	return Binary()
+}
+
+// plan picks the GPU build when there is a usable device with room for the model, else the CPU build.
+func (s *Server) plan() launch {
+	cpu := launch{bin: s.cpuBinary()}
+	if s.GPUBinary == "-" {
+		return cpu
+	}
+	p, ok := gpu.Use("llama-server")
+	if !ok {
+		return cpu
+	}
+	bin := s.GPUBinary
 	if bin == "" {
-		bin = Binary()
+		bin = p.Binary
 	}
-	if _, err := exec.LookPath(bin); err != nil {
-		return "", fmt.Errorf("local models need llama-server (%s not found): run scripts/build_llama.sh, set "+
-			"DIXIE_LLAMA_SERVER, or DIXIE_MODELS_BACKEND=worker to use the Python worker", bin)
+	need := vramNeed(s.Model)
+	free := p.Device.FreeMiB - committedVRAM()
+	l := launch{bin: bin, gpu: true, device: p.Device.Name + ", " + p.Device.Description, vram: need,
+		extra: []string{"--device", p.Device.Name}}
+	switch {
+	case p.Device.Forced || free >= need:
+		l.extra = append(l.extra, "-ngl", "99") // every layer
+	case free >= minPartialVRAM:
+		// not all of it fits: llama.cpp's --fit (on by default) works out how many layers do
+		l.extra, l.vram = append(l.extra, "-ngl", "auto"), free
+	default:
+		log.Printf("localmodels: %s needs ~%d MiB of video memory and %s has %d MiB free: running it on the CPU",
+			s.Model.Name, need, p.Device.Name, free)
+		return cpu
 	}
+	return l
+}
+
+const minPartialVRAM = 768 // MiB: below this the GPU build is not worth it
+
+// vramNeed estimates the video memory a model takes fully offloaded, in MiB: the weights plus the compute
+// buffers for a batch of Ctx tokens (a few hundred MiB at 512, ~1.5 GB at bge-m3's 8192 with flash attention
+// off), plus a margin for the driver.
+func vramNeed(m *Model) int {
+	size := m.Size
+	if m.Patch != nil || size == 0 {
+		if st, err := os.Stat(m.Path()); err == nil {
+			size = st.Size()
+		}
+	}
+	compute := 256
+	if m.Ctx > 512 {
+		compute = 256 + m.Ctx*3/16 // 8192 -> 1792
+	}
+	return int(size>>20) + compute + 256
+}
+
+var (
+	vramMu   sync.Mutex
+	vramUsed int // MiB taken by the GPU servers this process runs
+)
+
+func committedVRAM() int { vramMu.Lock(); defer vramMu.Unlock(); return vramUsed }
+func commitVRAM(n int)   { vramMu.Lock(); vramUsed = max(0, vramUsed+n); vramMu.Unlock() }
+
+// Device says where the local models run: "GPU: Vulkan, NVIDIA GeForce RTX 4050 Laptop GPU (Vulkan0, 5821 of
+// 6141 MiB free)", "CPU (no Vulkan device found)", "CPU: the GPU build failed ..." or "GPU: Metal (macOS
+// build)". For the System > Models page and `dixie models status`; the first call may take a second or two
+// (it runs the GPU build's --list-devices once per process).
+func Device() string {
+	if Backend() == "worker" {
+		return "the Python worker (DIXIE_MODELS_BACKEND=worker)"
+	}
+	return gpu.Status("llama-server")
+}
+
+func (s *Server) start(ctx context.Context) (string, error) {
 	if _, err := os.Stat(s.Model.Path()); err != nil {
 		return "", fmt.Errorf("local model %s is missing (%s): run scripts/build_llama.sh (MODELS_ONLY=1) or "+
 			"`dixie models fetch`, or set DIXIE_MODELS_BACKEND=worker", s.Model.Name, s.Model.Path())
@@ -273,13 +357,32 @@ func (s *Server) start(ctx context.Context) (string, error) {
 	if err := s.checkCrashes(); err != nil {
 		return "", err
 	}
+	l := s.plan()
+	url, err := s.startWith(ctx, l)
+	if err != nil && l.gpu && ctx.Err() == nil {
+		gpu.Failed("llama-server", fmt.Errorf("%s on %s: %v", s.Model.Name, l.device, err))
+		url, err = s.startWith(ctx, launch{bin: s.cpuBinary()})
+	}
+	return url, err
+}
+
+func (s *Server) startWith(ctx context.Context, l launch) (string, error) {
+	bin := l.bin
+	if _, err := exec.LookPath(bin); err != nil {
+		return "", fmt.Errorf("local models need llama-server (%s not found): run scripts/build_llama.sh, set "+
+			"DIXIE_LLAMA_SERVER, or DIXIE_MODELS_BACKEND=worker to use the Python worker", bin)
+	}
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ { // a port taken between our probe and llama-server's bind
+	attempts := 3 // a port taken between our probe and llama-server's bind
+	if l.gpu {
+		attempts = 1 // a GPU build that does not come up falls back to the CPU at once
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
 		port, err := freePort()
 		if err != nil {
 			return "", err
 		}
-		cmd := exec.Command(bin, s.Args(port)...)
+		cmd := exec.Command(bin, append(s.Args(port), l.extra...)...)
 		s.stderr = &tailBuffer{max: 4000}
 		cmd.Stdout, cmd.Stderr = s.stderr, s.stderr
 		setChildAttrs(cmd)
@@ -287,7 +390,16 @@ func (s *Server) start(ctx context.Context) (string, error) {
 			return "", fmt.Errorf("llama-server: %w", err)
 		}
 		exited := make(chan struct{})
-		go func() { cmd.Wait(); close(exited) }()
+		if l.gpu {
+			commitVRAM(l.vram)
+		}
+		go func() {
+			cmd.Wait()
+			if l.gpu {
+				commitVRAM(-l.vram)
+			}
+			close(exited)
+		}()
 		url := "http://127.0.0.1:" + strconv.Itoa(port)
 		if err := s.waitReady(ctx, url, exited); err != nil {
 			cmd.Process.Kill()
@@ -298,13 +410,32 @@ func (s *Server) start(ctx context.Context) (string, error) {
 			}
 			continue
 		}
-		s.cmd, s.exited, s.adopted = cmd, exited, 0
+		s.cmd, s.exited, s.adopted, s.onGPU = cmd, exited, 0, l.gpu
 		s.writeState(state{Port: port, ServerPID: cmd.Process.Pid, OwnerPID: os.Getpid(), Model: s.Model.Path()})
 		go s.watch(cmd, exited)
-		log.Printf("localmodels: llama-server for %s on %s (pid %d)", s.Model.Name, url, cmd.Process.Pid)
+		where := "CPU"
+		if l.gpu {
+			where = "GPU " + l.device + " (" + strings.Join(l.extra, " ") + ")"
+		}
+		s.where = where
+		log.Printf("localmodels: llama-server for %s on %s (pid %d, %s)", s.Model.Name, url, cmd.Process.Pid, where)
 		return url, nil
 	}
 	return "", lastErr
+}
+
+// Where says where this process's server for the model runs: "CPU", "GPU Vulkan0, NVIDIA ... (--device
+// Vulkan0 -ngl 99)", "another process's llama-server" or "not running".
+func (s *Server) Where() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.cmd != nil && s.running():
+		return s.where
+	case s.base != "":
+		return "another process's llama-server (" + s.base + ")"
+	}
+	return "not running"
 }
 
 // watch notes a child that exits without being stopped: a crash, counted so a model that cannot run is not
@@ -317,7 +448,14 @@ func (s *Server) watch(cmd *exec.Cmd, exited chan struct{}) {
 		return // stopped on purpose
 	}
 	log.Printf("localmodels: llama-server for %s exited (%v): %s", s.Model.Name, cmd.ProcessState, s.stderr.tail(400))
-	s.crashes = append(s.crashes, time.Now())
+	if s.onGPU {
+		// the GPU build crashed: the next start (on the next request) uses the CPU build
+		gpu.Failed("llama-server", fmt.Errorf("%s crashed on the GPU (%v): %s", s.Model.Name, cmd.ProcessState,
+			s.stderr.tail(200)))
+		s.onGPU = false
+	} else {
+		s.crashes = append(s.crashes, time.Now())
+	}
 	s.cmd, s.base = nil, ""
 	s.dropLock()
 }

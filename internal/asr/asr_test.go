@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"dixie/internal/gpu"
 )
 
 const sampleJSON = `{
@@ -295,5 +297,49 @@ func TestRealBinary(t *testing.T) {
 		if err != nil || len(got) != 2*SampleRate {
 			t.Fatalf("PCM16k: %d bytes, %v", len(got), err)
 		}
+	}
+}
+
+// The GPU build is used when internal/gpu finds a device; when it fails, the CPU build transcribes the file and
+// the failure is recorded (and shown by Device).
+func TestTranscribeGPUFallback(t *testing.T) {
+	bin := fakeBinary(t)
+	dir := filepath.Dir(bin)
+	lister := filepath.Join(dir, "llama-server-vulkan")
+	os.WriteFile(lister, []byte("#!/bin/sh\nprintf 'Available devices:\\n  Vulkan0: NVIDIA GeForce RTX 4050 Laptop GPU (6141 MiB, 5821 MiB free)\\n'\n"), 0o755)
+	gpuBin := filepath.Join(dir, "whisper-cli-vulkan")
+	// records that it ran with -dev 0, then fails as a broken driver would
+	os.WriteFile(gpuBin, []byte("#!/bin/sh\necho \"$@\" > "+filepath.Join(dir, "gpu-args")+"\ncat >/dev/null\necho 'ggml_vulkan: device lost' >&2\nexit 1\n"), 0o755)
+	t.Setenv("DIXIE_GPU", "")
+	t.Setenv("DIXIE_LLAMA_SERVER_GPU", lister)
+	t.Setenv("DIXIE_WHISPER_GPU", gpuBin)
+	gpu.Reset()
+	t.Cleanup(gpu.Reset)
+	if d := Device(); !strings.HasPrefix(d, "GPU: Vulkan, NVIDIA GeForce RTX 4050") {
+		t.Fatal(d)
+	}
+	tr := New(Options{Binary: bin, GPUBinary: gpuBin, Model: filepath.Join(dir, "ggml-small.bin")})
+	segs, err := tr.TranscribePCM(context.Background(), loud(1))
+	if err != nil || len(segs) != 2 {
+		t.Fatalf("fallback: %v %+v", err, segs)
+	}
+	if a, _ := os.ReadFile(filepath.Join(dir, "gpu-args")); !strings.Contains(string(a), "-dev 0") {
+		t.Fatalf("GPU build not tried with -dev 0: %q", a)
+	}
+	if d := Device(); !strings.Contains(d, "CPU: the GPU build failed") || !strings.Contains(d, "device lost") {
+		t.Fatal(d)
+	}
+	// the next file goes straight to the CPU build
+	os.Remove(filepath.Join(dir, "gpu-args"))
+	if _, err := tr.TranscribePCM(context.Background(), loud(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "gpu-args")); err == nil {
+		t.Fatal("GPU build run again after it failed")
+	}
+	// a caller that names Binary only never gets the GPU build
+	gpu.Reset()
+	if b, _ := New(Options{Binary: bin}).gpuRun(); b != "" {
+		t.Fatal("explicit Binary got the GPU build", b)
 	}
 }

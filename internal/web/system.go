@@ -296,7 +296,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	def := s.getSetting(ctx, "default_model", "")
 	var b strings.Builder
-	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r))
+	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r) + localDeviceHTML())
 	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/models")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="default">
 		<label>Default chat model (agents without their own)<input type="text" name="default_model" value="` + H(def) + `" list="aliases"></label>
 		<div class="actions"><button class="btn" type="submit">Set default</button><span class="note">An alias below, or a full model name such as anthropic/claude-sonnet-5-5.</span></div></form><datalist id="aliases">`)

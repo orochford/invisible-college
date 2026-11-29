@@ -35,8 +35,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U dixie -d dixie" --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - run: go vet ./...
@@ -54,8 +54,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U dixie -d dixie" --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -76,8 +76,8 @@ jobs:
           - { goos: linux, goarch: amd64, ext: "" }
           - { goos: linux, goarch: arm64, ext: "" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Build (pure Go, no cgo)
@@ -86,7 +86,7 @@ jobs:
           mkdir -p dist
           go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::12}" \
             -o dist/dixie-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }} ./cmd/dixie
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dixie-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/

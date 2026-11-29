@@ -105,6 +105,17 @@ func (s *Server) match(path string) (string, http.Handler) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h := s.installPage(r.URL.Path); h != nil { // the install's own pages (backups.go): no module, token only
+		if !s.Authorized(r) {
+			http.Error(w, "forbidden: this page needs the link's token (?t=...)", http.StatusForbidden)
+			return
+		}
+		for k, v := range pageHeaders {
+			w.Header().Set(k, v)
+		}
+		h(w, r)
+		return
+	}
 	pat, h := s.match(r.URL.Path)
 	if h != nil {
 		if !s.Authorized(r) {
