@@ -60,7 +60,8 @@ func (c *Client) Decide(ctx context.Context, ref ModelRef, messages []Message, n
 	if n < 1 {
 		return nil, fmt.Errorf("decide needs at least one option")
 	}
-	isLocal := ref.APIBase != "" && (strings.HasPrefix(ref.Model, "hosted_vllm/") || strings.HasPrefix(ref.Model, "openai/"))
+	isLocal := (ref.APIBase != "" && (strings.HasPrefix(ref.Model, "hosted_vllm/") || strings.HasPrefix(ref.Model, "openai/"))) ||
+		IsLocalModel(ref.Model)
 	if !isLocal && !strings.HasPrefix(ref.Model, "huggingface/") {
 		return nil, ErrNoLogprobs
 	}

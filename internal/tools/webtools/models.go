@@ -86,7 +86,7 @@ func askModel(ctx context.Context, env *agent.NativeEnv, call agent.Call, a agen
 	msgs = append(msgs, llm.User(a.Str("prompt", "")))
 	fb := agent.EnvFallback()
 	reason := ""
-	if ref.APIBase == "" && fb.Alias != "" {
+	if !ref.IsLocal() && fb.Alias != "" {
 		reason = llm.Down.HostedDown()
 	}
 	c := client(env)

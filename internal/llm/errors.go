@@ -123,7 +123,7 @@ func anthropicErrorStatus(typ string) int {
 // network), or "" if err is some other error, there is no fallback model, or ref is already local (has an
 // api_base) or is the fallback itself. Only then does a turn fall back to the offline model.
 func DownReason(ref ModelRef, err error, fallback string) string {
-	if fallback == "" || ref.APIBase != "" || ref.Alias == fallback {
+	if fallback == "" || ref.IsLocal() || ref.Alias == fallback {
 		return ""
 	}
 	return downClass(err)
@@ -236,7 +236,7 @@ func (d *DownRegistry) OfflineRoute(ref ModelRef, fallback string) string {
 	if ref.Alias == fallback {
 		return "chosen"
 	}
-	if ref.APIBase == "" {
+	if !ref.IsLocal() {
 		return d.HostedDown()
 	}
 	return ""

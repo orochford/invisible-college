@@ -116,6 +116,28 @@ type Model struct {
 	fetch   func(ctx context.Context) error
 }
 
+// Models is the search, speech and OCR model downloads (System > Models offers the same).
+func Models() []*Model { return models() }
+
+// QueueModels queues the downloads of these models (by file name) that are missing, one at a time
+// (localmodels.Downloads keeps the progress); it returns how many were queued.
+func QueueModels(names []string) int {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	n := 0
+	for _, m := range models() {
+		if !want[m.Name] || m.Present {
+			continue
+		}
+		if localmodels.Downloads.Start(m.Name, m.Label, m.Size, m.fetch) {
+			n++
+		}
+	}
+	return n
+}
+
 func models() []*Model {
 	var out []*Model
 	for _, m := range localmodels.All() {
@@ -165,14 +187,13 @@ type progress struct {
 type wizard struct {
 	d        Deps
 	mu       sync.Mutex
-	prog     map[string]*progress
 	starter  []string // the starter pack's install lines
 	starting bool
 }
 
 // Handler serves /setup and /setup/api/....
 func Handler(d Deps) http.Handler {
-	w := &wizard{d: d, prog: map[string]*progress{}}
+	w := &wizard{d: d}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/setup", w.page)
 	mux.HandleFunc("/setup/", w.page)
@@ -218,11 +239,11 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 		keys[i].Set = os.Getenv(keys[i].Env) != ""
 	}
 	ms := models()
-	w.mu.Lock()
 	prog := map[string]progress{}
-	for k, v := range w.prog {
-		prog[k] = *v
+	for _, j := range localmodels.Downloads.List() {
+		prog[j.Name] = progress{Done: j.Done, Total: j.Total, Status: j.Status}
 	}
+	w.mu.Lock()
 	starterLines := append([]string(nil), w.starter...)
 	w.mu.Unlock()
 	var starter map[string]any
@@ -374,47 +395,7 @@ func (w *wizard) fetchModels(rw http.ResponseWriter, r *http.Request) {
 		Names []string `json:"names"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
-	want := map[string]bool{}
-	for _, n := range req.Names {
-		want[n] = true
-	}
-	var todo []*Model
-	w.mu.Lock()
-	for _, m := range models() {
-		if !want[m.Name] || m.Present {
-			continue
-		}
-		if p := w.prog[m.Name]; p != nil && (p.Status == "queued" || p.Status == "downloading") {
-			continue
-		}
-		w.prog[m.Name] = &progress{Total: m.Size, Status: "queued"}
-		todo = append(todo, m)
-	}
-	w.mu.Unlock()
-	go func() { // one download at a time: the disk and the line are shared
-		for _, m := range todo {
-			name := m.Name
-			ctx := localmodels.WithProgress(context.Background(), func(file string, done, total int64) {
-				w.mu.Lock()
-				if p := w.prog[name]; p != nil {
-					p.Status, p.Done = "downloading", done
-					if total > 0 {
-						p.Total = total
-					}
-				}
-				w.mu.Unlock()
-			})
-			err := m.fetch(ctx)
-			w.mu.Lock()
-			if err != nil {
-				w.prog[name].Status = "failed: " + err.Error()
-			} else {
-				w.prog[name].Status, w.prog[name].Done = "done", w.prog[name].Total
-			}
-			w.mu.Unlock()
-		}
-	}()
-	writeJSON(rw, map[string]any{"ok": true, "queued": len(todo)})
+	writeJSON(rw, map[string]any{"ok": true, "queued": QueueModels(req.Names)})
 }
 
 func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {

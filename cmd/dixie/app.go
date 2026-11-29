@@ -138,6 +138,20 @@ func openGeneration(ctx context.Context, cfg config.Config, o serveOpts, runJobs
 		cancel()
 		return nil, err
 	}
+	if paths.AppLayout() {
+		var ps []*pgxpool.Pool
+		for _, a := range areas {
+			if a.pool != nil && a.err == nil {
+				ps = append(ps, a.pool)
+			}
+		}
+		reconcileEmbedding(gctx, &cfg, ps, o.readOnly)
+		for _, a := range areas {
+			if a.srv != nil {
+				a.srv.Profile.EmbeddingModel = cfg.EmbeddingModel
+			}
+		}
+	}
 	var webAreas []*web.Area
 	pools := map[*pgxpool.Pool]bool{}
 	g := &generation{cancel: cancel}

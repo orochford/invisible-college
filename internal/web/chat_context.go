@@ -742,7 +742,7 @@ func (s *Server) chModelCommand(ctx context.Context, cfg *chatCfg, arg string) (
 	}
 	for _, a := range als {
 		where, extra := "hosted", ""
-		if a.APIBase != "" {
+		if a.APIBase != "" || llm.IsLocalModel(a.Model) {
 			where = "local"
 		}
 		if !a.OK {

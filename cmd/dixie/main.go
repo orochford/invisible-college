@@ -88,6 +88,14 @@ func main() {
 		rag.Local = localmodels.Default
 		clijobs.LocalOCR = localocr.OCR // Tesseract, not RapidOCR in the worker
 	}
+	// "local/<id>" chat models: the library's GGUFs, each in its own llama-server (either backend)
+	llm.LocalChat = localmodels.ChatBase
+	llm.LocalToolMode = func(id string) string {
+		if m, ok := localmodels.LibraryModel(id); ok {
+			return m.ToolMode()
+		}
+		return ""
+	}
 	var err error
 	switch args[0] {
 	case "version":

@@ -32,9 +32,22 @@ func TestMain(m *testing.M) {
 func fakeServer() {
 	port := ""
 	for i, a := range os.Args {
-		if a == "--port" {
+		switch a {
+		case "--port":
 			port = os.Args[i+1]
+		case "--list-devices":
+			fmt.Println("Available devices:")
+			if d := os.Getenv("FAKE_LLAMA_DEVICES"); d != "" {
+				fmt.Println("  " + d)
+			}
+			return
+		case "--version":
+			fmt.Fprintln(os.Stderr, "version: 9999 (fake)\nbuilt with go")
+			return
 		}
+	}
+	if f := os.Getenv("FAKE_LLAMA_ARGS"); f != "" { // the command line, for the tests to check
+		os.WriteFile(f, []byte(strings.Join(os.Args[1:], " ")), 0o644)
 	}
 	crashAfter, _ := strconv.Atoi(os.Getenv("FAKE_LLAMA_CRASH_AFTER"))
 	var n, tokens atomic.Int64
@@ -82,6 +95,20 @@ func fakeServer() {
 			out = append(out, res{i, float64(len(req.Documents[i]) - 10)})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"results": out})
+	})
+	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		count()
+		var req struct {
+			Messages []struct{ Content string } `json:"messages"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		last := ""
+		if len(req.Messages) > 0 {
+			last = req.Messages[len(req.Messages)-1].Content
+		}
+		json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]any{
+			"role": "assistant", "content": "echo: " + last}, "finish_reason": "stop"}},
+			"usage": map[string]int{"prompt_tokens": 3, "completion_tokens": 2}})
 	})
 	mux.HandleFunc("/tokenize", func(w http.ResponseWriter, r *http.Request) { // one token per rune
 		var req struct {

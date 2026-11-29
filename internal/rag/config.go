@@ -26,7 +26,7 @@ const (
 	DefaultTopK           = 5
 	DefaultCandidates     = 20
 	DefaultRerankModel    = "Xenova/ms-marco-MiniLM-L-12-v2"
-	DefaultEmbeddingModel = "huggingface/BAAI/bge-m3"
+	DefaultEmbeddingModel = "huggingface/BAAI/bge-m3" // without config.Load (tests); config.EmbeddingDefault otherwise
 )
 
 // EnvCfg is the configuration from the environment alone (DIXIE_RAG_TOP_K, DIXIE_RAG_CANDIDATES,

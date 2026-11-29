@@ -246,10 +246,22 @@ func (s *Server) Args(port int) []string {
 	if threads <= 0 {
 		threads = Threads()
 	}
+	if m.Kind == "chat" { // OpenAI-compatible chat with the model's own template (tool calls where it has them)
+		args := []string{"-m", m.Path(), "--host", "127.0.0.1", "--port", strconv.Itoa(port),
+			"-t", strconv.Itoa(threads), "-tb", strconv.Itoa(threads), "-c", strconv.Itoa(max(m.Ctx, 2048)), "-np", "1",
+			"--jinja", "--alias", m.Name, "--no-webui", "--metrics"}
+		if m.NGL != "" {
+			args = append(args, "-ngl", m.NGL)
+		}
+		return append(args, m.Args...)
+	}
 	args := []string{"-m", m.Path(), "--host", "127.0.0.1", "--port", strconv.Itoa(port),
 		"-t", strconv.Itoa(threads), "-tb", strconv.Itoa(threads),
 		"-c", strconv.Itoa(m.Ctx), "-b", strconv.Itoa(m.Ctx), "-ub", strconv.Itoa(m.Ctx), "-np", "1",
 		"--no-webui", "--metrics"}
+	if m.NGL != "" {
+		args = append(args, "-ngl", m.NGL)
+	}
 	if m.Kind == "rerank" {
 		args = append(args, "--reranking")
 	} else {
