@@ -25,13 +25,19 @@ var HTTPClient = &http.Client{Timeout: 30 * time.Second}
 // FetchHTML downloads a page and decodes it to text (trafilatura.fetch_url): charset from the Content-Type
 // header, a BOM or <meta>, else UTF-8.
 func FetchHTML(ctx context.Context, url string) (string, error) {
+	return FetchHTMLClient(ctx, HTTPClient, url)
+}
+
+// FetchHTMLClient is FetchHTML through this client (e.g. one that refuses non-public addresses, as trafilatura's
+// SSRF protection does).
+func FetchHTMLClient(ctx context.Context, client *http.Client, url string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; dixie)")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-	resp, err := HTTPClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

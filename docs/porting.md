@@ -10,14 +10,31 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
   `internal/agent.Bridge`), `GET /agent-defaults` and `GET /mcp-servers` (the System pages). The tool routes open
   the database of the profile the request names (default `DIXIE_PROFILE`) on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
   set; without a worker token, the tool routes want the web token as `X-Dixie-Web-Token`.
-- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feeds, news saves and the
-  embedding half of news processing (`news.sightings`), dossier builds and the headless commands not yet ported
-  (`dixie job …`, kind `cli`, `dixie/cli.py`). Graph backups, `news.process` and the ported commands (events
-  incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads`, the
-  `disputes` listing, every mode of `graph-audit`, `graph-clean`, and the statistics jobs `flaps`, `resemblance` and
+- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feed checks (`feeds.check`),
+  and the headless commands not yet ported (`dixie job …`, kind `cli`, `dixie/cli.py`). Graph
+  backups, `news.process`, `news.sightings` and `news.save` (`newsjobs.go`) and the ported commands (events
+  incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads` and
+  `--claim`, `disputes` incl. `--rebuild`, `dossier` and job `dossier.build`, every mode of `graph-audit`, `graph-clean`, and the statistics jobs `flaps`, `resemblance` and
   `graph-communities`, `internal/stats`; and the import pipeline: `import`, `fetch` incl. `--import`, `graph`,
-  `sightings` extraction, `process`, `watch check` and `add --baseline`) run in the Go server (`internal/clijobs`; the
+  `sightings` incl. `--export`, `--stats` and `--reprocess`, `books`, `process`, `watch check` and `add --baseline`) run in the Go server (`internal/clijobs`; the
   sky check's astronomy and time zones are `internal/sky`).
+
+## The source checker
+
+`internal/sourcecheck` is `dixie/sourcecheck` and `dixie/sourcecheck_host.py`: the page layer (stored text,
+Bluesky's public API, a direct fetch behind the SSRF guard with the same User-Agent, timeout, five redirects and
+1 MB cap, Bright Data when DIXIE_SOURCECHECK_BRIGHTDATA=1; neither side reads robots.txt), the 30-day capture
+cache and the 7-day lasting-failure skip, the checks, methods, citation verdicts, sentence roll-up and policies,
+and the six append-only tables with the same JSON text in their json columns (`EnsureSchema` creates them on first
+use, as `DixieHost.ensure_schema` does: they are not in migrations/). `textmatch.go` keeps Python's code point
+offsets and Unicode `\b` (patterns run over a one-rune-per-rune word proxy). Known differences: HTML is extracted
+with go-trafilatura (`extract.TrafilaturaText`), so body and full text of fetched pages differ from Python
+trafilatura's in places (stored text and markdown are the same); transport error texts are Go's; `jev_paraphrase`
+has the method but no Dixie Jev reader yet. The chat tools that use it (`check_sources`, `check_text`,
+`check_page`, research's `verify_report`) still run in Python. Tests: the Python suite's cases
+(`tests/sourcecheck`, same fixture pages), `parity_test.go` (both sides on throwaway databases, saved pages from a
+local server), `agreement_test.go` (text matcher and dates against Python's over library text, read-only, with
+SOURCECHECK_AGREEMENT_DSN).
 
 ## The import pipeline
 
@@ -26,14 +43,26 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
 `ingest.go` (rag.ingest_source and chunk_text; embeddings through the worker's `/embed`, same model tag and
 dimension), `graphextract.go` (graph_extract, extract_graph, rebuild_graph), `sightingsx.go` (extract_sightings),
 `process.go` (feeds.run_chain, check_feed). The Add page's uploads and their `process` job are routed by
-`clijobs.Route` when queued (`jobs.RouteCLI`, set by clijobs), so they run in Go. Still Python: `books` (HTML
-books), `sightings --export/--stats/--reprocess`, the embeddings and local OCR in the worker, and placing new
-reports in families (`process` queues `families --assign` for the Python runner and waits up to 5 minutes).
+`clijobs.Route` when queued (`jobs.RouteCLI`, set by clijobs), so they run in Go. `webbooks.go` is `books`
+(HTML books: urllib.robotparser's rules and crawl delay, the sha1-named page cache, `--max-pages`, the Blocked
+messages), `sightingsmore.go` the other `sightings` modes (the CSV is csv.writer's bytes; `--reread` goes through
+`web.GraphFix.RereadPage`, internal/web's page fix), `newsjobs.go` the jobs news.save and news.sightings
+(rag.ingest_target: a linked file is downloaded and read like an import, a web page goes through go-trafilatura,
+fetched only from public addresses as trafilatura's SSRF protection does). Still Python: the embeddings and local
+OCR in the worker, and placing new reports in families (`process` and news.sightings queue `families --assign`
+for the Python runner and wait up to 5 minutes).
 Known differences, by design: PDF page images (PDFium, not MuPDF) and PDF text-layer spacing (PDFium writes one
 space where MuPDF sometimes writes two; soft hyphens at line ends), image scaling (Catmull-Rom), the ffmpeg binary
 ($DIXIE_FFMPEG or PATH: set it to the imageio-ffmpeg binary for identical keyframes), whisper.cpp for
 faster-whisper. A research area without the sightings module gets the graph only from the chain. Parity:
-`import_parity_test.go`, `importflow_test.go` (real library files through symlinks; canned models and OCR).
+`import_parity_test.go`, `importflow_test.go` (real library files through symlinks; canned models and OCR),
+`sightingsmore_test.go`, `webbooks_test.go` (a folder and an httptest site), `newsjobs_test.go`.
+
+Still in Python after that: the commands `research`, `geipan`, `catalog` and `families`, and the modes
+`backup --restore`, `claims --claim`, `disputes --rebuild` and `news refresh|add|save|import-opml|score|sightings`
+(the shell's; the job kinds behind the news page run in Go); the job kind `feeds.check`. `families` has a Go version
+awaiting approval (`docs/families-comparison.md`: fit, marks, `--assign` and the reader's neighbours, not registered;
+the reader's neighbours switch to Go with `DIXIE_FAMILIES_GO=1` and a Go model file, `scripts/families_model_to_go.py`).
 
 ## Research areas (profiles) and feature modules
 

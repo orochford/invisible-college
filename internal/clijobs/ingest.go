@@ -354,6 +354,11 @@ func (e *Env) getCollection(ctx context.Context, key string) (*collection, error
 // ensureCollection is repo.ensure_collection(name, kind, source_url=...): the collection, created if new
 // (kind records unless a known kind is given); a missing source URL is filled in.
 func (e *Env) ensureCollection(ctx context.Context, name, kind, sourceURL string) (*collection, error) {
+	return e.ensureCollectionDesc(ctx, name, kind, "", sourceURL)
+}
+
+// ensureCollectionDesc is ensure_collection with a description (for a new collection).
+func (e *Env) ensureCollectionDesc(ctx context.Context, name, kind, description, sourceURL string) (*collection, error) {
 	c, err := e.getCollection(ctx, name)
 	if err != nil {
 		return nil, err
@@ -371,7 +376,7 @@ func (e *Env) ensureCollection(ctx context.Context, name, kind, sourceURL string
 		kind = "records"
 	}
 	if _, err := e.Pool.Exec(ctx, "INSERT INTO collections(name, slug, kind, description, source_url, settings) "+
-		"VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT (slug) DO NOTHING", PyStrip(name), slugify(name, 60), kind, "",
+		"VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT (slug) DO NOTHING", PyStrip(name), slugify(name, 60), kind, description,
 		nullStr(sourceURL), "{}"); err != nil {
 		return nil, err
 	}

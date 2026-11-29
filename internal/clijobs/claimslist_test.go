@@ -47,8 +47,8 @@ func TestClaimsDisputesParity(t *testing.T) {
 	d.exec(t, "DELETE FROM disputes")
 	sameLines(t, "claims empty", runPython(t, d, "claims"), first(runGo(t, d, "claims")))
 	sameLines(t, "disputes empty", runPython(t, d, "disputes"), first(runGo(t, d, "disputes")))
-	for argv, goes := range map[string]bool{"claims --threads": true, "claims --claim 3": false, "claims --list sources": true,
-		"disputes --rebuild": false, "disputes --show 3": true} {
+	for argv, goes := range map[string]bool{"claims --threads": true, "claims --claim 3": true, "claims --list sources": true,
+		"disputes --rebuild": true, "disputes --show 3": true} {
 		if Route(splitWords(argv)) != goes {
 			t.Errorf("Route(%s) != %v", argv, goes)
 		}

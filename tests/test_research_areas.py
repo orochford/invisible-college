@@ -181,9 +181,10 @@ def test_runner_takes_several_profiles(monkeypatch):
     async def serve_all(names, kinds, parallel=1):
         seen.update(names=names, kinds=kinds, parallel=parallel)
     monkeypatch.setattr(jobs_runner, "serve_all", serve_all)
+    # dossier.build runs in the Go executor now: asked for, it is not taken (main keeps the kinds in KINDS)
     jobs_runner.main(["--profiles", "invisible-college,esoteric,flatline", "--kinds", "cli,dossier.build",
                       "--parallel", "2"])
-    assert seen == {"names": ["invisible-college", "esoteric", None], "kinds": ["cli", "dossier.build"], "parallel": 2}
+    assert seen == {"names": ["invisible-college", "esoteric", None], "kinds": ["cli"], "parallel": 2}
     monkeypatch.setenv("DIXIE_PROFILES", "esoteric")
     jobs_runner.main([])
     assert seen["names"] == ["esoteric"] and "cli" not in seen["kinds"]

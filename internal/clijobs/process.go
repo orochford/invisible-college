@@ -62,20 +62,31 @@ var familiesWait = 5 * time.Minute
 // place (Python: {"assigned": 0, "note": ...}); otherwise a `families --assign` job for the Python runner,
 // waited for. Returns the chain's line.
 func (e *Env) assignFamilies(ctx context.Context) string {
+	n, msg := e.placeFamilies(ctx)
+	if n == nil {
+		return msg
+	}
+	return fmt.Sprintf("%d placed in report families", *n)
+}
+
+// placeFamilies is families.assign_new(repo)["assigned"] (nil and the chain's line when it failed or is still
+// running).
+func (e *Env) placeFamilies(ctx context.Context) (*int, string) {
+	zero := 0
 	var run *int64
 	err := e.Pool.QueryRow(ctx, "SELECT CASE WHEN to_regclass('report_family_runs') IS NULL THEN NULL "+
 		"ELSE (SELECT max(id) FROM report_family_runs) END").Scan(&run)
 	if err != nil {
-		return "report families: " + pyExcText(err)
+		return nil, "report families: " + pyExcText(err)
 	}
 	if run == nil {
-		return "0 placed in report families"
+		return &zero, ""
 	}
 	js, _ := json.Marshal(map[string]any{"argv": []string{"families", "--assign"}})
 	var id int64
 	if err := e.Pool.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by, max_attempts, priority) VALUES('cli', $1, 'process', 1, 150)
 		RETURNING id`, js).Scan(&id); err != nil {
-		return "report families: " + pyExcText(err)
+		return nil, "report families: " + pyExcText(err)
 	}
 	e.Pool.Exec(ctx, "SELECT pg_notify('dixie_jobs', 'cli')")
 	deadline := time.Now().Add(familiesWait)
@@ -84,7 +95,7 @@ func (e *Env) assignFamilies(ctx context.Context) string {
 		var result []byte
 		var jerr *string
 		if err := e.Pool.QueryRow(ctx, "SELECT status, result, error FROM jobs WHERE id=$1", id).Scan(&status, &result, &jerr); err != nil {
-			return "report families: " + pyExcText(err)
+			return nil, "report families: " + pyExcText(err)
 		}
 		switch status {
 		case "done":
@@ -92,21 +103,22 @@ func (e *Env) assignFamilies(ctx context.Context) string {
 				Result map[string]any `json:"result"`
 			}
 			json.Unmarshal(result, &r)
-			n, _ := r.Result["assigned"].(float64)
-			return fmt.Sprintf("%d placed in report families", int(n))
+			f, _ := r.Result["assigned"].(float64)
+			n := int(f)
+			return &n, ""
 		case "failed", "cancelled":
-			return "report families: " + strp(jerr)
+			return nil, "report families: " + strp(jerr)
 		}
 		if e.Stopped() {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			return "report families: " + ctx.Err().Error()
+			return nil, "report families: " + ctx.Err().Error()
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return fmt.Sprintf("report families: still running in the Python job runner (job %d)", id)
+	return nil, fmt.Sprintf("report families: still running in the Python job runner (job %d)", id)
 }
 
 // runChain is feeds.run_chain: graph, sightings, places, sky checks, families and events for the collection's

@@ -2,8 +2,8 @@ package web
 
 // The news page's write routes, ported from dixie/web_news.py: subscribe by URL (a feed, or a page that
 // advertises one: internal/news.Discover), edit and remove feeds, refresh (queues job news.fetch, which the Go
-// executor runs), OPML import and export, and "save to library" (queues job news.save for the Python runner:
-// the article is fetched, parsed and embedded there). GET /news/job/<id> reports those jobs to the page.
+// executor runs), OPML import and export, and "save to library" (queues job news.save, which the Go executor
+// runs: internal/clijobs/newsjobs.go fetches, parses and embeds the article). GET /news/job/<id> reports those jobs to the page.
 //
 // Differences from Python, on purpose: new items are scored by a queued news.process job instead of inside the
 // request, so /news/add answers "scored": null and adds "process_job"; /news/refresh answers {job, text} at once
@@ -610,7 +610,7 @@ func (s *Server) newsOPML(w http.ResponseWriter, r *http.Request) {
 
 // ------------------------------------------------------------------ save to library, job status
 
-// newsSave is POST /news/item/<id>/save {collection?}: queue job news.save (rss.save_item in the Python runner).
+// newsSave is POST /news/item/<id>/save {collection?}: queue job news.save (rss.save_item, internal/clijobs.NewsSave).
 // An item already in the library answers its document at once.
 func (s *Server) newsSave(w http.ResponseWriter, r *http.Request, id int64) {
 	if r.Method != http.MethodPost {

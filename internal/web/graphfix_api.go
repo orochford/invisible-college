@@ -88,3 +88,21 @@ func (g *GraphFix) ApplyPlanJSON(ctx context.Context, plan string) (string, erro
 	}
 	return g.ApplyPlan(ctx, p)
 }
+
+// RereadPage is pagefix.reread_page(repo, doc, idx) for `sightings --reprocess --reread`: the page re-read from
+// its source file with the vision model (the old text kept in the page history, the chunks re-embedded through
+// worker, "" = $DIXIE_WORKER_URL). result is the report as JSON; skipped is a PageFixError's message.
+func (g *GraphFix) RereadPage(ctx context.Context, worker string, docID, idx int64) (result, skipped string, err error) {
+	if worker != "" && g.s.Worker == "" {
+		g.s.Worker = worker
+	}
+	r, err := g.s.fxRereadPage(ctx, docID, idx)
+	var pe *fxPageError
+	if errors.As(err, &pe) {
+		return "", pe.msg, nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return pyDumpsC(r, false), "", nil
+}

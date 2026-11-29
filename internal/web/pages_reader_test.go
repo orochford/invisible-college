@@ -408,3 +408,45 @@ func equalInts(a, b []int64) bool {
 }
 
 func strPtr(s string) *string { return &s }
+
+// With DIXIE_FAMILIES_GO=1 the neighbours come from the Go model file (FamilyNeighbours), not the worker: same rows
+// in, same panel out; no model file is the worker's 404 (no families).
+func TestReaderFamiliesGo(t *testing.T) {
+	e := readerFixture(t)
+	t.Setenv("DIXIE_FAMILIES_GO", "1")
+	var got struct {
+		ws, db string
+		run    int64
+		rows   []map[string]any
+		idx    map[int64]int
+		n      int
+	}
+	missing := false
+	old := FamilyNeighbours
+	t.Cleanup(func() { FamilyNeighbours = old })
+	FamilyNeighbours = func(ws, db string, run int64, rows []map[string]any, idx map[int64]int, n int) (map[int64][]int64, error) {
+		got.ws, got.db, got.run, got.rows, got.idx, got.n = ws, db, run, rows, idx, n
+		if missing {
+			return nil, &os.PathError{Op: "open", Path: "x", Err: os.ErrNotExist}
+		}
+		return map[int64][]int64{10: {11, 999}}, nil
+	}
+	code, _, body := e.get("/doc/1/xref/1?t=tok")
+	if code != 200 || !strings.Contains(body, `"families":[{"sighting":10,"family_id":7,"family":"Egg-shaped landings","kind":"Lights",`+
+		`"similar":[{"sighting":11,"doc":4,"idx":0,"title":"Notes </script>","date":"1964-04-25","place":"Socorro, US","quote":"Second account"}]}]`) {
+		t.Errorf("%d %s", code, body)
+	}
+	if c := e.calls(); len(c) != 0 {
+		t.Errorf("the worker was asked: %v", c)
+	}
+	if got.run != 1 || got.n != 3 || got.idx[10] != 0 || len(got.rows) == 0 || got.rows[0]["summary"] != "An egg-shaped object" ||
+		got.ws == "" || got.db == "" {
+		t.Errorf("arguments: %+v", got)
+	}
+	// no model file: no families, and the answer is cached like the worker's 404
+	missing = true
+	e2 := readerFixture(t)
+	if code, _, body := e2.get("/doc/1/xref/1?t=tok"); code != 200 || !strings.Contains(body, `"families":[]`) {
+		t.Errorf("no model: %d %s", code, body)
+	}
+}

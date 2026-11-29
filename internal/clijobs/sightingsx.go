@@ -1,18 +1,21 @@
 package clijobs
 
-// Sighting extraction (dixie/sightings.py extract_sightings / extract_document, cli job_sightings without
-// --export, --stats or --reprocess, which stay in Python): a collection's documents page by page, two pages per
+// Sighting extraction (dixie/sightings.py extract_sightings / extract_document, cli job_sightings; --export,
+// --stats and --reprocess are in sightingsmore.go): a collection's documents page by page, two pages per
 // model call, one row per reported sighting with its quote located on the page (exact, then fuzzy). Documents
 // are marked done in meta.sightings, so a re-run continues where it stopped; documents with failed calls are
 // redone. The prompt is copied verbatim.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"dixie/internal/llm"
 )
@@ -24,9 +27,7 @@ func init() {
 			Str("--fallback", nil), Str("--export", nil), Str("--reprocess", nil), Bool("--reread"),
 			Str("--stats", nil).OneOf("year", "decade", "country", "region", "shape", "color", "witness_kind", "sensor",
 				"outcome", "explanation", "collection", "document")},
-		// exports, counts and reprocessing (re-reading pages with the vision model) stay in Python
-		Python: func(a Args) bool { return a.Has("export") || a.Has("stats") || a.Has("reprocess") },
-		Run:    runSightings,
+		Run: runSightings,
 	})
 }
 
@@ -312,7 +313,9 @@ func strPtrEq(a, b *string) bool {
 	return *a == *b
 }
 
-func place(s *string, n int) string { return Trunc(sgNotAlnum.ReplaceAllString(PyLower(strp(s)), ""), n) }
+func place(s *string, n int) string {
+	return Trunc(sgNotAlnum.ReplaceAllString(PyLower(strp(s)), ""), n)
+}
 
 // sgDedupe is sightings._dedupe: one row per incident within a document (same case number, or the same date
 // and place), gaps filled from the twin.
@@ -498,8 +501,10 @@ func sleepScaled(ctx context.Context, secs float64) {
 	}
 }
 
-// extractDocument is sightings.extract_document for a whole document: (rows, calls, errors).
-func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback string, calls chan struct{}) (int, int, []string, error) {
+// extractDocument is sightings.extract_document: (rows, calls, errors). With onlyPages (nil: the whole
+// document), just those pages are read and just the rows that came from them replaced.
+func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback string, calls chan struct{},
+	onlyPages map[int]bool) (int, int, []string, error) {
 	pages, err := e.getPages(ctx, docID)
 	if err != nil {
 		return 0, 0, nil, err
@@ -517,7 +522,16 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 	if x.calls == nil {
 		x.calls = make(chan struct{}, 1)
 	}
-	groups := sgUnits(pages, 2, 7000)
+	read := pages
+	if onlyPages != nil {
+		read = nil
+		for _, p := range pages {
+			if onlyPages[p.Idx] {
+				read = append(read, p)
+			}
+		}
+	}
+	groups := sgUnits(read, 2, 7000)
 	results := make([][]*sgRow, len(groups))
 	var wg sync.WaitGroup
 	for gi, group := range groups {
@@ -577,6 +591,10 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 						}
 					}
 				}
+				if pageIdx == nil && onlyPages != nil {
+					i := group[0].idx // so a later reprocess of these pages replaces it
+					pageIdx = &i
+				}
 				r.PageIdx = pageIdx
 				r.QuoteLocated = located
 				if strp(r.vals["summary"]) != "" || strp(r.vals["location"]) != "" || strp(r.vals["date"]) != "" {
@@ -596,24 +614,65 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 		return 0, 0, nil, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1", docID); err != nil {
-		return 0, 0, nil, err
+	var window []int
+	if onlyPages == nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1", docID); err != nil {
+			return 0, 0, nil, err
+		}
+	} else {
+		window = sortedInts(onlyPages)
+		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1 AND page_idx = ANY($2::int[])", docID, window); err != nil {
+			return 0, 0, nil, err
+		}
+		var keep []*sgRow
+		for _, r := range found {
+			if r.PageIdx == nil || onlyPages[*r.PageIdx] {
+				keep = append(keep, r)
+			}
+		}
+		found = keep
 	}
 	for _, r := range found {
 		v := r.vals
-		summary, quote := strp(v["summary"]), strp(v["quote"])
-		if _, err := tx.Exec(ctx, "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,time_of_day,location,region,country,"+
-			"duration,object_count,shape,color,witnesses,witness_kind,sensors,behavior,outcome,explanation,"+
-			"summary,quote,quote_located,model,review,reviewed_at,review_prev) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,"+
-			"$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb)",
-			docID, r.PageIdx, v["case_ref"], v["date"], r.Year, v["time_of_day"], v["location"], v["region"], v["country"],
-			v["duration"], v["object_count"], v["shape"], v["color"], v["witnesses"], v["witness_kind"], r.Sensors,
-			v["behavior"], v["outcome"], v["explanation"], summary, quote, r.QuoteLocated, nullStr(r.Model), nil, nil, nil); err != nil {
+		if err := sgInsert(ctx, tx, docID, sgStored{PageIdx: r.PageIdx, CaseRef: v["case_ref"], Date: v["date"], Year: r.Year,
+			TimeOfDay: v["time_of_day"], Location: v["location"], Region: v["region"], Country: v["country"],
+			Duration: v["duration"], ObjectCount: v["object_count"], Shape: v["shape"], Color: v["color"],
+			Witnesses: v["witnesses"], WitnessKind: v["witness_kind"], Sensors: r.Sensors, Behavior: v["behavior"],
+			Outcome: v["outcome"], Explanation: v["explanation"], Summary: v["summary"], Quote: v["quote"],
+			QuoteLocated: r.QuoteLocated, Model: nullStrPtr(r.Model)}); err != nil {
 			return 0, 0, nil, err
 		}
 	}
-	mark := jdict{{"sightings", jdict{{"at", pyIsoUTCNow()}, {"rows", len(found)}, {"calls", x.nCalls}, {"model", ref.Label()},
-		{"errors", len(x.errors)}}}}
+	var mark jdict
+	if onlyPages == nil {
+		mark = jdict{{"sightings", jdict{{"at", pyIsoUTCNow()}, {"rows", len(found)}, {"calls", x.nCalls}, {"model", ref.Label()},
+			{"errors", len(x.errors)}}}}
+	} else {
+		var prevText string
+		if err := tx.QueryRow(ctx, "SELECT coalesce(meta->'sightings','{}')::text FROM documents WHERE id=$1", docID).Scan(&prevText); err != nil &&
+			!errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, nil, err
+		}
+		if prevText == "" {
+			prevText = "{}"
+		}
+		pv, _ := pyLoads(prevText)
+		prev, _ := pv.(jdict)
+		var n int64
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM sightings WHERE document_id=$1", docID).Scan(&n); err != nil {
+			return 0, 0, nil, err
+		}
+		prev = prev.set("rows", n)
+		pagesOut := make([]any, len(window))
+		for i, w := range window {
+			pagesOut[i] = w + 1
+		}
+		entry := jdict{{"at", pyIsoUTCNow()}, {"pages", pagesOut}, {"rows", len(found)}, {"model", ref.Label()},
+			{"errors", len(x.errors)}}
+		list, _ := prev.g("reprocessed").([]any)
+		prev = prev.set("reprocessed", append(list, entry))
+		mark = jdict{{"sightings", prev}}
+	}
 	mj, _ := mark.MarshalJSON()
 	if _, err := tx.Exec(ctx, "UPDATE documents SET meta = meta || $2::jsonb WHERE id=$1", docID, string(mj)); err != nil {
 		return 0, 0, nil, err
@@ -652,7 +711,7 @@ func (e *Env) extractSightings(ctx context.Context, c *collection, model string,
 				return
 			}
 			docSem <- struct{}{}
-			n, k, errs, err := e.extractDocument(ctx, d.ID, model, fallback, calls)
+			n, k, errs, err := e.extractDocument(ctx, d.ID, model, fallback, calls, nil)
 			<-docSem
 			mu.Lock()
 			defer mu.Unlock()
@@ -678,6 +737,9 @@ func (e *Env) extractSightings(ctx context.Context, c *collection, model string,
 }
 
 func runSightings(ctx context.Context, env *Env, a Args) (any, error) {
+	if res, ok, err := sightingsOtherModes(ctx, env, a); ok {
+		return res, err
+	}
 	if !a.Has("collection") {
 		return nil, valueError("--collection is required to extract (bare `sightings` in chat shows a summary)")
 	}

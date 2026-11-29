@@ -1,7 +1,7 @@
 package web
 
 // The dossier page's writes (dixie/web_dossier.py): POST /dossier/resolve, ported here (dossier.resolve is SQL
-// and word matching), POST /dossier/build, which queues job dossier.build for the Python runner (the summary is
+// and word matching), POST /dossier/build, which queues job dossier.build for the job executor (internal/clijobs/dossier.go; the summary is
 // written by a model and checked against the reports there), and GET /dossier/status, which reports those jobs
 // from the jobs table in web_dossier's shape {jobs: [{id, query, status, message, at, slug?, label?, check?,
 // dropped?}]}, statuses queued, building, done, failed. One build at a time, as in Python: a second is refused

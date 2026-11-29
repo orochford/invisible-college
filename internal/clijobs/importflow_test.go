@@ -20,7 +20,7 @@ func TestQueuedImportsRunInGo(t *testing.T) {
 	q := jobs.Queue{Pool: d.Pool}
 	for argv, goes := range map[string]bool{
 		"import /x/up.pdf --collection C --tag uap --no-folder-tags --created-by upload": true,
-		"process --collection C": true, "books http://x": false, "sightings --export f.csv": false} {
+		"process --collection C": true, "books http://x": true, "sightings --export f.csv": true, "research x": false} {
 		id, err := q.EnqueueOpts(t.Context(), "cli", map[string]any{"argv": strings.Fields(argv), "upload": map[string]any{"name": "x"}},
 			"web upload", jobs.Opts{MaxAttempts: 1})
 		if err != nil {

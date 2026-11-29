@@ -138,32 +138,48 @@ func (ErrEmptyVocabulary) Error() string {
 	return "empty vocabulary; perhaps the documents only contain stop words"
 }
 
-// FitTransform learns the vocabulary (and idf) from docs and returns their matrix.
+// FitTransform learns the vocabulary (and idf) from docs and returns their matrix. Terms are interned while
+// counting, so a large corpus (the report families fit ~100k documents) doesn't hold a map per document.
 func (v *Vectorizer) FitTransform(docs []string) (*CSR, error) {
-	counts := make([]map[string]int, len(docs))
-	df := map[string]int{}
-	tf := map[string]int{}
-	for i, d := range docs {
-		c := map[string]int{}
-		for _, t := range v.terms(d) {
-			c[t]++
-		}
-		counts[i] = c
-		for t, n := range c {
-			df[t]++
-			tf[t] += n
-		}
+	ids := map[string]int32{}
+	var names []string
+	var df, tf []int
+	type cnt struct {
+		id int32
+		n  int32
 	}
-	if len(df) == 0 {
+	counts := make([][]cnt, len(docs))
+	for i, d := range docs {
+		c := map[int32]int32{}
+		for _, t := range v.terms(d) {
+			id, ok := ids[t]
+			if !ok {
+				id = int32(len(names))
+				ids[t] = id
+				names = append(names, t)
+				df = append(df, 0)
+				tf = append(tf, 0)
+			}
+			c[id]++
+		}
+		row := make([]cnt, 0, len(c))
+		for id, n := range c {
+			row = append(row, cnt{id, n})
+			df[id]++
+			tf[id] += int(n)
+		}
+		counts[i] = row
+	}
+	if len(names) == 0 {
 		return nil, ErrEmptyVocabulary{}
 	}
-	all := make([]string, 0, len(df))
-	for t := range df {
-		all = append(all, t)
+	all := make([]int32, len(names))
+	for i := range all {
+		all[i] = int32(i)
 	}
-	sort.Strings(all)
+	sort.Slice(all, func(a, b int) bool { return names[all[a]] < names[all[b]] })
 	high := v.MaxDF * float64(len(docs))
-	var kept []string
+	var kept []int32
 	for _, t := range all {
 		if float64(df[t]) <= high && df[t] >= v.MinDF {
 			kept = append(kept, t)
@@ -172,9 +188,9 @@ func (v *Vectorizer) FitTransform(docs []string) (*CSR, error) {
 	if v.MaxFeatures > 0 && len(kept) > v.MaxFeatures {
 		// the most frequent by total count; numpy's unstable argsort breaks ties in an unspecified order, here
 		// they go alphabetically
-		byCount := append([]string(nil), kept...)
+		byCount := append([]int32(nil), kept...)
 		sort.SliceStable(byCount, func(i, j int) bool { return tf[byCount[i]] > tf[byCount[j]] })
-		keep := map[string]bool{}
+		keep := map[int32]bool{}
 		for _, t := range byCount[:v.MaxFeatures] {
 			keep[t] = true
 		}
@@ -188,10 +204,16 @@ func (v *Vectorizer) FitTransform(docs []string) (*CSR, error) {
 	if len(kept) == 0 {
 		return nil, ErrEmptyVocabulary{}
 	}
-	v.Vocab = kept
+	col := make([]int32, len(names))
+	for i := range col {
+		col[i] = -1
+	}
+	v.Vocab = make([]string, len(kept))
 	v.index = make(map[string]int, len(kept))
 	for i, t := range kept {
-		v.index[t] = i
+		v.Vocab[i] = names[t]
+		v.index[names[t]] = i
+		col[t] = int32(i)
 	}
 	if v.TFIDF {
 		v.IDF = make([]float64, len(kept))
@@ -200,48 +222,54 @@ func (v *Vectorizer) FitTransform(docs []string) (*CSR, error) {
 			v.IDF[i] = math.Log((1+n)/(1+float64(df[t]))) + 1
 		}
 	}
-	return v.build(counts), nil
+	rows := make([][][2]int, len(docs))
+	for i, c := range counts {
+		r := make([][2]int, 0, len(c))
+		for _, e := range c {
+			if j := col[e.id]; j >= 0 {
+				r = append(r, [2]int{int(j), int(e.n)})
+			}
+		}
+		rows[i] = r
+		counts[i] = nil
+	}
+	return v.build(rows), nil
 }
 
 // Transform maps docs onto the fitted vocabulary (unknown terms are dropped).
 func (v *Vectorizer) Transform(docs []string) *CSR {
-	counts := make([]map[string]int, len(docs))
+	rows := make([][][2]int, len(docs))
 	for i, d := range docs {
-		c := map[string]int{}
+		c := map[int]int{}
 		for _, t := range v.terms(d) {
-			if _, ok := v.index[t]; ok {
-				c[t]++
+			if j, ok := v.index[t]; ok {
+				c[j]++
 			}
 		}
-		counts[i] = c
+		r := make([][2]int, 0, len(c))
+		for j, n := range c {
+			r = append(r, [2]int{j, n})
+		}
+		rows[i] = r
 	}
-	return v.build(counts)
+	return v.build(rows)
 }
 
-func (v *Vectorizer) build(counts []map[string]int) *CSR {
-	m := &CSR{Rows: len(counts), Cols: len(v.Vocab), Ptr: make([]int, 1, len(counts)+1)}
-	type kv struct {
-		j int
-		n int
-	}
-	for _, c := range counts {
-		row := make([]kv, 0, len(c))
-		for t, n := range c {
-			if j, ok := v.index[t]; ok {
-				row = append(row, kv{j, n})
-			}
-		}
-		sort.Slice(row, func(a, b int) bool { return row[a].j < row[b].j })
+// build makes the matrix from each document's (column, count) pairs, in any order.
+func (v *Vectorizer) build(rows [][][2]int) *CSR {
+	m := &CSR{Rows: len(rows), Cols: len(v.Vocab), Ptr: make([]int, 1, len(rows)+1)}
+	for _, row := range rows {
+		sort.Slice(row, func(a, b int) bool { return row[a][0] < row[b][0] })
 		start := len(m.Val)
 		for _, e := range row {
-			x := float64(e.n)
+			x := float64(e[1])
 			switch {
 			case v.Binary:
 				x = 1
 			case v.TFIDF:
-				x = (math.Log(x) + 1) * v.IDF[e.j]
+				x = (math.Log(x) + 1) * v.IDF[e[0]]
 			}
-			m.Ind = append(m.Ind, e.j)
+			m.Ind = append(m.Ind, e[0])
 			m.Val = append(m.Val, x)
 		}
 		if v.TFIDF {

@@ -7,29 +7,30 @@ import (
 )
 
 // dixie claims (listing) and dixie disputes (listing and --show): reading what claims --threads and
-// disputes --rebuild stored; claims --threads builds the threads (claimsthreads.go). --claim's lineage uses
-// networkx (cycles, descendants) and disputes --rebuild needs it too, so those modes stay in Python.
+// disputes --rebuild stored; claims --threads builds the threads (claimsthreads.go), --claim shows a lineage
+// (claimlineage.go) and disputes --rebuild finds and summarises the disputes (disputesbuild.go).
 
 func init() {
 	register(&Command{
 		Name: "claims",
 		Opts: []Opt{Bool("--threads"), Str("--claim", nil), Str("--list", nil).OneOf("sources", "disputed", "asserted", "oldest"),
 			Str("--model", "small")},
-		Python: func(a Args) bool { return !a.Bool("threads") && a.Str("claim") != "" },
-		Run:    runClaimsList,
+		Run: runClaimsList,
 	})
 	register(&Command{
 		Name: "disputes",
 		Opts: []Opt{Bool("--rebuild"), Int("--show", nil), Str("--q", nil), Bool("--no-summaries"), Int("--min-sources", 2),
 			Str("--model", "small")},
-		Python: func(a Args) bool { return a.Bool("rebuild") },
-		Run:    runDisputes,
+		Run: runDisputes,
 	})
 }
 
 func runClaimsList(ctx context.Context, env *Env, a Args) (any, error) {
 	if a.Bool("threads") {
 		return buildClaimThreads(ctx, env, a.Str("model"))
+	}
+	if c := a.Str("claim"); c != "" {
+		return runClaimLineage(ctx, env, c)
 	}
 	order := a.Str("list")
 	if order == "" {
@@ -55,6 +56,9 @@ func runClaimsList(ctx context.Context, env *Env, a Args) (any, error) {
 }
 
 func runDisputes(ctx context.Context, env *Env, a Args) (any, error) {
+	if a.Bool("rebuild") {
+		return runDisputesRebuild(ctx, env, a)
+	}
 	if id := a.Int("show"); id != 0 {
 		d, err := getDispute(ctx, env, id)
 		if err != nil {

@@ -166,13 +166,17 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 			NoSky: !f.Has(profile.Sky), Worker: a.srv.Worker}
 		// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
 		execute(map[string]jobs.Handler{"news.fetch": newsFetch(q, a.pool), "agent.run": a.srv.AgentRunJob})
-		// news.process: scoring, entity links, watchlist and sighting classification of new items (the saves and
-		// sighting extraction, which need embeddings, go on to a news.sightings job for the Python runner); model
-		// calls take minutes, so in a lane of its own, apart from news fetches and trigger turns
-		execute(map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs)})
+		// news.process: scoring, entity links, watchlist and sighting classification of new items, then
+		// news.sightings (queued by it): the auto-collection saves and the sighting items turned into documents
+		// with their sightings; model calls take minutes, so in a lane of their own, apart from news fetches and
+		// trigger turns
+		execute(map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs), "news.sightings": clijobs.NewsSightingsJob(cs)})
+		// news.save: the news page's "Save to library" (one article fetched and embedded), never behind the above
+		execute(map[string]jobs.Handler{"news.save": clijobs.NewsSaveJob(cs)})
 		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
 		// they never hold up news fetches or trigger turns
-		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs)})
+		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs),
+			"dossier.build": clijobs.DossierBuildJob(cs)})
 	}
 	if schedule {
 		q.Run(ctx, areaSchedules(f, jobs.Default))

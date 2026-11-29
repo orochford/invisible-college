@@ -49,6 +49,7 @@ usage:
 
 func main() {
 	log.SetFlags(log.LstdFlags)
+	web.FamilyNeighbours = clijobs.FamNeighbours // used only with DIXIE_FAMILIES_GO=1 (internal/web/families_go.go)
 	global := flag.NewFlagSet("dixie", flag.ExitOnError)
 	prof := global.String("profile", os.Getenv("DIXIE_PROFILE"), "profile name (profiles/NAME/profile.toml)")
 	global.StringVar(prof, "p", *prof, "short for --profile")
@@ -350,7 +351,7 @@ func clip(s string, n int) string {
 }
 
 // newsFetch is job news.fetch: fetch due feeds in Go, then queue news.process (clijobs.NewsProcessJob) to score
-// the new items and classify sighting reports; it queues news.sightings for the Python runner, which saves
+// the new items and classify sighting reports; it queues news.sightings (clijobs.NewsSightingsJob), which saves
 // auto-collection items and extracts sightings (as rss.refresh did after fetching).
 func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {

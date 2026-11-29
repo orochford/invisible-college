@@ -1108,7 +1108,17 @@ func (s *Server) rdFamilies(ctx context.Context, id, idx int64) ([]any, bool, er
 	var res struct {
 		Similar map[string][]int64 `json:"similar"`
 	}
-	if err := s.workerPost(ctx, "/family-neighbours", rdObjJSON{grObj{{"db", dbname}, {"run", *run}, {"rows", reports},
+	if familiesGo() { // the Go model file (families_go.go; off by default)
+		sim, err := s.goFamilyNeighbours(ctx, dbname, *run, reports, famIdx, 3)
+		if errors.Is(err, os.ErrNotExist) {
+			return out, true, nil
+		}
+		if err != nil {
+			log.Printf("reader: family neighbours (Go): %v", err)
+			return out, false, nil
+		}
+		res.Similar = sim
+	} else if err := s.workerPost(ctx, "/family-neighbours", rdObjJSON{grObj{{"db", dbname}, {"run", *run}, {"rows", reports},
 		{"families", famIdx}, {"n", int64(3)}}}, &res, time.Minute); err != nil {
 		var we *workerError
 		if errors.As(err, &we) && we.Status == http.StatusNotFound { // no saved model for this run

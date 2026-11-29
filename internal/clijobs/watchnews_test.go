@@ -78,7 +78,9 @@ func TestWatchNewsParity(t *testing.T) {
 		t.Errorf("opml:\n py %s\n go %s", p, g)
 	}
 	// stored results
-	for _, c := range []string{"news items --limit 5", "watch list", "news export-opml /tmp/claude-1000/aijobs/x.opml", "news sightings on"} {
+	// both sides write the same path, so the stored results (which name it) compare equal
+	opmlOut := filepath.Join(t.TempDir(), "x.opml")
+	for _, c := range []string{"news items --limit 5", "watch list", "news export-opml " + opmlOut, "news sightings on"} {
 		argv := strings.Fields(c)
 		pr := pyJobResult(t, py, argv...)
 		_, g := runGo(t, gd, argv...)

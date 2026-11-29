@@ -60,8 +60,9 @@ async def test_news_process_scores_saves_and_reports(dsn, monkeypatch, tmp_path)
 
 
 async def test_news_sightings_saves_then_extracts_without_classifying(dsn, monkeypatch, tmp_path):
-    """news.sightings is the Python half of news.process (which runs in Go now): the auto-collection saves and the
-    sighting extraction, skipping the classification Go has done. news.process and news.refresh are not claimed."""
+    """run_news_sightings (kept for a rollback; news.sightings runs in Go now, internal/clijobs/newsjobs.go): the
+    auto-collection saves and the sighting extraction, skipping the classification news.process has done. None of
+    the news kinds are claimed by the Python runner."""
     from dixie import news_sightings, rss
     db, repo, rag, ctx = await _setup(dsn, monkeypatch, tmp_path)
     try:
@@ -83,8 +84,8 @@ async def test_news_sightings_saves_then_extracts_without_classifying(dsn, monke
         assert seen == {"saved": [(6, "News reports")], "run": (5, False)}
         assert res["summary"] == ("news sightings: news: 1 saved to the library; 3 new sighting(s) from 2 item(s) "
                                   "(4 item(s) queued); 1 failed: F: could not save item 7: ValueError: paywalled")
-        assert "news.sightings" in jobs_runner.KINDS
-        assert "news.process" not in jobs_runner.KINDS and "news.refresh" not in jobs_runner.KINDS
+        assert not {"news.sightings", "news.save", "news.process", "news.refresh"} & set(jobs_runner.KINDS)
+        assert {"news.sightings", "news.save"} <= set(jobs_runner.ROLLBACK_KINDS)
     finally:
         await db.close()
 
@@ -195,11 +196,12 @@ async def test_news_save_and_dossier_build_kinds(dsn, monkeypatch, tmp_path):
             return {"slug": "socorro", "label": "Socorro", "path": "/x/socorro.md", "doc_id": 9, "reports": 2,
                     "check": {"verified": 1}, "dropped": ["a sentence"], "markdown": "#"}
         monkeypatch.setattr(dossier, "build", build)
-        assert await jobs_runner.run_one(repo, rag, tmp_path, "me", ["dossier.build"])
+        # dossier.build runs in the Go executor (internal/clijobs/dossier.go); the Python handler is kept for a rollback
+        assert "dossier.build" not in jobs_runner.KINDS and "dossier.build" in jobs_runner.ROLLBACK_KINDS
+        res = await jobs_runner.run_dossier_build(repo, rag, tmp_path, {"query": "Socorro 1964", "_job_id": jid})
         async with db.acquire() as c:
-            r = await c.fetchrow("SELECT status, result, progress FROM jobs WHERE id=$1", jid)
-        res = json.loads(r["result"])
-        assert r["status"] == "done" and res["slug"] == "socorro" and res["dropped"] == 1 and res["reports"] == 2
+            r = await c.fetchrow("SELECT status, progress FROM jobs WHERE id=$1", jid)
+        assert res["slug"] == "socorro" and res["dropped"] == 1 and res["reports"] == 2
         assert json.loads(r["progress"])["lines"] == ["gathering the reports for Socorro 1964…"]
         with __import__("pytest").raises(ValueError, match="nothing in the library matches"):
             await jobs_runner.run_dossier_build(repo, rag, tmp_path, {"query": "nowhere"})

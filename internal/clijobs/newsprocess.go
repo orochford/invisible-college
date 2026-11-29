@@ -6,10 +6,10 @@ package clijobs
 // graph entities named in them, watchlist hits. Then the relevant items not asked yet are classified (new
 // sighting, retelling, none; news_sightings).
 //
-// What needs embeddings stays in Python: saving the items of feeds with an auto-collection (rss.save_item) and
-// turning sighting items into library documents with their sightings extracted (news_sightings.process_item,
-// then geocoding and the sky checks). This job queues one job news.sightings for the Python runner when there is
-// such work (unique: never two waiting), and says so in its summary.
+// Saving the items of feeds with an auto-collection (rss.save_item) and turning sighting items into library
+// documents with their sightings extracted (news_sightings.process_item, then geocoding and the sky checks) go
+// on to a job news.sightings (newsjobs.go), queued when there is such work (unique: never two waiting), as the
+// summary says.
 
 import (
 	"context"
