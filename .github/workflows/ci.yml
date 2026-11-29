@@ -41,7 +41,7 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       # the backup tests need client tools of the server's major version (the runner's pg_dump may be newer)
-      - run: sudo apt-get install -y --no-install-recommends postgresql-client-16
+      - run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends postgresql-client-16
       - run: go test ./...
 
   python:
