@@ -169,15 +169,8 @@ func Create(ctx context.Context, o Options) (Manifest, error) {
 	if len(areas) == 0 {
 		return m, errors.New("nothing to back up: no research area has a database")
 	}
-	if major, err := t.ToolMajor(ctx); err == nil {
-		if c, cerr := pgx.Connect(ctx, areas[0].DSN); cerr == nil {
-			var num int
-			c.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&num)
-			c.Close(ctx)
-			if num/10000 > major {
-				return m, fmt.Errorf("pg_dump %d is older than the server (%d): use the server's own tools (DIXIE_PG_DUMP, or DIXIE_PG_DOCKER)", major, num/10000)
-			}
-		}
+	if err := t.MatchServer(ctx, areas[0].DSN); err != nil {
+		return m, err
 	}
 
 	for _, a := range areas {

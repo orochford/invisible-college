@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -204,4 +205,60 @@ func tail(s string) string {
 		s = "…" + s[len(s)-600:]
 	}
 	return s
+}
+
+// MatchServer makes the tools match the server's major version. A newer pg_dump writes settings an older server
+// rejects on restore (PostgreSQL 17's dumps set transaction_timeout, which 16 doesn't know), and an older one
+// can't dump a newer server. When the tools on PATH differ, the server version's own client tools are looked
+// for where packages put them; failing that, it refuses with what to install. Docker tools are the server's own.
+func (t *Tools) MatchServer(ctx context.Context, dsn string) error {
+	if t.Docker != "" {
+		return nil
+	}
+	major, err := t.ToolMajor(ctx)
+	if err != nil {
+		return err
+	}
+	c, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	var num int
+	err = c.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&num)
+	c.Close(ctx)
+	if err != nil {
+		return err
+	}
+	server := num / 10000
+	if server == major {
+		return nil
+	}
+	for _, dir := range serverToolDirs(server) {
+		d, r := filepath.Join(dir, paths.Exe("pg_dump")), filepath.Join(dir, paths.Exe("pg_restore"))
+		if _, err := os.Stat(d); err != nil {
+			continue
+		}
+		if _, err := os.Stat(r); err != nil {
+			continue
+		}
+		t.Dump, t.Restore = d, r
+		return nil
+	}
+	if major > server {
+		return fmt.Errorf("pg_dump %d is newer than the server (%d): a dump it makes can't be restored into this server; "+
+			"install the PostgreSQL %d client tools, or set DIXIE_PG_DUMP and DIXIE_PG_RESTORE (or DIXIE_PG_DOCKER)", major, server, server)
+	}
+	return fmt.Errorf("pg_dump %d is older than the server (%d): use the server's own tools (DIXIE_PG_DUMP, or DIXIE_PG_DOCKER)", major, server)
+}
+
+// serverToolDirs are where packages install a given major version's client tools.
+var serverToolDirs = func(major int) []string {
+	v := strconv.Itoa(major)
+	return []string{
+		"/usr/lib/postgresql/" + v + "/bin",          // Debian, Ubuntu
+		"/usr/pgsql-" + v + "/bin",                   // RHEL, Fedora (PGDG)
+		"/opt/homebrew/opt/postgresql@" + v + "/bin", // Homebrew, Apple Silicon
+		"/usr/local/opt/postgresql@" + v + "/bin",    // Homebrew, Intel
+		`C:\Program Files\PostgreSQL\` + v + `\bin`,  // EDB installer
+	}
 }

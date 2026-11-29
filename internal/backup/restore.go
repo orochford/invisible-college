@@ -88,6 +88,11 @@ func Restore(ctx context.Context, m Manifest, o RestoreOptions) (RestoreResult, 
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", d.Name, err)
 		}
+		if len(targets) == 0 {
+			if err := t.MatchServer(ctx, a.DSN); err != nil {
+				return res, err
+			}
+		}
 		if a.Database == "" {
 			return res, fmt.Errorf("%s: no database", d.Name)
 		}
