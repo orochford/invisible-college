@@ -393,3 +393,36 @@ func NativeRegistry(ctx context.Context, env *NativeEnv) *Registry {
 	}
 	return r
 }
+
+// ApplyOverrides records the operator's switches (tool_settings) on the catalog entries, as the Python catalog
+// reported them: enabled unless switched off, the approval mode or none.
+func (r *Registry) ApplyOverrides(ov Overrides) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n, t := range r.tools {
+		o, ok := ov[n]
+		spec := t.Spec
+		spec.Enabled, spec.Approval = true, nil
+		if ok {
+			spec.Enabled = o.Enabled
+			if o.Approval != "" {
+				a := o.Approval
+				spec.Approval = &a
+			}
+		}
+		r.tools[n] = &Tool{Spec: spec, Exec: t.Exec, Bridged: t.Bridged}
+	}
+}
+
+// GoCatalog is the tool catalog of one research area, built in Go (tool_bridge.tool_catalog): every Go tool
+// (natives, MCP servers' tools, the area's plugin tools), the presets, the operator's overrides from
+// tool_settings, and only the tools and presets of the area's feature modules (tool, preset report whether a
+// tool or preset's module is on; nil keeps all). The names come in the Python catalog's order (sorted).
+func GoCatalog(ctx context.Context, env *NativeEnv, ov Overrides, tool, preset func(name string) bool) *Registry {
+	r := NativeRegistry(ctx, env)
+	r.ApplyOverrides(ov)
+	if tool != nil && preset != nil {
+		r.Keep(tool, preset)
+	}
+	return r
+}

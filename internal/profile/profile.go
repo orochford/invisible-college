@@ -27,6 +27,10 @@ type Profile struct {
 	Subtitle     string
 	Accent       string   // CSS colour for the profile switcher: [app] accent, else the theme's accent
 	Features     Features // the feature modules this research area has (modules.go)
+	// Agents and Aliases are the profile's [[agents]] and [[aliases]] tables, as TOML decodes them (seeded into
+	// the area's database, agent.SeedDefaults); no agents = the stock set.
+	Agents  []map[string]any
+	Aliases []map[string]any
 }
 
 type file struct {
@@ -46,6 +50,8 @@ type file struct {
 	Models struct {
 		Default string `toml:"default"`
 	} `toml:"models"`
+	Agents  []map[string]any `toml:"agents"`
+	Aliases []map[string]any `toml:"aliases"`
 }
 
 func FindDir(repo, name string) string {
@@ -86,7 +92,7 @@ func Load(cfg config.Config, name string) (Profile, error) {
 	}
 	p := Profile{Name: name, Dir: d, Title: f.App.Title, Conversation: f.App.Conversation,
 		DefaultModel: f.Models.Default, DefaultAgent: f.DefaultAgent, Subtitle: f.App.Subtitle,
-		Accent: f.App.Accent}
+		Accent: f.App.Accent, Agents: f.Agents, Aliases: f.Aliases}
 	var names []string
 	if f.Features != nil {
 		names = *f.Features

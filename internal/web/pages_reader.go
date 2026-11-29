@@ -1108,7 +1108,7 @@ func (s *Server) rdFamilies(ctx context.Context, id, idx int64) ([]any, bool, er
 	var res struct {
 		Similar map[string][]int64 `json:"similar"`
 	}
-	if familiesGo() { // the Go model file (families_go.go; off by default)
+	if s.familiesGo(dbname, *run) { // the Go model file (families_go.go)
 		sim, err := s.goFamilyNeighbours(ctx, dbname, *run, reports, famIdx, 3)
 		if errors.Is(err, os.ErrNotExist) {
 			return out, true, nil

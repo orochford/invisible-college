@@ -24,7 +24,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -123,7 +122,8 @@ func (st *chatState) models(s *Server) rag.Models {
 	return st.opts.Models
 }
 
-// registry is the tool catalog, from the worker's tool bridge, reloaded at most once a minute.
+// registry is the tool catalog, built in Go (agent.GoCatalog: the Go tools, the presets, this area's overrides
+// and feature modules), rebuilt at most once a minute. The worker's tool bridge is no longer used.
 func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, error) {
 	st.mu.Lock()
 	if st.opts.Registry != nil {
@@ -135,32 +135,27 @@ func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, 
 	if reg != nil && time.Since(at) < time.Minute {
 		return reg, nil
 	}
-	if s.Worker == "" {
-		if reg != nil {
-			return reg, nil
-		}
-		return nil, errors.New("no tool bridge: the Go server has no worker (--worker)")
-	}
-	b := &agent.Bridge{Base: s.Worker, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN"), Token: s.Token(ctx), Profile: s.Profile.Name}
-	fresh, err := agent.LoadRegistry(ctx, b)
-	if err != nil && reg == nil { // no worker: the Go tools alone
-		fresh, err = agent.NativeRegistry(ctx, s.nativeEnv(st)), nil
-	}
-	if err == nil {
-		fresh.UseNatives(ctx, s.nativeEnv(st))
-		fresh.Keep(func(name string) bool { return s.Profile.Features.Has(profile.ToolModule(name)) },
-			func(preset string) bool { return s.Profile.Features.Has(profile.PresetModule(preset)) })
-	}
+	ov, err := agent.LoadOverrides(ctx, s.Pool)
 	if err != nil {
-		if reg != nil { // keep the last catalog while the worker restarts
+		if reg != nil { // keep the last catalog while the database is unreachable
 			return reg, nil
 		}
 		return nil, err
 	}
+	fresh := agent.GoCatalog(ctx, s.nativeEnv(st), ov,
+		func(name string) bool { return s.Profile.Features.Has(profile.ToolModule(name)) },
+		func(preset string) bool { return s.Profile.Features.Has(profile.PresetModule(preset)) })
 	st.mu.Lock()
 	st.reg, st.regAt = fresh, time.Now()
 	st.mu.Unlock()
 	return fresh, nil
+}
+
+// forgetRegistry makes the next turn rebuild the catalog (after the operator changed a tool's switches).
+func (st *chatState) forgetRegistry() {
+	st.mu.Lock()
+	st.reg = nil
+	st.mu.Unlock()
 }
 
 func (st *chatState) running(cid int64) bool {

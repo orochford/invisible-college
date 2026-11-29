@@ -93,3 +93,10 @@ func IngestTarget(ctx context.Context, env *Env, target string, tags []string, c
 func SaveNewsItem(ctx context.Context, env *Env, itemID int64, collection, createdBy string) (int64, error) {
 	return env.saveItem(ctx, itemID, collection, createdBy)
 }
+
+// SetOpenLibraryBase points the Open Library lookups elsewhere (tests); it returns the restore function.
+func SetOpenLibraryBase(u string) func() {
+	old := openLibraryBase
+	openLibraryBase = u
+	return func() { openLibraryBase = old }
+}

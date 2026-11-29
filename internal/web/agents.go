@@ -1,12 +1,13 @@
 package web
 
 // System › Agents: a card grid of the agents and a tabbed editor (prompt, model & behaviour, tools, MCP servers,
-// version history). Built-in agents are the ones the Python side seeds itself (the profile's [[agents]] and the
-// stock set); their defaults come from the worker's /agent-defaults so the prompt can be compared with and restored to them.
+// version history). Built-in agents are the ones seeded into the database (the profile's [[agents]] and the
+// stock set, agent.SeedDefaults); their defaults (agent.AgentDefaults) let the prompt be compared with and restored.
 // Every save keeps the agent as it was before in agent_versions.
 
 import (
 	"context"
+	"dixie/internal/agent"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,7 +102,7 @@ func (a agentRow) model() string {
 	return *a.Model
 }
 
-// agentDefault is one built-in agent as the Python side seeds it.
+// agentDefault is one built-in agent as it is seeded.
 type agentDefault struct {
 	Name        string   `json:"name"`
 	Prompt      string   `json:"prompt"`
@@ -130,8 +131,10 @@ func (s *Server) agentDefaults(ctx context.Context, token string) (map[string]ag
 	var resp struct {
 		Agents []agentDefault `json:"agents"`
 	}
-	if err := s.workerGet(ctx, "/agent-defaults", &resp); err != nil {
-		return nil, nil, err
+	// tool_bridge.agent_defaults in Go (agent.AgentDefaults): the profile's own agents, then the stock ones
+	for _, d := range agent.AgentDefaults(s.Profile.Agents) {
+		resp.Agents = append(resp.Agents, agentDefault{Name: d.Name, Prompt: d.Prompt, Tools: d.Tools, Model: d.Model,
+			Temperature: d.Temperature, UseRAG: d.UseRAG, Source: d.Source})
 	}
 	m, order := map[string]agentDefault{}, []string{}
 	for _, d := range resp.Agents {
@@ -286,7 +289,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&b, `<section class="card"><div class="lhead"><h2>Agent list</h2><span class="note">%d total · %d built-in · %d custom</span></div>`,
 		len(agents), builtin, len(agents)-builtin)
 	if defErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't read the built-in defaults from the worker (` + H(defErr.Error()) + `), so every agent shows as custom.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't read the built-in defaults (` + H(defErr.Error()) + `), so every agent shows as custom.</p>`)
 	}
 	b.WriteString(`<div class="agrid">`)
 	for _, a := range agents {
@@ -525,7 +528,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(`<div class="defbar"><button type="button" class="btn ghost" data-restore="prompt">Restore default</button><span class="note" data-restored hidden>Default copied into the editor. Save to keep it.</span></div>`)
 		b.WriteString(`<p class="note">From ` + H(src) + `. Restoring fills the editor only; nothing changes until you save.</p></div>`)
 	case defErr != nil:
-		b.WriteString(`<div class="defbox"><p class="note">Couldn't read the built-in defaults from the worker: ` + H(defErr.Error()) + `.</p></div>`)
+		b.WriteString(`<div class="defbox"><p class="note">Couldn't read the built-in defaults: ` + H(defErr.Error()) + `.</p></div>`)
 	default:
 		b.WriteString(`<div class="defbox"><b>Custom agent</b><p class="note">No built-in default: this agent was created here. Its earlier prompts are under Versions.</p></div>`)
 	}
@@ -571,7 +574,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	cat, catErr := s.toolCatalog(ctx, t)
 	if catErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't load the tool list from the worker: ` + H(catErr.Error()) + `. The current grants are kept.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't load the tool list: ` + H(catErr.Error()) + `. The current grants are kept.</p>`)
 		for _, x := range plain {
 			b.WriteString(`<input type="hidden" name="tool" value="` + H(x) + `">`)
 		}
@@ -638,7 +641,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(`<p class="note">Grant a whole MCP server: the agent may call every tool it offers (<span class="mono">mcp:&lt;server&gt;</span>). Servers are configured in <span class="mono">~/.config/dixie/mcp.json</span>; their status and OAuth log in: <a href="` + H(Q(t, "/system/mcp")) + `">System › MCP</a>.</p>`)
 	if mcpErr != nil {
-		b.WriteString(`<p class="flash err">Couldn't read the MCP servers from the worker: ` + H(mcpErr.Error()) + `. The current grants are kept.</p>`)
+		b.WriteString(`<p class="flash err">Couldn't read the MCP servers: ` + H(mcpErr.Error()) + `. The current grants are kept.</p>`)
 		for _, m := range mcpGrants {
 			b.WriteString(`<input type="hidden" name="tool" value="mcp:` + H(m) + `">`)
 		}

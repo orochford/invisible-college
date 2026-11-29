@@ -16,7 +16,7 @@ import (
 )
 
 // bridged are the tools of this package's presets that stay in Python for now.
-var bridged = map[string]string{"deep_research": "the research command is still Python"}
+var bridged = map[string]string{}
 
 // TestCatalogMatchesPython regenerates the catalog entries from the Python tools and compares them with the
 // embedded ones: name, group, description, approval, source, parameters, summary keys, self-approval.

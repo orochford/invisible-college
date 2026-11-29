@@ -77,6 +77,11 @@ func firstOrNil(v any) any {
 
 // openLibraryLookup is books.openlibrary_lookup (limit 3): candidate records.
 func (e *Env) openLibraryLookup(ctx context.Context, isbn, title, author string) ([]jdict, error) {
+	return e.openLibraryLookupN(ctx, isbn, title, author, 3)
+}
+
+// openLibraryLookupN is books.openlibrary_lookup with a limit.
+func (e *Env) openLibraryLookupN(ctx context.Context, isbn, title, author string, limit int) ([]jdict, error) {
 	var out []jdict
 	if isbn != "" {
 		v, ok, err := e.olGet(ctx, openLibraryBase+"/isbn/"+isbn+".json")
@@ -129,7 +134,7 @@ func (e *Env) openLibraryLookup(ctx context.Context, isbn, title, author string)
 		}
 	}
 	if len(out) == 0 && (title != "" || author != "") {
-		q := "limit=3&fields=" + url.QueryEscape("key,title,author_name,first_publish_year,publisher,isbn,subject,"+
+		q := fmt.Sprintf("limit=%d&fields=", limit) + "" + url.QueryEscape("key,title,author_name,first_publish_year,publisher,isbn,subject,"+
 			"language,number_of_pages_median")
 		if title != "" {
 			q += "&title=" + url.QueryEscape(title)
@@ -143,7 +148,7 @@ func (e *Env) openLibraryLookup(ctx context.Context, isbn, title, author string)
 		}
 		if ok {
 			docs := jl(jd(v).g("docs"))
-			for _, dv := range docs[:min(3, len(docs))] {
+			for _, dv := range docs[:max(0, min(limit, len(docs)))] {
 				d := jd(dv)
 				var isbns []any
 				for _, i := range jl(d.g("isbn")) {
@@ -190,6 +195,11 @@ func olCleanTitle(t string) string {
 
 // enrichDocument is books.enrich_document(repo, doc): what changed and what differs, as one line.
 func (e *Env) enrichDocument(ctx context.Context, docID int64) (string, error) {
+	return e.enrichDocumentWith(ctx, docID, false, nil)
+}
+
+// enrichDocumentWith is books.enrich_document(repo, doc, overwrite, candidate): with a candidate, no lookup.
+func (e *Env) enrichDocumentWith(ctx context.Context, docID int64, overwrite bool, candidate jdict) (string, error) {
 	var title string
 	var author, published *string
 	var metaText string
@@ -199,15 +209,18 @@ func (e *Env) enrichDocument(ctx context.Context, docID int64) (string, error) {
 	}
 	meta, _ := pyLoads(metaText)
 	book := append(jdict{}, jd(jd(meta).g("book"))...)
-	firstAuthor, _, _ := strings.Cut(strp(author), ",")
-	cands, err := e.openLibraryLookup(ctx, jOrStr(book.g("isbn")), olCleanTitle(title), firstAuthor)
-	if err != nil {
-		return "", err
+	cand := candidate
+	if cand == nil {
+		firstAuthor, _, _ := strings.Cut(strp(author), ",")
+		cands, err := e.openLibraryLookup(ctx, jOrStr(book.g("isbn")), olCleanTitle(title), firstAuthor)
+		if err != nil {
+			return "", err
+		}
+		if len(cands) == 0 {
+			return fmt.Sprintf("doc %d: no Open Library match", docID), nil
+		}
+		cand = cands[0]
 	}
-	if len(cands) == 0 {
-		return fmt.Sprintf("doc %d: no Open Library match", docID), nil
-	}
-	cand := cands[0]
 	var year any
 	if m := olYearRe.FindStringSubmatch(strp(published)); m != nil {
 		year = m[1]
@@ -234,7 +247,7 @@ func (e *Env) enrichDocument(ctx context.Context, docID int64) (string, error) {
 			}
 			continue
 		}
-		if !jTruthy(ov) {
+		if !jTruthy(ov) || overwrite {
 			if jRepr(ov) != jRepr(nv) {
 				changes = append(changes, jkv{f, nv})
 			}
@@ -252,7 +265,7 @@ func (e *Env) enrichDocument(ctx context.Context, docID int64) (string, error) {
 		return append(d, jkv{k, v})
 	}
 	if jTruthy(cand.g("key")) {
-		book = setKey(book, "openlibrary", openLibraryBase+jStr(cand.g("key")))
+		book = setKey(book, "openlibrary", "https://openlibrary.org"+jStr(cand.g("key"))) // as Python writes it, whatever the base
 	}
 	for _, k := range []string{"publisher", "isbn", "subjects", "language"} {
 		if v, ok := changes.get(k); ok {
@@ -295,4 +308,52 @@ func (e *Env) enrichDocument(ctx context.Context, docID int64) (string, error) {
 		msg += " · differs (kept): " + strings.Join(conflicts, "; ")
 	}
 	return msg, nil
+}
+
+// BookLookup is collection_tools.book_lookup: with a document, its missing catalogue fields filled from Open
+// Library (by the given ISBN or title, else its own); without one, the candidates listed.
+func BookLookup(ctx context.Context, env *Env, docID int64, isbn, title, author string, overwrite bool) (string, error) {
+	if docID != 0 {
+		var n int
+		if err := env.Pool.QueryRow(ctx, "SELECT count(*) FROM documents WHERE id=$1", docID).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", &ToolError{fmt.Sprintf("no document %d", docID)}
+		}
+		var cand jdict
+		if isbn != "" || title != "" {
+			cands, err := env.openLibraryLookupN(ctx, isbn, title, author, 3)
+			if err != nil {
+				return "", err
+			}
+			if len(cands) == 0 {
+				return "no Open Library match", nil
+			}
+			cand = cands[0]
+		}
+		return env.enrichDocumentWith(ctx, docID, overwrite, cand)
+	}
+	if isbn == "" && title == "" {
+		return "", &ToolError{"give a document_id, an isbn, or a title"}
+	}
+	cands, err := env.openLibraryLookupN(ctx, isbn, title, author, 5)
+	if err != nil {
+		return "", err
+	}
+	or := func(v any, d string) string {
+		if !jTruthy(v) {
+			return d
+		}
+		return jStr(v)
+	}
+	var lines []string
+	for _, c := range cands {
+		lines = append(lines, fmt.Sprintf("- %s · %s · %s · %s · ISBN %s · https://openlibrary.org%s", jStr(c.g("title")),
+			or(c.g("author"), "?"), or(c.g("year"), "?"), or(c.g("publisher"), "?"), or(c.g("isbn"), "-"), jStr(c.g("key"))))
+	}
+	if len(lines) == 0 {
+		return "no match", nil
+	}
+	return strings.Join(lines, "\n"), nil
 }

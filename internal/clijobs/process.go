@@ -6,12 +6,10 @@ package clijobs
 //
 // Feature modules: a research area without the sightings module (Scriptorium) gets the graph only (no sighting
 // extraction, places, sky checks, families or events); without the sky module, no sky checks. Placing new
-// reports in the report families (families.assign_new) needs the saved scikit-learn model, so it is queued as a
-// Python job (`families --assign`) and waited for.
+// reports in the report families (families.assign_new) reads the Go model file of the latest run (famAssignNew).
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -55,12 +53,8 @@ func (e *Env) quiet(say func(string)) *Env {
 	return &q
 }
 
-// familiesWait is how long the chain waits for the Python job that places new reports in families.
-var familiesWait = 5 * time.Minute
-
-// assignFamilies is families.assign_new as the chain calls it: with no saved family model there is nothing to
-// place (Python: {"assigned": 0, "note": ...}); otherwise a `families --assign` job for the Python runner,
-// waited for. Returns the chain's line.
+// assignFamilies is families.assign_new as the chain calls it (Go, famAssignNew: with no family model there
+// is nothing to place, Python's {"assigned": 0, "note": ...}). Returns the chain's line.
 func (e *Env) assignFamilies(ctx context.Context) string {
 	n, msg := e.placeFamilies(ctx)
 	if n == nil {
@@ -69,56 +63,17 @@ func (e *Env) assignFamilies(ctx context.Context) string {
 	return fmt.Sprintf("%d placed in report families", *n)
 }
 
-// placeFamilies is families.assign_new(repo)["assigned"] (nil and the chain's line when it failed or is still
-// running).
+// placeFamilies is families.assign_new(repo)["assigned"] (nil and the chain's line when it failed). Its own
+// progress line is not part of the chain's output, as in Python (assign_new is called without progress).
 func (e *Env) placeFamilies(ctx context.Context) (*int, string) {
-	zero := 0
-	var run *int64
-	err := e.Pool.QueryRow(ctx, "SELECT CASE WHEN to_regclass('report_family_runs') IS NULL THEN NULL "+
-		"ELSE (SELECT max(id) FROM report_family_runs) END").Scan(&run)
+	q := *e
+	q.say = nil
+	r, err := famAssignNew(ctx, &q)
 	if err != nil {
 		return nil, "report families: " + pyExcText(err)
 	}
-	if run == nil {
-		return &zero, ""
-	}
-	js, _ := json.Marshal(map[string]any{"argv": []string{"families", "--assign"}})
-	var id int64
-	if err := e.Pool.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by, max_attempts, priority) VALUES('cli', $1, 'process', 1, 150)
-		RETURNING id`, js).Scan(&id); err != nil {
-		return nil, "report families: " + pyExcText(err)
-	}
-	e.Pool.Exec(ctx, "SELECT pg_notify('dixie_jobs', 'cli')")
-	deadline := time.Now().Add(familiesWait)
-	for time.Now().Before(deadline) {
-		var status string
-		var result []byte
-		var jerr *string
-		if err := e.Pool.QueryRow(ctx, "SELECT status, result, error FROM jobs WHERE id=$1", id).Scan(&status, &result, &jerr); err != nil {
-			return nil, "report families: " + pyExcText(err)
-		}
-		switch status {
-		case "done":
-			var r struct {
-				Result map[string]any `json:"result"`
-			}
-			json.Unmarshal(result, &r)
-			f, _ := r.Result["assigned"].(float64)
-			n := int(f)
-			return &n, ""
-		case "failed", "cancelled":
-			return nil, "report families: " + strp(jerr)
-		}
-		if e.Stopped() {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return nil, "report families: " + ctx.Err().Error()
-		case <-time.After(2 * time.Second):
-		}
-	}
-	return nil, fmt.Sprintf("report families: still running in the Python job runner (job %d)", id)
+	n := asInt(r["assigned"])
+	return &n, ""
 }
 
 // runChain is feeds.run_chain: graph, sightings, places, sky checks, families and events for the collection's

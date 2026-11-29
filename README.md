@@ -1529,6 +1529,13 @@ embedding route is broken. pgvector's HNSW index supports at most 2000 dimension
 table is rebuilt automatically when the dimension changes. A full one stops startup with
 instructions.
 
+**Local models.** `DIXIE_EMBEDDING_MODEL=fastembed/BAAI/bge-m3` and the rerankers run in llama.cpp's
+`llama-server`, which the Go server starts on demand on a free 127.0.0.1 port and stops after ten idle
+minutes (`internal/localmodels`). Build it with `scripts/build_llama.sh` and fetch the models with
+`dixie models fetch` (`dixie models status` checks them); the vectors match the stored ones, so a library
+embedded by the worker or the Hugging Face API needs no re-embedding. `import --ocr local` runs Tesseract
+(`scripts/build_tesseract.sh`). `DIXIE_MODELS_BACKEND=worker` sends all three back to the Python worker.
+
 **Usage and cost.** Every model call is recorded: chat steps, task runs, delegations, `ask_model`,
 `decide`, `/ask` and embeddings. Each record holds the agent, model, input, output and reasoning
 tokens, latency and success. Embedding token counts are estimates, marked `~`. Providers report
@@ -1840,6 +1847,10 @@ with the latter winning, and API keys come from `~/.config/dixie/secrets.env`.
 | `JEV_API_KEY` | unset | key for that endpoint, if needed |
 | `PHI_API_BASE` | `http://127.0.0.1:8082/v1` | endpoint for the `phi` alias |
 | `DIXIE_ASR_MODEL` | `openai/whisper-large-v3` | speech-to-text model on the HF router |
+| `DIXIE_MODELS_BACKEND` | `local` | `local`: `fastembed/` embeddings, reranking and `--ocr local` run without Python (llama.cpp's `llama-server`, Tesseract); `worker`: the Python worker's `/embed`, `/rerank`, `/ocr` (kept for one release) |
+| `DIXIE_LLAMA_SERVER`, `DIXIE_GGUF_DIR` | `~/.local/share/dixie/bin/llama-server`, `~/.cache/dixie/gguf` | the binary (`scripts/build_llama.sh`) and the GGUF models (`dixie models fetch`) |
+| `DIXIE_MODEL_IDLE`, `DIXIE_LOCAL_THREADS` | `600`, half the CPUs | seconds before an unused model server stops; its threads |
+| `DIXIE_TESSERACT`, `DIXIE_TESSDATA`, `DIXIE_OCR_LANG` | `~/.local/share/dixie/bin/tesseract`, `~/.cache/dixie/tessdata`, `eng` | local OCR (`scripts/build_tesseract.sh`) |
 | `DIXIE_CONTACT` | unset | email address or URL sent to Wikidata, which requires it, for `enrich_entity` |
 | `DIXIE_COLORS` | `auto` | colour depth: `auto`, `truecolor`, `256` or `16`, the same as `--colors` |
 | `DIXIE_SOURCECHECK_BRIGHTDATA` | `0` | let source checks fetch blocked pages through Bright Data (paid) |

@@ -146,8 +146,7 @@ func refreshFeed(ctx context.Context, pool *pgxpool.Pool, f Feed) FeedResult {
 		return res
 	}
 	if resp.StatusCode >= 400 {
-		return fail(fmt.Errorf("HTTPStatusError: Client error '%d %s' for url '%s'", resp.StatusCode,
-			http.StatusText(resp.StatusCode), resp.Request.URL))
+		return fail(HTTPStatusError{resp.StatusCode, resp.Request.URL.String()}) // httpx's raise_for_status text
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
 	if err != nil {

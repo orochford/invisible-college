@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"dixie/internal/agent"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -187,7 +188,15 @@ func TestAgentPages(t *testing.T) {
 	}))
 	defer py.Close()
 	s := New(pool, "Test", "test", py.URL)
-	s.Profile = ProfileInfo{Conversation: "college", DefaultAgent: "curator"}
+	// the built-in defaults are Go's (agent.AgentDefaults): this profile's curator, then the stock agents
+	s.Profile = ProfileInfo{Conversation: "college", DefaultAgent: "curator", Agents: []map[string]any{{"name": "curator",
+		"system_prompt": "Keep the record straight. Cite everything.", "tools": []any{"search_knowledge"}, "temperature": 0.4}}}
+	// the catalog is Go's in production; here, the fake one above (this package registers no Go tools)
+	reg, err := agent.LoadRegistry(ctx, &agent.Bridge{Base: py.URL, Token: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetChat(ChatOptions{Registry: reg})
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -253,7 +262,7 @@ func TestAgentPages(t *testing.T) {
 	if p := get("/system/agents/2?t=tok&tab=mcp"); !strings.Contains(p, `data-panel="mcp">`) || !strings.Contains(p, "Custom agent") {
 		t.Error("tab param / custom agent default box")
 	}
-	has("new from built-in", get("/system/agents/new?t=tok&from=researcher"), `value="researcher"`, "Research &lt;carefully&gt;.", `<option value="small" selected>`)
+	has("new from built-in", get("/system/agents/new?t=tok&from=researcher"), `value="researcher"`, "You are a meticulous research analyst.")
 
 	// a save that changes nothing keeps no version
 	same := url.Values{"name": {"curator"}, "temperature": {"0.4"}, "prompt": {"Keep the record straight. Cite everything."},

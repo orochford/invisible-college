@@ -7,8 +7,9 @@ package clijobs
 // What differs from Python, by design: PDF pages are rendered by PDFium (internal/pdf) instead of MuPDF, images
 // are scaled with Catmull-Rom instead of Pillow's bicubic, ffmpeg is the system's (or $DIXIE_FFMPEG) instead of
 // imageio-ffmpeg's, and speech goes to whisper.cpp (internal/asr) instead of faster-whisper. Local OCR
-// (--ocr local) is RapidOCR in the Python worker (POST /ocr), as media.ocr_image_bytes ran it in-process; hosted
-// OCR and descriptions go to the 'vision' alias with the prompts copied verbatim.
+// (--ocr local) is Tesseract (internal/localocr, LocalOCR) instead of RapidOCR, or with
+// DIXIE_MODELS_BACKEND=worker RapidOCR in the Python worker (POST /ocr); hosted OCR and descriptions go to the
+// 'vision' alias with the prompts copied verbatim.
 
 import (
 	"bytes"

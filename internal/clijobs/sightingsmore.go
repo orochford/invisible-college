@@ -192,6 +192,16 @@ type sgReprocessed struct {
 	Kept       int
 	Errors     []string
 	RereadLine string // "p.3 120→340 chars; p.4 kept"
+	Reread     []sgReread
+}
+
+// sgReread is one page of reprocess_pages' "reread" report: re-read (method, old and new length) or skipped.
+type sgReread struct {
+	Page          int
+	Method        string
+	Old, New      int64
+	Skipped       string
+	Done          bool
 }
 
 // reprocessDocument is sightings.reprocess_document.
@@ -236,6 +246,7 @@ func (e *Env) reprocessPages(ctx context.Context, docID int64, idxs map[int]bool
 		return nil, err
 	}
 	var report []string
+	var items []sgReread
 	if reread {
 		// Only pages whose text came from OCR or an image description at import: a PDF's own text layer is
 		// what the document says, and a vision transcription would not be more faithful.
@@ -271,6 +282,7 @@ func (e *Env) reprocessPages(ctx context.Context, docID int64, idxs map[int]bool
 			label := fmt.Sprintf("p.%d ", i+1)
 			if !scanned[i] && !inHist {
 				report = append(report, label+"kept")
+				items = append(items, sgReread{Page: i + 1, Skipped: "text layer kept (not a scanned page)"})
 				continue
 			}
 			if rr == nil {
@@ -282,11 +294,13 @@ func (e *Env) reprocessPages(ctx context.Context, docID int64, idxs map[int]bool
 			}
 			if skipped != "" {
 				report = append(report, label+"kept")
+				items = append(items, sgReread{Page: i + 1, Skipped: skipped})
 				continue
 			}
 			var r struct {
-				Old *int64 `json:"old_chars"`
-				New *int64 `json:"new_chars"`
+				Old    *int64  `json:"old_chars"`
+				New    *int64  `json:"new_chars"`
+				Method *string `json:"method"`
 			}
 			json.Unmarshal([]byte(res), &r)
 			if r.Old == nil {
@@ -294,6 +308,11 @@ func (e *Env) reprocessPages(ctx context.Context, docID int64, idxs map[int]bool
 			} else {
 				report = append(report, fmt.Sprintf("%s%d→%d chars", label, *r.Old, ptrOr(r.New)))
 			}
+			it := sgReread{Page: i + 1, Old: ptrOr(r.Old), New: ptrOr(r.New)}
+			if r.Method != nil {
+				it.Method, it.Done = *r.Method, true
+			}
+			items = append(items, it)
 		}
 	}
 	rows, _, errs, err := e.extractDocument(ctx, docID, model, fallback, make(chan struct{}, 6), window)
@@ -304,7 +323,8 @@ func (e *Env) reprocessPages(ctx context.Context, docID int64, idxs map[int]bool
 	if err != nil {
 		return nil, err
 	}
-	out := &sgReprocessed{Before: len(earlier), After: rows + kept, Kept: kept, Errors: errs, RereadLine: strings.Join(report, "; ")}
+	out := &sgReprocessed{Before: len(earlier), After: rows + kept, Kept: kept, Errors: errs, RereadLine: strings.Join(report, "; "),
+		Reread: items}
 	for _, i := range sortedInts(window) {
 		out.Pages = append(out.Pages, i+1)
 	}
@@ -655,4 +675,47 @@ func sightingsOtherModes(ctx context.Context, env *Env, a Args) (any, bool, erro
 		return res, true, err
 	}
 	return nil, false, nil
+}
+
+// SightingReprocess is analysis_tools.sighting_reprocess: one sighting's page (re-read first with reread) and the
+// pages either side extracted again, those rows replaced; the tool's one-line report.
+func SightingReprocess(ctx context.Context, env *Env, id int64, reread bool) (string, error) {
+	var docID int64
+	var idx *int
+	if err := env.Pool.QueryRow(ctx, "SELECT document_id, page_idx FROM sightings WHERE id=$1", id).Scan(&docID, &idx); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", &ToolError{fmt.Sprintf("no sighting %d", id)}
+		}
+		return "", err
+	}
+	if idx == nil {
+		return "", &ToolError{fmt.Sprintf("sighting %d has no page recorded; redo the whole document with `sightings --redo` instead", id)}
+	}
+	r, err := env.reprocessPages(ctx, docID, map[int]bool{*idx: true}, reread, glmFast, glmSlow)
+	if err != nil {
+		var pe *PyError
+		if errors.As(err, &pe) && pe.Type == "ValueError" {
+			return "", &ToolError{pe.Msg}
+		}
+		return "", err
+	}
+	if len(r.Pages) == 0 {
+		return "", &PyError{"IndexError", "list index out of range"}
+	}
+	var rr []string
+	for _, x := range r.Reread {
+		if x.Done {
+			rr = append(rr, fmt.Sprintf("page %d re-read by %s (%d → %d chars)", x.Page, x.Method, x.Old, x.New))
+		} else {
+			rr = append(rr, fmt.Sprintf("page %d: %s", x.Page, x.Skipped))
+		}
+	}
+	out := fmt.Sprintf("doc %d pages %d–%d: %d → %d sighting(s)", docID, r.Pages[0], r.Pages[len(r.Pages)-1], r.Before, r.After)
+	if len(rr) > 0 {
+		out += "; " + strings.Join(rr, "; ")
+	}
+	if len(r.Errors) > 0 {
+		out += "; errors: " + strings.Join(r.Errors, "; ")
+	}
+	return out, nil
 }

@@ -4,6 +4,7 @@ package clijobs
 // without the sightings module, and feeds and fetch --import (download, import, chain) against Python.
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,7 @@ func TestQueuedImportsRunInGo(t *testing.T) {
 	q := jobs.Queue{Pool: d.Pool}
 	for argv, goes := range map[string]bool{
 		"import /x/up.pdf --collection C --tag uap --no-folder-tags --created-by upload": true,
-		"process --collection C": true, "books http://x": true, "sightings --export f.csv": true, "research x": false} {
+		"process --collection C": true, "books http://x": true, "sightings --export f.csv": true, "research x": true} {
 		id, err := q.EnqueueOpts(t.Context(), "cli", map[string]any{"argv": strings.Fields(argv), "upload": map[string]any{"name": "x"}},
 			"web upload", jobs.Opts{MaxAttempts: 1})
 		if err != nil {
@@ -72,7 +73,7 @@ func feedSite(t *testing.T) (*httptest.Server, func()) {
 			for _, l := range links {
 				fmt.Fprintf(w, `<a href="%s">x</a> `, l)
 			}
-		case "/rel/files/r1.txt", "/rel/files/r2.md", "/rel/files/r3.txt":
+		case "/rel/files/r1.txt", "/rel/files/r2.md", "/rel/files/r3.txt", "/rel/files/r4.txt":
 			b := body(int(strings.TrimSuffix(strings.TrimSuffix(filepath.Base(r.URL.Path), ".txt"), ".md")[1] - '0'))
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Content-Length", fmt.Sprint(len(b)))
@@ -84,7 +85,7 @@ func feedSite(t *testing.T) (*httptest.Server, func()) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv, func() { links = append(links, "files/r3.txt") }
+	return srv, func() { links = append(links, fmt.Sprintf("files/r%d.txt", len(links)+1)) }
 }
 
 func TestFeedsAndFetchImportParity(t *testing.T) {
@@ -124,6 +125,23 @@ func TestFeedsAndFetchImportParity(t *testing.T) {
 	more()
 	both("watch check (new file)", func(string) []string { return []string{"watch", "check"} })
 	both("watch check --due", func(string) []string { return []string{"watch", "check", "--due"} })
+	// the scheduled job feeds.check: the due feeds (all, once last_checked is cleared), a new file found
+	more()
+	for _, d := range []*tdb{py, gd} {
+		d.exec(t, "UPDATE feeds SET last_checked = NULL")
+	}
+	pyJob := runPyFeedsJob(t, py, replies, pyWorker.srv.URL)
+	goJob, err := FeedsCheck(t.Context(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := normImport(jsonCanon(pyJob), py), normImport(jsonCanon(goJob), gd); a != b {
+		t.Errorf("feeds.check result:\n py: %s\n go: %s", a, b)
+	}
+	if goJob["summary"] == "nothing new" || len(goJob["log"].([]string)) == 0 {
+		t.Errorf("feeds.check: %v", goJob)
+	}
+	t.Logf("feeds.check: %s", jsonCanon(goJob))
 	// fetch --import: download the release and import it
 	both("fetch --import", func(s string) []string {
 		return []string{"fetch", s + "/rel/index.html", "-c", "Fetched", "--import", "-t", "rel"}
@@ -141,7 +159,7 @@ func TestFeedsAndFetchImportParity(t *testing.T) {
 	q = "SELECT name, collection, last_new, last_error, last_report FROM feeds"
 	sameRows(t, "feeds", rows(t, py, q), rows(t, gd, q), func(r map[string]any) string { return fmt.Sprint(r["name"]) })
 	for _, d := range []*tdb{py, gd} {
-		if _, err := os.Stat(filepath.Join(d.WS, "collections", "feed-coll", "r3.txt")); err != nil {
+		if _, err := os.Stat(filepath.Join(d.WS, "collections", "feed-coll", "r4.txt")); err != nil {
 			t.Errorf("feed download: %v", err)
 		}
 	}
@@ -171,4 +189,34 @@ func TestImportRealWhisper(t *testing.T) {
 	if !strings.Contains(text, "[video DOD_108981629.mp4: 00:00:09") || strings.Contains(text, "transcription failed") {
 		t.Errorf("page: %s", text)
 	}
+}
+
+// runPyFeedsJob runs jobs_runner.run_feeds_check (the job feeds.check) with the import fakes; returns its result.
+func runPyFeedsJob(t *testing.T, d *tdb, replies []canned, worker string) map[string]any {
+	t.Helper()
+	code := pyFakeModel(replies) + pyImportFakes(cannedSegments) + `
+import asyncio, json
+from dixie import jobs_runner
+from dixie.cli import _env
+async def main():
+    db, repo, rag, ws = await _env(None)
+    try:
+        print("RESULT " + json.dumps(await jobs_runner.run_feeds_check(repo, rag, ws, {}), default=str))
+    finally:
+        await db.close()
+asyncio.run(main())
+`
+	cmd := pyCmd(t.Context(), t, d, code)
+	cmd.Env = append(cmd.Env, "DIXIE_WORKER_URL="+worker, "DIXIE_EMBEDDING_MODEL=fastembed/BAAI/bge-m3",
+		"DIXIE_ASR_MODEL=faster-whisper/small", "DIXIE_CHUNK_SIZE=1200", "DIXIE_CHUNK_OVERLAP=150")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("python feeds.check: %v\n%s", err, out)
+	}
+	s := string(out)
+	var m map[string]any
+	if err := json.Unmarshal([]byte(s[strings.LastIndex(s, "RESULT ")+7:]), &m); err != nil {
+		t.Fatalf("%v: %s", err, s)
+	}
+	return m
 }

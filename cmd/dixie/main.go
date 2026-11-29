@@ -21,14 +21,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"dixie/internal/agent"
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/db"
 	"dixie/internal/jobs"
 	"dixie/internal/llm"
+	"dixie/internal/localmodels"
+	"dixie/internal/localocr"
 	"dixie/internal/mcp"
 	"dixie/internal/news"
 	"dixie/internal/profile"
+	"dixie/internal/rag"
 	"dixie/internal/web"
 	"dixie/migrations"
 )
@@ -44,13 +48,15 @@ usage:
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
                                      (commands ported to Go run here unless --detach; the rest in the Python runner)
+  dixie models [status | fetch [NAME...]]   the local embedding and reranking models (llama.cpp GGUF files)
   dixie version
 `, version)
 }
 
 func main() {
 	log.SetFlags(log.LstdFlags)
-	web.FamilyNeighbours = clijobs.FamNeighbours // used only with DIXIE_FAMILIES_GO=1 (internal/web/families_go.go)
+	web.FamilyNeighbours = clijobs.FamNeighbours // the reader's family neighbours from the Go model file (internal/web/families_go.go)
+	web.FamilyModelPath = clijobs.FamModelPath
 	global := flag.NewFlagSet("dixie", flag.ExitOnError)
 	prof := global.String("profile", os.Getenv("DIXIE_PROFILE"), "profile name (profiles/NAME/profile.toml)")
 	global.StringVar(prof, "p", *prof, "short for --profile")
@@ -62,10 +68,17 @@ func main() {
 		os.Exit(2)
 	}
 	cfg := config.Load()
+	if localmodels.Backend() == "local" {
+		// embeddings and reranking in llama-server, not the Python worker (DIXIE_MODELS_BACKEND=worker for that)
+		rag.Local = localmodels.Default
+		clijobs.LocalOCR = localocr.OCR // Tesseract, not RapidOCR in the worker
+	}
 	var err error
 	switch args[0] {
 	case "version":
 		fmt.Println("dixie", version)
+	case "models":
+		err = runModels(args[1:])
 	case "migrate":
 		err = runMigrate(cfg, *prof, args[1:])
 	case "serve":
@@ -82,10 +95,42 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+	localmodels.Default.Close() // stops the llama-server processes this process started
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "dixie:", err)
 		os.Exit(1)
 	}
+}
+
+// runModels is `models status` (each local model's file, hash-checked) and `models fetch [NAME...]` (download
+// and verify them; all by default).
+func runModels(args []string) error {
+	if len(args) == 0 || args[0] == "status" {
+		fmt.Printf("backend: %s (DIXIE_MODELS_BACKEND)  llama-server: %s\n", localmodels.Backend(), localmodels.Binary())
+		for _, l := range localmodels.Status() {
+			fmt.Println(l)
+		}
+		return nil
+	}
+	if args[0] != "fetch" {
+		return fmt.Errorf("usage: dixie models [status | fetch [NAME...]]")
+	}
+	names := args[1:]
+	if len(names) == 0 {
+		for _, m := range localmodels.All() {
+			names = append(names, m.Name)
+		}
+	}
+	for _, n := range names {
+		m := localmodels.Lookup(n)
+		if m == nil {
+			return fmt.Errorf("no local model %q", n)
+		}
+		if err := localmodels.Fetch(context.Background(), m, func(s string) { fmt.Println(s) }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateOne(ctx context.Context, cfg config.Config, p profile.Profile, statusOnly bool) error {
@@ -139,7 +184,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	port := fs.Int("port", envInt("DIXIE_WEB_PORT", 8766), "port")
 	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
-	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL (models, PDF pages, tools)")
+	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "model worker URL (embeddings, reranking, local OCR; PDF pages only where Go can't render them)")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
 	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, news.process, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
 	only := fs.String("profiles", "", "serve only these research areas (comma-separated; default: every profile of the install)")
@@ -192,8 +237,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 		}
 	}
 	tok := areas[0].srv.Token(ctx)
-	log.Printf("dixie %s serving %s (default %s) on http://%s/?t=%s… (worker %s)", version, strings.Join(served, ", "),
-		site.Default, addr, safePrefix(tok), *worker)
+	log.Printf("dixie %s serving %s (default %s) on http://%s/?t=%s… (worker %s, models %s)", version,
+		strings.Join(served, ", "), site.Default, addr, safePrefix(tok), *worker, localmodels.Backend())
 	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -422,6 +467,9 @@ func runJob(cfg config.Config, name string, args []string) error {
 			return err
 		}
 		defer pool.Close()
+		if err := agent.SeedDefaults(ctx, pool, p.Agents, p.Aliases, p.Name, p.DefaultAgent); err != nil { // as cli._env did
+			return err
+		}
 		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg),
 			Graph: web.NewGraphFix(pool, nil), Refuse: p.RefuseCommand, NoSightings: !p.Features.Has(profile.Sightings),
 			NoSky: !p.Features.Has(profile.Sky), Worker: envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770")}, argv)

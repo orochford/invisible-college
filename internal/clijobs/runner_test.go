@@ -117,10 +117,10 @@ print(json.dumps(out))
 
 func TestRoute(t *testing.T) {
 	for argv, goes := range map[string]bool{"events": true, "events --show 5": true, "events --review": true,
-		"events --rev": true, "backup": true, "backup --restore f --yes": false, "geocode -c X --redo": true,
+		"events --rev": true, "backup": true, "backup --restore f --yes": true, "geocode -c X --redo": true,
 		"refcounts --list": true, "import /x": true, "sightings -c X": true, "sightings --export f.csv": true,
 		"sightings --stats year": true, "sightings --reprocess 1,2 --reread": true, "process -c X": true, "graph -c X": true,
-		"books http://x": true, "research topic": false, "nosuch": false, "": false,
+		"books http://x": true, "research topic": true, "families --assign": true, "catalog bluebook": true, "news refresh": true, "nosuch": false, "": false,
 		"events --show x": true} {
 		if got := Route(PyFields(argv)); got != goes {
 			t.Errorf("Route(%q) = %v", argv, got)

@@ -139,8 +139,16 @@ func embeddingModel() string {
 	return "huggingface/BAAI/bge-m3"
 }
 
-// ocrImage is media.ocr_image_bytes (RapidOCR on the CPU), run in the worker: POST /ocr {"image": base64}.
+// LocalOCR reads an image's text without the worker (internal/localocr: Tesseract), set by cmd/dixie unless
+// DIXIE_MODELS_BACKEND=worker. Nil (tests): the worker's /ocr.
+var LocalOCR func(ctx context.Context, img []byte) (string, error)
+
+// ocrImage is local OCR: LocalOCR, else media.ocr_image_bytes (RapidOCR on the CPU) run in the worker:
+// POST /ocr {"image": base64}.
 func (e *Env) ocrImage(ctx context.Context, img []byte) (string, error) {
+	if LocalOCR != nil {
+		return LocalOCR(ctx, img)
+	}
 	w := rag.EnvWorker()
 	w.URL = e.workerURL()
 	var out struct {

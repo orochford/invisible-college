@@ -214,11 +214,11 @@ async def run_backup_graph(repo, rag, ws, args) -> dict:
     return {"summary": f"graph backed up ({r['rows']} rows)", **json.loads(json.dumps(r, default=str))}
 
 
-KINDS = {"feeds.check": run_feeds_check, "cli": run_cli}
-# Kept for a rollback, not claimed: news.process, news.sightings and news.save run in the Go server
-# (internal/clijobs/newsprocess.go, newsjobs.go); news.refresh is queued by nothing any more (the Go scheduler
-# queues news.fetch). Add them back to KINDS (and drop them from the Go executor) to roll back.
-ROLLBACK_KINDS = {"news.refresh": run_news_refresh, "news.process": run_news_process,
+KINDS = {"cli": run_cli}
+# Kept for a rollback, not claimed: feeds.check, news.process, news.sightings and news.save run in the Go server
+# (internal/clijobs/feedsjob.go, newsprocess.go, newsjobs.go); news.refresh is queued by nothing any more (the Go
+# scheduler queues news.fetch). Add them back to KINDS (and drop them from the Go executor) to roll back.
+ROLLBACK_KINDS = {"feeds.check": run_feeds_check, "news.refresh": run_news_refresh, "news.process": run_news_process,
                   "news.sightings": run_news_sightings, "news.save": run_news_save,
                   # dossier.build runs in the Go server (internal/clijobs/dossier.go); to roll back, move it to KINDS
                   # and drop it from the Go executor (cmd/dixie/areas.go)

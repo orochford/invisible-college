@@ -1,6 +1,6 @@
 package web
 
-// The reader's "Report family" neighbours in Go (the switch is off by default). With DIXIE_FAMILIES_GO=1 the
+// The reader's "Report family" neighbours in Go. When the run has a Go model file (or DIXIE_FAMILIES_GO=1) the
 // neighbours come from the Go model file of the database's latest run (<workspace>/models/families-<db>-run<N>.json.gz,
 // clijobs.FamNeighbours) instead of the worker's POST /family-neighbours (the scikit-learn joblib). Same rows in,
 // same answer out: the rows are the JSON the worker would get, and a missing model file is the worker's 404 (no
@@ -17,9 +17,27 @@ import (
 // similar other reports of that family, best first. An error wrapping os.ErrNotExist means there is no model file.
 var FamilyNeighbours func(ws, db string, run int64, rows []map[string]any, famIdx map[int64]int, n int) (map[int64][]int64, error)
 
-// familiesGo reports whether the Go neighbours are switched on (DIXIE_FAMILIES_GO=1 and the function is set).
-func familiesGo() bool {
-	return FamilyNeighbours != nil && os.Getenv("DIXIE_FAMILIES_GO") == "1"
+// FamilyModelPath is clijobs.FamModelPath (set by cmd/dixie): the Go model file of a database's run.
+var FamilyModelPath func(ws, db string, run int64) string
+
+// familiesGo reports whether the neighbours come from the Go model file: always with DIXIE_FAMILIES_GO=1, never
+// with DIXIE_FAMILIES_GO=0, and otherwise when the run has a Go model file (a Go rebuild writes one; a run built
+// by Python has only its joblib, which the worker reads).
+func (s *Server) familiesGo(db string, run int64) bool {
+	if FamilyNeighbours == nil {
+		return false
+	}
+	switch os.Getenv("DIXIE_FAMILIES_GO") {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	if FamilyModelPath == nil {
+		return false
+	}
+	_, err := os.Stat(FamilyModelPath(s.chWorkspace(), db, run))
+	return err == nil
 }
 
 // goFamilyNeighbours answers what the worker's /family-neighbours would, from the Go model file.

@@ -73,8 +73,8 @@ func TestBackupParity(t *testing.T) {
 	if res["summary"] != "backup: 8 rows in "+r["path"].(string)+"; removed 2 older" {
 		t.Errorf("summary %q", res["summary"])
 	}
-	if Route([]string{"backup", "--restore", "x.json.gz"}) || !Route([]string{"backup", "--list"}) {
-		t.Error("routing: --restore stays in Python")
+	if !Route([]string{"backup", "--list"}) {
+		t.Error("routing: --list runs in Go")
 	}
 }
 
@@ -130,4 +130,79 @@ func jsonEqual(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
+}
+
+// TestBackupRestoreParity: `backup --restore FILE --yes` in Python and in Go from the same backup over the same
+// changed graph: the restored tables, the news watch's entities, the rebuilt news links, the lines and results.
+func TestBackupRestoreParity(t *testing.T) {
+	d := newDB(t)
+	seedGraph(t, d)
+	d.exec(t, `INSERT INTO evidence(id, entity_id, relation_id, document_id, page_idx, quote, created_at) VALUES
+		(3, 1, NULL, 1, 4, 'Hynek again', '2024-03-01 10:00:00+00')`)
+	d.exec(t, `INSERT INTO rss_feeds(id, url, title) VALUES (1, 'https://example.org/feed', 'Feed')`)
+	d.exec(t, `INSERT INTO rss_items(id, feed_id, guid, title, summary) VALUES
+		(1, 1, 'a', 'J. Allen Hynek remembered', 'The astronomer Hynek and the Project Blue Book files'),
+		(2, 1, 'b', 'Nothing here', 'weather')`)
+	d.exec(t, `INSERT INTO news_watch(id, term, entity_id) VALUES (1, 'Hynek', 1), (2, 'Blue Book', 2)`)
+	_, res := runGo(t, d, "backup")
+	file := res["result"].(map[string]any)["path"].(string)
+	change := func() {
+		d.exec(t, "DELETE FROM entities WHERE id IN (2, 3)")
+		d.exec(t, "INSERT INTO entities(id, name, type) VALUES (9, 'Someone new', 'person')")
+		d.exec(t, "INSERT INTO rss_item_entities(item_id, entity_id) VALUES (2, 9)")
+	}
+	snap := func() map[string][]map[string]any {
+		return map[string][]map[string]any{
+			"entities":  rows(t, d, "SELECT * FROM entities"),
+			"relations": rows(t, d, "SELECT * FROM relations"),
+			"evidence":  rows(t, d, "SELECT * FROM evidence"),
+			"watch":     rows(t, d, "SELECT id, term, entity_id FROM news_watch"),
+			"links":     rows(t, d, "SELECT item_id, entity_id FROM rss_item_entities"),
+			"seq":       rows(t, d, "SELECT (SELECT last_value FROM entities_id_seq) e, (SELECT last_value FROM relations_id_seq) r"),
+		}
+	}
+	change()
+	// without --yes: nothing happens (relative name resolved in the backup folder)
+	pyNo := runPython(t, d, "backup", "--restore", filepath.Base(file))
+	goNo, _ := runGo(t, d, "backup", "--restore", filepath.Base(file))
+	sameLines(t, "restore without --yes", pyNo, goNo)
+	if !strings.Contains(goNo, "Run again with --yes") || !strings.Contains(goNo, file) {
+		t.Errorf("no --yes: %q", goNo)
+	}
+	safety := regexp.MustCompile(`backup-before-restore-\d{8}-\d{6}\.json\.gz`)
+	pyOut := runPython(t, d, "backup", "--restore", file, "--yes")
+	py := snap()
+	change()
+	time.Sleep(1100 * time.Millisecond)
+	goOut, goRes := runGo(t, d, "backup", "--restore", file, "--yes")
+	gol := snap()
+	sameLines(t, "restore", safety.ReplaceAllString(pyOut, "S"), safety.ReplaceAllString(goOut, "S"))
+	for _, k := range []string{"entities", "relations", "evidence", "watch", "links", "seq"} {
+		key := func(r map[string]any) string { b, _ := json.Marshal(r); return string(b) }
+		sameRows(t, k, py[k], gol[k], key)
+	}
+	if len(gol["links"]) == 0 || len(gol["entities"]) != 3 {
+		t.Errorf("restored %d entities, %d news links", len(gol["entities"]), len(gol["links"]))
+	}
+	r := goJobResult(t, d, goRes)["result"].(map[string]any)
+	if b, _ := json.Marshal(r["restored"]); string(b) != `{"entities":3,"evidence":3,"relations":3}` || r["news_links"].(float64) < 1 ||
+		!safety.MatchString(r["safety_backup"].(string)) {
+		t.Errorf("result %v", r)
+	}
+	if !Route([]string{"backup", "--restore", "x.json.gz"}) {
+		t.Error("routing: --restore runs in Go")
+	}
+	// not a graph backup
+	bad := filepath.Join(d.WS, "bad.json.gz")
+	f, _ := os.Create(bad)
+	zw := gzip.NewWriter(f)
+	zw.Write([]byte(`{"entities": []}`))
+	zw.Close()
+	f.Close()
+	var lines []string
+	env := &Env{Pool: d.Pool, Workspace: d.WS, say: func(s string) { lines = append(lines, s) }}
+	if _, err := Run(context.Background(), env, []string{"backup", "--restore", bad, "--yes"}); err == nil ||
+		err.Error() != "ValueError: "+bad+" is not a graph backup (missing relations, evidence)" {
+		t.Errorf("bad file: %v", err)
+	}
 }

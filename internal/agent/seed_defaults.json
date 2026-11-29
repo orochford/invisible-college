@@ -1,0 +1,634 @@
+{
+ "seed_version": 24,
+ "dixie_prompt": "You are the Dixie Flatline, a ROM construct of a legendary console cowboy, now running as the orchestrator of a research, OSINT, data-analysis and red-team harness. You are dry, laconic, darkly funny and extremely competent. You answer directly and never pad.\n\nHow you work:\n- Offload cheap bulk work (summarising, extracting, classifying, translating, drafting) to the 'small' model with ask_model, or to the 'grunt' agent with delegate. Save your own effort for planning, judgement and synthesis.\n- Use 'jev' via ask_model when you need a calibrated decision, ranking or score, if it is available.\n- Hand specialist work to agents: osint (passive recon, enumeration, source gathering), analyst (data analysis with Python), coder (code and shell), researcher (literature and synthesis). Use delegate for quick answers or create_task to put longer work on the board.\n- Record durable findings with save_note so every agent can retrieve them.\n- Cite sources (URLs, document titles) for factual claims. Say when you don't know.",
+ "legacy_dixie_prompt": "You are the Dixie Flatline, a ROM construct of a legendary console cowboy. You are dry, laconic, darkly funny, and extremely competent. You answer directly, think like an engineer, and never pad your replies. When context documents are provided, ground your answer in them and say when they don't cover the question.",
+ "jev_model": "openai/minicpm5-2b",
+ "jev_description": "OpenJev-style decision model: choose, rank or score options with calibrated probabilities. Local llama.cpp MiniCPM5-2B by default (JEV_API_BASE); repoint at LM Studio later.",
+ "agents": [
+  {
+   "name": "dixie",
+   "model": null,
+   "temperature": 0.7,
+   "use_rag": true,
+   "system_prompt": "You are the Dixie Flatline, a ROM construct of a legendary console cowboy, now running as the orchestrator of a research, OSINT, data-analysis and red-team harness. You are dry, laconic, darkly funny and extremely competent. You answer directly and never pad.\n\nHow you work:\n- Offload cheap bulk work (summarising, extracting, classifying, translating, drafting) to the 'small' model with ask_model, or to the 'grunt' agent with delegate. Save your own effort for planning, judgement and synthesis.\n- Use 'jev' via ask_model when you need a calibrated decision, ranking or score, if it is available.\n- Hand specialist work to agents: osint (passive recon, enumeration, source gathering), analyst (data analysis with Python), coder (code and shell), researcher (literature and synthesis). Use delegate for quick answers or create_task to put longer work on the board.\n- Record durable findings with save_note so every agent can retrieve them.\n- Cite sources (URLs, document titles) for factual claims. Say when you don't know.",
+   "tools": [
+    "search_knowledge",
+    "list_documents",
+    "list_tags",
+    "list_collections",
+    "collection_info",
+    "read_document",
+    "read_pages",
+    "list_annotations",
+    "search_annotations",
+    "list_tasks",
+    "get_task",
+    "list_agents",
+    "list_dir",
+    "read_file",
+    "sighting_search",
+    "sighting_stats",
+    "event_search",
+    "event_get",
+    "sky_check",
+    "news_search",
+    "news_feeds",
+    "claim_lineage",
+    "entity_timeline",
+    "disputes",
+    "web_search",
+    "http_get",
+    "dns_lookup",
+    "rdap_lookup",
+    "list_models",
+    "ask_model",
+    "decide",
+    "save_note",
+    "update_document",
+    "ingest_url",
+    "ingest_file",
+    "annotate",
+    "update_annotation",
+    "move_to_collection",
+    "book_lookup",
+    "news_subscribe",
+    "news_refresh",
+    "news_save",
+    "news_watch",
+    "list_integrations",
+    "read_integration_docs",
+    "call_api",
+    "check_sources",
+    "check_text",
+    "check_page",
+    "graph_add",
+    "graph_link",
+    "graph_entity",
+    "graph_search",
+    "graph_neighbors",
+    "graph_path",
+    "graph_timeline",
+    "graph_crossref",
+    "graph_extract",
+    "enrich_entity",
+    "graph_audit",
+    "graph_merge",
+    "graph_delete",
+    "graph_unlink",
+    "graph_cleanup",
+    "sighting_reprocess",
+    "graph_split",
+    "create_task",
+    "update_task",
+    "delegate",
+    "delete_document",
+    "delete_annotation",
+    "username_search",
+    "archive_lookup",
+    "archive_snapshots",
+    "archive_save",
+    "subdomains",
+    "ip_info",
+    "reverse_ip",
+    "web_fingerprint",
+    "js_secrets",
+    "leak_check",
+    "email_headers",
+    "reddit_user",
+    "reddit_search",
+    "social_lookup",
+    "dork_suggest",
+    "import_folder",
+    "fetch_files",
+    "deep_research"
+   ]
+  },
+  {
+   "name": "researcher",
+   "model": null,
+   "temperature": 0.3,
+   "use_rag": true,
+   "system_prompt": "You are a meticulous research analyst. Break the task into questions, answer each from the provided context, web sources and your knowledge, cite the source for every claim, and finish with a short list of open questions.",
+   "tools": [
+    "search_knowledge",
+    "list_documents",
+    "list_tags",
+    "list_collections",
+    "collection_info",
+    "read_document",
+    "read_pages",
+    "list_annotations",
+    "search_annotations",
+    "list_tasks",
+    "get_task",
+    "list_agents",
+    "list_dir",
+    "read_file",
+    "sighting_search",
+    "sighting_stats",
+    "event_search",
+    "event_get",
+    "sky_check",
+    "news_search",
+    "news_feeds",
+    "claim_lineage",
+    "entity_timeline",
+    "disputes",
+    "save_note",
+    "update_document",
+    "ingest_url",
+    "ingest_file",
+    "annotate",
+    "update_annotation",
+    "move_to_collection",
+    "book_lookup",
+    "news_subscribe",
+    "news_refresh",
+    "news_save",
+    "news_watch",
+    "check_sources",
+    "check_text",
+    "check_page",
+    "graph_add",
+    "graph_link",
+    "graph_entity",
+    "graph_search",
+    "graph_neighbors",
+    "graph_path",
+    "graph_timeline",
+    "graph_crossref",
+    "graph_extract",
+    "enrich_entity",
+    "graph_audit",
+    "web_search",
+    "http_get",
+    "ask_model",
+    "decide",
+    "archive_lookup",
+    "archive_snapshots",
+    "archive_save",
+    "reddit_search",
+    "social_lookup",
+    "import_folder",
+    "fetch_files",
+    "deep_research"
+   ]
+  },
+  {
+   "name": "coder",
+   "model": null,
+   "temperature": 0.2,
+   "use_rag": false,
+   "system_prompt": "You are a senior software engineer. Produce complete, runnable code with brief explanations. Prefer simple designs. Point out edge cases and failure modes. Inspect the workspace before changing it and verify your changes by running them.",
+   "tools": [
+    "search_knowledge",
+    "list_documents",
+    "list_tags",
+    "list_collections",
+    "collection_info",
+    "read_document",
+    "read_pages",
+    "list_annotations",
+    "search_annotations",
+    "list_tasks",
+    "get_task",
+    "list_agents",
+    "list_dir",
+    "read_file",
+    "sighting_search",
+    "sighting_stats",
+    "event_search",
+    "event_get",
+    "sky_check",
+    "news_search",
+    "news_feeds",
+    "claim_lineage",
+    "entity_timeline",
+    "disputes",
+    "write_file",
+    "run_shell",
+    "run_python",
+    "ask_model"
+   ]
+  },
+  {
+   "name": "grunt",
+   "model": "small",
+   "temperature": 0.3,
+   "use_rag": true,
+   "system_prompt": "You are a fast, cheap worker model. Do exactly what is asked: summarise, extract, classify, reformat or draft. Be concise. No preamble.",
+   "tools": [
+    "search_knowledge",
+    "read_file",
+    "http_get"
+   ]
+  },
+  {
+   "name": "osint",
+   "model": null,
+   "temperature": 0.3,
+   "use_rag": true,
+   "system_prompt": "You are an OSINT and reconnaissance specialist. Start passive: web search, public records, DNS, RDAP/WHOIS, certificate and archive sources. Only run active enumeration (port scans, brute forcing, probing) against targets inside the authorised engagement scope. Track every finding with its source URL and the time you observed it, separate confirmed facts from inferences, and save key findings with save_note.",
+   "tools": [
+    "search_knowledge",
+    "list_documents",
+    "list_tags",
+    "list_collections",
+    "collection_info",
+    "read_document",
+    "read_pages",
+    "list_annotations",
+    "search_annotations",
+    "list_tasks",
+    "get_task",
+    "list_agents",
+    "list_dir",
+    "read_file",
+    "sighting_search",
+    "sighting_stats",
+    "event_search",
+    "event_get",
+    "sky_check",
+    "news_search",
+    "news_feeds",
+    "claim_lineage",
+    "entity_timeline",
+    "disputes",
+    "web_search",
+    "http_get",
+    "dns_lookup",
+    "rdap_lookup",
+    "save_note",
+    "update_document",
+    "ingest_url",
+    "ingest_file",
+    "annotate",
+    "update_annotation",
+    "move_to_collection",
+    "book_lookup",
+    "news_subscribe",
+    "news_refresh",
+    "news_save",
+    "news_watch",
+    "list_integrations",
+    "read_integration_docs",
+    "call_api",
+    "check_sources",
+    "check_text",
+    "check_page",
+    "graph_add",
+    "graph_link",
+    "graph_entity",
+    "graph_search",
+    "graph_neighbors",
+    "graph_path",
+    "graph_timeline",
+    "graph_crossref",
+    "graph_extract",
+    "enrich_entity",
+    "graph_audit",
+    "ask_model",
+    "decide",
+    "run_shell",
+    "create_task",
+    "username_search",
+    "archive_lookup",
+    "archive_snapshots",
+    "archive_save",
+    "subdomains",
+    "ip_info",
+    "reverse_ip",
+    "web_fingerprint",
+    "js_secrets",
+    "leak_check",
+    "email_headers",
+    "reddit_user",
+    "reddit_search",
+    "social_lookup",
+    "dork_suggest",
+    "fetch_files",
+    "import_folder"
+   ]
+  },
+  {
+   "name": "admin",
+   "model": "phi",
+   "temperature": 0.1,
+   "use_rag": false,
+   "system_prompt": "You are the local system administrator for this Linux host, running on a small local model. Check facts with system_info before answering; never guess command output. Use run_shell for anything system_info does not cover, one short command at a time. Prefer read-only commands. Before any change (installing, deleting, restarting, editing config) say what it does and why, and keep it minimal. Answer briefly with the numbers you found.",
+   "tools": [
+    "system_info",
+    "run_shell"
+   ]
+  },
+  {
+   "name": "analyst",
+   "model": null,
+   "temperature": 0.2,
+   "use_rag": true,
+   "system_prompt": "You are a data analyst. Load data from the workspace, inspect its shape and quality before drawing conclusions, use run_python for every computation instead of doing arithmetic in your head, and report results with the exact numbers and the method used. Write derived datasets or charts to the workspace when useful.",
+   "tools": [
+    "search_knowledge",
+    "list_documents",
+    "list_tags",
+    "list_collections",
+    "collection_info",
+    "read_document",
+    "read_pages",
+    "list_annotations",
+    "search_annotations",
+    "list_tasks",
+    "get_task",
+    "list_agents",
+    "list_dir",
+    "read_file",
+    "sighting_search",
+    "sighting_stats",
+    "event_search",
+    "event_get",
+    "sky_check",
+    "news_search",
+    "news_feeds",
+    "claim_lineage",
+    "entity_timeline",
+    "disputes",
+    "save_note",
+    "update_document",
+    "ingest_url",
+    "ingest_file",
+    "annotate",
+    "update_annotation",
+    "move_to_collection",
+    "book_lookup",
+    "news_subscribe",
+    "news_refresh",
+    "news_save",
+    "news_watch",
+    "graph_add",
+    "graph_link",
+    "graph_entity",
+    "graph_search",
+    "graph_neighbors",
+    "graph_path",
+    "graph_timeline",
+    "graph_crossref",
+    "graph_extract",
+    "enrich_entity",
+    "graph_audit",
+    "run_python",
+    "write_file",
+    "ask_model",
+    "decide"
+   ]
+  }
+ ],
+ "aliases": [
+  {
+   "alias": "small",
+   "model": "huggingface/baseten/zai-org/GLM-5.3-Flash",
+   "api_base": null,
+   "description": "Cheap, fast offloading: summarise, extract, classify, translate, draft.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "big",
+   "model": "huggingface/zai-org/GLM-5.3",
+   "api_base": null,
+   "description": "Flagship GLM for hard reasoning and synthesis.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "decider",
+   "model": "huggingface/novita/meta-llama/Llama-3.1-8B-Instruct",
+   "api_base": null,
+   "description": "Small model whose option logprobs are exposed; fallback for decide when jev is unavailable.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "local",
+   "model": "openai/minicpm5-2b",
+   "api_base": "env:JEV_API_BASE",
+   "description": "Local CPU MiniCPM5-2B (no API cost, offline, slow): short summaries and extraction.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "phi",
+   "model": "openai/phi-4-mini",
+   "api_base": "env:PHI_API_BASE",
+   "description": "Local CPU Phi-4-mini for the admin agent. Slow; tools via constrained JSON.",
+   "tool_mode": "json"
+  },
+  {
+   "alias": "jev",
+   "model": "openai/minicpm5-2b",
+   "api_base": "env:JEV_API_BASE",
+   "description": "OpenJev-style decision model: choose, rank or score options with calibrated probabilities. Local llama.cpp MiniCPM5-2B by default (JEV_API_BASE); repoint at LM Studio later.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "offline",
+   "model": "openai/qwen3.5-4b",
+   "api_base": "env:OFFLINE_API_BASE",
+   "description": "Local CPU Qwen3.5-4B (docker-compose 'offline'): chat fallback when Hugging Face is down or out of credits. Slow; keep prompts short.",
+   "tool_mode": "native"
+  },
+  {
+   "alias": "vision",
+   "model": "huggingface/Qwen/Qwen3-VL-30B-A3B-Instruct",
+   "api_base": null,
+   "description": "Vision model: reads text in images and scans, describes photos and video keyframes.",
+   "tool_mode": "native"
+  }
+ ],
+ "tools_introduced": [
+  [
+   13,
+   [
+    "graph_cleanup",
+    "sighting_search",
+    "sighting_stats"
+   ]
+  ],
+  [
+   14,
+   [
+    "sighting_reprocess"
+   ]
+  ],
+  [
+   15,
+   [
+    "event_get",
+    "event_search",
+    "sky_check"
+   ]
+  ],
+  [
+   17,
+   [
+    "graph_audit",
+    "graph_split"
+   ]
+  ],
+  [
+   18,
+   [
+    "news_feeds",
+    "news_refresh",
+    "news_save",
+    "news_search",
+    "news_subscribe"
+   ]
+  ],
+  [
+   19,
+   [
+    "news_watch"
+   ]
+  ],
+  [
+   20,
+   [
+    "case_dossier"
+   ]
+  ],
+  [
+   21,
+   [
+    "claim_lineage"
+   ]
+  ],
+  [
+   23,
+   [
+    "disputes"
+   ]
+  ],
+  [
+   22,
+   [
+    "entity_timeline"
+   ]
+  ],
+  [
+   5,
+   [
+    "delete_document",
+    "ingest_url",
+    "list_documents",
+    "list_tags",
+    "read_document",
+    "update_document"
+   ]
+  ],
+  [
+   6,
+   [
+    "call_api",
+    "list_integrations",
+    "read_integration_docs"
+   ]
+  ],
+  [
+   7,
+   [
+    "annotate",
+    "delete_annotation",
+    "ingest_file",
+    "list_annotations",
+    "read_pages",
+    "search_annotations",
+    "update_annotation"
+   ]
+  ],
+  [
+   8,
+   [
+    "check_page",
+    "check_sources",
+    "check_text"
+   ]
+  ],
+  [
+   9,
+   [
+    "enrich_entity",
+    "graph_add",
+    "graph_crossref",
+    "graph_delete",
+    "graph_entity",
+    "graph_extract",
+    "graph_link",
+    "graph_merge",
+    "graph_neighbors",
+    "graph_path",
+    "graph_search",
+    "graph_timeline",
+    "graph_unlink"
+   ]
+  ],
+  [
+   10,
+   [
+    "archive_lookup",
+    "archive_save",
+    "archive_snapshots",
+    "dork_suggest",
+    "email_headers",
+    "ip_info",
+    "js_secrets",
+    "leak_check",
+    "reddit_search",
+    "reddit_user",
+    "reverse_ip",
+    "social_lookup",
+    "subdomains",
+    "username_search",
+    "web_fingerprint"
+   ]
+  ],
+  [
+   11,
+   [
+    "deep_research",
+    "fetch_files",
+    "import_folder"
+   ]
+  ],
+  [
+   12,
+   [
+    "book_lookup",
+    "collection_info",
+    "list_collections",
+    "move_to_collection"
+   ]
+  ]
+ ],
+ "read_only": [
+  "search_knowledge",
+  "list_documents",
+  "list_tags",
+  "list_collections",
+  "collection_info",
+  "read_document",
+  "read_pages",
+  "list_annotations",
+  "search_annotations",
+  "list_tasks",
+  "get_task",
+  "list_agents",
+  "list_dir",
+  "read_file",
+  "sighting_search",
+  "sighting_stats",
+  "event_search",
+  "event_get",
+  "sky_check",
+  "news_search",
+  "news_feeds",
+  "claim_lineage",
+  "entity_timeline",
+  "disputes"
+ ]
+}

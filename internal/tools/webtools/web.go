@@ -186,7 +186,13 @@ func webSearch(ctx context.Context, env *agent.NativeEnv, call agent.Call, a age
 	if err != nil {
 		return "", err
 	}
-	form := url.Values{"q": {a.Str("query", "")}}
+	return webSearchQuery(ctx, a.Str("query", ""), maxResults)
+}
+
+// webSearchQuery is tools.web_search(ctx, query, max_results), also the research command's search
+// (clijobs.WebSearch).
+func webSearchQuery(ctx context.Context, query string, maxResults int) (string, error) {
+	form := url.Values{"q": {query}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, DuckDuckGoURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err

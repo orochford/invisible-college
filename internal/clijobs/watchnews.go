@@ -35,16 +35,6 @@ func init() {
 			Bool("--backfill"), Int("--relevant", nil)},
 		Pos: []Pos{{Dest: "action", Optional: true, Choices: []string{"list", "refresh", "add", "remove", "items", "save",
 			"import-opml", "export-opml", "schedule", "score", "watch", "sightings"}}, {Dest: "args", Rest: true}},
-		Python: func(a Args) bool {
-			switch actionOf(a) {
-			case "refresh", "add", "save", "import-opml", "score":
-				return true
-			case "sightings":
-				args := a.Strs("args")
-				return !(len(args) > 0 && (args[0] == "on" || args[0] == "off"))
-			}
-			return false
-		},
 		Run: runNews,
 	})
 }
@@ -477,7 +467,12 @@ func runNews(ctx context.Context, env *Env, a Args) (any, error) {
 		}
 		env.Say(describeRSS(feeds))
 		return 0, nil
-	case "sightings": // on / off (the rest runs in Python)
+	case "refresh", "add", "save", "import-opml", "score":
+		return runNewsModel(ctx, env, a, act, args)
+	case "sightings":
+		if !(len(args) > 0 && (args[0] == "on" || args[0] == "off")) {
+			return runNewsModel(ctx, env, a, act, args)
+		}
 		if err := setSetting(ctx, env, "news_sightings", args[0]); err != nil {
 			return nil, err
 		}

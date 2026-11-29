@@ -242,7 +242,12 @@ func newChFix(t *testing.T, reply func([]map[string]any) chReply) *chFix {
 	f.srv = New(pool, "Test College", "test", f.bridge.URL)
 	f.srv.Profile = ProfileInfo{Conversation: "console", Workspace: t.TempDir()}
 	off := agent.Fallback{}
-	f.srv.SetChat(ChatOptions{DefaultModel: "openai/default", Models: chFakeModels{}, Fallback: &off})
+	// the catalog is Go's in production (agent.GoCatalog); these tests run the loop over the fake bridge's tools
+	reg, err := agent.LoadRegistry(ctx, &agent.Bridge{Base: f.bridge.URL, Token: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.srv.SetChat(ChatOptions{DefaultModel: "openai/default", Models: chFakeModels{}, Fallback: &off, Registry: reg})
 	f.ts = httptest.NewServer(f.srv)
 	t.Cleanup(f.ts.Close)
 	return f

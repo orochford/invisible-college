@@ -1,9 +1,11 @@
 # Report families: Go against Python
 
-**Status (29 November 2026): comparison only. Nothing is replaced.** `families` still runs in Python
-(`dixie/families.py`, scikit-learn). The Go version (`internal/stats/cluster.go`, `internal/clijobs/stats_families.go`)
-is not registered as a command, and the Go reader neighbours sit behind a switch that is off
-(`DIXIE_FAMILIES_GO=1`). This page is for Oliver to decide.
+**Status (29 November 2026, later): ported.** `families` (`--rebuild`, `--assign`, the listing) now runs in Go
+(`internal/clijobs/stats_families_cmd.go`); the naming and store steps are ported with canned-reply parity, and a
+rebuild writes the Go model file, which the reader panel uses whenever the run has one (`DIXIE_FAMILIES_GO=0`
+forces the worker). The stored run 2 was built by Python: until the next rebuild, convert its joblib once (step 1
+below) so `--assign` and the reader use Go; without the file, `--assign` places nothing and the reader asks the
+worker. The comparison below is what the decision rested on.
 
 ## Summary
 

@@ -1,9 +1,9 @@
 // Package agent is Dixie's agent loop (dixie/agent_loop.py run_agent, runner.build_messages and the tool
 // dispatch of tools.execute) on top of internal/llm and internal/rag.
 //
-// Tools are still Python: the registry is loaded from the Python web UI's catalog (GET /api/tools) and every
-// tool runs through its bridge (POST /api/tools/call). A tool ported to Go replaces its bridged version with
-// Registry.Register or Registry.Replace; grants, approvals, labels and the loop do not change.
+// Every tool is Go: the catalog is built by GoCatalog (native.go) from the tools registered with AddNative.
+// The Python tool bridge (LoadRegistry, Bridge: the worker's GET /tools and POST /tools/call) is kept for tests
+// and a rollback; grants, approvals, labels and the loop are the same either way.
 package agent
 
 import (

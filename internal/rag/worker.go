@@ -37,6 +37,20 @@ type Worker struct {
 	Recorder llm.Recorder
 	// RetryBase is the first backoff of the HF embedding retries (5 s, doubling, 6 attempts; 0 = 5 s).
 	RetryBase time.Duration
+	// NoLocal sends local models to the worker even when Local is set.
+	NoLocal bool
+}
+
+// Local runs "fastembed/..." embeddings and the rerankers without the worker: llama.cpp's llama-server
+// (internal/localmodels), set by cmd/dixie unless DIXIE_MODELS_BACKEND=worker. Nil (tests, other programs):
+// the worker's /embed and /rerank.
+var Local Models
+
+func (w *Worker) local() Models {
+	if w.NoLocal {
+		return nil
+	}
+	return Local
 }
 
 // DefaultHFInferenceBase is where huggingface_hub's InferenceClient sends feature-extraction requests.
@@ -120,6 +134,8 @@ func (w *Worker) Embed(ctx context.Context, model string, texts []string) ([][]f
 	var out [][]float32
 	var err error
 	switch {
+	case strings.HasPrefix(model, "fastembed/") && w.local() != nil:
+		out, err = w.local().Embed(ctx, model, texts)
 	case strings.HasPrefix(model, "fastembed/"):
 		out, err = w.embedWorker(ctx, model, texts)
 	case strings.HasPrefix(model, "huggingface/"):
@@ -162,8 +178,12 @@ func (w *Worker) embedWorker(ctx context.Context, model string, texts []string) 
 	return out, nil
 }
 
-// Rerank scores passages against the query in the worker (POST /rerank, 60 s timeout).
+// Rerank scores passages against the query: with Local, llama-server; else in the worker (POST /rerank, 60 s
+// timeout).
 func (w *Worker) Rerank(ctx context.Context, model, query string, passages []string) ([]float64, error) {
+	if l := w.local(); l != nil {
+		return l.Rerank(ctx, model, query, passages)
+	}
 	var r struct {
 		Scores []float64 `json:"scores"`
 	}

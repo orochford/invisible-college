@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"dixie/internal/agent"
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/jobs"
@@ -68,6 +69,13 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 				pools[dsn] = a.pool
 			}
 		}
+		if a.err == nil && !o.readOnly {
+			// its agents and model aliases, and the versioned upgrades (Repo.seed_defaults, which every Python
+			// job ran on its database)
+			if err := agent.SeedDefaults(ctx, a.pool, a.p.Agents, a.p.Aliases, a.p.Name, a.p.DefaultAgent); err != nil {
+				log.Printf("research area %s: seeding agents and aliases: %v", n, err)
+			}
+		}
 		if a.err != nil {
 			if n == def.Name {
 				return nil, a.err
@@ -77,7 +85,7 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 			a.srv = web.New(a.pool, a.p.WebTitle(), version, o.worker)
 			a.srv.Profile = web.ProfileInfo{Name: a.p.Name, Features: a.p.Features, Conversation: a.p.Conversation,
 				DefaultAgent: a.p.DefaultAgent, EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim,
-				Workspace: a.p.Workspace}
+				Workspace: a.p.Workspace, Agents: a.p.Agents}
 			a.srv.SetChat(web.ChatOptions{DefaultModel: a.p.DefaultModel})
 		}
 		if n == def.Name {
@@ -164,7 +172,7 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 		cs := clijobs.Setup{Pool: a.pool, Workspace: a.p.Workspace, Repo: cfg.Repo, DSN: a.p.DSN(cfg),
 			Graph: web.NewGraphFix(a.pool, nil), Refuse: a.p.RefuseCommand, NoSightings: !f.Has(profile.Sightings),
 			NoSky: !f.Has(profile.Sky), Worker: a.srv.Worker}
-		// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
+		// agent.run: a trigger's headless chat turn (on the Go tool catalog)
 		execute(map[string]jobs.Handler{"news.fetch": newsFetch(q, a.pool), "agent.run": a.srv.AgentRunJob})
 		// news.process: scoring, entity links, watchlist and sighting classification of new items, then
 		// news.sightings (queued by it): the auto-collection saves and the sighting items turned into documents
@@ -173,6 +181,8 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 		execute(map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs), "news.sightings": clijobs.NewsSightingsJob(cs)})
 		// news.save: the news page's "Save to library" (one article fetched and embedded), never behind the above
 		execute(map[string]jobs.Handler{"news.save": clijobs.NewsSaveJob(cs)})
+		// feeds.check: the due feeds' new files downloaded, imported and processed (scheduled every 10 minutes)
+		execute(map[string]jobs.Handler{"feeds.check": clijobs.FeedsCheckJob(cs)})
 		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
 		// they never hold up news fetches or trigger turns
 		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs),

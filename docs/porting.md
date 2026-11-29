@@ -4,20 +4,27 @@ Level 1 is done: the Go server (`cmd/dixie`, `internal/web`) serves every page, 
 itself, and unknown paths are 404. There is no Python web UI behind it any more, no reverse proxy and no
 `go_routes_off` rollback. What still runs in Python:
 
-- **The worker** (`dixie/worker_api.py`, docker service `worker`, port 8770): local embeddings and reranking,
-  local OCR for the Go importer (`POST /ocr`, RapidOCR: `import --ocr local`), PDF page rendering and quote boxes, report-family neighbours, and the **tool bridge**
-  (`dixie/tool_bridge.py`): `GET /tools` (the catalog), `POST /tools/call` (run one tool for the Go agent loop,
-  `internal/agent.Bridge`), `GET /agent-defaults` and `GET /mcp-servers` (the System pages). The tool routes open
-  the database of the profile the request names (default `DIXIE_PROFILE`) on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
-  set; without a worker token, the tool routes want the web token as `X-Dixie-Web-Token`.
-- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feed checks (`feeds.check`),
-  and the headless commands not yet ported (`dixie job …`, kind `cli`, `dixie/cli.py`). Graph
-  backups, `news.process`, `news.sightings` and `news.save` (`newsjobs.go`) and the ported commands (events
-  incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads` and
-  `--claim`, `disputes` incl. `--rebuild`, `dossier` and job `dossier.build`, every mode of `graph-audit`, `graph-clean`, and the statistics jobs `flaps`, `resemblance` and
-  `graph-communities`, `internal/stats`; and the import pipeline: `import`, `fetch` incl. `--import`, `graph`,
-  `sightings` incl. `--export`, `--stats` and `--reprocess`, `books`, `process`, `watch check` and `add --baseline`) run in the Go server (`internal/clijobs`; the
-  sky check's astronomy and time zones are `internal/sky`).
+- **The worker** (`dixie/worker_api.py`, docker service `worker`, port 8770): local embeddings and reranking and
+  local OCR for the Go importer (`POST /ocr`, RapidOCR), used only with `DIXIE_MODELS_BACKEND=worker`: by default
+  the Go server runs them itself (llama.cpp and Tesseract, "Local models without Python" below).
+  Besides the models it still answers, as fallbacks only: `/render` and `/boxes` (the reader renders PDF pages and
+  finds quote boxes with PDFium in Go first, `internal/pdf`, and asks the worker only where Go can't) and
+  `/family-neighbours` (only for a family run built by Python, which has no Go model file). Nothing calls its tool
+  routes any more: the catalog is built in Go (`agent.GoCatalog`, below), every tool runs in Go, and the built-in
+  agents' defaults are Go's (`agent.AgentDefaults`). `GET /tools`, `POST /tools/call`, `GET /agent-defaults` and
+  `GET /mcp-servers` are kept for a rollback.
+- **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): no job kind is left. `KINDS` has
+  only `cli`, and every command is ported: `clijobs.Route` sends every command line to Go and marks the job, so the
+  Python runners claim only cli jobs queued without the mark (none are). `feeds.check` runs in the Go executor
+  (`clijobs.FeedsCheckJob`, scheduled by `jobs.Default`), in a lane of its own. Seeding a database (agents, model
+  aliases, versioned upgrades: `Repo.seed_defaults`, which every Python job ran) is `agent.SeedDefaults`, run by
+  `serve` on every research area it opens (not with `--read-only`) and by `dixie job` (the stock data:
+  `internal/agent/seed_defaults.json`, `scripts/gen_seed_defaults.py`).
+- Ported in Go (`internal/clijobs`): every command of `dixie/cli.py`, every mode. The last ones: `research` (and the
+  `deep_research` tool: `Env.ResearchJob`; its web searches are web_search's, `clijobs.WebSearch`), `geipan`,
+  `catalog` (bluebook incl. `--verdicts`/`--dates`, geipan, nuforc), `families` (`--rebuild`, `--assign`, the
+  listing), `backup --restore`, and `news add|refresh|save|import-opml|score|sightings` (`newsshell.go`). The sky
+  check's astronomy and time zones are `internal/sky`.
 
 ## The source checker
 
@@ -31,7 +38,7 @@ offsets and Unicode `\b` (patterns run over a one-rune-per-rune word proxy). Kno
 with go-trafilatura (`extract.TrafilaturaText`), so body and full text of fetched pages differ from Python
 trafilatura's in places (stored text and markdown are the same); transport error texts are Go's; `jev_paraphrase`
 has the method but no Dixie Jev reader yet. The chat tools that use it (`check_sources`, `check_text`,
-`check_page`, research's `verify_report`) still run in Python. Tests: the Python suite's cases
+`check_page`) and research's `verify_report` (`Env.verifyReport`) run in Go. Tests: the Python suite's cases
 (`tests/sourcecheck`, same fixture pages), `parity_test.go` (both sides on throwaway databases, saved pages from a
 local server), `agreement_test.go` (text matcher and dates against Python's over library text, read-only, with
 SOURCECHECK_AGREEMENT_DSN).
@@ -48,9 +55,8 @@ dimension), `graphextract.go` (graph_extract, extract_graph, rebuild_graph), `si
 messages), `sightingsmore.go` the other `sightings` modes (the CSV is csv.writer's bytes; `--reread` goes through
 `web.GraphFix.RereadPage`, internal/web's page fix), `newsjobs.go` the jobs news.save and news.sightings
 (rag.ingest_target: a linked file is downloaded and read like an import, a web page goes through go-trafilatura,
-fetched only from public addresses as trafilatura's SSRF protection does). Still Python: the embeddings and local
-OCR in the worker, and placing new reports in families (`process` and news.sightings queue `families --assign`
-for the Python runner and wait up to 5 minutes).
+fetched only from public addresses as trafilatura's SSRF protection does). Embeddings and local OCR run in Go's
+own subprocesses (llama-server, tesseract; the worker with DIXIE_MODELS_BACKEND=worker). Placing new reports in families (`process`, news.sightings) is `famAssignNew`, called directly.
 Known differences, by design: PDF page images (PDFium, not MuPDF) and PDF text-layer spacing (PDFium writes one
 space where MuPDF sometimes writes two; soft hyphens at line ends), image scaling (Catmull-Rom), the ffmpeg binary
 ($DIXIE_FFMPEG or PATH: set it to the imageio-ffmpeg binary for identical keyframes), whisper.cpp for
@@ -58,11 +64,115 @@ faster-whisper. A research area without the sightings module gets the graph only
 `import_parity_test.go`, `importflow_test.go` (real library files through symlinks; canned models and OCR),
 `sightingsmore_test.go`, `webbooks_test.go` (a folder and an httptest site), `newsjobs_test.go`.
 
-Still in Python after that: the commands `research`, `geipan`, `catalog` and `families`, and the modes
-`backup --restore`, `claims --claim`, `disputes --rebuild` and `news refresh|add|save|import-opml|score|sightings`
-(the shell's; the job kinds behind the news page run in Go); the job kind `feeds.check`. `families` has a Go version
-awaiting approval (`docs/families-comparison.md`: fit, marks, `--assign` and the reader's neighbours, not registered;
-the reader's neighbours switch to Go with `DIXIE_FAMILIES_GO=1` and a Go model file, `scripts/families_model_to_go.py`).
+## Local models without Python (embeddings, reranking, OCR)
+
+`internal/localmodels` replaces the worker's `/embed` and `/rerank`: llama.cpp's `llama-server`
+(`scripts/build_llama.sh`: tag b12427, static CPU build, AVX2/FMA on x86-64, Metal on macOS, no curl/OpenSSL/web
+UI, installed to `~/.local/share/dixie/bin`) serving GGUF files from `~/.cache/dixie/gguf`, one process per model.
+`rag.Worker` sends `fastembed/...` embeddings and every rerank to `rag.Local` when cmd/dixie sets it
+(`DIXIE_MODELS_BACKEND=local`, the default; `worker` keeps the Python worker for one release), so chat, search,
+the tools and the importer need no change. A server starts on the first request on a free 127.0.0.1 port
+(`--embedding`/`--reranking`, `-np 1`, the model's context as batch and ubatch, `--metrics`) and stops after
+`DIXIE_MODEL_IDLE` seconds (600) without requests. Several Dixie processes share one server per model: the
+starter holds `~/.cache/dixie/run/<model>.lock` (its pid) and writes the port and pids beside it; the others read
+that, use it, and take it over (adopt, then stop when idle) once its owner is gone; a stale lock (dead pid) is
+removed. Requests made by other processes count as use (the owner watches `llamacpp:prompt_tokens_total`). A
+crashed server is restarted on the next request (a failed request is retried once); three crashes in two minutes
+stop the retries with the server's last output. On Linux the child dies with its parent (Pdeathsig); elsewhere an
+orphan is adopted by the next user. `dixie models status|fetch` checks and downloads the models (sha256-pinned in
+`catalog.go`, free disk checked first); the packaged app ships `llama-server` (and `tesseract`) next to the dixie
+executable, where `Binary()` looks first.
+
+The models (`catalog.go`):
+- `BAAI/bge-m3`: `gpustack/bge-m3-GGUF` `bge-m3-FP16.gguf` (sha256 daec91ff…062c, 1.16 GB; the same file as
+  `lm-kit/bge-m3-gguf`'s F16), run with `--pooling cls`; vectors L2-normalised (llama-server does, Go again).
+  bge-m3's dense vector is the [CLS] hidden state, normalised (fastembed's custom model in `dixie/local_embed.py`
+  says the same: `PoolingType.CLS, normalization=True`); mean pooling would give different vectors. Inputs are cut
+  at 8190 tokens as fastembed truncates at 8192 (`model_max_length`): longer texts are tokenized and detokenized
+  through the server.
+- `Xenova/ms-marco-MiniLM-L-12-v2` (the default reranker): `mradermacher/ms-marco-MiniLM-L12-v2-GGUF`
+  `ms-marco-MiniLM-L12-v2.f16.gguf` (8b79babd…5b5a), patched on download (`gguf.go`) into
+  `ms-marco-MiniLM-L12-v2-dixie.gguf` (76c13b7b…4c76): llama.cpp's converter drops BERT's pooler, so the BERT
+  pooler dense layer is added as `cls.weight`/`cls.bias` (F32, read by HTTP range requests from
+  `cross-encoder/ms-marco-MiniLM-L12-v2` at commit 7b023523), and the special-token keys are set so llama-server
+  frames a pair as `[CLS] query [SEP] passage [SEP]`. llama.cpp also gives every token segment id 0;
+  `scripts/llama-bert-pair-types.patch` (applied by build_llama.sh) gives BERT rank models segment 1 after the
+  first [SEP], as BertTokenizer does. Passages are cleaned as `rerank._clean` and scores are the sigmoid of the
+  logit, as the worker's. The other rerankers on the System page (MiniLM-L-6, bge-reranker-v2-m3) have no local
+  version yet: choosing one with the local backend is an error that names DIXIE_MODELS_BACKEND=worker.
+
+`internal/localocr` is `import --ocr local`: Tesseract 5.5.4 with Leptonica 1.87.0 (`scripts/build_tesseract.sh`:
+static, no image libraries, 8 MB; `tessdata_best` eng.traineddata, 15 MB, sha256 pinned). The Go side decodes the
+page, converts it to greyscale PGM on stdin, and reads it twice, as it is and with a 1 px Gaussian blur, keeping
+the reading with more words recognised at confidence ≥ 70 (the blur rescues hollow, grainy typewriter strokes and
+spoils clean print). `clijobs.LocalOCR` is set by cmd/dixie with the local backend; without it (tests,
+`DIXIE_MODELS_BACKEND=worker`) the worker's `/ocr` (RapidOCR) is used. `--ocr hosted` is unchanged.
+
+Agreement (`internal/localmodels/agreement_test.go`, phases run one model at a time against the real library,
+read-only; `scripts/localmodels_reference.py` runs the worker's fastembed code for the reference; OCR:
+`internal/clijobs/ocr_compare_test.go`), on 2026-11-29, a 4-core box shared with other jobs:
+- bge-m3, 183 stored chunks stratified over all 12 collections (the planned 3,000 did not fit: bge-m3 ran at
+  30-80 tokens/s on the shared CPU, fastembed no faster): cosine to the stored vectors mean 0.999985, p1 0.999902,
+  min 0.999790 (a 412-character chunk); against fastembed on the same text (64 chunks) mean 0.999988, min
+  0.999976; fastembed against stored 1.000000. 50 queries (`scripts/rag_parity_queries.txt`): cosine to
+  fastembed's mean 0.999991, min 0.999982; the vector search's top 10 is the same set for all 50, nDCG@10 0.99993;
+  the 20 fused candidates overlap 99.5%. **No re-embedding is needed.**
+- Reranker on the current search's 20 candidates per query: |score difference| mean 0.00045 (median 0.00002),
+  Spearman per query mean 0.9995 (min 0.976), top-10 the same for all 50, top-5 99.6%, nDCG@10 0.9983. The whole
+  search, current (fastembed + worker reranker) against new (llama.cpp both): top-10 overlap 100%, nDCG@10
+  0.9983, same first hit 48 of 50 (two near-ties swapped). Without the segment-id patch (pooler added, all
+  segments 0): Spearman 0.56, top-5 54%, same first hit 20%: the patch is required.
+- OCR, 10 scanned pages (NARA RG 341/342/38, FBI 62-HQ-83894 and 100-DE-26505, DOW-UAP D17/D63/D174/D180), word
+  error rate against the vision model's transcription (Claude Sonnet 5.5, which reads these far better than
+  either local engine): stored text (RapidOCR at import) 0.52 mean, recall of the vision model's words 0.55;
+  Tesseract plain 0.64/0.46, blurred 0.61/0.51, both readings with the confidence pick 0.55/0.56. Per page they
+  trade places (Tesseract better on the hollow-typed Air Force report, 0.14 against 0.35; worse on the NARA
+  incident card and the personnel record); both fail the landscape weather-observation form. An ONNX model in pure
+  Go or WASM is not practical: there is no pure-Go runtime that runs PP-OCR's detector and recogniser at a usable
+  speed, onnxruntime-web needs a JavaScript host, and RapidOCR's pre/post-processing (DB contours, unclip, CTC)
+  would have to be ported too. A local vision-language OCR model through the same llama-server (ggml-org's
+  GLM-OCR or LightOnOCR-1B GGUFs, 1.2-1.4 GB with the projector) is the likely way to get near the hosted quality
+  offline; not tried here (disk).
+- Memory: llama-server with bge-m3 F16 1.30 GB resident while embedding (VmHWM 1.31 GB, `-c/-ub 8192`), the
+  reranker 97 MB; both stop when idle (0 MB). The worker's fastembed bge-m3 peaked at 2.83 GB in the reference run;
+  the worker container was at 3.03 GiB with its models loaded, 105 MiB idle. Tesseract ~50-250 MB per page, only
+  while it reads.
+
+## Report families
+
+`families` is Go (`internal/clijobs/stats_families.go` for the fit, marks and placing, `stats_families_cmd.go` for
+the command): `--rebuild` fits, marks, names the families and their kinds with the model (`NAME_PROMPT`,
+`GROUP_PROMPT` verbatim, `Env.complete`/`retry`), stores the run and writes the Go model file
+(`<workspace>/models/families-<db>-run<N>.json.gz`, older runs' files of the database removed); `--assign` and the
+import chain place new reports from that file; the listing is `families.families`. The reader's "Report family"
+panel reads the Go file whenever the run has one (`DIXIE_FAMILIES_GO=0` forces the worker, `=1` forces Go), so a Go
+rebuild needs no conversion. A run built by Python has only its joblib: convert it once with
+`scripts/families_model_to_go.py` (docs/families-comparison.md) or rebuild. Parity: `TestFamiliesNameStoreParity`
+(Python fits and marks; both sides name and store that result: prompts, `llm_usage` and every row identical),
+`TestFamiliesGoRebuild` (end to end; Python lists what Go stored, identical), `TestFamiliesParity` (placing).
+
+## The last commands: research, catalogues, news, restore
+
+- `research` (`research.go`, also the `deep_research` tool): plan, gather (library search, web search through
+  `clijobs.WebSearch`, which webtools sets to web_search's DuckDuckGo search; pages imported with
+  `ingestTarget`), read (quotes located and saved as highlights), write, the gap round for `--depth deep`, the
+  citation links, `verify_report` on `internal/sourcecheck`, the report file and library document, the graph from
+  the highlights, the board task. `TestResearchParity` (canned search results and model replies, an httptest site,
+  a fake worker): lines, report file, library, highlights, task, graph, `llm_usage` identical; the failure when
+  nothing is quotable too. Python's citation links (`[[n]](url)`) are not markdown links the source checker reads,
+  so its verification finds no linked citations; kept as is.
+- `geipan`, `catalog` (`geipan.go`, `catalog.go`, `catalog_nuforc.go`, `bluebook_verdicts.go`): `catalog_test.go`
+  (httptest range servers for archive.org and GitHub). Known differences: the Blue Book card images are made by
+  Go's image packages (Catmull-Rom resampling, Go's JPEG encoder; JPEG 2000 cards are rendered through a one-page
+  PDF by PDFium), so the cached `.jpg` files and what the vision model sees differ in their bytes; zip member names
+  not flagged UTF-8 are not decoded as cp437.
+- `news add|refresh|save|import-opml|score|sightings` (`newsshell.go`): the inline versions of the news pipeline,
+  as Python's shell runs them. `TestNewsShellParity` (a feed site on httptest, canned replies): lines, feeds,
+  items, entity links, watchlist hits, saved documents, `llm_usage` identical. Transport error texts are Go's (a
+  feed whose host doesn't resolve).
+- `backup --restore` (`backup.go`): `TestBackupRestoreParity` (the restored tables, sequences, news watch, the
+  rebuilt news links, lines and result).
+- `feeds.check`: `TestFeedsAndFetchImportParity` compares the job's result with `jobs_runner.run_feeds_check`.
 
 ## Research areas (profiles) and feature modules
 
@@ -101,7 +211,9 @@ catalog entries are `specs.json` (`scripts/gen_tool_specs.py`), arguments are bo
 binds them (`args.go`: the same TypeError texts, Python truthiness for flags), and an output is truncated only
 where the Python tool calls `truncate()`. They reuse the Go ports in `internal/clijobs` (ingest, graph extraction,
 graph audit and clean, sky check, news) and `internal/web` (timelines, graph split) through `tools_export.go` in
-each. Still bridged: `enrich_entity`, `book_lookup`, `news_subscribe`, `news_refresh`, `sighting_reprocess`.
+each. `remote.go` has the ones that reach outside services: `news_subscribe`, `news_refresh` (on `newsshell.go`),
+`book_lookup` (Open Library), `enrich_entity` (Wikidata, `WikidataAPI`/`WikidataEntityData` for tests) and
+`sighting_reprocess`. No tool is bridged any more.
 Tests: `*_test.go` there run every call through `tool_bridge.call_tool` in a guarded Python subprocess and through
 `agent.Execute` in Go on the same seed (one database for reads, two for writes, rows compared), with a fake worker
 for embeddings and reranking and a fake model; `TestCatalogUnchanged` checks the model-visible catalog is
@@ -113,8 +225,13 @@ byte-identical before and after `UseNatives`.
 `Registry.UseNatives(ctx, env)` (called in `internal/web/pages_chat.go` right after `LoadRegistry`, before the
 feature-module filter), `AddDynamic` for tools known only at run time (MCP), `PyArgs` (Python's keyword checks and
 TypeError texts), `NativeExact` (Python's error naming without a length cut: `tools.execute` never truncates),
-`Presets` (`tools.PRESETS`) and `NativeRegistry` (the Go tools alone: chat uses it when the worker can't be
-reached and no catalog was loaded). `Call.Approve` carries the turn's approval callback (delegate).
+`Presets` (`tools.PRESETS`), `NativeRegistry` (the Go tools alone) and `GoCatalog`: the catalog the chat, the
+trigger turns and System → Tools use, built in Go for each research area (every Go tool, the MCP servers' tools,
+the presets, the operator's overrides from `tool_settings`, the area's feature modules), in the Python catalog's
+order. `internal/tools/catalogtest` checks it is byte-identical to what the chat used while the catalog came from
+the worker (the Python catalog, `tool_bridge.tool_catalog`, with the Go tools installed over it), for the stock
+profile with and without every module, invisible-college and esoteric, with overrides; the only Go-only entry is
+`gematria` where Python has no plugin for it (the stock profile with the texts module). `Call.Approve` carries the turn's approval callback (delegate).
 
 `internal/tools/webtools` (blank-imported from `cmd/dixie/tools_native.go`) has `recon` (web_search on DuckDuckGo's
 HTML endpoint, the only search backend, no key; http_get; dns_lookup with dnspython's resolver behaviour and
@@ -123,7 +240,7 @@ HTML endpoint, the only search backend, no key; http_get; dns_lookup with dnspyt
 (`llm.Decide` for the logprob route), `board` and `delegate` (the Go agent loop, one level deeper, with the turn's
 approvals), `integrations` (keys from the environment, which holds `secrets.env`; `call_api`'s approval is
 asked by the loop with the same rule and re-checked in the tool), `jobs` (`import_folder`, `fetch_files` on the
-Go import pipeline; `deep_research` stays bridged while `research` is Python), and `write_file`, `run_shell`,
+Go import pipeline; `deep_research` on the Go research command), and `write_file`, `run_shell`,
 `system_info`, `run_python` with the workspace confinement, secrets-file refusal and approval flags unchanged.
 `run_python` runs `DIXIE_PYTHON`, else the checkout's `.venv` python, else `python3`/`python` on PATH; with none
 the tool is left out of the catalog. Tests: `*_test.go` there run each call through `tool_bridge.call_tool`
@@ -167,7 +284,7 @@ the pages read them.
 The headless commands of `dixie/cli.py` run as jobs of kind `cli` (`{"argv": [...]}`). Ported ones live in
 `internal/clijobs`, one file per command, registered in `init()` with the options exactly as `cli.build_parser`
 declares them (`args.go` parses like argparse: unique prefixes, `--x=v`, `-cVALUE`, the same error messages).
-A command can keep some modes in Python (`Command.Python`, e.g. `events --review` asks a model).
+A command could keep some modes in Python (`Command.Python`); none does any more.
 
 Which runner takes a cli job is decided once, when it is queued: `clijobs.Route(argv)` (the only copy of the
 rules) says Go, and the job's args get `"runner": "go"`. The Go executor (`jobs.Queue.Claim`) takes only cli

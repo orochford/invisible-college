@@ -56,6 +56,8 @@ type ProfileInfo struct {
 	EmbeddingModel string
 	EmbeddingDim   int
 	Workspace      string // the profile's workspace (dossiers live in <workspace>/dossiers)
+	// Agents are the profile's own [[agents]] (the built-in defaults the Agents page compares with)
+	Agents []map[string]any
 }
 
 func (s *Server) settingKey(k string) string {
@@ -138,7 +140,7 @@ func postGuard(s *Server, w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// ── tools catalog (from the Python worker, where the tools are registered) ──────────────────────────────
+// ── tools catalog (the Go catalog the chat uses, agent.GoCatalog) ──────────────────────────────────────────
 
 type toolInfo struct {
 	Name, Group, Description, Source string
@@ -153,8 +155,26 @@ type catalog struct {
 }
 
 func (s *Server) toolCatalog(ctx context.Context, token string) (catalog, error) {
-	var c catalog
-	return c, s.workerGet(ctx, "/tools", &c)
+	st := s.chat()
+	st.forgetRegistry() // this page shows the switches as stored now
+	reg, err := st.registry(ctx, s)
+	if err != nil {
+		return catalog{}, err
+	}
+	c := catalog{Presets: map[string][]string{}}
+	for _, n := range reg.Names() {
+		t, _ := reg.Get(n)
+		ti := toolInfo{Name: t.Name, Group: t.Group, Description: t.Description, Source: t.Source,
+			ApprovalDefault: t.ApprovalDefault, Enabled: t.Enabled}
+		if t.Approval != nil {
+			ti.Approval = *t.Approval
+		}
+		c.Tools = append(c.Tools, ti)
+	}
+	for k, v := range reg.Presets {
+		c.Presets[k] = append([]string(nil), v...)
+	}
+	return c, nil
 }
 
 func groupTools(ts []toolInfo) ([]string, map[string][]toolInfo) {
@@ -349,6 +369,7 @@ func (s *Server) toolsPage(w http.ResponseWriter, r *http.Request) {
 			redirect(w, r, "/system/tools", "!"+err.Error())
 			return
 		}
+		s.chat().forgetRegistry()
 		redirect(w, r, "/system/tools", "saved "+name)
 		return
 	}
@@ -356,7 +377,7 @@ func (s *Server) toolsPage(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	b.WriteString(`<main class="sys">` + head("Tools", "What agents can do. Switch a tool off for every agent, or change whether it asks you first. Which agent may use which tool is set per agent.", "") + flashHTML(r))
 	if err != nil {
-		b.WriteString(`<p class="flash err">Couldn't load the tool list from the Python side: ` + H(err.Error()) + `</p></main>`)
+		b.WriteString(`<p class="flash err">Couldn't load the tool list: ` + H(err.Error()) + `</p></main>`)
 		s.Page(w, r, "Tools", "Tools", "tools", sysCSS, b.String())
 		return
 	}
