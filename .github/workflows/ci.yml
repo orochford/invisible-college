@@ -17,6 +17,11 @@ env:
   # the tests create and drop throwaway databases through this admin connection
   DIXIE_TEST_ADMIN_DSN: postgresql://dixie:dixie@127.0.0.1:5433/dixie
   DATABASE_URL: postgresql://dixie:dixie@127.0.0.1:5433/dixie
+  # the tests point HOME at temporary folders; GitHub runners also set XDG_*_HOME, which internal/paths honours,
+  # so clear them to keep the tests hermetic (as on a desktop where they are unset)
+  XDG_CONFIG_HOME: ""
+  XDG_CACHE_HOME: ""
+  XDG_DATA_HOME: ""
 
 jobs:
   go:
