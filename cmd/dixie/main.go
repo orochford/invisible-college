@@ -28,8 +28,10 @@ import (
 	"dixie/internal/localmodels"
 	"dixie/internal/localocr"
 	"dixie/internal/news"
+	"dixie/internal/paths"
 	"dixie/internal/profile"
 	"dixie/internal/rag"
+	"dixie/internal/setup"
 	"dixie/internal/web"
 	"dixie/migrations"
 )
@@ -68,6 +70,16 @@ func main() {
 		os.Exit(2)
 	}
 	cfg := config.Load()
+	if *prof == "" && paths.AppLayout() {
+		// the app has no stock "flatline" area: its default is the wizard's first area, else Invisible College
+		*prof = "invisible-college"
+		if st := setup.Load(); len(st.Areas) > 0 {
+			*prof = st.Areas[0]
+		}
+		if profile.FindDir(cfg.Repo, *prof) == "" {
+			*prof = ""
+		}
+	}
 	if localmodels.Backend() == "local" {
 		// embeddings and reranking in llama-server, not the Python worker (DIXIE_MODELS_BACKEND=worker for that)
 		rag.Local = localmodels.Default

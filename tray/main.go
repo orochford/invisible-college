@@ -14,10 +14,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
-	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -27,6 +23,8 @@ import (
 	"time"
 
 	"fyne.io/systray"
+
+	"dixie/tray/icon"
 )
 
 const appName = "Invisible College"
@@ -101,7 +99,7 @@ func main() {
 }
 
 func (t *tray) ready() {
-	systray.SetIcon(icon())
+	systray.SetIcon(trayIcon())
 	systray.SetTooltip(appName)
 	if runtime.GOOS != "darwin" {
 		systray.SetTitle(appName)
@@ -266,30 +264,19 @@ func openURL(u string) {
 	}
 }
 
-// icon draws the tray icon: a ring with a dot (an eye on the sky), as PNG, wrapped in an ICO on Windows.
-func icon() []byte {
+// trayIcon is the icon as PNG, wrapped in an ICO on Windows.
+func trayIcon() []byte {
 	const n = 64
-	img := image.NewRGBA(image.Rect(0, 0, n, n))
-	ink := color.RGBA{0xe0, 0xa8, 0x4a, 0xff}
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			d := math.Hypot(float64(x)-31.5, float64(y)-31.5)
-			if (d > 22 && d < 29) || d < 9 {
-				img.Set(x, y, ink)
-			}
-		}
-	}
-	var b bytes.Buffer
-	png.Encode(&b, img)
+	p := icon.PNG(n)
 	if runtime.GOOS != "windows" {
-		return b.Bytes()
+		return p
 	}
 	// ICO with one PNG entry (Vista and later read PNG-compressed icons)
 	var ico bytes.Buffer
 	binary.Write(&ico, binary.LittleEndian, []uint16{0, 1, 1})
 	ico.Write([]byte{n, n, 0, 0})
 	binary.Write(&ico, binary.LittleEndian, []uint16{1, 32})
-	binary.Write(&ico, binary.LittleEndian, []uint32{uint32(b.Len()), 22})
-	ico.Write(b.Bytes())
+	binary.Write(&ico, binary.LittleEndian, []uint32{uint32(len(p)), 22})
+	ico.Write(p)
 	return ico.Bytes()
 }

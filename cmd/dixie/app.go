@@ -311,6 +311,12 @@ func runServe(cfg config.Config, name string, args []string) error {
 	control := randomHex(24)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/_go/health" && !authorized(r):
+			// a liveness answer for the tray, the smoke test and `dixie status`, without the token (the full
+			// health, with memory and the worker, still needs it)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"server":"dixie-go","ok":true,"version":%q}`+"\n", version)
+			return
 		case r.URL.Path == "/_go/shutdown":
 			if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Dixie-Control")), []byte(control)) != 1 {
 				http.Error(w, "forbidden", http.StatusForbidden)
