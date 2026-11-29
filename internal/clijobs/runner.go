@@ -21,11 +21,22 @@ type Setup struct {
 	Repo      string
 	DSN       string
 	Graph     GraphOps // internal/web.GraphFix, for graph-audit --fix / --apply-plan
+	// Refuse says why a command can't run in this research area (its feature module is off), or nil.
+	Refuse func(cmd string) error
+	// NoSightings: the research area has no sightings module, so news.process doesn't classify sighting reports.
+	NoSightings bool
 }
 
 func (s Setup) env() *Env {
 	return &Env{Pool: s.Pool, Workspace: s.Workspace, Repo: s.Repo, DSN: s.DSN, Graph: s.Graph,
-		HTTP: &http.Client{Timeout: 30 * time.Second}}
+		HTTP: &http.Client{Timeout: 30 * time.Second}, NoSightings: s.NoSightings}
+}
+
+func (s Setup) refuse(argv []string) error {
+	if s.Refuse == nil || len(argv) == 0 {
+		return nil
+	}
+	return s.Refuse(argv[0])
 }
 
 // output keeps a job's lines in jobs.progress ({"lines": the last 200}), flushed at most every 2 s, as
@@ -91,6 +102,9 @@ func Handler(s Setup) jobs.Handler {
 			Argv []string `json:"argv"`
 		}
 		json.Unmarshal(raw, &args)
+		if err := s.refuse(args.Argv); err != nil {
+			return nil, err
+		}
 		cur, _ := jobs.CurrentJob(ctx)
 		out := &output{q: cur.Queue, id: cur.ID, me: cur.Me}
 		env := s.env()
@@ -110,6 +124,9 @@ func Handler(s Setup) jobs.Handler {
 // RunInline runs a command line in this process (`dixie job events`): its lines are printed as they come and kept
 // on a job row as for a queued job, so it shows on the Jobs page; Ctrl-C (ctx) stops it at its next checkpoint.
 func RunInline(ctx context.Context, s Setup, argv []string) error {
+	if err := s.refuse(argv); err != nil {
+		return err
+	}
 	q := jobs.Queue{Pool: s.Pool}
 	host, _ := os.Hostname()
 	me := fmt.Sprintf("go-cli:%s:%d", host, os.Getpid())

@@ -50,21 +50,30 @@ func Q(token, path string, kv ...string) string {
 	return b.String()
 }
 
-// Nav fills the shared app shell (webassets/nav.html), as dixie/web_nav.topbar does.
-func Nav(token, here, active, extra, site string) string {
+// navHTML fills the shared app shell (webassets/nav.html), as dixie/web_nav.topbar does.
+func navHTML(token, here, active, extra, site, brand, prof string) string {
 	if site == "" {
 		site = "Dixie"
 	}
 	initial := strings.ToUpper(site[:1])
-	return strings.NewReplacer("__T__", H(token), "__ACTIVE__", H(active), "__SITE__", H(site),
-		"__INITIAL__", H(initial), "__HERE__", H(here), "__EXTRA__", extra).Replace(webassets.Get("nav.html"))
+	if brand == "" {
+		brand = `<a class="dx-brand" href="/?t=` + H(token) + `"><span class="dx-logo" aria-hidden="true">◉</span><span class="dx-lbl">` + H(site) + `</span></a>`
+	}
+	return strings.NewReplacer("__BRAND__", brand, "__PROFILE__", H(prof), "__T__", H(token), "__ACTIVE__", H(active),
+		"__SITE__", H(site), "__INITIAL__", H(initial), "__HERE__", H(here), "__EXTRA__", extra).Replace(webassets.Get("nav.html"))
+}
+
+// Nav is the app shell for this server's research area: the menu without the entries of modules the area
+// doesn't have, and the research-area switcher in its header when the install has more than one (areas.go).
+func (s *Server) Nav(token, here, active, extra string) string {
+	return navFilter(navHTML(token, here, active, extra, s.Title, s.switcher(token), s.Profile.Name), s.Profile.Features)
 }
 
 // Page wraps body in the document skeleton with the shared style, the shell and page CSS.
 func (s *Server) Page(w http.ResponseWriter, r *http.Request, title, here, active, css, body string) {
 	tok := r.URL.Query().Get("t")
 	page := "<title>" + H(title) + " · " + H(s.Title) + "</title><style>" + webassets.Get("style.css") + css + "</style>" +
-		webassets.Get("topbar.html") + Nav(tok, here, active, "", s.Title) + body
+		webassets.Get("topbar.html") + s.Nav(tok, here, active, "") + body
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io := strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)
 	w.Write([]byte(io))

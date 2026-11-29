@@ -11,6 +11,34 @@ html { padding-left: var(--side-w) }
   letter-spacing: .03em; white-space: nowrap }
 .dx-side .dx-logo { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px;
   background: var(--band); color: var(--accent-2); font-size: 16px }
+.dx-side .dx-switch { display: block; padding: 0; margin: 0 0 4px; font-weight: 400; letter-spacing: 0 }
+.dx-side .dx-switch > summary { display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; cursor: pointer;
+  list-style: none; border-radius: 8px; white-space: nowrap }
+.dx-side .dx-switch > summary::-webkit-details-marker { display: none }
+.dx-side .dx-switch > summary:hover, .dx-side .dx-switch[open] > summary { background: var(--paper) }
+.dx-side .dx-switch > summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px }
+.dx-side .dx-switch .dx-logo, .dx-side .dx-switch .dx-dot { background: var(--pa, var(--band)); color: var(--pa-ink, var(--accent-2)) }
+.dx-side .dx-switch [style] { text-shadow: 0 0 2px rgba(0, 0, 0, .45) }
+.dx-side .dx-cur { display: flex; flex-direction: column; min-width: 0; line-height: 1.2 }
+.dx-side .dx-cur-t { font-weight: 700; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis }
+.dx-side .dx-cur small { font-size: 11px; color: var(--ink-2) }
+.dx-side .dx-chev { margin-left: auto; width: 16px; height: 16px; color: var(--ink-2); transition: transform .15s }
+.dx-side .dx-switch[open] .dx-chev { transform: rotate(180deg) }
+.dx-side .dx-menu { margin: 4px 0 6px; padding: 6px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12) }
+.dx-side .dx-menu-h { font-size: 11.5px; color: var(--ink-2); padding: 2px 6px 6px; white-space: normal }
+.dx-side .dx-menu a { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 8px; white-space: normal }
+.dx-side .dx-menu a:hover { background: var(--paper) }
+.dx-side .dx-menu a.on { background: var(--accent-soft); color: var(--accent) }
+.dx-side .dx-menu a > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.25 }
+.dx-side .dx-menu small { font-size: 11.5px; color: var(--ink-2) }
+.dx-side .dx-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid var(--rule) }
+html.dx-side-mini .dx-side .dx-switch > summary { justify-content: center; padding-left: 0; padding-right: 0 }
+html.dx-side-mini .dx-side .dx-menu { position: fixed; left: calc(var(--side-w) + 6px); top: 8px; width: 250px; z-index: 50 }
+#dx-moved { position: sticky; top: var(--bar-h); z-index: 29; padding: 8px 16px; background: var(--accent-soft); color: var(--ink);
+  border-bottom: 1px solid var(--rule); font: 13.5px/1.4 "Helvetica Neue", Arial, sans-serif }
+#dx-moved button { margin-left: 8px; font: inherit; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink); cursor: pointer }
 .dx-side nav { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px }
 .dx-side .dx-grp { font-size: 11.5px; color: var(--ink-2); padding: 10px 10px 4px; white-space: nowrap }
 .dx-side .dx-grp:first-child { padding-top: 4px }

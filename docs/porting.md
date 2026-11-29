@@ -8,7 +8,7 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
   PDF page rendering and quote boxes, report-family neighbours, and the **tool bridge**
   (`dixie/tool_bridge.py`): `GET /tools` (the catalog), `POST /tools/call` (run one tool for the Go agent loop,
   `internal/agent.Bridge`), `GET /agent-defaults` and `GET /mcp-servers` (the System pages). The tool routes open
-  the `DIXIE_PROFILE` database on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
+  the database of the profile the request names (default `DIXIE_PROFILE`) on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
   set; without a worker token, the tool routes want the web token as `X-Dixie-Web-Token`.
 - **The job runners** (`dixie/jobs_runner.py`, services `jobs` and `jobs-heavy`): feeds, news saves and the
   embedding half of news processing (`news.sightings`), dossier builds and the headless commands not yet ported
@@ -16,6 +16,30 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
   incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads`, the
   `disputes` listing, every mode of `graph-audit`, `graph-clean`) run in the Go server (`internal/clijobs`; the
   sky check's astronomy and time zones are `internal/sky`).
+
+## Research areas (profiles) and feature modules
+
+One Go process serves every profile of the install (`profiles/` and `~/.config/dixie/profiles/`, plus the stock
+`flatline` on DATABASE_URL's database). Each profile is a research area with its own `*web.Server`, pgx pool
+(connecting on first use), title and caches; `web.Site` (`internal/web/areas.go`) picks the area of each request:
+the `X-Dixie-Profile` header or `_profile` parameter the app shell adds to a page's own fetches and form posts,
+then the `dixie_profile` cookie (set by `?profile=NAME`, the switcher in the menu header), then the default
+(`dixie -p NAME serve`). `serve` creates a missing profile database and migrates every one at start;
+`--read-only` skips that and opens read-only sessions (previews), `--profiles a,b` serves a subset.
+
+One web token serves the install: the default profile's `settings.web_token` (`Server.TokenSource`); the other
+databases' tokens open nothing. The worker's tool routes check the same one (its DIXIE_PROFILE is the default).
+
+Feature modules (`features = [...]` in profile.toml; core always on): `internal/profile/modules.go` is the one map
+of routes, menu entries, shell commands, job kinds, schedules, tools and presets to modules, copied to
+`dixie/modules.json` for Python (`go test ./internal/profile -run TestModulesJSONIsCurrent -update`). A new
+route must be added there (`TestEveryRouteHasAModule`). A module that is off: menu entries hidden, routes 404
+("not enabled for this research area"), its job kinds and schedules not run for that database, its commands
+refused (`dixie job`, the Go executor, the Python runner and `python -m dixie`), its tools and presets dropped
+from the catalog. Jobs run once per database: one set of executors and schedules per profile pool (the first
+profile on a shared database), so the `runner: go` claim split stays per database. The worker takes `profile`
+in `/tools/call` and `?profile=` on `/tools` and `/agent-defaults`, and opens that profile's database on first
+use; the Python runners take `--profiles a,b,c` (one loop per database, `--parallel` jobs at once in all).
 
 ## Porting a tool
 
@@ -85,10 +109,11 @@ Run a worker and a Go server on your own ports (given in your brief), in the bac
         DIXIE_WORKER_PORT=<workerport> .venv/bin/python -m dixie.worker_api
     cd ~/dixie && PATH=$HOME/.local/go-sdk/go/bin:$PATH go build -o /tmp/claude-1000/dixie-go-<you> ./cmd/dixie && \
         systemd-run --user --scope -q -p MemoryMax=1500M /tmp/claude-1000/dixie-go-<you> -p invisible-college \
-        serve --port <goport> --worker http://127.0.0.1:<workerport> --no-jobs --no-schedule
+        serve --port <goport> --worker http://127.0.0.1:<workerport> --no-jobs --no-schedule --read-only
 
 Build your own binary path (not `bin/dixie-go`, which the live server uses). `--no-jobs --no-schedule` keeps a
-preview from running or queueing jobs on the live database. Stop servers by PID from `ss -ltnp | grep :<port>`,
+preview from running or queueing jobs on the live databases, and `--read-only` from migrating or creating them
+(every profile's database is opened). Another research area: `/?profile=esoteric` (shot.sh takes it as a path). Stop servers by PID from `ss -ltnp | grep :<port>`,
 never `pkill -f`. Screenshots: `PORT=<goport> OUT=… ~/dixie-workspace/tools/shot.sh /path`.
 
 ## Rules

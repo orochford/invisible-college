@@ -3281,7 +3281,7 @@ func trYear(v string) int {
 	return n
 }
 
-func trPageHTML(colls []string, token, title string) string {
+func (s *Server) trPageHTML(colls []string, token, title string) string {
 	var opts strings.Builder
 	for _, c := range colls {
 		opts.WriteString("<option>" + H(c) + "</option>")
@@ -3290,7 +3290,7 @@ func trPageHTML(colls []string, token, title string) string {
 	p = strings.ReplaceAll(p, "__STYLE__", webassets.Get("style.css"))
 	p = strings.ReplaceAll(p, "__TITLE__", H(title))
 	p = strings.ReplaceAll(p, "__T__", H(token))
-	p = strings.ReplaceAll(p, "__TOPBAR__", webassets.Get("topbar.html")+Nav(token, "Trends", "trends", "", title))
+	p = strings.ReplaceAll(p, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(token, "Trends", "trends", ""))
 	p = strings.ReplaceAll(p, "__COLLS__", opts.String())
 	p = strings.ReplaceAll(p, "__TOKEN__", grJS(token))
 	p = strings.ReplaceAll(p, "__COLLSJSON__", grJS(colls))
@@ -3354,7 +3354,7 @@ func (s *Server) trendsPage(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	page := trPageHTML(colls, homeLastParam(r, "t"), s.Title)
+	page := s.trPageHTML(colls, homeLastParam(r, "t"), s.Title)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	pyWriteMaybeGzip(w, r, []byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))
 }

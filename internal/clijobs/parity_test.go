@@ -92,13 +92,15 @@ func pyCmd(ctx context.Context, t *testing.T, d *tdb, code string) *exec.Cmd {
 	cmd.Dir = repoDir()
 	env := []string{}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "DIXIE_PROFILE=") || strings.HasPrefix(kv, "DATABASE_URL=") ||
+		if strings.HasPrefix(kv, "DIXIE_PROFILE=") || strings.HasPrefix(kv, "DATABASE_URL=") || strings.HasPrefix(kv, "DIXIE_FEATURES=") ||
 			strings.HasPrefix(kv, "DIXIE_WORKSPACE=") {
 			continue
 		}
 		env = append(env, kv)
 	}
-	cmd.Env = append(env, "DATABASE_URL="+d.DSN, "DIXIE_WORKSPACE="+d.WS, "PYTHONDONTWRITEBYTECODE=1")
+	// the stock profile with every module, so no command is refused as outside its research area
+	cmd.Env = append(env, "DATABASE_URL="+d.DSN, "DIXIE_WORKSPACE="+d.WS, "PYTHONDONTWRITEBYTECODE=1",
+		"DIXIE_FEATURES=sightings,sky,texts,creatures")
 	return cmd
 }
 

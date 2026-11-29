@@ -1,6 +1,7 @@
 """Executes queued jobs (table jobs) with the existing Python code, while those jobs aren't ported to Go.
 
     python -m dixie.jobs_runner --profile invisible-college
+    python -m dixie.jobs_runner --profiles invisible-college,esoteric,flatline   # one loop per research area
 
 The Go server's scheduler enqueues feeds.check, news.fetch and backup.graph (as the TUI's timers used to run
 them); news.fetch, news.process, backup.graph and the cli commands ported to Go run in the Go server's executor. This loop claims
@@ -93,7 +94,8 @@ async def run_news_sightings(repo, rag, ws, args) -> dict:
             except Exception as exc:
                 out["errors"].append([a.get("feed", "?"), f"could not save item {item_id}: {type(exc).__name__}: {exc}"])
     try:
-        if await news_sightings.enabled(repo):
+        # _no_sightings: the research area has no sightings module (run_one sets it); the saves still happen
+        if not args.get("_no_sightings") and await news_sightings.enabled(repo):
             out["sightings"] = await news_sightings.run(repo, rag, limit=int(args.get("limit") or news_sightings.PER_REFRESH),
                                                         classify_first=False)
     except Exception as exc:
@@ -247,8 +249,16 @@ async def finish(conn, job_id: int, me: str, result: dict | None, error: str | N
             "locked_by=NULL, locked_until=NULL WHERE id=$1 AND locked_by=$2", job_id, me, error[:4000])
 
 
-async def run_one(repo, rag, ws, me: str, kinds: list[str]) -> bool:
-    """Claim and run one job; False when nothing was ready."""
+def area_kinds(profile, kinds: list[str]) -> list[str]:
+    """The kinds of these a research area runs: those of its feature modules (dixie/modules.py)."""
+    from .modules import has, kind_module
+    return [k for k in kinds if has(profile, kind_module(k))]
+
+
+async def run_one(repo, rag, ws, me: str, kinds: list[str], profile=None) -> bool:
+    """Claim and run one job; False when nothing was ready. With the runner's profile, a cli job whose command
+    belongs to a feature module the research area doesn't have fails with the reason."""
+    from .modules import has, refuse_command
     async with repo.db.acquire() as c:
         row = await claim(c, me, kinds)
     if not row:
@@ -258,6 +268,13 @@ async def run_one(repo, rag, ws, me: str, kinds: list[str]) -> bool:
     await usage.load_prices(repo)       # prices may have changed in System → Models
     args = json.loads(row["args"]) if isinstance(row["args"], str) else (row["args"] or {})
     args = {**args, "_job_id": row["id"]}
+    if profile is not None:
+        if not has(profile, "sightings"):
+            args["_no_sightings"] = True
+        if row["kind"] == "cli" and (why := refuse_command(profile, str((args.get("argv") or [""])[0]))):
+            async def refused(*_):
+                raise ValueError(why)
+            fn = refused
 
     async def heartbeat():
         while True:
@@ -281,10 +298,16 @@ async def run_one(repo, rag, ws, me: str, kinds: list[str]) -> bool:
     return True
 
 
-async def serve(profile_name: str | None, kinds: list[str]) -> None:
+async def serve(profile_name: str | None, kinds: list[str], gate: asyncio.Semaphore | None = None) -> None:
+    """Run jobs of these kinds from one research area's database until cancelled. `gate` limits how many jobs
+    run at once across the areas one runner serves (--profiles)."""
     import asyncpg
+    from contextlib import nullcontext
 
     from .cli import _env
+    from .profile import load_profile
+    profile = load_profile(profile_name)
+    kinds = area_kinds(profile, kinds)
     db, repo, rag, ws = await _env(profile_name)
     me = f"py:{socket.gethostname()}:{os.getpid()}"
     wake = asyncio.Event()
@@ -293,8 +316,10 @@ async def serve(profile_name: str | None, kinds: list[str]) -> None:
     log.info("job runner %s on %s for %s", me, profile_name or "default", ", ".join(kinds))
     try:
         while True:
-            while await run_one(repo, rag, ws, me, kinds):
-                pass
+            while True:
+                async with gate or nullcontext():
+                    if not await run_one(repo, rag, ws, me, kinds, profile):
+                        break
             wake.clear()
             try:
                 await asyncio.wait_for(wake.wait(), timeout=30)
@@ -305,17 +330,45 @@ async def serve(profile_name: str | None, kinds: list[str]) -> None:
         await db.close()
 
 
+def distinct_databases(names: list[str | None]) -> list[str | None]:
+    """The profiles to serve, one per database (the first profile named on a database runs its jobs, as in the
+    Go server): two loops on one jobs table would run a job with whichever profile claimed it."""
+    from .profile import load_profile
+    seen, out = set(), []
+    for n in names:
+        dsn = load_profile(n).dsn
+        if dsn not in seen:
+            seen.add(dsn)
+            out.append(n)
+    return out
+
+
+async def serve_all(names: list[str | None], kinds: list[str], parallel: int = 1) -> None:
+    """One loop per research area (--profiles a,b,c), at most `parallel` jobs running at once in all."""
+    gate = asyncio.Semaphore(parallel) if parallel > 0 else None
+    await asyncio.gather(*(serve(n, kinds, gate) for n in distinct_databases(names)))
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
     p = argparse.ArgumentParser(prog="dixie-jobs")
     p.add_argument("--profile", "-p", default=os.environ.get("DIXIE_PROFILE"))
+    p.add_argument("--profiles", default=os.environ.get("DIXIE_PROFILES", ""),
+                   help="comma-separated research areas (profiles) to run jobs for, one database each, instead of "
+                        "--profile; 'flatline' is the stock profile")
+    p.add_argument("--parallel", type=int, default=1,
+                   help="with --profiles: how many jobs may run at once across the areas (default 1; 0 = no limit)")
     p.add_argument("--kinds", default=",".join(k for k in KINDS if k not in NOT_DEFAULT),
                    help="comma-separated job kinds to run (long shell commands, kind cli, run in their own lane; "
                         "agent.run runs in the Go server)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     kinds = [k for k in a.kinds.split(",") if k in KINDS]
-    asyncio.run(serve(a.profile, kinds))
+    names = [n.strip() for n in a.profiles.split(",") if n.strip()]
+    if names:
+        asyncio.run(serve_all([None if n == "flatline" else n for n in names], kinds, a.parallel))
+    else:
+        asyncio.run(serve(a.profile, kinds))
 
 
 if __name__ == "__main__":

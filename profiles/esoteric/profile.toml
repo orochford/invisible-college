@@ -3,6 +3,7 @@
 
 default_agent = "scribe"
 plugins = ["plugins"]            # folders of *.py files that register extra tools
+features = ["core", "texts"]     # feature modules: core (always on), sightings, sky, texts, creatures
 
 [app]
 title = "SCRIPTORIUM"

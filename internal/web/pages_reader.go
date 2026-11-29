@@ -418,7 +418,7 @@ func (s *Server) readerPage(w http.ResponseWriter, r *http.Request, id int64) {
 	page := webassets.Get("reader.html")
 	for _, kv := range [][2]string{
 		{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)}, {"__DOCTITLE__", H(title)},
-		{"__TOPBAR__", webassets.Get("topbar.html") + Nav(tok, "Reader", "library", "", s.Title)},
+		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(tok, "Reader", "library", "")},
 		{"__T__", H(tok)}, {"__TOKEN__", js(tok)}, {"__DOCJSON__", js(info)},
 		{"__START__", strconv.FormatInt(start, 10)}, {"__HL__", js(hl)},
 	} {

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"dixie/internal/profile"
 	"dixie/webassets"
 )
 
@@ -178,17 +179,21 @@ func homeN(v *int64) string {
 	return N(*v)
 }
 
-func homeAttention(s *homeStatus, t string) string {
+func homeAttention(s *homeStatus, t string, sightings bool) string {
 	type row struct{ href, hue, txt string }
 	var rows []row
 	d := s.Days
-	if s.NewIncidents != nil {
+	switch {
+	case !sightings: // a research area without the sightings module
+	case s.NewIncidents != nil:
 		rows = append(rows, row{Q(t, "/whatsnew"), "1", fmt.Sprintf("<b>%s</b> new incidents and <b>%s</b> new accounts of known ones in the last %d days",
 			homeN(s.NewIncidents), homeN(s.Joined), d)})
-	} else {
+	default:
 		rows = append(rows, row{Q(t, "/whatsnew"), "1", fmt.Sprintf("<b>%s</b> new sightings in the last %d days", N(s.NewSigs), d)})
 	}
-	rows = append(rows, row{Q(t, "/review"), "4", "<b>" + N(s.Review) + "</b> sightings waiting for review (quote not found on its page)"})
+	if sightings {
+		rows = append(rows, row{Q(t, "/review"), "4", "<b>" + N(s.Review) + "</b> sightings waiting for review (quote not found on its page)"})
+	}
 	if s.NewsUnscored != nil {
 		rows = append(rows, row{Q(t, "/news"), "2", "<b>" + homeN(s.NewsRelevant) + "</b> relevant news items this week · <b>" +
 			homeN(s.NewsUnscored) + "</b> not yet scored"})
@@ -267,19 +272,24 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := r.URL.Query().Get("t")
-	stats := homeStat(Q(t, "/library"), "Documents", &st.Docs, "docs", 3, N(st.NewDocs)+" added this week") +
-		homeStat(Q(t, "/atlas"), "Sightings", &st.Sightings, "sightings", 2, N(st.NewSigs)+" new this week")
-	if st.Multi != nil {
+	sightings := s.Profile.Features.Has(profile.Sightings)
+	stats := homeStat(Q(t, "/library"), "Documents", &st.Docs, "docs", 3, N(st.NewDocs)+" added this week")
+	if sightings {
+		stats += homeStat(Q(t, "/atlas"), "Sightings", &st.Sightings, "sightings", 2, N(st.NewSigs)+" new this week")
+	}
+	if sightings && st.Multi != nil {
 		stats += homeStat(Q(t, "/atlas"), "Incidents in 2+ documents", st.Multi, "multi", 4, "")
 	}
-	if st.NewIncidents != nil {
+	if sightings && st.NewIncidents != nil {
 		stats += homeStat(Q(t, "/whatsnew"), fmt.Sprintf("New incidents (%d days)", st.Days), st.NewIncidents, "new", 1,
 			homeN(st.Joined)+" new accounts of known ones")
 	}
-	stats += homeStat(Q(t, "/review"), "Waiting for review", &st.Review, "review", 1, "quote not found on its page")
-	nav := webassets.Get("topbar.html") + Nav(t, "Dashboard", "home", "", s.Title)
+	if sightings {
+		stats += homeStat(Q(t, "/review"), "Waiting for review", &st.Review, "review", 1, "quote not found on its page")
+	}
+	nav := webassets.Get("topbar.html") + s.Nav(t, "Dashboard", "home", "")
 	homeWrite(w, homeReplace(webassets.Get("home_index.html"), "__TITLE__", H(s.Title), "__T__", H(t), "__STATS__", stats,
-		"__ATTN__", homeAttention(st, t), "__JOBS__", homeJobs(st.Jobs), "__STYLE__", homeStyle(), "__NAV__", nav))
+		"__ATTN__", homeAttention(st, t, sightings), "__JOBS__", homeJobs(st.Jobs), "__STYLE__", homeStyle(), "__NAV__", nav))
 }
 
 type homeDoc struct {
@@ -401,7 +411,7 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		body = block("Documents", dl, full) + block("Graph", el, `<p class="more"><a href="`+Q(t, "/graph", "q", q)+`">All graph matches →</a></p>`) +
 			block("Incidents", il, "")
 	}
-	nav := webassets.Get("topbar.html") + Nav(t, "Search", "", "", s.Title)
+	nav := webassets.Get("topbar.html") + s.Nav(t, "Search", "", "")
 	homeWrite(w, homeReplace(webassets.Get("home_search.html"), "__TITLE__", H(s.Title), "__T__", H(t), "__Q__", H(q),
 		"__BODY__", body, "__STYLE__", homeStyle(), "__NAV__", nav))
 }

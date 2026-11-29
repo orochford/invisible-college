@@ -7,6 +7,7 @@ Filesystem and shell tools are confined to the workspace directory.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import html
 import json
 import re
@@ -76,14 +77,27 @@ REGISTRY: dict[str, Tool] = {}
 
 # Operator overrides from the Tools tab: {name: {"enabled": bool, "approval": None|"always"|"never"}}.
 OVERRIDES: dict[str, dict] = {}
+# The overrides of the research area a tool call runs for (the worker serves several, each with its own
+# database): set per request by tool_bridge.call_tool; unset, OVERRIDES applies.
+_OVERRIDES_NOW: contextvars.ContextVar[dict | None] = contextvars.ContextVar("tool_overrides", default=None)
+
+
+def use_overrides(ov: dict) -> None:
+    """Overrides for the rest of this task (asyncio context): one research area's tool settings."""
+    _OVERRIDES_NOW.set(ov)
+
+
+def overrides() -> dict:
+    ov = _OVERRIDES_NOW.get()
+    return OVERRIDES if ov is None else ov
 
 
 def is_enabled(name: str) -> bool:
-    return OVERRIDES.get(name, {}).get("enabled", True) is not False
+    return overrides().get(name, {}).get("enabled", True) is not False
 
 
 def needs_approval(name: str, default: bool) -> bool:
-    mode = OVERRIDES.get(name, {}).get("approval")
+    mode = overrides().get(name, {}).get("approval")
     return True if mode == "always" else False if mode == "never" else default
 
 
@@ -1046,7 +1060,7 @@ async def call_api(ctx: ToolContext, integration: str, method: str, path: str, q
     secret = secrets.get(i.secret_name)
     if i.secret_name and not secret and not i.key_optional:
         raise ToolError(f"API key {i.secret_name} is not set; ask the operator to run /key {i.secret_name}")
-    mode = OVERRIDES.get("call_api", {}).get("approval")
+    mode = overrides().get("call_api", {}).get("approval")
     ask = (mode == "always") or (mode != "never" and (i.approval == "always" or (i.approval == "writes" and method != "GET")))
     if ask and not await ctx.approve(ctx.agent, f"call_api:{i.name}",
                                      {"method": method, "url": url, "query": query, "json_body": json_body}):

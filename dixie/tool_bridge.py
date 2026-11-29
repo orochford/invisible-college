@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+import sys
+from pathlib import Path
 
 log = logging.getLogger("dixie.tools")
 
@@ -25,19 +27,44 @@ def load_tool_modules() -> None:
             log.exception("tool module %s failed to import; its tools are missing", mod)
 
 
-def tool_catalog(overrides: dict | None = None) -> dict:
+def tool_visible(profile, name: str, t) -> bool:
+    """Whether a research area has this tool: its feature module is on, and a plugin tool comes from one of the
+    area's own plugin folders (another profile's plugins, loaded in the same worker, stay hidden)."""
+    from .modules import has, tool_module
+    if profile is None:
+        return True
+    if not has(profile, tool_module(name)):
+        return False
+    if (t.source or "").startswith("plugin:"):
+        mod = sys.modules.get(getattr(t.handler, "__module__", ""))
+        where = Path(getattr(mod, "__file__", "") or "").resolve().parent
+        return any(where == Path(d).resolve() for d in getattr(profile, "plugin_dirs", None) or [])
+    return True
+
+
+def tool_catalog(overrides: dict | None = None, profile=None) -> dict:
+    """The catalog; with a profile, only the tools and presets that research area has."""
     from . import tools as toolkit
+    from .modules import has, preset_module
     load_tool_modules()
-    ov = overrides if overrides is not None else toolkit.OVERRIDES
+    ov = overrides if overrides is not None else toolkit.overrides()
     out = []
     for name, t in sorted(toolkit.REGISTRY.items()):
+        if not tool_visible(profile, name, t):
+            continue
         o = ov.get(name, {})
         out.append({"name": name, "group": toolkit.tool_group(name), "description": t.description,
                     "approval_default": bool(t.approval), "source": t.source or "built-in",
                     "parameters": t.parameters, "summary_keys": list(t.summary_keys),
                     "self_approves": bool(t.self_approves),
                     "enabled": o.get("enabled", True) is not False, "approval": o.get("approval")})
-    return {"tools": out, "presets": {k: list(v) for k, v in toolkit.PRESETS.items()}}
+    names = {x["name"] for x in out}
+    presets = {k: [n for n in v if profile is None or n in names] for k, v in toolkit.PRESETS.items()
+               if profile is None or has(profile, preset_module(k))}
+    res = {"tools": out, "presets": presets}
+    if profile is not None:
+        res["profile"] = profile.name           # the Go server checks it answered for the area it asked about
+    return res
 
 
 def agent_defaults(profile=None) -> list[dict]:
@@ -77,15 +104,18 @@ def mcp_servers(config: dict | None = None) -> list[dict]:
     return out
 
 
-async def call_tool(repo, rag, workspace, body: dict) -> dict:
+async def call_tool(repo, rag, workspace, body: dict, profile=None) -> dict:
     """Run one registered tool for the Go agent loop (tool bridge). The caller has already asked the user where
     the tool needs approval and says so in `approved`; tools that check approval themselves get that answer.
 
     body: {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
-    default_model?, max_steps?, depth?, kind?}"""
+    default_model?, max_steps?, depth?, kind?, profile?}; `profile` (the research area) is resolved by the worker,
+    which passes its Profile here: a tool the area doesn't have is refused."""
     from . import tools as toolkit
     load_tool_modules()
     name = str(body.get("name") or "")
+    if name in toolkit.REGISTRY and not tool_visible(profile, name, toolkit.REGISTRY[name]):
+        return {"ok": False, "output": f"Error: tool '{name}' is not available in this research area.", "args": {}}
     agent_id = body.get("agent_id")
     agents = await repo.list_agents()
     agent = next((a for a in agents if a.id == agent_id), None)
@@ -94,9 +124,7 @@ async def call_tool(repo, rag, workspace, body: dict) -> dict:
     if body.get("tools") is not None:                # the loop's effective grants (e.g. read-only reader agent)
         import dataclasses
         agent = dataclasses.replace(agent, tools=[str(x) for x in body["tools"]])
-    fresh = await repo.get_tool_settings()
-    toolkit.OVERRIDES.clear()
-    toolkit.OVERRIDES.update(fresh)
+    toolkit.use_overrides(await repo.get_tool_settings())    # this research area's, for this request only
     approved = bool(body.get("approved"))
 
     async def approve(_agent, _name, _args) -> bool:

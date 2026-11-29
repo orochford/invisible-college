@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -37,6 +38,9 @@ func (s *Server) workerGet(ctx context.Context, path string, out any) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	if s.Profile.Name != "" { // the worker's tool routes open this research area's database
+		path += "?profile=" + url.QueryEscape(s.Profile.Name)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(s.Worker, "/")+path, nil)
 	if err != nil {
 		return err

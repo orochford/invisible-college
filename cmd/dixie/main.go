@@ -38,7 +38,8 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `dixie %s
 
 usage:
-  dixie [--profile NAME] serve [--port 8766] [--lan] [--worker URL] [--no-schedule] [--no-jobs]
+  dixie [--profile NAME] serve [--port 8766] [--lan] [--worker URL] [--no-schedule] [--no-jobs] [--profiles A,B] [--read-only]
+                                     every research area (profile) in one process; --profile is the default one
   dixie [--profile NAME] migrate [--status] [--all-profiles NAME,NAME...]
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
                                      (commands ported to Go run here unless --detach; the rest in the Python runner)
@@ -70,6 +71,8 @@ func main() {
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])
+		} else if len(args) > 1 && args[1] == "compare-stats" {
+			err = runCompareStats(cfg, *prof, args[2:])
 		} else {
 			err = runDebug(args[1:])
 		}
@@ -139,66 +142,57 @@ func runServe(cfg config.Config, name string, args []string) error {
 	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "Python worker URL (models, PDF pages, tools)")
 	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
 	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, news.process, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
+	only := fs.String("profiles", "", "serve only these research areas (comma-separated; default: every profile of the install)")
+	readOnly := fs.Bool("read-only", false, "open every database read-only, run no migrations and create no database: for previews on the live databases")
 	fs.Parse(args)
 
-	p, err := profile.Load(cfg, name)
-	if err != nil {
-		return err
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := migrateOne(ctx, cfg, p, false); err != nil {
-		return err
+	o := serveOpts{def: name, readOnly: *readOnly, worker: *worker}
+	if *only != "" {
+		o.only = splitComma(*only)
 	}
-	pcfg, err := pgxpool.ParseConfig(p.DSN(cfg))
+	areas, err := openAreas(ctx, cfg, o)
 	if err != nil {
 		return err
 	}
-	pcfg.MaxConns = 10
-	// plan every query with its values: a cached generic plan turns the vector search into an exact scan
-	pcfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
-	pool, err := pgxpool.NewWithConfig(ctx, pcfg)
-	if err != nil {
-		return err
+	var webAreas []*web.Area
+	for _, a := range areas {
+		wa := &web.Area{Name: a.p.Name, Title: a.p.WebTitle(), Subtitle: a.p.Subtitle, Accent: a.p.Accent,
+			Features: a.p.Features, Server: a.srv}
+		if a.err != nil {
+			wa.Err = a.err.Error()
+		}
+		webAreas = append(webAreas, wa)
+		if a.pool != nil {
+			defer a.pool.Close()
+		}
+		if a.srv != nil && a.runner {
+			startJobs(ctx, cfg, a, !*noJobs, !*noSchedule)
+		}
 	}
-	defer pool.Close()
-
-	srv := web.New(pool, p.WebTitle(), version, *worker)
-	srv.Profile = web.ProfileInfo{Conversation: p.Conversation, DefaultAgent: p.DefaultAgent,
-		EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim, Workspace: p.Workspace}
-	srv.SetChat(web.ChatOptions{DefaultModel: p.DefaultModel})
-
-	q := jobs.Queue{Pool: pool}
-	// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
-	if !*noJobs {
-		cs := clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg), Graph: web.NewGraphFix(pool, nil)}
-		// news.process: scoring, entity links, watchlist and sighting classification of new items (the saves and
-		// sighting extraction, which need embeddings, go on to a news.sightings job for the Python runner); model
-		// calls take minutes, so in a lane of its own, apart from news fetches and trigger turns
-		go q.Execute(ctx, map[string]jobs.Handler{"news.fetch": newsFetch(q, pool), "agent.run": srv.AgentRunJob})
-		go q.Execute(ctx, map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs)})
-		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
-		// they never hold up news fetches or trigger turns
-		go q.Execute(ctx, map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs)})
-	}
-	if !*noSchedule {
-		q.Run(ctx, jobs.Default)
-		go web.RunTriggers(ctx, pool)
-	}
+	site := web.NewSite(areas[0].p.Name, webAreas)
 	host := "127.0.0.1"
 	if *lan {
 		host = "0.0.0.0"
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(*port))
-	hs := &http.Server{Addr: addr, Handler: srv, ReadHeaderTimeout: 15 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: site, ReadHeaderTimeout: 15 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		hs.Shutdown(sctx)
 	}()
-	tok := srv.Token(ctx)
-	log.Printf("dixie %s (%s) serving on http://%s/?t=%s… (worker %s)", version, p.Name, addr, safePrefix(tok), *worker)
+	var served []string
+	for _, a := range webAreas {
+		if a.Server != nil {
+			served = append(served, a.Name)
+		}
+	}
+	tok := areas[0].srv.Token(ctx)
+	log.Printf("dixie %s serving %s (default %s) on http://%s/?t=%s… (worker %s)", version, strings.Join(served, ", "),
+		site.Default, addr, safePrefix(tok), *worker)
 	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -243,6 +237,10 @@ func envInt(k string, def int) int {
 // runDebug holds developer checks: `debug parse-feed FILE` prints the items Go parses from a saved feed, as
 // JSON, for comparison with dixie/rss.py (parity tests).
 func runDebug(args []string) error {
+	if len(args) == 1 && args[0] == "modules" { // the feature-module map, as dixie/modules.json holds it
+		_, err := os.Stdout.Write(profile.ModulesJSON())
+		return err
+	}
 	if len(args) == 2 && args[0] == "parse-feed" {
 		data, err := os.ReadFile(args[1])
 		if err != nil {
@@ -254,7 +252,7 @@ func runDebug(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(items)
 	}
-	return fmt.Errorf("usage: dixie debug parse-feed FILE")
+	return fmt.Errorf("usage: dixie debug parse-feed FILE | modules")
 }
 
 // runScoreNews is `debug score-news ID,ID...`: score these news items with the Go scoring (news.process's
@@ -406,6 +404,9 @@ func runJob(cfg config.Config, name string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := p.RefuseCommand(argv[0]); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	goCmd := clijobs.Route(argv)
@@ -421,7 +422,7 @@ func runJob(cfg config.Config, name string, args []string) error {
 		}
 		defer pool.Close()
 		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg),
-			Graph: web.NewGraphFix(pool, nil)}, argv)
+			Graph: web.NewGraphFix(pool, nil), Refuse: p.RefuseCommand, NoSightings: !p.Features.Has(profile.Sightings)}, argv)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "failed:", err)
 			os.Exit(1)

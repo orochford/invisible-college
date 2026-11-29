@@ -26,6 +26,8 @@ type Env struct {
 	HTTP      *http.Client
 	LLM       Completer // model calls (nil = an llm.Client recording usage in llm_usage)
 	Graph     GraphOps  // graph-audit --fix / --apply-plan (internal/web.GraphFix)
+	// NoSightings: the research area has no sightings module (news.process skips the sighting classification)
+	NoSightings bool
 	say       func(string)
 	stop      func() bool
 	scoreSink func(id int64, score int, why string) // ScoreNewsDry

@@ -1,5 +1,5 @@
-<aside class="dx-side" id="dx-side" data-active="__ACTIVE__" aria-label="Pages">
-  <a class="dx-brand" href="/?t=__T__"><span class="dx-logo" aria-hidden="true">◉</span><span class="dx-lbl">__SITE__</span></a>
+<aside class="dx-side" id="dx-side" data-active="__ACTIVE__" data-profile="__PROFILE__" aria-label="Pages">
+  __BRAND__
   <nav>
     <div class="dx-grp">Research</div>
     <a data-slug="home" href="/?t=__T__"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="dx-lbl">Dashboard</span></a>
@@ -66,6 +66,33 @@
     btn.setAttribute("aria-label", "Theme: " + v); btn.title = "Theme: " + v }
   apply(get(KEY, "auto"));
   btn.addEventListener("click", function () { var v = order[(order.indexOf(get(KEY, "auto")) + 1) % 3]; put(KEY, v); apply(v) });
+  // the research area this page was rendered for (internal/web/areas.go): its fetches, uploads and form posts
+  // name it, so they reach that area even after another tab switched the browser to a different one
+  var prof = side.getAttribute("data-profile");
+  function same(u) { try { return new URL(u, location.href).origin === location.origin } catch (e) { return false } }
+  if (prof) {
+    if (window.fetch) { var f0 = window.fetch; window.fetch = function (u, o) {
+      if (same(typeof u === "string" ? u : (u && u.url) || String(u))) { o = Object.assign({}, o);
+        var h = new Headers(o.headers || (u && typeof u === "object" && u.headers) || undefined); h.set("X-Dixie-Profile", prof); o.headers = h }
+      return f0.call(this, u, o) } }
+    if (window.XMLHttpRequest) { var op = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u) {
+      var a = [].slice.call(arguments); if (same(u)) { var x = new URL(u, location.href); x.searchParams.set("_profile", prof); a[1] = x.toString() }
+      return op.apply(this, a) } }
+    document.addEventListener("submit", function (e) { var f = e.target;
+      if (!f || String(f.method).toLowerCase() !== "post") return; var act = f.getAttribute("action") || location.href;
+      if (!same(act)) return; var x = new URL(act, location.href); x.searchParams.set("_profile", prof); f.action = x.toString() }, true);
+    var checkArea = function () { var m = document.cookie.match(/(?:^|;\s*)dixie_profile=([^;]+)/), c = m ? decodeURIComponent(m[1]) : "",
+        bar = document.getElementById("dx-moved");
+      if (c && c !== prof) { if (bar) return; bar = document.createElement("div"); bar.id = "dx-moved"; bar.setAttribute("role", "status");
+        bar.innerHTML = "The research area was switched in another tab: this page stays with its own, but its links now open the other one. ";
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "Reload"; b.onclick = function () { location.reload() };
+        bar.appendChild(b); document.querySelector(".topbar").insertAdjacentElement("afterend", bar) }
+      else if (bar) bar.remove() };
+    window.addEventListener("focus", checkArea);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) checkArea() });
+    var sw = side.querySelector(".dx-switch");
+    if (sw) document.addEventListener("click", function (e) { if (sw.open && !sw.contains(e.target)) sw.open = false });
+  }
   var tok = new URLSearchParams(location.search).get("t");
   if (tok && window.fetch) fetch("/_go/nav?t=" + encodeURIComponent(tok)).then(function (r) { return r.ok ? r.json() : {} })
     .then(function (d) { side.querySelectorAll(".dx-badge[data-count]").forEach(function (b) {

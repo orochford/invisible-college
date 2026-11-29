@@ -10,6 +10,7 @@ Lookup order for `--profile NAME`:
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -44,6 +45,7 @@ class Profile:
     hidden_tabs: list[str] = field(default_factory=list)   # composed but hidden; still reachable by F-key
     conversation: str = "console"     # chat history name; lets two profiles share one database
     suggestions: bool = True          # ranked reply suggestions under the chat input
+    features: frozenset = frozenset({"core"})   # feature modules (dixie/modules.py); core is always on
 
     @property
     def dsn(self) -> str:
@@ -83,7 +85,10 @@ def list_profiles() -> list[tuple[str, Path]]:
 
 def load_profile(name: str | None) -> Profile:
     if not name or name == "flatline" and not find_profile_dir("flatline"):
-        return Profile(plugin_dirs=[USER_PLUGINS])
+        # the stock profile has core alone, unless DIXIE_FEATURES lists more (e.g. "sightings,sky")
+        return Profile(plugin_dirs=[USER_PLUGINS],
+                       features=_features("flatline", os.environ.get("DIXIE_FEATURES", "").split(",")
+                                          if os.environ.get("DIXIE_FEATURES") else None))
     d = find_profile_dir(name)
     if d is None:
         raise SystemExit(f"profile '{name}' not found in {USER_PROFILES} or {SHIPPED_PROFILES}")
@@ -112,8 +117,17 @@ def load_profile(name: str | None) -> Profile:
         hidden_tabs=list(app.get("hide_tabs", [])),
         conversation=app.get("conversation", "console"),
         suggestions=bool(app.get("suggestions", True)),
+        features=_features(name, data.get("features")),
     )
     return p
+
+
+def _features(name: str, values) -> frozenset:
+    from .modules import parse_features
+    try:
+        return parse_features(values)
+    except ValueError as exc:
+        raise SystemExit(f"profile '{name}': {exc}") from None
 
 
 def load_plugins(dirs: list[Path]) -> list[str]:

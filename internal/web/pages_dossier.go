@@ -323,7 +323,7 @@ func (s *Server) dossierIndex(w http.ResponseWriter, r *http.Request) {
 	cfg, _ := json.Marshal(t)
 	page := webassets.Get("dossier.html")
 	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", clH(s.Title)}, {"__T__", clH(t)},
-		{"__TOPBAR__", webassets.Get("topbar.html") + Nav(t, "Dossiers", "dossier", "", s.Title)}, {"__ROWS__", rowsHTML},
+		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(t, "Dossiers", "dossier", "")}, {"__ROWS__", rowsHTML},
 		{"__STATS__", stats.String()}, {"__CFG__", strings.ReplaceAll(`{"token": `+string(cfg)+`}`, "<", `<`)},
 		{"__Q__", clH(r.URL.Query().Get("q"))}} {
 		page = strings.ReplaceAll(page, kv[0], kv[1])
@@ -372,7 +372,7 @@ func (s *Server) dossierView(w http.ResponseWriter, r *http.Request) {
 	acts := `<div class="acts"><a class="btn ghost" href="/dossier?t=` + clH(t) + `">All dossiers</a>` +
 		`<a class="btn ghost" href="/dossier/view/` + clH(slug) + `?t=` + clH(t) + `&amp;md=1">Markdown</a></div>`
 	page := "<title>Dossier · " + clH(s.Title) + "</title><style>" + webassets.Get("style.css") + webassets.Get("dossier_view.css") + "</style>" +
-		webassets.Get("topbar.html") + Nav(t, "Dossiers", "dossier", "", s.Title) + "<main>" + acts + `<article class="card">` + inner + "</article></main>"
+		webassets.Get("topbar.html") + s.Nav(t, "Dossiers", "dossier", "") + "<main>" + acts + `<article class="card">` + inner + "</article></main>"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))
 }

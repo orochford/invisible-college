@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dixie/internal/profile"
 )
 
 // Headers every page gets, as the Python web UI sends them.
@@ -29,6 +31,10 @@ type Server struct {
 	Version string
 	Worker  string // worker base URL for health, e.g. http://127.0.0.1:8770
 	Profile ProfileInfo
+	// TokenSource, when set, gives the web token instead of this database's settings.web_token: one token for
+	// every research area of an install (areas.go).
+	TokenSource func(context.Context) string
+	Site        *Site // the install's research areas (nil: this server is the only one)
 
 	mu       sync.RWMutex
 	token    string
@@ -81,23 +87,23 @@ func (s *Server) Owned() []string {
 	return out
 }
 
-func (s *Server) match(path string) http.Handler {
+func (s *Server) match(path string) (string, http.Handler) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if h, ok := s.handlers[path]; ok {
-		return h
+		return path, h
 	}
-	best, bestLen := http.Handler(nil), -1
+	best, bestLen, pat := http.Handler(nil), -1, ""
 	for p, h := range s.handlers {
 		if p != "/" && strings.HasSuffix(p, "/") && strings.HasPrefix(path, p) && len(p) > bestLen { // "/" is exact only
-			best, bestLen = h, len(p)
+			best, bestLen, pat = h, len(p), p
 		}
 	}
-	return best
+	return pat, best
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	h := s.match(r.URL.Path)
+	pat, h := s.match(r.URL.Path)
 	if h != nil {
 		if !s.Authorized(r) {
 			http.Error(w, "forbidden: this page needs the link's token (?t=...)", http.StatusForbidden)
@@ -105,6 +111,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		for k, v := range pageHeaders {
 			w.Header().Set(k, v)
+		}
+		if m := profile.RouteModule(pat); !s.Profile.Features.Has(m) {
+			s.moduleOff(w, r, m)
+			return
 		}
 		h.ServeHTTP(w, r)
 		return
@@ -114,6 +124,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Token is settings.web_token, re-read at most every 30 s so `/web newtoken` takes effect.
 func (s *Server) Token(ctx context.Context) string {
+	if s.TokenSource != nil {
+		return s.TokenSource(ctx)
+	}
 	s.mu.RLock()
 	tok, at := s.token, s.tokenAt
 	s.mu.RUnlock()

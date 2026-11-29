@@ -17,12 +17,14 @@ Synchronous, low-latency calls only; long work (imports, OCR, transcription, fam
                 with the saved family model of that run (families.model_path; the reader's "Report family")
   GET  /health                                                          -> version, loaded models, idle seconds, RSS
 
-The Python tools, for the Go agent loop and System pages (dixie/tool_bridge.py; these open the profile's
-database, DIXIE_PROFILE or --profile, on first use):
+The Python tools, for the Go agent loop and System pages (dixie/tool_bridge.py). The Go server serves every
+research area (profile) of the install and names one: `profile` in the body of /tools/call, ?profile= on the
+GET routes; without it, the worker's own profile (DIXIE_PROFILE or --profile). Each area's database is opened
+on first use, and the catalog lists only the tools of that area's feature modules and its own plugins:
   GET  /tools                                                           -> {"tools": [...], "presets": {...}}: the
                 catalog with the database's enabled/approval overrides
   POST /tools/call {agent_id, name, args, approved, tools?, library_scope?, library_documents?, scope?, task_id?,
-                default_model?, max_steps?, depth?, kind?}                -> {"ok", "output", "args"}: run one tool
+                default_model?, max_steps?, depth?, kind?, profile?}      -> {"ok", "output", "args"}: run one tool
   GET  /agent-defaults                                                  -> {"agents": [...]}: the profile's and
                 the stock built-in agents
   GET  /mcp-servers                                                     -> {"servers": [...]}: mcp.json without
@@ -41,11 +43,12 @@ import gc
 import hmac
 import logging
 import os
+import re
 import threading
 import time
 
 log = logging.getLogger("dixie.worker")
-VERSION = 3
+VERSION = 4
 IDLE = float(os.environ.get("DIXIE_MODEL_IDLE", "600"))
 
 _last_used: dict[str, float] = {}      # "embed:<model>" / "rerank:<model>" -> monotonic time of last use
@@ -178,7 +181,41 @@ class ToolEnv:
             self.db = self.repo = None
 
 
-def build_app(token: str | None = None, tool_env: ToolEnv | None = None):
+class ToolEnvs:
+    """A ToolEnv per research area: the Go server serves every profile of the install and names the one a tool
+    request is for (`profile` in /tools/call, ?profile= on the GET routes). Each opens its database on first use;
+    no name means the worker's own profile (DIXIE_PROFILE or --profile), which also holds the web token."""
+
+    NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+    def __init__(self, default: ToolEnv, others: dict[str, ToolEnv] | None = None) -> None:
+        self.default = default
+        self.envs: dict[str, ToolEnv] = {self.key(default.profile_name): default, **(others or {})}
+
+    @staticmethod
+    def key(name: str | None) -> str:
+        return name or "flatline"
+
+    def get(self, name: str | None) -> ToolEnv:
+        """The research area's env (no name: the worker's own); KeyError for a name that isn't a profile here."""
+        if not name:
+            return self.default
+        k = self.key(name)
+        if k in self.envs:
+            return self.envs[k]
+        from .profile import find_profile_dir
+        found = find_profile_dir(k) if self.NAME.fullmatch(k) else None
+        if found is None and k != "flatline":          # flatline without a folder is the stock profile
+            raise KeyError(k)
+        self.envs[k] = ToolEnv(k if found else None)
+        return self.envs[k]
+
+    async def close(self) -> None:
+        for e in self.envs.values():
+            await e.close()
+
+
+def build_app(token: str | None = None, tool_env: ToolEnv | ToolEnvs | None = None):
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -322,23 +359,38 @@ def build_app(token: str | None = None, tool_env: ToolEnv | None = None):
         return JSONResponse({"version": VERSION, "loaded": loaded(), "idle_s": idle, "unload_after_s": IDLE,
                              "rss_mb": round(_rss_mb())})
 
-    tenv = tool_env if tool_env is not None else ToolEnv(os.environ.get("DIXIE_PROFILE") or None)
+    if isinstance(tool_env, ToolEnvs):
+        envs = tool_env
+    else:
+        envs = ToolEnvs(tool_env if tool_env is not None else ToolEnv(os.environ.get("DIXIE_PROFILE") or None))
+    tenv = envs.default
 
     async def tool_ok(request) -> bool:
         """The tool routes run tools (run_shell among them): with no worker token configured they still need
-        the web token (settings.web_token, as X-Dixie-Web-Token), as the bridge in the Python web UI did."""
+        the web token (settings.web_token, as X-Dixie-Web-Token), as the bridge in the Python web UI did. One
+        token serves the install: the default profile's, whichever research area the request is for."""
         if token:
             return ok(request)
         repo = await tenv.open()
         want = await repo.get_setting("web_token", "") or ""
         return bool(want) and hmac.compare_digest(request.headers.get("x-dixie-web-token", ""), want)
 
+    def area(name):
+        """(the research area's ToolEnv, None) or (None, a 404 response)."""
+        try:
+            return envs.get(name if isinstance(name, str) and name else None), None
+        except KeyError:
+            return None, bad(f"no research area (profile) {name!r}", 404)
+
     async def tools(request):
         if not await tool_ok(request):
             return bad("forbidden", 403)
         from . import tool_bridge
-        repo = await tenv.open()
-        return JSONResponse(tool_bridge.tool_catalog(await repo.get_tool_settings()))
+        env, err = area(request.query_params.get("profile"))
+        if err:
+            return err
+        repo = await env.open()
+        return JSONResponse(tool_bridge.tool_catalog(await repo.get_tool_settings(), env.load_profile()))
 
     async def tool_call(request):
         if not await tool_ok(request):
@@ -350,14 +402,20 @@ def build_app(token: str | None = None, tool_env: ToolEnv | None = None):
         if not d or not d.get("name"):
             return bad("want {agent_id, name, args}")
         from . import tool_bridge
-        repo = await tenv.open()
-        return JSONResponse(await tool_bridge.call_tool(repo, tenv.rag(), tenv.workspace, d))
+        env, err = area(d.get("profile"))
+        if err:
+            return err
+        repo = await env.open()
+        return JSONResponse(await tool_bridge.call_tool(repo, env.rag(), env.workspace, d, env.load_profile()))
 
     async def agent_defaults(request):
         if not ok(request):
             return bad("forbidden", 403)
         from . import tool_bridge
-        return JSONResponse({"agents": tool_bridge.agent_defaults(tenv.load_profile())})
+        env, err = area(request.query_params.get("profile"))
+        if err:
+            return err
+        return JSONResponse({"agents": tool_bridge.agent_defaults(env.load_profile())})
 
     async def mcp_servers(request):
         if not ok(request):
@@ -380,7 +438,7 @@ def build_app(token: str | None = None, tool_env: ToolEnv | None = None):
         task = asyncio.create_task(reaper())
         yield
         task.cancel()
-        await tenv.close()
+        await envs.close()
 
     return Starlette(routes=[Route("/embed", embed, methods=["POST"]), Route("/rerank", do_rerank, methods=["POST"]),
                              Route("/warm", warm, methods=["POST"]), Route("/render", render, methods=["POST"]),

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"dixie/internal/profile"
 )
 
 const sysCSS = `
@@ -47,7 +49,9 @@ main.sys { max-width: 1240px; margin: 0 auto; padding: 22px 24px 56px; display: 
 
 // Profile bits the System pages need (set by main from the active profile).
 type ProfileInfo struct {
-	Conversation   string // settings keys are suffixed ":<conversation>" unless "console"
+	Name           string           // the profile (research area) name; sent to the worker's tool routes
+	Features       profile.Features // its feature modules (nil: every module)
+	Conversation   string           // settings keys are suffixed ":<conversation>" unless "console"
 	DefaultAgent   string
 	EmbeddingModel string
 	EmbeddingDim   int

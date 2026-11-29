@@ -179,6 +179,11 @@ async def job_graph(repo, rag, ws: Path, a, progress=_say, stop=None):
 
 
 async def _headless(job, a) -> int:
+    from .modules import refuse_command
+    from .profile import load_profile
+    if why := refuse_command(load_profile(a.profile), a.cmd):     # its feature module is off in this area
+        print(why, file=sys.stderr)
+        return 2
     db, repo, rag, ws = await _env(a.profile)
     try:
         res = await job(repo, rag, ws, a)

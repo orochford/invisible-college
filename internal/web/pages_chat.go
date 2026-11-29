@@ -37,6 +37,7 @@ import (
 
 	"dixie/internal/agent"
 	"dixie/internal/llm"
+	"dixie/internal/profile"
 	"dixie/internal/rag"
 	"dixie/webassets"
 )
@@ -140,8 +141,12 @@ func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, 
 		}
 		return nil, errors.New("no tool bridge: the Go server has no worker (--worker)")
 	}
-	b := &agent.Bridge{Base: s.Worker, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN"), Token: s.Token(ctx)}
+	b := &agent.Bridge{Base: s.Worker, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN"), Token: s.Token(ctx), Profile: s.Profile.Name}
 	fresh, err := agent.LoadRegistry(ctx, b)
+	if err == nil {
+		fresh.Keep(func(name string) bool { return s.Profile.Features.Has(profile.ToolModule(name)) },
+			func(preset string) bool { return s.Profile.Features.Has(profile.PresetModule(preset)) })
+	}
 	if err != nil {
 		if reg != nil { // keep the last catalog while the worker restarts
 			return reg, nil
@@ -610,8 +615,8 @@ func (s *Server) chatOptions(ctx context.Context) (grObj, error) {
 
 func (s *Server) chatPage(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("t")
-	bar := webassets.Get("topbar.html") + Nav(tok, "Chat", "chat", `<button id="toggle" class="tb" type="button" aria-controls="side" aria-expanded="true">`+
-		`☰<span class="tbl"> Conversations</span></button>`, s.Title)
+	bar := webassets.Get("topbar.html") + s.Nav(tok, "Chat", "chat", `<button id="toggle" class="tb" type="button" aria-controls="side" aria-expanded="true">`+
+		`☰<span class="tbl"> Conversations</span></button>`)
 	site := s.Title
 	if site == "" {
 		site = "Dixie"

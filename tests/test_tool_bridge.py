@@ -145,5 +145,6 @@ async def test_worker_without_a_token_wants_the_web_token_for_tools(dsn, monkeyp
         call = {"agent_id": aid, "name": "list_collections", "args": {}}
         assert c.post("/tools/call", json=call).status_code == 403
         w = {"x-dixie-web-token": "webtok"}
-        assert len(c.get("/tools", headers=w).json()["tools"]) >= 90
+        tools = {t["name"] for t in c.get("/tools", headers=w).json()["tools"]}
+        assert len(tools) >= 85 and "sighting_search" not in tools   # the stock profile: the core module only
         assert c.post("/tools/call", headers=w, json=call).json()["ok"]

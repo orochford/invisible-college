@@ -10,9 +10,13 @@ require (
 	github.com/ncruces/go-sqlite3 v0.32.0
 	golang.org/x/image v0.44.0
 	golang.org/x/text v0.44.0
+	gonum.org/v1/gonum v0.17.0
 )
 
-require github.com/ncruces/julianday v1.0.0 // indirect
+require (
+	github.com/ncruces/julianday v1.0.0 // indirect
+	golang.org/x/tools v0.52.0 // indirect
+)
 
 require (
 	github.com/PuerkitoBio/goquery v1.8.0 // indirect

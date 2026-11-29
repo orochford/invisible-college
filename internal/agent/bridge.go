@@ -19,6 +19,7 @@ type Bridge struct {
 	Base        string // the worker, e.g. http://127.0.0.1:8770
 	WorkerToken string // DIXIE_WORKER_TOKEN ("" = none)
 	Token       string // the web token (settings.web_token)
+	Profile     string // the research area whose database the tools use ("" = the worker's default)
 	HTTP        *http.Client
 	// CallTimeout bounds one tool call (0 = only the context: tools such as deep_research run for minutes).
 	CallTimeout time.Duration
@@ -48,6 +49,7 @@ func (b *Bridge) auth(req *http.Request) {
 type Catalog struct {
 	Tools   []Spec              `json:"tools"`
 	Presets map[string][]string `json:"presets"`
+	Profile string              `json:"profile"` // the research area the worker answered for ("" = an older worker)
 }
 
 // BridgeError is a bridge request that failed: unreachable (Status 0) or refused.
@@ -101,7 +103,11 @@ func (b *Bridge) do(req *http.Request, path string, out any) error {
 func (b *Bridge) Catalog(ctx context.Context) (Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url("/tools"), nil)
+	path := "/tools"
+	if b.Profile != "" {
+		path += "?profile=" + url.QueryEscape(b.Profile)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url(path), nil)
 	if err != nil {
 		return Catalog{}, err
 	}
@@ -125,6 +131,7 @@ type CallRequest struct {
 	MaxSteps         int     `json:"max_steps,omitempty"`
 	Depth            int     `json:"depth"`
 	Kind             string  `json:"kind,omitempty"`
+	Profile          string  `json:"profile,omitempty"` // the research area (Bridge.Profile)
 }
 
 // Call runs one tool in Python.
@@ -139,6 +146,9 @@ func (b *Bridge) Call(ctx context.Context, body CallRequest) (Output, error) {
 	}
 	if body.Tools == nil {
 		body.Tools = []string{}
+	}
+	if body.Profile == "" {
+		body.Profile = b.Profile
 	}
 	raw, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.url("/tools/call"), bytes.NewReader(raw))

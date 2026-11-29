@@ -293,7 +293,7 @@ func anPyInt(r *http.Request, k string, def int) (int, bool) {
 func (s *Server) anPyShell(w http.ResponseWriter, r *http.Request, title, here, active, css, body string) {
 	tok := r.URL.Query().Get("t")
 	page := "<title>" + H(title) + " · " + H(s.Title) + "</title><style>" + webassets.Get("style.css") + css + "</style>" +
-		webassets.Get("topbar.html") + Nav(tok, here, active, "", s.Title) + "<main>" + body + "</main>"
+		webassets.Get("topbar.html") + s.Nav(tok, here, active, "") + "<main>" + body + "</main>"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))
 }

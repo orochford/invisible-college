@@ -77,8 +77,12 @@ The local model containers expect their GGUF files in `./models/`:
 | `models/minicpm5-2b.gguf` | `openbmb/MiniCPM5-2B-GGUF`, `MiniCPM5-2B-Q4_K_M.gguf` | `jev` and `local` aliases |
 | `models/phi-4-mini.gguf` | `bartowski/microsoft_Phi-4-mini-instruct-GGUF`, `…-Q4_K_M.gguf` | `phi` alias, `admin` agent |
 
-To run a profile instead of the stock instance, pass `-p esoteric` to `dixie serve` and set
-`DIXIE_PROFILE=esoteric` for the containers (`docker compose` reads it from the environment).
+`dixie serve` serves every profile (research area) of the install at once: switch between them in the menu
+header, or with `?profile=NAME`. `-p NAME` picks the one a browser sees first, whose web token opens them all.
+Each profile lists its feature modules in profile.toml (`features = ["core", "sightings", "sky"]`; core is always
+on, the others are sightings, sky, texts and creatures); pages, commands and jobs of a module a profile doesn't
+have are hidden or refused there. The job containers run every profile in `DIXIE_PROFILES` (default
+`invisible-college,esoteric,flatline`); `DIXIE_PROFILE` is the worker's default profile.
 
 ## The screen
 

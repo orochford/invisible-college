@@ -807,7 +807,7 @@ func NewsProcess(ctx context.Context, env *Env, rawArgs json.RawMessage, q jobs.
 	on := true
 	var setting *string
 	env.Pool.QueryRow(ctx, "SELECT value FROM settings WHERE key=$1", newsSightingKey).Scan(&setting)
-	if setting != nil && *setting == "off" {
+	if (setting != nil && *setting == "off") || env.NoSightings {
 		on = false
 	}
 	sg := map[string]any{}

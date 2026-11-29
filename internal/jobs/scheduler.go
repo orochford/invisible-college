@@ -50,9 +50,9 @@ func (q Queue) Run(ctx context.Context, scheds []Schedule) {
 				case <-t.C:
 				}
 				if id, err := q.tick(ctx, s); err != nil {
-					log.Printf("schedule %s: %v", s.Kind, err)
+					log.Printf(q.tag()+"schedule %s: %v", s.Kind, err)
 				} else if id > 0 {
-					log.Printf("schedule %s: queued job %d", s.Kind, id)
+					log.Printf(q.tag()+"schedule %s: queued job %d", s.Kind, id)
 				}
 				t.Reset(s.Every)
 			}
@@ -67,9 +67,9 @@ func (q Queue) Run(ctx context.Context, scheds []Schedule) {
 				return
 			case <-t.C:
 				if n, err := q.Reap(ctx); err != nil {
-					log.Printf("reap: %v", err)
+					log.Printf(q.tag()+"reap: %v", err)
 				} else if n > 0 {
-					log.Printf("reap: requeued %d stalled job(s)", n)
+					log.Printf(q.tag()+"reap: requeued %d stalled job(s)", n)
 				}
 			}
 		}

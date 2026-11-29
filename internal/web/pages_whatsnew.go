@@ -410,7 +410,7 @@ func (s *Server) whatsnewHTML(token string, d *wnDigest) string {
 		out = append(out, `<p class="empty">Nothing arrived in `+period+`. Try a longer period.</p>`)
 	}
 	return "<title>What's new · " + H(s.Title) + "</title><style>" + webassets.Get("style.css") + webassets.Get("whatsnew.css") +
-		"</style>" + webassets.Get("topbar.html") + Nav(token, "What's new", "whatsnew", "", s.Title) +
+		"</style>" + webassets.Get("topbar.html") + s.Nav(token, "What's new", "whatsnew", "") +
 		"<main>" + strings.Join(out, "") + "</main>"
 }
 

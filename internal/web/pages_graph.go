@@ -1521,7 +1521,7 @@ func (s *Server) grShell(w http.ResponseWriter, title, body, token, here string)
 		active = "graph"
 	}
 	page := "<title>" + H(title) + " · " + H(s.Title) + "</title><style>" + webassets.Get("style.css") +
-		webassets.Get("graph.css") + "</style>" + webassets.Get("topbar.html") + Nav(token, here, active, "", s.Title) +
+		webassets.Get("graph.css") + "</style>" + webassets.Get("topbar.html") + s.Nav(token, here, active, "") +
 		"<main>" + body + "</main>"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))

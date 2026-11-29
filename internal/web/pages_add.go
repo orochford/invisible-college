@@ -69,7 +69,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	cfg := strings.ReplaceAll(grDumps(grObj{{"token", t}, {"max", mb * 1024 * 1024}}), "<", `\u003c`)
 	html := webassets.Get("add.html")
 	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)}, {"__T__", H(t)},
-		{"__TOPBAR__", webassets.Get("topbar.html") + Nav(t, "Add documents", "add", "", s.Title)},
+		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(t, "Add documents", "add", "")},
 		{"__CHIPS__", chips.String()}, {"__MAX__", strconv.FormatInt(mb, 10)}, {"__COLLS__", opts.String()},
 		{"__CFG__", cfg}} {
 		html = strings.ReplaceAll(html, kv[0], kv[1])

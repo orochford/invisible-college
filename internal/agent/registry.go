@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -332,6 +333,31 @@ func LoadOverrides(ctx context.Context, q Querier) (Overrides, error) {
 	return ov, rows.Err()
 }
 
+// Keep drops the tools and presets a research area doesn't have (its feature modules), and the dropped tools from
+// the remaining presets.
+func (r *Registry) Keep(tool func(name string) bool, preset func(name string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n := range r.tools {
+		if !tool(n) {
+			delete(r.tools, n)
+		}
+	}
+	for p, names := range r.Presets {
+		if !preset(p) {
+			delete(r.Presets, p)
+			continue
+		}
+		kept := names[:0:0]
+		for _, n := range names {
+			if tool(n) {
+				kept = append(kept, n)
+			}
+		}
+		r.Presets[p] = kept
+	}
+}
+
 // LoadRegistry loads the catalog from the bridge and registers every tool as bridged.
 func LoadRegistry(ctx context.Context, b *Bridge) (*Registry, error) {
 	if b == nil {
@@ -340,6 +366,10 @@ func LoadRegistry(ctx context.Context, b *Bridge) (*Registry, error) {
 	cat, err := b.Catalog(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if b.Profile != "" && cat.Profile != b.Profile { // a worker that can't open this area would run its tools elsewhere
+		return nil, &BridgeError{Path: "/tools", Status: 200, Msg: fmt.Sprintf("the worker answered for research area %q, not %q: "+
+			"it needs updating to serve several (docker compose build worker)", cat.Profile, b.Profile)}
 	}
 	r := NewRegistry()
 	exec := b.Executor()

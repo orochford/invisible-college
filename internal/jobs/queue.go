@@ -35,7 +35,17 @@ func scan(row pgx.Row) (Job, error) {
 	return j, err
 }
 
-type Queue struct{ Pool *pgxpool.Pool }
+type Queue struct {
+	Pool  *pgxpool.Pool
+	Label string // the research area, prefixed to log lines when one process runs several ("" = none)
+}
+
+func (q Queue) tag() string {
+	if q.Label == "" {
+		return ""
+	}
+	return "[" + q.Label + "] "
+}
 
 // Enqueue adds a job and wakes executors. With unique=true it does nothing (returns 0) when a job of the same
 // kind is already queued or running, so a schedule never piles up work behind a slow run.

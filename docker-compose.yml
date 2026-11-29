@@ -58,7 +58,9 @@ services:
 
   # Python worker: local embeddings and reranking (loaded on demand, unloaded after DIXIE_MODEL_IDLE seconds),
   # PDF page rendering, and the Python tools the Go agent loop runs through its tool bridge (GET /tools,
-  # POST /tools/call; they open the DIXIE_PROFILE database and need the provider keys in .env). Host networking
+  # POST /tools/call; they need the provider keys in .env). The Go server names the research area (profile) of
+  # each tool request and the worker opens that profile's database on first use; DIXIE_PROFILE is the default
+  # one, whose web token the tool routes check when there is no DIXIE_WORKER_TOKEN. Host networking
   # and same-path mounts so the database (127.0.0.1:5433) and the file paths stored in it resolve exactly as on
   # the host. Tools that embed call this same worker (DIXIE_WORKER_URL), so their models unload when idle too.
   worker:
@@ -92,13 +94,14 @@ services:
         condition: service_healthy
 
   # Runs queued jobs with the Python code until they're ported to Go: the Go server schedules feeds.check,
-  # news.refresh and backup.graph (what the TUI's timers did); embeddings go to the worker.
+  # news.refresh and backup.graph (what the TUI's timers did); embeddings go to the worker. One loop per research
+  # area (DIXIE_PROFILES, one database each; flatline is the stock profile on DATABASE_URL's database).
   jobs:
     image: dixie-worker:dev
     container_name: dixie_jobs
     network_mode: host
     user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
-    command: ["python", "-m", "dixie.jobs_runner", "--profile", "${DIXIE_PROFILE:-invisible-college}"]
+    command: ["python", "-m", "dixie.jobs_runner", "--profiles", "${DIXIE_PROFILES:-invisible-college,esoteric}"]
     environment:
       HOME: ${HOME}
       DIXIE_WORKER_URL: http://127.0.0.1:8770
@@ -117,13 +120,15 @@ services:
         condition: service_started
 
   # Long shell commands queued with `dixie job ...` (imports, sightings, events, graph...), in their own lane so
-  # they don't hold up news and triggers. Heavier memory cap for imports with OCR.
+  # they don't hold up news and triggers. Heavier memory cap for imports with OCR: one job at a time across the
+  # research areas (--parallel 1).
   jobs-heavy:
     image: dixie-worker:dev
     container_name: dixie_jobs_heavy
     network_mode: host
     user: "${DIXIE_UID:-1000}:${DIXIE_GID:-1000}"
-    command: ["python", "-m", "dixie.jobs_runner", "--profile", "${DIXIE_PROFILE:-invisible-college}", "--kinds", "cli,dossier.build"]
+    command: ["python", "-m", "dixie.jobs_runner", "--profiles", "${DIXIE_PROFILES:-invisible-college,esoteric}",
+              "--kinds", "cli,dossier.build", "--parallel", "1"]
     environment:
       HOME: ${HOME}
       DIXIE_WORKER_URL: http://127.0.0.1:8770

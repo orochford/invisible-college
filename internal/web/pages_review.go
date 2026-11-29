@@ -43,7 +43,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	html := webassets.Get("review.html")
 	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)},
-		{"__TOPBAR__", webassets.Get("topbar.html") + Nav(t, "Review", "review", "", s.Title)}, {"__T__", H(t)},
+		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(t, "Review", "review", "")}, {"__T__", H(t)},
 		{"__TOKEN__", pyDumpsC(t, true)}, {"__SCOPE__", pyDumpsC(scope, true)}, {"__START__", strconv.FormatInt(start, 10)}} {
 		html = strings.ReplaceAll(html, kv[0], kv[1])
 	}

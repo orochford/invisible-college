@@ -49,7 +49,7 @@ func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers m
 	j, ok, err := q.Claim(ctx, me, kinds, lease)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("jobs: claim: %v", err)
+			log.Printf(q.tag()+"jobs: claim: %v", err)
 		}
 		return false
 	}
@@ -75,13 +75,13 @@ func (q Queue) runOne(ctx context.Context, me string, kinds []string, handlers m
 	result, runErr := safeRun(context.WithValue(hctx, currentKey{}, Current{ID: j.ID, Me: me, Queue: q}), handlers[j.Kind], j.Args)
 	stop()
 	if err := q.Finish(context.WithoutCancel(ctx), j.ID, me, result, runErr); err != nil {
-		log.Printf("jobs: finish %d: %v", j.ID, err)
+		log.Printf(q.tag()+"jobs: finish %d: %v", j.ID, err)
 	}
 	status := "done"
 	if runErr != nil {
 		status = "failed: " + runErr.Error()
 	}
-	log.Printf("job %d %s %s in %.1fs", j.ID, j.Kind, status, time.Since(started).Seconds())
+	log.Printf(q.tag()+"job %d %s %s in %.1fs", j.ID, j.Kind, status, time.Since(started).Seconds())
 	return true
 }
 

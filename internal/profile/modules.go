@@ -1,0 +1,208 @@
+package profile
+
+// Feature modules: which parts of the workbench a research area (profile) has. A profile lists them in
+// profile.toml (`features = ["core", "sightings", "sky"]`); core is always on. This file is the one place that
+// says which module each page route, job kind, schedule, shell command, tool and tool preset belongs to. The
+// Python side reads the same map from dixie/modules.json, which TestModulesJSONIsCurrent keeps equal to this
+// (regenerate it with `dixie debug modules > dixie/modules.json`).
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+const (
+	Core      = "core"
+	Sightings = "sightings"
+	Sky       = "sky"
+	Texts     = "texts"
+	Creatures = "creatures"
+)
+
+// Module is one feature module, with the label and description the app shows.
+type Module struct {
+	Name, Label, About string
+}
+
+var Modules = []Module{
+	{Core, "Core", "library and reader, add documents, search and dashboard, what's new, chat and agents, graph, timelines, claims, disputes, dossiers, news feeds, System"},
+	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, flaps, report families, resemblance, retellings; events and geocoding"},
+	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
+	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
+	{Creatures, "Creatures", "cryptozoology (reserved: nothing in it yet)"},
+}
+
+// ModuleLabel is the module's display name ("" for an unknown module).
+func ModuleLabel(name string) string {
+	for _, m := range Modules {
+		if m.Name == name {
+			return m.Label
+		}
+	}
+	return ""
+}
+
+// Routes maps every page and JSON route the Go server registers (the exact pattern passed to Server.Handle) to
+// its module. TestEveryRouteHasAModule fails on a route missing here.
+var Routes = map[string]string{
+	"/": Core, "/search": Core, "/whatsnew": Core,
+	"/library": Core, "/doc/": Core,
+	"/add": Core, "/add/upload": Core, "/add/status": Core,
+	"/chat": Core, "/chat/": Core,
+	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core,
+	"/timelines": Core,
+	"/claims": Core, "/claims/": Core,
+	"/disputes": Core, "/disputes/": Core,
+	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core,
+	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
+	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
+	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
+	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
+	"/_go/health": Core, "/_go/nav": Core,
+	// the review queue is the sightings whose quote wasn't found on its page (or that have no place)
+	"/review": Sightings, "/review/queue": Sightings, "/review/s/": Sightings,
+	"/atlas":  Sightings,
+	"/trends": Sightings, "/trends/data": Sightings,
+	"/flaps": Sightings, "/flaps/": Sightings,
+	"/families": Sightings, "/families/": Sightings,
+	"/resemblance": Sightings, "/resemblance/list/": Sightings,
+	"/retellings": Sightings, "/retellings/": Sightings,
+	"/atlas/sky/": Sky, // a sighting's sky chart
+}
+
+// NavSlugs maps the left menu's entries (data-slug in webassets/nav.html) to modules; entries not listed are core.
+var NavSlugs = map[string]string{
+	"review": Sightings, "atlas": Sightings, "trends": Sightings, "families": Sightings, "flaps": Sightings,
+	"retellings": Sightings, "resemblance": Sightings,
+}
+
+// Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
+var Commands = map[string]string{
+	"import": Core, "fetch": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
+	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core,
+	"timeline": Core, "claims": Core, "disputes": Core, "dossier": Core,
+	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": Sightings, "families": Sightings,
+	"resemblance": Sightings, "retellings": Sightings,
+	// graph, sightings, places, sky checks and events on a collection: the sightings pipeline after an import
+	"process":  Sightings,
+	"skycheck": Sky, "catalog": Sky, "geipan": Sky, "refcounts": Sky,
+}
+
+// JobKinds maps job kinds (Go executor and dixie/jobs_runner.py) to modules. news.sightings saves the items of
+// feeds with an auto-collection as well as extracting sightings, so it is core; its sighting part is skipped
+// where sightings is off (as with the news_sightings switch).
+var JobKinds = map[string]string{
+	"news.fetch": Core, "news.process": Core, "news.sightings": Core, "news.save": Core, "news.refresh": Core,
+	"feeds.check": Core, "agent.run": Core, "backup.graph": Core, "dossier.build": Core, "cli": Core,
+}
+
+// Schedules maps the scheduled kinds (jobs.Default) and the trigger loop to modules.
+var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "backup.graph": Core, "triggers": Core}
+
+// Presets maps the agent tool presets (dixie/tools.py PRESETS) to modules.
+var Presets = map[string]string{
+	"read_only": Core, "kb_write": Core, "recon": Core, "models": Core, "integrations": Core, "verify": Core,
+	"graph": Core, "graph_admin": Core, "osint": Core, "archives": Core, "jobs": Core, "board": Core,
+	"analysis": Sightings,
+}
+
+// Tools maps the tools that are not core; every other tool (and every MCP tool) is core. A profile's plugin tools
+// only show in that profile (dixie/tool_bridge.py).
+var Tools = map[string]string{
+	"sighting_search": Sightings, "sighting_stats": Sightings, "sighting_reprocess": Sightings,
+	"event_search": Sightings, "event_get": Sightings,
+	"sky_check": Sky,
+	"gematria":  Texts,
+}
+
+// Features is the set of modules a profile has; core is always in it.
+type Features map[string]bool
+
+// ParseFeatures checks the names and adds core. nil (no `features` key) is core alone.
+func ParseFeatures(names []string) (Features, error) {
+	f := Features{Core: true}
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if ModuleLabel(n) == "" {
+			known := make([]string, len(Modules))
+			for i, m := range Modules {
+				known[i] = m.Name
+			}
+			return nil, fmt.Errorf("unknown feature module %q (known: %s)", n, strings.Join(known, ", "))
+		}
+		f[n] = true
+	}
+	return f, nil
+}
+
+// Has reports whether module m is on ("" counts as core). A nil Features has every module: code that never set
+// a profile's features keeps working as before.
+func (f Features) Has(m string) bool {
+	if f == nil || m == "" || m == Core {
+		return true
+	}
+	return f[m]
+}
+
+// List is the modules in Modules order.
+func (f Features) List() []string {
+	var out []string
+	for _, m := range Modules {
+		if f.Has(m.Name) {
+			out = append(out, m.Name)
+		}
+	}
+	return out
+}
+
+// RouteModule is the module of a registered route pattern (core when unlisted).
+func RouteModule(pattern string) string {
+	if m, ok := Routes[pattern]; ok {
+		return m
+	}
+	return Core
+}
+
+func lookup(m map[string]string, k string) string {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return Core
+}
+
+func CommandModule(cmd string) string  { return lookup(Commands, cmd) }
+func JobKindModule(kind string) string { return lookup(JobKinds, kind) }
+func ToolModule(name string) string    { return lookup(Tools, name) }
+func PresetModule(name string) string  { return lookup(Presets, name) }
+
+// RefuseCommand is the message for a command whose module is off in this profile, or nil.
+func (p Profile) RefuseCommand(cmd string) error {
+	if m := CommandModule(cmd); !p.Features.Has(m) {
+		return fmt.Errorf("%s is part of the %s module, which is not enabled for the research area %q (features: %s)",
+			cmd, ModuleLabel(m), p.Name, strings.Join(p.Features.List(), ", "))
+	}
+	return nil
+}
+
+// ModulesJSON is the map as dixie/modules.json holds it, for the Python side.
+func ModulesJSON() []byte {
+	mods := make([]map[string]string, len(Modules))
+	for i, m := range Modules {
+		mods[i] = map[string]string{"name": m.Name, "label": m.Label, "about": m.About}
+	}
+	out := map[string]any{
+		"_comment":  "Generated from internal/profile/modules.go by `dixie debug modules`; do not edit by hand.",
+		"modules":   mods,
+		"routes":    Routes,
+		"nav":       NavSlugs,
+		"commands":  Commands,
+		"job_kinds": JobKinds,
+		"schedules": Schedules,
+		"presets":   Presets,
+		"tools":     Tools,
+	}
+	b, _ := json.MarshalIndent(out, "", "  ") // map keys come out sorted
+	return append(b, '\n')
+}
+

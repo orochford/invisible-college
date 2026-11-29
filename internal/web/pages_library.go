@@ -713,7 +713,7 @@ func (s *Server) libRender(f libFilter, d *libData, token string) string {
 	if rowsHTML == "" {
 		rowsHTML = libEmpty(token, f)
 	}
-	bar := Nav(token, "Library", "library", "", s.Title)
+	bar := s.Nav(token, "Library", "library", "")
 	return homeReplace(webassets.Get("library.html"), "__STYLE__", webassets.Get("style.css"),
 		"__TOPBAR__", webassets.Get("topbar.html")+bar, "__TITLE__", H(s.Title), "__T__", H(token),
 		"__SUB__", H(sub), "__STATS__", st.String(), "__Q__", H(f.Q), "__INTEXT__", inText, "__INTITLE__", inTitle,

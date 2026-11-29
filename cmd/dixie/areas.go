@@ -1,0 +1,203 @@
+package main
+
+// `dixie serve` serves every research area (profile) of the install in one process: one *web.Server and one
+// lazily connecting pgx pool per profile database, migrations for each at start, and the job executors and
+// schedules run once per database (internal/web/areas.go picks the area of each request).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dixie/internal/clijobs"
+	"dixie/internal/config"
+	"dixie/internal/jobs"
+	"dixie/internal/profile"
+	"dixie/internal/web"
+)
+
+type area struct {
+	p      profile.Profile
+	pool   *pgxpool.Pool
+	srv    *web.Server
+	err    error
+	runner bool // runs the database's jobs and schedules (the first area on each database)
+}
+
+type serveOpts struct {
+	def      string   // the default area (-p NAME): first visit, and the web token
+	only     []string // serve just these profiles (nil = all)
+	readOnly bool     // no migrations, no new databases, read-only sessions: previews on the live databases
+	worker   string
+}
+
+// openAreas loads every profile, makes sure its database exists and is migrated (not with readOnly), and builds
+// its server. A profile that fails to load or open is kept with its error (its pages say so), except the default,
+// whose failure is fatal: it holds the web token.
+func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, error) {
+	names := profile.Names(cfg)
+	def, err := profile.Load(cfg, o.def)
+	if err != nil {
+		return nil, err
+	}
+	if o.only != nil {
+		names = append([]string{def.Name}, o.only...)
+	}
+	var out []*area
+	seen := map[string]bool{}
+	pools := map[string]*pgxpool.Pool{} // by DSN: profiles that share a database share its pool and its jobs
+	for _, n := range names {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		a := &area{}
+		if a.p, a.err = profile.Load(cfg, n); a.err != nil {
+			a.p = profile.Profile{Name: n, Title: strings.ToUpper(n)}
+		} else {
+			dsn := a.p.DSN(cfg)
+			if pool := pools[dsn]; pool != nil {
+				a.pool = pool
+			} else if a.pool, a.err = openArea(ctx, cfg, a.p, o.readOnly); a.err == nil {
+				pools[dsn] = a.pool
+			}
+		}
+		if a.err != nil {
+			if n == def.Name {
+				return nil, a.err
+			}
+			log.Printf("research area %s: %v", n, a.err)
+		} else {
+			a.srv = web.New(a.pool, a.p.WebTitle(), version, o.worker)
+			a.srv.Profile = web.ProfileInfo{Name: a.p.Name, Features: a.p.Features, Conversation: a.p.Conversation,
+				DefaultAgent: a.p.DefaultAgent, EmbeddingModel: cfg.EmbeddingModel, EmbeddingDim: cfg.EmbeddingDim,
+				Workspace: a.p.Workspace}
+			a.srv.SetChat(web.ChatOptions{DefaultModel: a.p.DefaultModel})
+		}
+		if n == def.Name {
+			out = append([]*area{a}, out...) // the default first: it runs its database's jobs if another shares it
+		} else {
+			out = append(out, a)
+		}
+	}
+	// the runner of a shared database is the first area on it (the default comes first)
+	runs := map[*pgxpool.Pool]bool{}
+	for _, a := range out {
+		a.runner = a.pool != nil && !runs[a.pool]
+		if a.pool != nil {
+			runs[a.pool] = true
+		}
+	}
+	return out, nil
+}
+
+func openArea(ctx context.Context, cfg config.Config, p profile.Profile, readOnly bool) (*pgxpool.Pool, error) {
+	if !readOnly {
+		if err := ensureDatabase(ctx, cfg, p); err != nil {
+			return nil, err
+		}
+		if err := migrateOne(ctx, cfg, p, false); err != nil {
+			return nil, err
+		}
+	}
+	pcfg, err := pgxpool.ParseConfig(p.DSN(cfg))
+	if err != nil {
+		return nil, err
+	}
+	pcfg.MaxConns = 10
+	// plan every query with its values: a cached generic plan turns the vector search into an exact scan
+	pcfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
+	if readOnly {
+		pcfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, pcfg) // connects on first use
+	if err != nil {
+		return nil, err
+	}
+	if readOnly { // nothing created it: say now if it isn't there
+		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := pool.Ping(pctx); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("database %s: %w", p.Database, err)
+		}
+	}
+	return pool, nil
+}
+
+// ensureDatabase creates the profile's database on the server of DATABASE_URL if it isn't there yet
+// (dixie/profile.py ensure_database).
+func ensureDatabase(ctx context.Context, cfg config.Config, p profile.Profile) error {
+	if p.Database == "" {
+		return nil
+	}
+	admin, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer admin.Close(ctx)
+	var one int
+	err = admin.QueryRow(ctx, "SELECT 1 FROM pg_database WHERE datname=$1", p.Database).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		log.Printf("research area %s: creating database %s", p.Name, p.Database)
+		_, err = admin.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{p.Database}.Sanitize())
+	}
+	return err
+}
+
+// startJobs runs an area's job executors and schedules, keeping to the kinds and schedules of its modules.
+func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedule bool) {
+	q := jobs.Queue{Pool: a.pool, Label: a.p.Name}
+	f := a.p.Features
+	execute := func(h map[string]jobs.Handler) {
+		if h = areaHandlers(f, h); len(h) > 0 {
+			go q.Execute(ctx, h)
+		}
+	}
+	if runJobs {
+		cs := clijobs.Setup{Pool: a.pool, Workspace: a.p.Workspace, Repo: cfg.Repo, DSN: a.p.DSN(cfg),
+			Graph: web.NewGraphFix(a.pool, nil), Refuse: a.p.RefuseCommand, NoSightings: !f.Has(profile.Sightings)}
+		// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
+		execute(map[string]jobs.Handler{"news.fetch": newsFetch(q, a.pool), "agent.run": a.srv.AgentRunJob})
+		// news.process: scoring, entity links, watchlist and sighting classification of new items (the saves and
+		// sighting extraction, which need embeddings, go on to a news.sightings job for the Python runner); model
+		// calls take minutes, so in a lane of its own, apart from news fetches and trigger turns
+		execute(map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs)})
+		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so
+		// they never hold up news fetches or trigger turns
+		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs)})
+	}
+	if schedule {
+		q.Run(ctx, areaSchedules(f, jobs.Default))
+		if f.Has(profile.Schedules["triggers"]) {
+			go web.RunTriggers(ctx, a.pool)
+		}
+	}
+}
+
+// areaHandlers keeps the job kinds of the area's modules (the others stay queued, unclaimed).
+func areaHandlers(f profile.Features, h map[string]jobs.Handler) map[string]jobs.Handler {
+	for k := range h {
+		if !f.Has(profile.JobKindModule(k)) {
+			delete(h, k)
+		}
+	}
+	return h
+}
+
+// areaSchedules keeps the schedules of the area's modules.
+func areaSchedules(f profile.Features, all []jobs.Schedule) []jobs.Schedule {
+	var out []jobs.Schedule
+	for _, s := range all {
+		if f.Has(profile.Schedules[s.Kind]) {
+			out = append(out, s)
+		}
+	}
+	return out
+}

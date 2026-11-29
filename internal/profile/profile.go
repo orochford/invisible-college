@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -22,13 +24,20 @@ type Profile struct {
 	Conversation string
 	DefaultModel string
 	DefaultAgent string
+	Subtitle     string
+	Accent       string   // CSS colour for the profile switcher: [app] accent, else the theme's accent
+	Features     Features // the feature modules this research area has (modules.go)
 }
 
 type file struct {
-	DefaultAgent string `toml:"default_agent"`
+	DefaultAgent string    `toml:"default_agent"`
+	Features     *[]string `toml:"features"`
 	App          struct {
 		Title        string `toml:"title"`
+		Subtitle     string `toml:"subtitle"`
 		Conversation string `toml:"conversation"`
+		Theme        string `toml:"theme"`
+		Accent       string `toml:"accent"`
 	} `toml:"app"`
 	Storage struct {
 		Database  *string `toml:"database"`
@@ -54,18 +63,40 @@ func FindDir(repo, name string) string {
 func Load(cfg config.Config, name string) (Profile, error) {
 	home, _ := os.UserHomeDir()
 	if name == "" || (name == "flatline" && FindDir(cfg.Repo, name) == "") {
-		return Profile{Name: "flatline", Title: "DIXIE FLATLINE", Workspace: cfg.WorkspacePath, Conversation: "console"}, nil
+		// the stock profile has core alone, unless DIXIE_FEATURES lists more (e.g. "sightings,sky")
+		var names []string
+		if v := os.Getenv("DIXIE_FEATURES"); v != "" {
+			names = strings.Split(v, ",")
+		}
+		f, err := ParseFeatures(names)
+		if err != nil {
+			return Profile{}, fmt.Errorf("DIXIE_FEATURES: %w", err)
+		}
+		return Profile{Name: "flatline", Title: "DIXIE FLATLINE", Workspace: cfg.WorkspacePath, Conversation: "console",
+			Features: f}, nil
 	}
 	d := FindDir(cfg.Repo, name)
 	if d == "" {
 		return Profile{}, fmt.Errorf("profile %q not found in ~/.config/dixie/profiles or %s/profiles", name, cfg.Repo)
 	}
 	var f file
-	if _, err := toml.DecodeFile(filepath.Join(d, "profile.toml"), &f); err != nil {
+	var err error
+	if _, err = toml.DecodeFile(filepath.Join(d, "profile.toml"), &f); err != nil {
 		return Profile{}, fmt.Errorf("profile %s: %w", name, err)
 	}
 	p := Profile{Name: name, Dir: d, Title: f.App.Title, Conversation: f.App.Conversation,
-		DefaultModel: f.Models.Default, DefaultAgent: f.DefaultAgent}
+		DefaultModel: f.Models.Default, DefaultAgent: f.DefaultAgent, Subtitle: f.App.Subtitle,
+		Accent: f.App.Accent}
+	var names []string
+	if f.Features != nil {
+		names = *f.Features
+	}
+	if p.Features, err = ParseFeatures(names); err != nil {
+		return Profile{}, fmt.Errorf("profile %s: %w", name, err)
+	}
+	if !cssColour.MatchString(p.Accent) {
+		p.Accent = themeAccents[f.App.Theme]
+	}
 	if p.Title == "" {
 		p.Title = strings.ToUpper(name)
 	}
@@ -111,4 +142,33 @@ func expand(p, home string) string {
 		return filepath.Join(home, p[2:])
 	}
 	return p
+}
+
+// Names lists every profile an install has: the stock "flatline" (unless a profile directory of that name
+// replaces it), then the directories in ~/.config/dixie/profiles and <repo>/profiles (a user profile hides a
+// shipped one of the same name), sorted by name.
+func Names(cfg config.Config) []string {
+	home, _ := os.UserHomeDir()
+	seen := map[string]bool{"flatline": true}
+	out := []string{}
+	for _, root := range []string{filepath.Join(home, ".config", "dixie", "profiles"), filepath.Join(cfg.Repo, "profiles")} {
+		ents, _ := os.ReadDir(root)
+		for _, e := range ents {
+			if st, err := os.Stat(filepath.Join(root, e.Name(), "profile.toml")); err == nil && !st.IsDir() && !seen[e.Name()] {
+				seen[e.Name()] = true
+				out = append(out, e.Name())
+			}
+		}
+	}
+	sort.Strings(out)
+	return append([]string{"flatline"}, out...)
+}
+
+var cssColour = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
+
+// themeAccents: the accent colour of the Textual themes the profiles name (the terminal app's [app] theme).
+var themeAccents = map[string]string{
+	"tokyo-night": "#ff9e64", "gruvbox": "#fabd2f", "nord": "#b48ead", "dracula": "#ff79c6",
+	"catppuccin-mocha": "#fab387", "rose-pine": "#ebbcba", "monokai": "#a6e22e", "solarized-light": "#cb4b16",
+	"textual-dark": "#ffa62b", "flexoki": "#da702c",
 }

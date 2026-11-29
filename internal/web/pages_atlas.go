@@ -232,7 +232,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 	site := strings.TrimSuffix(title, " Atlas")
 	page := webassets.Get("atlas.html")
 	page = strings.ReplaceAll(page, "__TITLE__", title)
-	page = strings.ReplaceAll(page, "__TOPBAR__", webassets.Get("topbar.html")+Nav(atlasTokenSlot, "Atlas", "atlas", "", site))
+	page = strings.ReplaceAll(page, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(atlasTokenSlot, "Atlas", "atlas", ""))
 	page = strings.ReplaceAll(page, "__SITE__", strings.ReplaceAll(strings.ReplaceAll(site, "&", "&amp;"), "<", "&lt;"))
 	page = strings.ReplaceAll(page, "__DATA__", data)
 	page = strings.ReplaceAll(page, "__WORLD__", strings.ReplaceAll(world, "</", `<\/`))
