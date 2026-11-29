@@ -1,0 +1,39 @@
+# Which collections the starter pack may ship (internal/starter). Oliver's rule: "we can ship the disclosure
+# data, but not the books", and only what we feel safe about. A collection not listed here (and not flagged in
+# the database's collections.settings.licence) is NOT shippable. This file wins over the database's flags.
+
+[collections.pursue-releases]
+shippable = true
+licence = "Public domain in the United States: works of the US Government (17 U.S.C. § 105)"
+attribution = "US Department of War / AARO, PURSUE (Presidential Unsealing and Reporting System for UAP Encounters) releases, https://www.war.gov/ufo/"
+source = "https://www.war.gov/ufo/"
+checked = "2026-11-29, packaging agent: agency records released for public access"
+note = "Agency files (CIA, State, FBI, NARA, DoD). A file may contain third-party material (press clippings, foreign letters); the pack keeps their text as released, with the release's own attribution."
+
+[collections.aaro-imagery]
+shippable = true
+licence = "Public domain in the United States: works of the US Government (17 U.S.C. § 105)"
+attribution = "All-domain Anomaly Resolution Office (AARO), Official UAP Imagery and case resolutions, https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/"
+source = "https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/"
+checked = "2026-11-29, packaging agent"
+
+[collections.project-blue-book-index]
+shippable = true
+licence = "Public domain (US Air Force records; Internet Archive public-domain mark)"
+attribution = "Project Blue Book case files (US Air Force, 1947-1969), National Archives, via the Internet Archive item 'bluebook', https://archive.org/details/bluebook"
+source = "https://archive.org/details/bluebook"
+checked = "2026-11-29, packaging agent"
+
+# Checked and NOT shippable (kept here so nobody flips them by accident):
+
+[collections.condon-report-dtic]
+shippable = false
+licence = "Copyright (c) 1968 by the Board of Regents of the University of Colorado. All rights reserved."
+note = "A contractor report (contract F44620-67-C-0035), not a US Government work; the DTIC scan carries the Regents' notice. The NCAS electronic-edition permission is non-commercial and 'without modification'. Needs written permission from the Regents."
+checked = "2026-11-29, licence research"
+
+[collections.geipan]
+shippable = false
+licence = "© CNES, tous droits réservés (geipan.fr mentions légales)"
+note = "The site grants a personal right of access only; extraction and derived works are expressly forbidden; no open-data release (data.gouv.fr) found. Needs written permission from GEIPAN."
+checked = "2026-11-29, licence research"

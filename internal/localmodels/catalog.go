@@ -8,9 +8,10 @@ package localmodels
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
+
+	"dixie/internal/paths"
 )
 
 // Model is one GGUF file and how llama-server must run it to give the same numbers as the worker did.
@@ -78,8 +79,7 @@ func ModelDir() string {
 	if d := os.Getenv("DIXIE_GGUF_DIR"); d != "" {
 		return d
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "dixie", "gguf")
+	return paths.CacheSub("gguf")
 }
 
 // Path is the model's file in ModelDir.
@@ -89,30 +89,7 @@ func (m *Model) Path() string { return filepath.Join(ModelDir(), m.File) }
 // llama-server next to the dixie executable (the packaged app), else ~/.local/share/dixie/bin/llama-server,
 // else llama-server on PATH.
 func Binary() string {
-	exe := "llama-server"
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	if p := os.Getenv("DIXIE_LLAMA_SERVER"); p != "" {
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			return filepath.Join(p, exe)
-		}
-		return p
-	}
-	var dirs []string
-	if self, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Dir(self))
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, ".local", "share", "dixie", "bin"))
-	}
-	for _, d := range dirs {
-		p := filepath.Join(d, exe)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
-	return exe
+	return paths.Helper("llama-server", "DIXIE_LLAMA_SERVER")
 }
 
 func sortedNames() []string {

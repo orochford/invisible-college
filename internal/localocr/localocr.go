@@ -24,40 +24,14 @@ import (
 	"unicode"
 
 	_ "golang.org/x/image/webp"
+
+	"dixie/internal/paths"
 )
 
 // Binary is the tesseract to run: $DIXIE_TESSERACT (a file, or a directory holding tesseract), else tesseract
 // next to the dixie executable (the packaged app), else ~/.local/share/dixie/bin/tesseract, else tesseract on
 // PATH.
-func Binary() string {
-	exe := "tesseract"
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	if p := os.Getenv("DIXIE_TESSERACT"); p != "" {
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			return filepath.Join(p, exe)
-		}
-		return p
-	}
-	var dirs []string
-	if self, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Dir(self))
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, ".local", "share", "dixie", "bin"))
-	}
-	for _, d := range dirs {
-		p := filepath.Join(d, exe)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
-	if p, err := exec.LookPath(exe); err == nil {
-		return p
-	}
-	return exe
-}
+func Binary() string { return paths.Helper("tesseract", "DIXIE_TESSERACT") }
 
 // TessData is the directory holding eng.traineddata: $DIXIE_TESSDATA, else tessdata next to the dixie
 // executable, else ~/.cache/dixie/tessdata.
@@ -65,14 +39,16 @@ func TessData() string {
 	if d := os.Getenv("DIXIE_TESSDATA"); d != "" {
 		return d
 	}
-	if self, err := os.Executable(); err == nil {
-		d := filepath.Join(filepath.Dir(self), "tessdata")
+	for _, base := range []string{paths.ExeDir(), paths.Resources()} {
+		if base == "" {
+			continue
+		}
+		d := filepath.Join(base, "tessdata")
 		if _, err := os.Stat(filepath.Join(d, "eng.traineddata")); err == nil {
 			return d
 		}
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "dixie", "tessdata")
+	return paths.CacheSub("tessdata")
 }
 
 // Lang is $DIXIE_OCR_LANG (Tesseract's "eng+fra" form), else "eng".

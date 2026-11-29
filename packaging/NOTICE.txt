@@ -1,0 +1,23 @@
+Invisible College (test build)
+
+Invisible College is a research workbench. This build bundles these third-party programs, each under its
+own licence; the full texts are in the "licenses" folder beside this file.
+
+  PostgreSQL 16 ................ PostgreSQL Licence (on Windows: the EnterpriseDB binaries, with the
+                                 third-party libraries listed in edb-commandlinetools_3rd_party_licenses.txt;
+                                 libintl and libiconv are LGPL-3.0 and ship as separate, replaceable DLLs)
+  pgvector ..................... PostgreSQL Licence
+  llama.cpp (llama-server) ..... MIT
+  whisper.cpp (whisper-cli) .... MIT
+  Tesseract OCR ................ Apache 2.0, with Leptonica (BSD 2-clause)
+  FFmpeg ....................... LGPL 2.1 or later (built without GPL parts); its source is at
+                                 https://ffmpeg.org/releases/ (version and configure line in licenses/)
+  fyne.io/systray (the tray) ... Apache 2.0
+  The Go standard library and modules compiled into dixie: their licences (BSD, MIT, Apache 2.0) in
+  licenses/go-modules.txt.
+
+Models are not bundled; the setup page downloads them from Hugging Face (bge-m3: MIT; ms-marco-MiniLM: Apache 2.0;
+whisper: MIT; Silero VAD: MIT), each checked against a pinned SHA-256.
+
+Sources for the LGPL components (FFmpeg; libintl and libiconv on Windows) are available from their projects
+and on request.

@@ -1,5 +1,6 @@
 // Package config loads settings the way the Python app does (dixie/config.py): environment files
-// ~/.config/dixie/.env, then <repo>/.env, then ./.env (later files win), then ~/.config/dixie/secrets.env for
+// <config>/.env (paths.EnvFile: ~/.config/dixie/.env on Linux), then <repo>/.env, then ./.env (later files win;
+// not ./.env in the app layout), then <config>/secrets.env for
 // keys not already set.
 package config
 
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"dixie/internal/paths"
 )
 
 type Config struct {
@@ -23,6 +26,9 @@ type Config struct {
 // executable and then the working directory, or ~/dixie.
 func FindRepo() string {
 	if r := os.Getenv("DIXIE_REPO"); r != "" {
+		return r
+	}
+	if r := paths.Resources(); r != "" { // the packaged app: its profiles/ beside the executable
 		return r
 	}
 	var starts []string
@@ -88,9 +94,8 @@ func ParseEnvFile(path string) map[string]string {
 // Load exports the env files into the process environment (as the Python app does) and returns the settings.
 func Load() Config {
 	repo := FindRepo()
-	home, _ := os.UserHomeDir()
-	files := []string{filepath.Join(home, ".config", "dixie", ".env"), filepath.Join(repo, ".env")}
-	if wd, err := os.Getwd(); err == nil {
+	files := []string{paths.EnvFile(), filepath.Join(repo, ".env")}
+	if wd, err := os.Getwd(); err == nil && !paths.AppLayout() {
 		files = append(files, filepath.Join(wd, ".env"))
 	}
 	seen := map[string]bool{}
@@ -104,7 +109,7 @@ func Load() Config {
 			os.Setenv(k, v) // later files win
 		}
 	}
-	for k, v := range ParseEnvFile(filepath.Join(home, ".config", "dixie", "secrets.env")) {
+	for k, v := range ParseEnvFile(filepath.Join(paths.Config(), "secrets.env")) {
 		if _, set := os.LookupEnv(k); !set {
 			os.Setenv(k, v)
 		}
@@ -114,7 +119,7 @@ func Load() Config {
 		DatabaseURL:    env("DATABASE_URL", "postgresql://dixie:dixie@127.0.0.1:5433/dixie"),
 		EmbeddingModel: env("DIXIE_EMBEDDING_MODEL", "huggingface/BAAI/bge-m3"),
 		EmbeddingDim:   1024,
-		WorkspacePath:  expandHome(env("DIXIE_WORKSPACE", "~/dixie-workspace"), home),
+		WorkspacePath:  paths.Workspace(),
 	}
 	if n, err := strconv.Atoi(os.Getenv("DIXIE_EMBEDDING_DIM")); err == nil && n > 0 {
 		c.EmbeddingDim = n

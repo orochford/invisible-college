@@ -50,6 +50,7 @@ import (
 
 	"dixie/internal/llm"
 	"dixie/internal/rag"
+	"dixie/internal/paths"
 )
 
 // ── shared helpers (review act, annotations and the graph split use them too) ─────────────────────────
@@ -724,6 +725,11 @@ func (s *Server) fxRereadPage(ctx context.Context, docID, idx int64) (grObj, err
 	p := ""
 	if v, ok := meta.get("original_path").(string); ok {
 		p = v
+	}
+	if lp, _ := meta.get("library_path").(string); lp != "" {
+		if r := paths.ResolveDocFile(lp, ""); r != "" {
+			p = r
+		}
 	}
 	path := filepath.Clean(p) // Path("") is "."
 	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {

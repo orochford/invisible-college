@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"dixie/internal/paths"
 )
 
 // Server is one llama-server process for one model, started on first use and stopped after Idle without
@@ -56,8 +58,7 @@ func RunDir() string {
 	if d := os.Getenv("DIXIE_RUN_DIR"); d != "" {
 		return d
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "dixie", "run")
+	return paths.CacheSub("run")
 }
 
 // IdleTimeout is $DIXIE_MODEL_IDLE seconds (as the worker's), else 10 minutes.

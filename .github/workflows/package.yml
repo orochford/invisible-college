@@ -1,0 +1,237 @@
+name: Package
+
+# Invisible College installers: a Windows setup (Inno Setup, per-user) and a macOS .app in a .dmg for arm64 and
+# Intel, each smoke-tested on its own runner (install, start headless, /_go/health, initdb and migrations, a
+# research area made through the setup wizard, clean shutdown, restart). Unsigned while we test.
+#
+# The Postgres bundles (postgres.yml) and the helper binaries (helpers.yml) take long to build and change
+# rarely: this workflow takes them from earlier green runs of those workflows (the run ids below, or the
+# dispatch inputs). Nothing is published: the installers are workflow artifacts.
+on:
+  workflow_dispatch:
+    inputs:
+      pg_run: { description: "run id of a green 'Postgres bundle' run", required: false, default: "" }
+      helpers_run: { description: "run id of a green 'Helper binaries' run", required: false, default: "" }
+  push:
+    branches: [packaging]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PG_RUN: "46288711105"
+  HELPERS_RUN: "46292807158"
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: dixie (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { target: windows-amd64, goos: windows, goarch: amd64, ext: .exe }
+          - { target: darwin-arm64, goos: darwin, goarch: arm64, ext: "" }
+          - { target: darwin-amd64, goos: darwin, goarch: amd64, ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: Build (pure Go, CGO_ENABLED=0)
+        env: { GOOS: "${{ matrix.goos }}", GOARCH: "${{ matrix.goarch }}", CGO_ENABLED: "0" }
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w -X main.version=0.1.0-dev.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}" -o out/dixie${{ matrix.ext }} ./cmd/dixie
+      - name: Go module licences
+        run: |
+          go mod download
+          {
+            echo "Licences of the Go modules compiled into dixie"; echo
+            go list -deps -f '{{with .Module}}{{.Path}} {{.Version}} {{.Dir}}{{end}}' ./cmd/dixie | sort -u | while read -r p v d; do
+              [ -n "$d" ] || continue
+              for f in "$d"/LICENSE* "$d"/LICENCE* "$d"/COPYING*; do
+                [ -f "$f" ] || continue
+                echo "==== $p $v ($(basename "$f"))"; cat "$f"; echo
+              done
+            done
+          } > out/go-modules.txt
+          wc -c out/go-modules.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "dixie-${{ matrix.target }}", path: out/, retention-days: 14 }
+
+  tray:
+    name: tray (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { target: windows-amd64, os: windows-latest, cgo: "0", ldflags: "-s -w -H=windowsgui", ext: .exe }
+          - { target: darwin-arm64, os: macos-15, cgo: "1", ldflags: "-s -w", ext: "" }
+          - { target: darwin-amd64, os: macos-15-intel, cgo: "1", ldflags: "-s -w", ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache-dependency-path: tray/go.sum }
+      - name: Build the tray (cgo on macOS for Cocoa; pure Go on Windows)
+        shell: bash
+        working-directory: tray
+        env: { CGO_ENABLED: "${{ matrix.cgo }}", MACOSX_DEPLOYMENT_TARGET: "12.0" }
+        run: |
+          mkdir -p ../out
+          go build -trimpath -ldflags "${{ matrix.ldflags }}" -o ../out/dixie-tray${{ matrix.ext }} .
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with: { name: "tray-${{ matrix.target }}", path: out/, retention-days: 14 }
+
+  windows:
+    name: Windows installer + smoke test
+    needs: [go, tray]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dixie-windows-amd64, path: dl/dixie }
+      - uses: actions/download-artifact@v4
+        with: { name: tray-windows-amd64, path: dl/tray }
+      - uses: actions/download-artifact@v4
+        with: { name: pgsql-windows-amd64, path: dl/pg, run-id: "${{ inputs.pg_run || env.PG_RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: helpers-windows-amd64, path: dl/helpers, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
+      - name: Assemble the bundle
+        run: |
+          set -euo pipefail
+          B=dist/bundle-windows-amd64; mkdir -p "$B/licenses"
+          cp dl/dixie/dixie.exe dl/tray/dixie-tray.exe "$B/"
+          tar -xzf dl/pg/pgsql-*.tar.gz -C "$B"
+          cp -r profiles "$B/"
+          if [ -d dl/helpers ] && ls dl/helpers/*.exe >/dev/null 2>&1; then
+            cp dl/helpers/*.exe "$B/"; ls dl/helpers/*.dll >/dev/null 2>&1 && cp dl/helpers/*.dll "$B/"
+            [ -d dl/helpers/tessdata ] && cp -r dl/helpers/tessdata "$B/"
+            [ -d dl/helpers/licenses ] && cp dl/helpers/licenses/* "$B/licenses/"
+            [ -f dl/helpers/BUILDINFO.txt ] && cp dl/helpers/BUILDINFO.txt "$B/licenses/helpers-BUILDINFO.txt"
+          else echo "::warning::no helper binaries (helpers run ${{ inputs.helpers_run || env.HELPERS_RUN }}): llama-server, whisper, tesseract and ffmpeg are missing from this build"; fi
+          cp "$B"/pgsql/licenses/* "$B/licenses/" 2>/dev/null || true
+          cp dl/dixie/go-modules.txt "$B/licenses/"
+          cp packaging/NOTICE.txt "$B/licenses/NOTICE.txt"
+          cp packaging/READ-ME-FIRST.txt "$B/READ-ME-FIRST.txt"
+          touch "$B/.dixie-bundle"
+          du -sh "$B"; ls "$B"
+      - name: Build the installer (Inno Setup)
+        run: |
+          set -euo pipefail
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -x "$ISCC" ]; then choco install innosetup -y --no-progress >/dev/null; fi
+          VER="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          "$ISCC" //Q "//DAppVersion=$VER" "//DBundleDir=$(cygpath -w "$PWD/dist/bundle-windows-amd64")" "//DOutDir=$(cygpath -w "$PWD/dist")" packaging/windows/invisible-college.iss
+          ls -la dist/*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: InvisibleCollection-windows-amd64, path: "dist/InvisibleCollection-Setup-*.exe", retention-days: 30, compression-level: 0 }
+      - name: Smoke test (silent install, headless start, wizard, clean shutdown)
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/IC install"
+          ./dist/InvisibleCollection-Setup-*.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART //CURRENTUSER "//DIR=$(cygpath -w "$DIR")" "//LOG=$(cygpath -w "$RUNNER_TEMP/setup.log")"
+          for i in $(seq 1 60); do [ -f "$DIR/unins000.exe" ] && break; sleep 2; done
+          ls "$DIR"
+          SMOKE_HOME="$RUNNER_TEMP/ic home" packaging/smoke.sh "$DIR"
+      - name: Uninstall (keeps the data folder)
+        run: |
+          DIR="$RUNNER_TEMP/IC install"
+          "$DIR/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          for i in $(seq 1 30); do [ -f "$DIR/dixie.exe" ] || break; sleep 2; done
+          [ ! -f "$DIR/dixie.exe" ] && echo "uninstalled" && [ -d "$RUNNER_TEMP/ic home/postgres" ] && echo "data folder kept"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: smoke-windows-amd64, path: "${{ runner.temp }}/ic home/**/*.log", retention-days: 7, if-no-files-found: ignore }
+
+  macos:
+    name: macOS app + dmg + smoke test (${{ matrix.arch }})
+    needs: [go, tray]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15, target: darwin-arm64 }
+          - { arch: amd64, os: macos-15-intel, target: darwin-amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "dixie-${{ matrix.target }}", path: dl/dixie }
+      - uses: actions/download-artifact@v4
+        with: { name: "tray-${{ matrix.target }}", path: dl/tray }
+      - uses: actions/download-artifact@v4
+        with: { name: "pgsql-${{ matrix.target }}", path: dl/pg, run-id: "${{ inputs.pg_run || env.PG_RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: "helpers-${{ matrix.target }}", path: dl/helpers, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
+      - name: Assemble Invisible College.app
+        run: |
+          set -euo pipefail
+          VER="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          APP="dist/Invisible College.app"; C="$APP/Contents"
+          mkdir -p "$C/MacOS" "$C/Resources/licenses"
+          sed -e "s/@SHORT_VERSION@/0.1.0/" -e "s/@VERSION@/$VER/" packaging/macos/Info.plist > "$C/Info.plist"
+          install -m 755 dl/tray/dixie-tray dl/dixie/dixie "$C/MacOS/"
+          tar -xzf dl/pg/pgsql-*.tar.gz -C "$C/Resources"
+          cp -r profiles "$C/Resources/"
+          if ls dl/helpers/llama-server >/dev/null 2>&1; then
+            for b in llama-server whisper-cli tesseract ffmpeg; do [ -f "dl/helpers/$b" ] && install -m 755 "dl/helpers/$b" "$C/MacOS/"; done
+            [ -d dl/helpers/tessdata ] && cp -r dl/helpers/tessdata "$C/Resources/"
+            [ -d dl/helpers/licenses ] && cp dl/helpers/licenses/* "$C/Resources/licenses/"
+            [ -f dl/helpers/BUILDINFO.txt ] && cp dl/helpers/BUILDINFO.txt "$C/Resources/licenses/helpers-BUILDINFO.txt"
+          else echo "::warning::no helper binaries in this build"; fi
+          cp "$C"/Resources/pgsql/licenses/* "$C/Resources/licenses/" 2>/dev/null || true
+          cp dl/dixie/go-modules.txt "$C/Resources/licenses/"
+          cp packaging/NOTICE.txt "$C/Resources/licenses/NOTICE.txt"
+          touch "$C/Resources/.dixie-bundle"
+          # the icon: the tray's drawing, as an .icns
+          ICON="$RUNNER_TEMP/AppIcon.iconset"; mkdir -p "$ICON"
+          (cd tray && go run ./cmd/icon "$ICON") && iconutil -c icns "$ICON" -o "$C/Resources/AppIcon.icns" || echo "::warning::no icon"
+          # ad-hoc signatures: every Mach-O (the pgsql tree is signed already), then the bundle's seal
+          find "$C/MacOS" -type f -perm -u+x -exec codesign --force -s - {} \;
+          codesign --force -s - "$APP"
+          codesign --verify --verbose=2 "$APP"
+          du -sh "$APP"
+      - name: Build the dmg
+        run: |
+          set -euo pipefail
+          VER="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          S="$RUNNER_TEMP/dmg"; mkdir -p "$S"
+          cp -R "dist/Invisible College.app" "$S/"
+          ln -s /Applications "$S/Applications"
+          cp packaging/READ-ME-FIRST.txt "$S/Read me first.txt"
+          hdiutil create -volname "Invisible College" -srcfolder "$S" -ov -format UDZO "dist/InvisibleCollection-$VER-macos-${{ matrix.arch }}.dmg"
+          ls -la dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: "InvisibleCollection-macos-${{ matrix.arch }}", path: "dist/*.dmg", retention-days: 30, compression-level: 0 }
+      - name: Smoke test (mount, copy to Applications, headless start, wizard, clean shutdown)
+        run: |
+          set -euo pipefail
+          MNT=$(hdiutil attach -nobrowse -readonly dist/*.dmg | tail -1 | cut -f3-)
+          mkdir -p "$RUNNER_TEMP/Applications"
+          cp -R "$MNT/Invisible College.app" "$RUNNER_TEMP/Applications/"
+          hdiutil detach "$MNT"
+          SMOKE_HOME="$RUNNER_TEMP/ic home" packaging/smoke.sh "$RUNNER_TEMP/Applications/Invisible College.app/Contents/MacOS"
+      - name: Tray starts the server (menu-bar app, then dixie stop)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export DIXIE_HOME="$RUNNER_TEMP/ic tray home"
+          M="$RUNNER_TEMP/Applications/Invisible College.app/Contents/MacOS"
+          "$M/dixie-tray" & TP=$!
+          for i in $(seq 1 120); do [ -f "$DIXIE_HOME/run/serve.json" ] && break; sleep 1; done
+          [ -f "$DIXIE_HOME/run/serve.json" ] && echo "the tray started the server"
+          "$M/dixie" stop
+          kill $TP || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "smoke-macos-${{ matrix.arch }}", path: "${{ runner.temp }}/ic home/**/*.log", retention-days: 7, if-no-files-found: ignore }

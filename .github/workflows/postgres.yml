@@ -1,0 +1,90 @@
+name: Postgres bundle
+
+# A relocatable PostgreSQL 16 + pgvector tree per platform for the packaged app (artifact pgsql-<os>-<arch>,
+# one directory pgsql/). Reusable: the packaging workflow calls it with `uses: ./.github/workflows/postgres.yml`.
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [packaging-pg]
+    paths:
+      - scripts/build_postgres.sh
+      - scripts/build_postgres_windows.ps1
+      - .github/workflows/postgres.yml
+
+permissions:
+  contents: read
+
+jobs:
+  pgsql:
+    name: pgsql-${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: windows-amd64 }
+          - { os: macos-15, target: darwin-arm64 }
+          - { os: macos-15-intel, target: darwin-amd64 }
+          - { os: ubuntu-22.04, target: linux-amd64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y -qq patchelf >/dev/null; fi
+          OUT=dist scripts/build_postgres.sh
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build_postgres_windows.ps1 -Out dist
+
+      - name: Smoke test from a path with spaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/Invisible College test/Contents/Resources"
+          mkdir -p "$base"
+          cp -R dist/pgsql "$base/pgsql"          # copied, then the build tree removed: nothing may point back to it
+          mv dist dist.moved
+          bin="$base/pgsql/bin"
+          w() { if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$1"; else printf %s "$1"; fi; }
+          data="$RUNNER_TEMP/pg data"
+          printf 'smoke-pass\n' >"$RUNNER_TEMP/pw"
+          "$bin/initdb" -D "$(w "$data")" -U dixie -A scram-sha-256 --pwfile="$(w "$RUNNER_TEMP/pw")" -E UTF8 --no-locale >/dev/null
+          port=$((20000 + RANDOM % 20000))
+          opts="-p $port -c listen_addresses=127.0.0.1"
+          [ "$RUNNER_OS" = Windows ] || opts="$opts -c unix_socket_directories=''"
+          "$bin/pg_ctl" -D "$(w "$data")" -l "$(w "$RUNNER_TEMP/pg.log")" -w -t 60 -o "$opts" start || { cat "$RUNNER_TEMP/pg.log"; exit 1; }
+          export PGPASSWORD=smoke-pass
+          q() { "$bin/psql" -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U dixie -Atc "$2" "$1"; }
+          q postgres "CREATE DATABASE smoke"
+          q smoke "CREATE EXTENSION vector"
+          d=$(q smoke "SELECT '[1,2,3]'::vector <-> '[3,2,1]'")
+          echo "distance: $d"
+          [ "${d:0:5}" = 2.828 ] || { echo "unexpected distance $d"; exit 1; }
+          q smoke "SELECT extversion FROM pg_extension WHERE extname='vector'"
+          q smoke "SELECT version()"
+          q smoke "CREATE TABLE t(v vector(3)); INSERT INTO t SELECT ARRAY[random(),random(),random()]::vector FROM generate_series(1,200); CREATE INDEX ON t USING hnsw (v vector_l2_ops); SELECT count(*) FROM t"
+          "$bin/pg_dump" -h 127.0.0.1 -p "$port" -U dixie -Fc -f "$(w "$RUNNER_TEMP/smoke.dump")" smoke
+          "$bin/pg_isready" -h 127.0.0.1 -p "$port"
+          "$bin/pg_ctl" -D "$(w "$data")" -m fast -w stop
+          mv dist.moved dist
+          cat dist/pgsql/BUILDINFO.txt
+          ls dist/pgsql/licenses
+          du -sh dist/pgsql
+          # a tarball keeps the exec bits and libpq's symlinks, which the artifact zip would drop
+          tar czf "pgsql-${{ matrix.target }}.tar.gz" -C dist pgsql
+          ls -l "pgsql-${{ matrix.target }}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pgsql-${{ matrix.target }}
+          path: pgsql-${{ matrix.target }}.tar.gz
+          compression-level: 0
+          retention-days: 30

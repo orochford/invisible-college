@@ -9,8 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -29,10 +27,11 @@ import (
 	"dixie/internal/llm"
 	"dixie/internal/localmodels"
 	"dixie/internal/localocr"
-	"dixie/internal/mcp"
 	"dixie/internal/news"
+	"dixie/internal/paths"
 	"dixie/internal/profile"
 	"dixie/internal/rag"
+	"dixie/internal/setup"
 	"dixie/internal/web"
 	"dixie/migrations"
 )
@@ -49,6 +48,9 @@ usage:
   dixie [--profile NAME] job COMMAND [ARGS...] [--detach]   run a shell command (import, sightings, events, ...) as a job
                                      (commands ported to Go run here unless --detach; the rest in the Python runner)
   dixie models [status | fetch [NAME...]]   the local embedding and reranking models (llama.cpp GGUF files)
+  dixie stop | status                 stop the running server (as the tray's Quit does) / say whether one runs
+  dixie paths [show | backfill [--from DIR] [--dry-run]]   the data folders; add library-relative file paths
+  dixie [--profile NAME] starter flags | flag SLUG ... | export --out FILE.zip ... | install FILE.zip
   dixie version
 `, version)
 }
@@ -68,6 +70,16 @@ func main() {
 		os.Exit(2)
 	}
 	cfg := config.Load()
+	if *prof == "" && paths.AppLayout() {
+		// the app has no stock "flatline" area: its default is the wizard's first area, else Invisible College
+		*prof = "invisible-college"
+		if st := setup.Load(); len(st.Areas) > 0 {
+			*prof = st.Areas[0]
+		}
+		if profile.FindDir(cfg.Repo, *prof) == "" {
+			*prof = ""
+		}
+	}
 	if localmodels.Backend() == "local" {
 		// embeddings and reranking in llama-server, not the Python worker (DIXIE_MODELS_BACKEND=worker for that)
 		rag.Local = localmodels.Default
@@ -80,9 +92,17 @@ func main() {
 	case "models":
 		err = runModels(args[1:])
 	case "migrate":
-		err = runMigrate(cfg, *prof, args[1:])
+		err = withDB(&cfg, func() error { return runMigrate(cfg, *prof, args[1:]) })
 	case "serve":
 		err = runServe(cfg, *prof, args[1:])
+	case "stop":
+		err = runStop()
+	case "status":
+		err = runStatus()
+	case "paths":
+		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
+	case "starter":
+		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) })
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])
@@ -90,7 +110,7 @@ func main() {
 			err = runDebug(args[1:])
 		}
 	case "job":
-		err = runJob(cfg, *prof, args[1:])
+		err = withDB(&cfg, func() error { return runJob(cfg, *prof, args[1:]) })
 	default:
 		usage()
 		os.Exit(2)
@@ -178,71 +198,6 @@ func runMigrate(cfg config.Config, name string, args []string) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func runServe(cfg config.Config, name string, args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	port := fs.Int("port", envInt("DIXIE_WEB_PORT", 8766), "port")
-	lan := fs.Bool("lan", false, "listen on every interface, not just this machine")
-	worker := fs.String("worker", envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770"), "model worker URL (embeddings, reranking, local OCR; PDF pages only where Go can't render them)")
-	noSchedule := fs.Bool("no-schedule", false, "don't queue the scheduled feed, news and backup jobs")
-	noJobs := fs.Bool("no-jobs", false, "don't run the Go job kinds (news.fetch, news.process, agent.run, backup.graph, ported cli commands) in this process: for previews on a live database")
-	only := fs.String("profiles", "", "serve only these research areas (comma-separated; default: every profile of the install)")
-	readOnly := fs.Bool("read-only", false, "open every database read-only, run no migrations and create no database: for previews on the live databases")
-	fs.Parse(args)
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	o := serveOpts{def: name, readOnly: *readOnly, worker: *worker}
-	if *only != "" {
-		o.only = splitComma(*only)
-	}
-	areas, err := openAreas(ctx, cfg, o)
-	if err != nil {
-		return err
-	}
-	var webAreas []*web.Area
-	for _, a := range areas {
-		wa := &web.Area{Name: a.p.Name, Title: a.p.WebTitle(), Subtitle: a.p.Subtitle, Accent: a.p.Accent,
-			Features: a.p.Features, Server: a.srv}
-		if a.err != nil {
-			wa.Err = a.err.Error()
-		}
-		webAreas = append(webAreas, wa)
-		if a.pool != nil {
-			defer a.pool.Close()
-		}
-		if a.srv != nil && a.runner {
-			startJobs(ctx, cfg, a, !*noJobs, !*noSchedule)
-		}
-	}
-	site := web.NewSite(areas[0].p.Name, webAreas)
-	host := "127.0.0.1"
-	if *lan {
-		host = "0.0.0.0"
-	}
-	addr := net.JoinHostPort(host, strconv.Itoa(*port))
-	defer mcp.Default.Close() // stops the MCP servers' processes
-	hs := &http.Server{Addr: addr, Handler: web.MCPCallback(site), ReadHeaderTimeout: 15 * time.Second}
-	go func() {
-		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		hs.Shutdown(sctx)
-	}()
-	var served []string
-	for _, a := range webAreas {
-		if a.Server != nil {
-			served = append(served, a.Name)
-		}
-	}
-	tok := areas[0].srv.Token(ctx)
-	log.Printf("dixie %s serving %s (default %s) on http://%s/?t=%s… (worker %s, models %s)", version,
-		strings.Join(served, ", "), site.Default, addr, safePrefix(tok), *worker, localmodels.Backend())
-	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
 }
 
 func safePrefix(tok string) string { // never print the whole token
@@ -474,8 +429,7 @@ func runJob(cfg config.Config, name string, args []string) error {
 			Graph: web.NewGraphFix(pool, nil), Refuse: p.RefuseCommand, NoSightings: !p.Features.Has(profile.Sightings),
 			NoSky: !p.Features.Has(profile.Sky), Creatures: p.Features.Has(profile.Creatures), Worker: envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770")}, argv)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "failed:", err)
-			os.Exit(1)
+			return fmt.Errorf("failed: %w", err)
 		}
 		return nil
 	}

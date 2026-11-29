@@ -231,6 +231,7 @@ func (e *Env) ingestTarget(ctx context.Context, target string, tags []string, cr
 	st, _ := os.Stat(p)
 	src.Meta["sha256"] = sha
 	src.Meta["original_path"] = p
+	setLibraryPaths(src.Meta)
 	src.Meta["file_name"] = filepath.Base(p)
 	src.Meta["size"] = st.Size()
 	src.Meta["imported_at"] = pyIsoNow()

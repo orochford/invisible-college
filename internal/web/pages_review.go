@@ -9,10 +9,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
+	"dixie/internal/paths"
 	"dixie/webassets"
 )
 
@@ -146,8 +146,10 @@ func (s *Server) reviewDocView(ctx context.Context, docID int64) (string, []any,
 	view := "text"
 	var m map[string]any
 	if json.Unmarshal(meta, &m) == nil {
-		if p, ok := m["original_path"].(string); ok && p != "" {
-			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+		op, _ := m["original_path"].(string)
+		lp, _ := m["library_path"].(string)
+		if p := paths.ResolveDocFile(lp, op); p != "" {
+			{
 				switch suf := strings.ToLower(pySuffix(p)); {
 				case suf == ".pdf":
 					view = "pdf"

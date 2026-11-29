@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"dixie/internal/extract"
+	"dixie/internal/paths"
 )
 
 // Segment is one spoken segment: start and end in seconds from the start of the file, and its text.
@@ -120,29 +121,12 @@ func Binary() string {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	if p := os.Getenv("DIXIE_WHISPER"); p != "" {
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			return filepath.Join(p, exe)
-		}
-		return p
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		p := filepath.Join(home, ".local", "share", "dixie", "bin", exe)
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	if p, err := exec.LookPath(exe); err == nil {
-		return p
-	}
-	return exe
+	_ = exe
+	return paths.Helper("whisper-cli", "DIXIE_WHISPER")
 }
 
-// ModelDir is where ggml models live: ~/.cache/dixie/whisper/ggml.
-func ModelDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "dixie", "whisper", "ggml")
-}
+// ModelDir is where ggml models live: <cache>/whisper/ggml (~/.cache/dixie/whisper/ggml on Linux).
+func ModelDir() string { return paths.CacheSub("whisper", "ggml") }
 
 // ModelName is $DIXIE_WHISPER_MODEL, else the size in DIXIE_ASR_MODEL=faster-whisper/<size> (so a machine set
 // up for local faster-whisper keeps its model size), else "small".

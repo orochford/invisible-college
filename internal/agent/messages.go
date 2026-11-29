@@ -10,6 +10,7 @@ import (
 
 	"dixie/internal/llm"
 	"dixie/internal/rag"
+	"dixie/internal/paths"
 )
 
 // TaskPrompt is runner.TASK_PROMPT; fill it with TaskMessage.
@@ -135,11 +136,7 @@ func BuildMessages(ctx context.Context, pool *pgxpool.Pool, models rag.Models, a
 
 // DefaultWorkspace is settings.workspace_path: DIXIE_WORKSPACE (default ~/dixie-workspace), absolute and resolved.
 func DefaultWorkspace() string {
-	ws := os.Getenv("DIXIE_WORKSPACE")
-	if ws == "" {
-		ws = "~/dixie-workspace"
-	}
-	return resolvePath(ws)
+	return resolvePath(paths.Workspace())
 }
 
 func has(xs []string, s string) bool {

@@ -15,13 +15,12 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"dixie/internal/paths"
 )
 
 // ConfigDir is ~/.config/dixie (a variable so tests use a temporary one).
-var ConfigDir = func() string {
-	h, _ := os.UserHomeDir()
-	return filepath.Join(h, ".config", "dixie")
-}()
+var ConfigDir = paths.Config()
 
 func configFile() string { return filepath.Join(ConfigDir, "mcp.json") }
 func authDir() string    { return filepath.Join(ConfigDir, "mcp_auth") }
