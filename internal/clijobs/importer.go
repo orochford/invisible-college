@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -250,11 +249,6 @@ func planSummary(files, unsupported []string) string {
 }
 
 // ── claims ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-func pidAlive(pid int) bool {
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
-}
 
 // claim is importer.claim: a claim on a content hash so two imports never read the same file at once; a claim
 // of a dead process on this machine is taken over, others expire after six hours.
