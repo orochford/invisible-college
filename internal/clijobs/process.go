@@ -119,7 +119,9 @@ func (e *Env) runChain(ctx context.Context, collection string, say func(string))
 		}
 		out = append(out, fmt.Sprintf("%v sky check(s)", orZero(sky["done"])))
 	}
-	out = append(out, e.assignFamilies(ctx))
+	if !e.NoUAPStats { // report families are the uap-stats module's
+		out = append(out, e.assignFamilies(ctx))
+	}
 	rv, err := reviewNearMisses(ctx, silent, 1500)
 	if err != nil {
 		return nil, err

@@ -34,6 +34,8 @@ type Env struct {
 	// the import chain skips sighting extraction)
 	NoSightings bool
 	NoSky       bool // the research area has no sky module (the import chain skips the sky checks)
+	// NoUAPStats: no uap-stats module, so the import chain and news.sightings don't place reports in families
+	NoUAPStats bool
 	// Creatures: the research area has the creatures module, so the sighting extraction asks for creature reports
 	// (sightings_creatures.go) and links them to the creature register
 	Creatures bool

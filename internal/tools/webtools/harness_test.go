@@ -184,7 +184,7 @@ func pyRun(t *testing.T, d *tdb, calls []tcall, rewrite map[string]string, extra
 	}
 	rw, _ := json.Marshal(rewrite)
 	cmd.Env = append(append(env, "DATABASE_URL="+d.DSN, "DIXIE_WORKSPACE="+d.WS, "PYTHONDONTWRITEBYTECODE=1",
-		"DIXIE_FEATURES=sightings,sky,texts,creatures", "DIXIE_TEST_REWRITE="+string(rw),
+		"DIXIE_FEATURES=sightings,uap-stats,sky,texts,creatures", "DIXIE_TEST_REWRITE="+string(rw),
 		"TEST_AGENT_ID="+itoa(d.AgentID)), extraEnv...)
 	in, _ := json.Marshal(calls)
 	cmd.Stdin = bytes.NewReader(in)

@@ -42,7 +42,7 @@ func TestSiteServesEveryArea(t *testing.T) {
 	pa, pb := areaPool(t, "tokA"), areaPool(t, "tokB")
 	pa.Exec(ctx, "INSERT INTO jobs(kind, status) VALUES('alpha.only', 'done')")
 	pb.Exec(ctx, "INSERT INTO jobs(kind, status) VALUES('beta.only', 'done')")
-	fa, _ := profile.ParseFeatures([]string{"sightings", "sky"})
+	fa, _ := profile.ParseFeatures([]string{"sightings", "uap-stats", "sky"})
 	fb, _ := profile.ParseFeatures([]string{"texts"})
 	sa, sb := New(pa, "Invisible College", "test", ""), New(pb, "Scriptorium", "test", "")
 	sa.Profile = ProfileInfo{Name: "uap", Features: fa}

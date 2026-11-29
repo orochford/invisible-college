@@ -31,10 +31,10 @@ async def dsn2():
 
 
 def test_shipped_profiles_have_their_modules():
-    assert load_profile("invisible-college").features == {"core", "sightings", "sky"}
+    assert load_profile("invisible-college").features == {"core", "sightings", "uap-stats", "sky"}
     assert load_profile("esoteric").features == {"core", "texts"}
     assert load_profile(None).features == {"core"}                      # the stock (osint) profile
-    assert modules.names() == ["core", "sightings", "sky", "texts", "creatures"]
+    assert modules.names() == ["core", "sightings", "uap-stats", "sky", "texts", "creatures"]
     with pytest.raises(ValueError, match="unknown feature module"):
         modules.parse_features(["ghosts"])
     eso = load_profile("esoteric")

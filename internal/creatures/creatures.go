@@ -299,6 +299,7 @@ type Report struct {
 	Size, Gait, Distance, Light, Habitat        *string
 	WitnessCount, Evidence, CreatureText, Basis *string
 	Note                                        string
+	Tier                                        *string // the link's report tier (nil: not graded)
 }
 
 // Reports are the sighting reports linked to a creature, oldest first (undated last); dropped rows are left out.
@@ -309,7 +310,7 @@ func Reports(ctx context.Context, db DB, creatureID int64, limit int) ([]Report,
 	rows, err := db.Query(ctx, `
 SELECT s.id, s.document_id, d.title, coalesce(col.name, ''), s.page_idx, s.date, s.year, s.location, s.region, s.country,
        s.lat::float8, s.lon::float8, s.summary, s.quote, s.outcome, s.explanation, s.witnesses, s.color, s.duration, s.behavior,
-       r.size, r.gait, r.distance, r.light, r.habitat, r.witness_count, r.evidence, r.creature, cs.basis, cs.note
+       r.size, r.gait, r.distance, r.light, r.habitat, r.witness_count, r.evidence, r.creature, cs.basis, cs.note, cs.tier
 FROM creature_sightings cs JOIN sightings s ON s.id = cs.sighting_id JOIN documents d ON d.id = s.document_id
 LEFT JOIN collections col ON col.id = d.collection_id LEFT JOIN creature_reports r ON r.sighting_id = s.id
 WHERE cs.creature_id = $1 AND s.review IS DISTINCT FROM 'dropped'
@@ -324,7 +325,7 @@ ORDER BY s.year NULLS LAST, s.date NULLS LAST, s.id LIMIT $2`, creatureID, limit
 		if err := rows.Scan(&r.SightingID, &r.DocumentID, &r.DocTitle, &r.Collection, &r.PageIdx, &r.Date, &r.Year,
 			&r.Location, &r.Region, &r.Country, &r.Lat, &r.Lon, &r.Summary, &r.Quote, &r.Outcome, &r.Explanation,
 			&r.Witnesses, &r.Colour, &r.Duration, &r.Behaviour, &r.Size, &r.Gait, &r.Distance, &r.Light, &r.Habitat,
-			&r.WitnessCount, &r.Evidence, &r.CreatureText, &r.Basis, &r.Note); err != nil {
+			&r.WitnessCount, &r.Evidence, &r.CreatureText, &r.Basis, &r.Note, &r.Tier); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

@@ -1,0 +1,38 @@
+.evform { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; align-items: end }
+.evform label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2) }
+.evform label.wide { grid-column: 1 / -1 }
+.evform input, .evform select, .evform textarea { width: 100%; min-width: 0; font: inherit; font-size: 13.5px }
+.evform textarea { min-height: 64px; resize: vertical }
+.evform .check { display: flex; gap: 6px; align-items: center }
+.evform .check input { width: auto }
+.evform .act { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap }
+.chain { list-style: none; margin: 0; padding: 0; display: grid; gap: 0 }
+.chain li { position: relative; padding: 6px 0 10px 22px; border-left: 2px solid var(--rule); margin-left: 6px }
+.chain li::before { content: ""; position: absolute; left: -6px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent) }
+.chain li:last-child { border-left-color: transparent }
+.chain .when { font-variant-numeric: tabular-nums; font-weight: 600 }
+.story { list-style: none; margin: 0; padding: 0 }
+.story li { display: grid; grid-template-columns: 9.5em 1fr; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--rule) }
+.story li:first-child { border-top: 0 }
+.story .when { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13px }
+@media (max-width: 640px) { .story li { grid-template-columns: 1fr } }
+.tier { font-size: 11.5px }
+form.inline { display: inline-flex; gap: 4px; align-items: center; margin: 4px 0 0 }
+form.inline select { font-size: 12px; padding: 1px 4px }
+form.inline button { font-size: 12px; padding: 1px 8px }
+.cmp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px }
+.cmp > div { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px }
+.cmp b { display: block }
+.trad { border-top: 1px solid var(--rule); padding: 10px 0 }
+.trad:first-of-type { border-top: 0 }
+.trad .names { font-style: italic }
+.contested { border-left: 3px solid var(--hue-4, #c80); padding: 4px 10px; margin: 6px 0 0; color: var(--ink-2) }
+.flash { margin: 0 0 4px }
+textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px }
+.chain .sub, .co .sub, .story .sub, .cmp .sub, .trad .sub { display: block }
+.cmp .pill { margin: 4px 0 0 }
+button.rm { border: 0; background: none; padding: 0 4px; font-size: 12px; color: var(--ink-3); text-decoration: underline; cursor: pointer }
+button.rm:hover { color: var(--ink) }
+form.inline { margin: 0 0 0 6px; vertical-align: middle }
+.story li > span:last-child .pill { margin-right: 4px }
+.trad .pill { margin-left: 6px }

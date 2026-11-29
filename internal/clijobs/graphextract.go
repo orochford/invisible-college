@@ -458,11 +458,14 @@ func (e *Env) graphExtractTool(ctx context.Context, docID int64, scope string, s
 	var nEnt, nRel, nEv int
 	var created []string
 	var errs []string
-	types := strings.Join(entityTypes, ", ")
-	rels := strings.Join(suggestedRelations, ", ")
+	base := e.graphPrompt() // Python's, with the creature type and rule in an area with the creatures module
+	types := e.graphTypes()
+	var cr *crGraph
+	if e.Creatures {
+		cr = &crGraph{e: e}
+	}
 	for _, u := range units {
-		prompt := strings.NewReplacer("{types}", types, "{rels}", rels).Replace(extractPrompt)
-		prompt = strings.Replace(prompt, "{text}", "(from \""+title+"\")\n"+u.text, 1)
+		prompt := strings.Replace(base, "{text}", "(from \""+title+"\")\n"+u.text, 1)
 		raw, err := retry(ctx, 5, 20, func() (string, error) {
 			res, err := e.model().Complete(ctx, ref, []llm.Message{llm.User(prompt)}, llm.Options{Temperature: llm.Temp(0.1),
 				MaxTokens: 4000, Meta: llm.Meta{Kind: "graph_extract", Agent: agent}})
@@ -494,7 +497,7 @@ func (e *Env) graphExtractTool(ctx context.Context, docID int64, scope string, s
 			if etype == "" {
 				etype = "concept"
 			}
-			if !contains(entityTypes, etype) {
+			if !contains(types, etype) {
 				etype = "concept"
 			}
 			if isJunk(name, etype) {
@@ -508,7 +511,19 @@ func (e *Env) graphExtractTool(ctx context.Context, docID int64, scope string, s
 			for _, a := range al {
 				aliases = append(aliases, jStr(a))
 			}
-			g, isNew, err := e.gUpsert(ctx, name, etype, aliases, jOrStr(ent.g("description")), agent)
+			var g *gEntity
+			isNew := false
+			c, err := cr.match(ctx, name, etype, aliases) // a register creature: its own node
+			if err != nil {
+				return "", err
+			}
+			if c != nil {
+				if g, err = cr.upsert(ctx, c, name, aliases, agent); err == nil && g == nil {
+					continue
+				}
+			} else {
+				g, isNew, err = e.gUpsert(ctx, name, etype, aliases, jOrStr(ent.g("description")), agent)
+			}
 			if err != nil {
 				return "", err
 			}

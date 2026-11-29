@@ -1,0 +1,77 @@
+package profile
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"dixie/internal/config"
+)
+
+// visible is what a research area with these features shows of each map: routes, menu entries, commands, job
+// kinds, schedules, presets and tools, one sorted line per entry.
+func visible(f Features) string {
+	var lines []string
+	for what, m := range map[string]map[string]string{"route": Routes, "nav": NavSlugs, "command": Commands,
+		"kind": JobKinds, "schedule": Schedules, "preset": Presets, "tool": Tools} {
+		for k, v := range m {
+			if f.Has(v) {
+				lines = append(lines, what+" "+k)
+			}
+		}
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "\n")
+}
+
+// Moving report families, resemblance and flaps into the uap-stats module must leave the UAP area (Invisible
+// College) with exactly what it had: the same routes, menu, commands, kinds, schedules, presets and tools.
+func TestUAPAreaKeepsEverything(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := config.Config{Repo: filepath.Join("..", ".."), DatabaseURL: "postgresql://u:p@h:1/dixie_osint"}
+	ic, err := Load(cfg, "invisible-college")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := visible(ic.Features)
+	sum := sha256.Sum256([]byte(v))
+	if got := hex.EncodeToString(sum[:]); got != uapVisibleSHA {
+		t.Fatalf("the UAP area's routes/menu/commands/tools changed (sha256 %s):\n%s", got, v)
+	}
+}
+
+// the sha256 of visible(invisible-college) before the uap-stats module existed (core, sightings, sky)
+const uapVisibleSHA = "d2222868932832630c85543f6c87fdb888bbb230cb9f29980645a03de4d462a2"
+
+// The Bestiary has none of the UAP-tuned statistics: no families, resemblance or flaps pages, menu entries or
+// commands.
+func TestBestiaryHasNoUAPStats(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := config.Config{Repo: filepath.Join("..", ".."), DatabaseURL: "postgresql://u:p@h:1/dixie_osint"}
+	cz, err := Load(cfg, "cryptozoology")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cz.Features.Has(UAPStats) {
+		t.Fatal("the Bestiary has uap-stats")
+	}
+	v := visible(cz.Features)
+	for _, gone := range []string{"route /families", "route /flaps/", "route /resemblance", "nav families", "nav flaps",
+		"nav resemblance", "command families", "command flaps", "command resemblance"} {
+		if strings.Contains(v+"\n", gone+"\n") {
+			t.Errorf("the Bestiary still has %s", gone)
+		}
+	}
+	for _, kept := range []string{"route /atlas", "nav retellings", "command sightings", "command knownanimals", "command habitat",
+		"tool creature_candidates"} {
+		if !strings.Contains(v+"\n", kept+"\n") {
+			t.Errorf("the Bestiary lacks %s", kept)
+		}
+	}
+	if err := cz.RefuseCommand("families"); err == nil || !strings.Contains(err.Error(), "UAP statistics module") {
+		t.Errorf("families in the Bestiary: %v", err)
+	}
+}

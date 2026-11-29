@@ -4,7 +4,7 @@
 
 default_agent = "curator"
 plugins = ["plugins"]
-features = ["core", "sightings", "sky"]   # feature modules: core (always on), sightings, sky, texts, creatures
+features = ["core", "sightings", "uap-stats", "sky"]   # feature modules: core (always on), sightings, uap-stats, sky, texts, creatures
 
 [app]
 title = "INVISIBLE COLLEGE"

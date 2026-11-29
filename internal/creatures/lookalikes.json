@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "about": "Known animals and things that reports of each creature category are often found to be, for the known-animal check (knownanimals). A taxon is counted in GBIF's occurrence records near the report; an entry without a taxon (people, objects, escaped animals) is listed from the table alone and is never checked against records. prior is how often, in the literature on misidentification, this look-alike accounts for such reports, as a rough weight from 0 to 1, not a probability. wide: the animal ranges widely or is rarely recorded, so its records are also counted at twice the radius. Written for the Bestiary on 2026-11-29 from the general zoological and sceptical literature (bears and hominid reports, otters, seals and sturgeon for lake monsters, owls and cranes for flying creatures, out-of-place cats); review it before relying on it, and edit freely: a row is a starting point for the naturalist, never a finding.",
+  "categories": {
+    "hominid": [
+      {"taxon": "Ursus americanus", "common": "American black bear", "prior": 0.9, "wide": true, "why": "stands and walks upright for short distances; black, brown or cinnamon fur; 1.5-2 m standing; reported Bigfoot tracks are often bear tracks with overlapping prints"},
+      {"taxon": "Ursus arctos", "common": "Brown bear", "prior": 0.8, "wide": true, "why": "rears upright to look; 2-2.7 m standing; brown to blond fur"},
+      {"taxon": "Ursus thibetanus", "common": "Asiatic black bear", "prior": 0.7, "wide": true, "why": "often stands and walks upright; the Himalayan bear is a long-standing yeti candidate"},
+      {"taxon": "Helarctos malayanus", "common": "Sun bear", "prior": 0.6, "wide": true, "why": "small bear that stands upright, with a light chest patch; proposed for orang pendek reports"},
+      {"taxon": "Pongo", "common": "Orangutans", "prior": 0.4, "wide": true, "why": "red-haired great apes of Sumatra and Borneo; proposed for orang pendek reports"},
+      {"taxon": "Macaca", "common": "Macaques", "prior": 0.3, "why": "monkeys that stand to look; seen briefly they can seem larger than they are"},
+      {"taxon": "Cervidae", "common": "Deer (standing or rearing)", "prior": 0.3, "why": "a deer rearing to browse, or seen head-on in poor light, can look like an upright figure"},
+      {"label": "A person: a hunter, hiker or forestry worker, or someone in a costume", "kind": "human", "prior": 0.6, "why": "the commonest explanation where a report was investigated, including deliberate hoaxes"},
+      {"label": "A great ape or large primate escaped or released from a zoo, circus or private keeper", "kind": "captive", "prior": 0.1, "why": "rare, but documented; ask the local zoos and wildlife authority"}
+    ],
+    "lake/sea monster": [
+      {"taxon": "Lutra", "common": "Eurasian otters", "prior": 0.8, "why": "a line of otters swimming one behind another reads as a long, humped body; they leave a wake"},
+      {"taxon": "Lontra", "common": "New World otters", "prior": 0.8, "why": "as above: family groups swim in a line"},
+      {"taxon": "Castor", "common": "Beavers", "prior": 0.5, "why": "swim low with only the head showing, leaving a long V-shaped wake"},
+      {"taxon": "Phoca", "common": "Harbour seals", "prior": 0.6, "wide": true, "why": "enter lochs, lakes and rivers from the sea; a raised head reads as a long neck"},
+      {"taxon": "Halichoerus grypus", "common": "Grey seal", "prior": 0.5, "wide": true, "why": "large seal that travels up rivers; long head and neck when raised"},
+      {"taxon": "Acipenser", "common": "Sturgeons", "prior": 0.6, "wide": true, "why": "very large, ridged, long-snouted fish that breach and bask; a common lake-monster explanation (Champ, Ogopogo)"},
+      {"taxon": "Anguilla", "common": "Eels", "prior": 0.3, "why": "serpentine; large eels have been offered for Loch Ness"},
+      {"taxon": "Silurus glanis", "common": "Wels catfish", "prior": 0.4, "why": "can exceed 2 m; introduced to many European lakes"},
+      {"taxon": "Esox", "common": "Pike and muskellunge", "prior": 0.3, "why": "large predatory fish that strike at the surface"},
+      {"taxon": "Gavia", "common": "Loons (divers)", "prior": 0.4, "why": "swim low with a long neck and dive for minutes; the head and neck alone look like a small 'monster'"},
+      {"taxon": "Phalacrocorax", "common": "Cormorants", "prior": 0.4, "why": "swim low with only the neck and head above water"},
+      {"taxon": "Cygnus", "common": "Swans", "prior": 0.2, "why": "the long neck, seen at a distance or against the light"},
+      {"taxon": "Alces alces", "common": "Moose (swimming)", "prior": 0.3, "wide": true, "why": "swims long distances with only the head and back above water"},
+      {"taxon": "Cervus elaphus", "common": "Red deer (swimming)", "prior": 0.3, "why": "swims across lochs; head and antlers above the water read as a head with horns"},
+      {"label": "A floating log, tree trunk or mat of vegetation", "kind": "object", "prior": 0.5, "why": "lakes release waterlogged trunks; gas can bring one to the surface"},
+      {"label": "Standing waves, boat wakes or wind slicks", "kind": "object", "prior": 0.6, "why": "a boat's wake travels long after the boat has passed, and can look like humps moving against the wind"}
+    ],
+    "flying": [
+      {"taxon": "Bubo", "common": "Eagle-owls and horned owls", "prior": 0.7, "why": "large, silent, with eyes that shine red in headlights or a torch; 'Mothman' has been explained as a large owl"},
+      {"taxon": "Strix", "common": "Wood owls", "prior": 0.5, "why": "large owls with a shriek or scream at night"},
+      {"taxon": "Tyto alba", "common": "Barn owl", "prior": 0.5, "why": "pale, ghostly in headlights, with a scream; often taken for something supernatural"},
+      {"taxon": "Grus canadensis", "common": "Sandhill crane", "prior": 0.6, "why": "tall grey bird with a red face patch, 2 m wingspan; the classic explanation for Mothman"},
+      {"taxon": "Grus grus", "common": "Common crane", "prior": 0.4, "why": "tall grey bird with a red crown, 2 m wingspan"},
+      {"taxon": "Ardea", "common": "Herons", "prior": 0.4, "why": "large, with slow wingbeats and a croak; long legs trailing in flight"},
+      {"taxon": "Haliaeetus", "common": "Sea eagles", "prior": 0.3, "wide": true, "why": "wingspan over 2 m"},
+      {"taxon": "Pteropodidae", "common": "Fruit bats (flying foxes)", "prior": 0.4, "why": "wingspans up to 1.5 m; proposed for the ropen and similar 'flying reptile' reports"},
+      {"label": "A kite, balloon, drone or other object in the air", "kind": "object", "prior": 0.3, "why": "seen against the sky with nothing to judge its size by"}
+    ],
+    "feline": [
+      {"taxon": "Lynx rufus", "common": "Bobcat", "prior": 0.6, "why": "seen briefly it looks larger; black (melanistic) ones are recorded but rare"},
+      {"taxon": "Lynx lynx", "common": "Eurasian lynx", "prior": 0.5, "wide": true, "why": "large cat; reintroduced or escaped in parts of Europe"},
+      {"taxon": "Lynx canadensis", "common": "Canada lynx", "prior": 0.5, "wide": true, "why": "large paws and long legs; elusive"},
+      {"taxon": "Puma concolor", "common": "Puma (cougar, mountain lion)", "prior": 0.6, "wide": true, "why": "a long-tailed big cat; outside its range it is the escaped-animal question"},
+      {"taxon": "Felis silvestris", "common": "Wildcat", "prior": 0.3, "why": "a heavy, bushy-tailed cat taken for something bigger"},
+      {"taxon": "Felis catus", "common": "Domestic or feral cat", "prior": 0.7, "why": "a large black cat at a distance, with nothing to judge its size by, is the commonest explanation of British 'big cat' reports"},
+      {"label": "A large black dog (a Labrador, a mastiff) seen at a distance or at night", "kind": "object", "prior": 0.5, "why": "dogs are rarely recorded in GBIF, so they are listed from the table"},
+      {"label": "An exotic cat (a leopard, a puma) escaped or released from a private keeper or a zoo", "kind": "captive", "prior": 0.2, "why": "some have been documented; check the local wildlife authority and the dangerous-animal licences"}
+    ],
+    "canid": [
+      {"taxon": "Canis latrans", "common": "Coyote", "prior": 0.8, "why": "with sarcoptic mange it is hairless, grey-skinned and gaunt: the usual 'chupacabra' and odd-canid carcass"},
+      {"taxon": "Vulpes vulpes", "common": "Red fox", "prior": 0.7, "why": "mangy foxes look hairless and strange; in Australia an introduced fox, sometimes taken for a thylacine"},
+      {"taxon": "Canis lupus", "common": "Wolf, dingo or feral dog", "prior": 0.6, "wide": true, "why": "a dingo or a striped or lean feral dog is the usual explanation of mainland thylacine reports"},
+      {"taxon": "Canis aureus", "common": "Golden jackal", "prior": 0.4, "why": "spreading across Europe; unfamiliar where it is new"},
+      {"taxon": "Nyctereutes procyonoides", "common": "Raccoon dog", "prior": 0.3, "why": "an introduced canid in Europe that looks like neither a fox nor a raccoon"},
+      {"taxon": "Felis catus", "common": "Feral cat (striped)", "prior": 0.4, "why": "a large tabby cat seen briefly has the stripes of a thylacine"},
+      {"label": "A dog or coyote with mange, or a carcass decomposed past recognition", "kind": "object", "prior": 0.5, "why": "the commonest finding when a 'strange canid' carcass is examined"}
+    ],
+    "reptile": [
+      {"taxon": "Crocodylidae", "common": "Crocodiles", "prior": 0.6, "wide": true, "why": "long, armoured, often seen only in part above the water"},
+      {"taxon": "Varanus", "common": "Monitor lizards", "prior": 0.6, "why": "large monitors rear up on their hind legs and swim well"},
+      {"taxon": "Hippopotamus amphibius", "common": "Hippopotamus", "prior": 0.5, "wide": true, "why": "the usual suggestion for Mokele-mbembe: large, dangerous, often in rivers"},
+      {"taxon": "Loxodonta", "common": "Elephants (swimming)", "prior": 0.4, "wide": true, "why": "a swimming elephant shows only a trunk raised like a long neck"},
+      {"taxon": "Pythonidae", "common": "Pythons", "prior": 0.4, "why": "very large snakes, sometimes escaped pets far from their range"},
+      {"taxon": "Testudines", "common": "Turtles and tortoises", "prior": 0.3, "why": "a large turtle's raised head and neck at the surface"},
+      {"label": "An escaped or released exotic reptile (a pet monitor, a python, a caiman)", "kind": "captive", "prior": 0.3, "why": "common in warm places with a pet trade"}
+    ],
+    "other": [
+      {"taxon": "Canis latrans", "common": "Coyote (with mange)", "prior": 0.6, "why": "the usual identity of chupacabra carcasses"},
+      {"taxon": "Vulpes vulpes", "common": "Red fox (with mange)", "prior": 0.5, "why": "hairless, grey-skinned and gaunt"},
+      {"taxon": "Procyon lotor", "common": "Raccoon", "prior": 0.3, "why": "a mangy raccoon is unrecognisable"},
+      {"taxon": "Didelphis", "common": "Opossums", "prior": 0.3, "why": "a bare tail and pale face in a torch beam"},
+      {"label": "A dog with mange, or a known animal's carcass", "kind": "object", "prior": 0.5, "why": "the commonest finding when an 'unknown animal' carcass is examined"},
+      {"label": "A person, or a deliberate hoax", "kind": "human", "prior": 0.3, "why": "check for a hoax, a costume or a staged photograph"}
+    ]
+  }
+}

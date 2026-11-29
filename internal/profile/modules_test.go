@@ -62,7 +62,7 @@ func TestShippedProfilesFeatures(t *testing.T) {
 	home := t.TempDir() // no user profiles
 	t.Setenv("HOME", home)
 	cfg := config.Config{Repo: filepath.Join("..", ".."), DatabaseURL: "postgresql://u:p@h:1/dixie_osint"}
-	want := map[string]string{"invisible-college": "core,sightings,sky", "esoteric": "core,texts", "flatline": "core",
+	want := map[string]string{"invisible-college": "core,sightings,uap-stats,sky", "esoteric": "core,texts", "flatline": "core",
 		"cryptozoology": "core,sightings,creatures"}
 	names := Names(cfg)
 	if names[0] != "flatline" {

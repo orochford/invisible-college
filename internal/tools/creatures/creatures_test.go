@@ -61,7 +61,7 @@ func TestCreatureToolsAreGatedByTheModule(t *testing.T) {
 		}
 	}
 	// a profile's agents get them by preset
-	if got := strings.Join(agent.ExpandToolPresets([]string{"creatures", "creature_get"}), ","); got != "creature_search,creature_get,creature_link" {
+	if got := strings.Join(agent.ExpandToolPresets([]string{"creatures", "creature_get"}), ","); got != "creature_search,creature_get,creature_link,creature_candidates" {
 		t.Errorf("preset expands to %s", got)
 	}
 }

@@ -201,7 +201,10 @@ use; the Python runners take `--profiles a,b,c` (one loop per database, `--paral
 The `creatures` module (the Bestiary, `profiles/cryptozoology`) is Go-only: the creature register
 (`internal/creatures`, migration 0007, seeded by `serve` from `seed_creatures.json`), `/creatures` pages, the
 creature-report variant of the sighting extraction (`Env.Creatures`; the UAP prompt is untouched) and the tools in
-`internal/tools/creatures` with their preset in `agent.GoPresets`. See `docs/cryptozoology.md`.
+`internal/tools/creatures` with their preset in `agent.GoPresets`. See `docs/cryptozoology.md`. Its phase 2 (also Go-only): the commands `knownanimals`,
+`habitat` and `creature-graph`, `internal/gbif`, `internal/geo` (a pure-Go GeoTIFF reader, no GDAL), migration
+0009. The `uap-stats` module (report families, resemblance, flaps) is split from `sightings`: only Invisible
+College has it.
 
 ## Porting a tool
 

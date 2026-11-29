@@ -82,6 +82,21 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 				} else if k > 0 {
 					log.Printf("research area %s: %d creature(s) added to the register", n, k)
 				}
+				// the rediscoveries reference and the starter traditions, and the phase-3 tools for agents seeded before
+				if k, err := creatures.SeedReference(ctx, a.pool); err != nil {
+					log.Printf("research area %s: seeding the rediscoveries and traditions: %v", n, err)
+				} else if k > 0 {
+					log.Printf("research area %s: %d rediscovery and tradition row(s) added", n, k)
+				}
+				want := map[string][]string{}
+				for _, pa := range agent.ProfileAgents(a.p.Agents) {
+					want[pa.Name] = pa.Tools
+				}
+				if k, err := creatures.UpgradeAgentTools(ctx, a.pool, want); err != nil {
+					log.Printf("research area %s: giving agents the evidence and folklore tools: %v", n, err)
+				} else if k > 0 {
+					log.Printf("research area %s: %d agent(s) given the evidence and folklore tools", n, k)
+				}
 			}
 		}
 		if a.err != nil {

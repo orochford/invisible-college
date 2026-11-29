@@ -26,7 +26,7 @@ func pyCatalog(t *testing.T) []byte {
 import os, sys, json, dotenv
 dotenv.load_dotenv = lambda *a, **k: False
 os.environ["DATABASE_URL"] = "postgresql://nobody@127.0.0.1:1/dixie_gotest_none"
-os.environ["DIXIE_FEATURES"] = "sightings,sky,texts,creatures"
+os.environ["DIXIE_FEATURES"] = "sightings,uap-stats,sky,texts,creatures"
 from dixie import tool_bridge
 from dixie.profile import load_profile
 prof = load_profile(None)

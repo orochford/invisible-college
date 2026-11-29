@@ -1,7 +1,8 @@
 # Cryptozoology (the Bestiary research area)
 
 The research area `cryptozoology` ("BESTIARY", database `dixie_crypto`) has the modules `core`, `sightings` and
-`creatures`. It does not have `sky`. Phase 1 is built. Phases 2 and 3 below are designs only.
+`creatures`. It has neither `sky` nor `uap-stats` (report families, resemblance and flaps, which are tuned on UAP
+reports). Phases 1 and 2 are built; phase 3 is below.
 
 ## Phase 1: what is built
 
@@ -17,9 +18,12 @@ The research area `cryptozoology` ("BESTIARY", database `dixie_crypto`) has the 
   The code is in `internal/creatures`. Categories: hominid, lake/sea monster, flying, feline, canid, reptile,
   other. Statuses: unconfirmed, folklore, extinct with survival claimed, identified, hoax, confirmed.
 - **Graph:** each creature has an entity of type `creature`. Its `attrs.creature_id` points back to the register
-  row, and the graph entity page links to the register entry. The graph extraction prompt is not changed: its type
-  list is shared with UAP and has to stay byte-identical. So the extractor can still file a creature named in a
-  document as a `concept`. Merging that node into the creature node is a later step (see "Open ends").
+  row, and the graph entity page links to the register entry. In an area with the module the extraction prompt
+  gets the type `creature` and one rule for it (`graph_creatures.go`), and an extracted name that matches the
+  register lands on the register's node: any name inside a `creature` entity, an exact name or alias for a
+  `concept` or `artifact` (so "Yeti expedition of 1951" stays an event). Elsewhere the prompt is Python's, byte
+  for byte (`TestGraphUAPPromptUnchanged`). `dixie job creature-graph [--dry-run] [--types concept,artifact,creature]`
+  merges older nodes that exactly match a register name into the register's node with the graph merge.
 - **Pages:** `/creatures` lists the register, with filters for category, status, words and region.
   `/creatures/{id}` shows a profile, a map and a timeline of the linked reports, a reports table and the sources.
   The menu entry and the routes belong to the creatures module.
@@ -40,19 +44,54 @@ The research area `cryptozoology` ("BESTIARY", database `dixie_crypto`) has the 
 - **Seed:** `internal/creatures/seed_creatures.json` holds 15 creatures. It is applied once per seed version, and
   a row deleted by hand is not put back.
 
-### Open ends in phase 1
+### Phase 1's open ends, closed
 
-- A reprocess (`sightings --reprocess`, `sighting_reprocess`) deletes a document's rows. The cascade also removes
-  their creature links, including links an agent made.
-- The news sighting classifier (`news.process`) still asks the UAP question. A creature variant is needed before
-  news feeds are turned on in the Bestiary.
-- The graph extraction does not know the type `creature` (see "Graph" above). One option: in an area with the
-  module, add a pass after extraction that merges `concept`/`artifact` nodes whose names match the register into
-  the creature node, using the existing graph merge.
-- Report families, resemblance and flaps are UAP-trained or UAP-tuned. They are harmless on an empty crypto
-  database but mean little there. They should be hidden or retuned before reports arrive.
+- **Reprocessing** (a redo, `sightings --reprocess`, `sighting_reprocess`) keeps the links whose basis isn't
+  `extracted` (`sightings_links.go`): they move to the new row of the same report (same quote, or same page, no
+  different place and a summary at least 0.55 alike), or the old row comes back with its creature-report fields
+  and all its links.
+- **News:** with the module, `news.process` (and `news score|sightings`) scores and classifies with creature
+  prompts (`newsScorePromptCreatures`, `newsClassifyPromptCreatures`); the UAP prompts are pinned by SHA-256
+  (`news_creatures_test.go`). `news.sightings` skips sky checks without the sky module and families without
+  `uap-stats`.
+- **Graph:** see above.
+- **Report families, resemblance and flaps** are the `uap-stats` module, which only Invisible College has: their
+  routes, menu entries and commands are off in the Bestiary, and the import chain doesn't place reports in
+  families there. `TestUAPAreaKeepsEverything` pins what the UAP area shows (routes, menu, commands, kinds,
+  schedules, presets, tools) to what it had before the move.
 
-## Phase 2: the known-animal check and habitat context (design)
+## Phase 2: the known-animal check and habitat context (built)
+
+What is built (migration `0009_creatures_known_animals_habitat.sql`):
+
+- **`dixie job knownanimals`** (`--sighting N`, `--limit 50`, `--redo`, `--radius 50`, `--offline`, `--cache-mb 100`,
+  `--iucn DIR`): for each report with a place and no check, the categories (its register creatures, else words
+  such as "black cat"), the look-alike table (`internal/creatures/lookalikes.json`, version 1, to be reviewed),
+  and GBIF occurrence facet counts (`internal/gbif`) of the table's taxa within 5, 15 and R km, in the report's
+  month ±1 and in any month, and at 2R for wide-ranging animals. Weight = prior × (0.35 + 0.65 × records weight) ×
+  nearness; rows that are not taxa (people, objects, escapes) are listed from the table at half their prior. Stored
+  in `report_checks` (categories, months, light, datasets with titles and licences, records by licence, the GBIF
+  citation) and `report_candidates`. GBIF is asked through a disk cache (`<workspace>/cache/gbif`, bounded), one
+  request a second, with the User-Agent `dixie-flatline/0.1 (personal research tool)`.
+- **Light:** sun altitude and moon phase and altitude from `internal/sky`, only if `de421.bsp` is already on the
+  machine (the time-zone file likewise, else the nautical offset). Context only.
+- **IUCN:** not fetched, not shipped. Range shapefiles the user downloads with their own account can go in
+  `<workspace>/geo/local/iucn/`; candidates are then marked inside or outside the ranges.
+- **`dixie job habitat`** (`--sighting`, `--limit`, `--redo`, `--offline`, `--cache-mb 300`, `--min-free-mb 1024`,
+  `--water-km 3`, `--geo-dir`): `internal/geo` with a pure-Go GeoTIFF reader (`internal/geo/geotiff`: TIFF and
+  BigTIFF, tiles and strips, none/LZW/Deflate/PackBits, predictors 1-3). ESA WorldCover and ETOPO 2022 are read
+  by HTTP range requests (64 KB chunks: the header and the blocks that hold the points, never the file); a GHSL
+  1 km tile is a zip of 1-2 MB, downloaded once and its GeoTIFF kept in the cache. Fields: land cover, distance to
+  WorldCover's permanent water (up to 3 km; streams narrower than ~10 m are missed; HydroSHEDS is not used until
+  its licence is read), tree share within 500 m, elevation, people per km² (2020), and protected-area membership
+  from the user's own WDPA shapefiles in `<geo>/local/wdpa/` (yes/no and the name only). The user's GeoTIFFs in
+  `<geo>/local/{landcover,elevation,population}` win over the remote ones. Every write checks free disk first;
+  the cache is evicted oldest first past its bound.
+- **Pages:** `/creatures/report/<sighting id>` (the report, its possible misidentifications with records, sources,
+  licences and citation, the light, the habitat with attributions); the creature page sums them and links each
+  report's check. **Tool:** `creature_candidates` (by report or by creature), in the `creatures` preset.
+
+The design below is kept for reference.
 
 ### Known-animal check per report
 
@@ -115,46 +154,72 @@ plus a habitat block on the case card. The naturalist uses them, and the statist
 version and licence. Pages show the attribution under the habitat block. A starter pack may carry the per-report
 numbers from CC BY sources with attribution. It never carries the source files themselves, WDPA or IUCN.
 
-## Phase 3: evidence, extinct species, folklore and seed sources (design)
+## Phase 3: evidence, extinct species, folklore (built) and seed sources
+
+Built on 2026-11-29. Tables in `migrations/0010_creatures_evidence_folklore.sql`; code in `internal/creatures`
+(`evidence.go`, `folklore.go`), `internal/clijobs/creaturestory.go`, `internal/web/pages_evidence.go` and
+`internal/tools/creatures/evidence.go`. Everything belongs to the creatures module: routes `/evidence` and
+`/evidence/`, the menu entry `evidence`, the tools below and the presets `evidence` and `folklore`.
 
 ### Physical evidence register
 
-Tables:
-
-- `evidence_items`: `id`, `kind` (footprint, cast, hair, scat, blood, tissue, bone, photo, video, audio, carcass
-  or specimen, other), `sighting_id` (optional), `creature_id`, `found_at` (date and place), `found_by`,
-  `description`, `held_by` (person or institution), `catalogue_no`, `status`, `status_notes`;
-- `evidence_custody`: `item_id`, `at`, `from`, `to`, `action` (collected, transferred, sampled, returned or
-  lost), `document_id` and `page`, `note`. This is the chain of custody;
-- `evidence_tests`: `item_id`, `lab`, `method` (mtDNA, morphology, microscopy, photogrammetry), `date`, `result`,
-  `identified_as`, `document_id`, `published_ref`.
-
-Statuses: unexamined, inconclusive, misidentified (known animal), hoax, unknown after examination.
-
-Pages: `/evidence`, plus an evidence block on each creature and case card. Tools: `evidence_search`, `evidence_get`
-and `evidence_add` (asks for approval). The curator's evidence tiers map onto this register: an item with a
-documented chain of custody and a lab result is tier 1.
+- `evidence_items`: kind (footprint, cast, hair, dna, scat, photo, video, audio, specimen, other), title,
+  description, creature, collected on (text, year, *uncertain*), place (and lat/lon), collected by, held by now,
+  catalogue number, length and width in cm, other measurements, dermal ridges, status, identified as, hoax source,
+  status notes. Status: unexamined, inconclusive, misidentified (needs *identified as*), hoax (needs its source),
+  unknown after examination. The checks are in `EvidenceItem.Check`.
+- `evidence_reports` (item to sighting reports), `evidence_custody` (date, action collected / transferred / sampled /
+  returned / lost / other, from, to, note, document and page), `evidence_tests` (lab, method, date, result, identified
+  as, published reference, document and page) and `evidence_sources` (library documents and pages attached to the
+  item as a whole). Every step can cite a library page.
+- An item with a chain of custody and a test with a report (a library document or a published reference) is
+  **tier 1**, the curator's primary record (`EvidenceDetail.Tier`).
+- Pages: `/evidence` (filters: words, kind, status, creature), `/evidence/new`, `/evidence/<id>` and
+  `/evidence/<id>/edit`. Writes are POSTs through `postGuard` (the token and this site's own Origin/Referer):
+  add or save an item, add a custody step, test, document or report link, remove one, delete the item (with a
+  confirm box). Each creature page has an evidence section.
+- Tools: `evidence_search`, `evidence_get`, `evidence_add` (asks for approval; `step` = item, custody, test, document
+  or report).
 
 ### Extinct and rediscovered species reference
 
-A reference table `lazarus_taxa`: taxon, common name, region, last confirmed record (date and source), declared
-extinct (by whom and when), rediscovered (date, by whom, source), and status. Examples are the coelacanth, the
-takahē, the Bermuda petrel and the Lord Howe Island stick insect, against claimed survivals such as the thylacine.
-The seed is hand-curated from sources that can be cited, kept small, with uncertain dates marked as in the
-creature seed. Its use: the curator can compare a survival claim with real rediscoveries (habitat, body size,
-time since the last record).
+Table `rediscoveries` (common name, taxon, kind, animal group, the register categories it compares with, regions,
+when and by whom declared extinct or unknown, when and by whom rediscovered or described, *dates uncertain*,
+summary, source). Kinds: rediscovered; rediscovered, since lost; rediscovery claimed; new to Western science; not
+rediscovered (the contrast case). The seed `seed_rediscoveries.json` has 18 cases: coelacanth, takahē, mountain
+pygmy possum, Lord Howe Island stick insect, La Palma giant lizard (claimed, doubtful), Bermuda petrel, Javan
+rhinoceros in Vietnam (since lost), okapi, giant panda, thylacine (not rediscovered), mountain gorilla, Komodo
+dragon, saola, Chacoan peccary, megamouth shark, Laotian rock rat, Bulmer's fruit bat and the New Guinea highland
+wild dog. Each was checked against the English Wikipedia article on 2026-11-29. A source names the published paper
+where the article cites one; "Wikipedia (read 2026-11-29)" says the primary record was not read, and "not checked"
+marks what the article did not state.
+
+Page `/creatures/rediscoveries` (filter by kind). Each creature page has a "comparable cases" box: the cases listed
+for its category or sharing a region (substring match either way), best first (`creatures.Comparables`).
 
 ### Folklore layer
 
-- Tags on creatures and reports for tradition and culture: language, people and region, as a
-  `creature_traditions` table of name, people, language, region, source document and page.
-- Report tiers in the register: *tradition* (told as lore, no witness), *historical account* (a dated record) and
-  *modern sighting* (a witness report). The extraction already skips tradition with no witness. A folklore
-  extraction pass would put those passages in the tradition table instead.
-- A "how the story travelled" timeline per creature, reusing the claim-lineage engine:
-  oral tradition, then the first written record, then the press, then books and screen.
-- The folklorist agent owns it. It works under a rule already in its prompt: Indigenous traditions are presented
-  on their own terms, and outsiders' readings are labelled.
+- `creature_traditions`: creature, people (the culture whose tradition it is), region, language, the names used,
+  a summary of the tradition on its own terms, an *identification note* (when tying it to the modern cryptid is an
+  outsider's reading or contested), source texts, a library document and page, when first written down, and the
+  tier (tradition or historical account; a modern sighting is refused, since it belongs in the sightings table).
+  The seed `seed_traditions.json` (Sásq'ets, N'ha-a-itk, bunyip, Meh-teh/Migoi, each-uisge) only restates facts
+  already in the creature seed.
+- Report tiers: `creature_sightings.tier` (tradition, historical account, modern sighting; NULL = not graded). It is
+  shown and set on each report row of a creature page (POST `/creatures/<id>/tier`).
+- "How the story travelled": `clijobs.CreatureStory` lists every attestation (traditions; linked reports grouped by
+  document, dated by publication year; documents behind the creature's evidence), undated oral tradition first,
+  and runs the claim-lineage engine (`clCitationEdges`, `clAnalyse`) over their documents: which cites which, and
+  which cite none of the others. The page gets it through `creatures.StoryBuilder` (internal/web can't import
+  clijobs: its tests import web).
+- Tools for the folklorist: `tradition_search` (with `timeline=true` and a creature: the story) and `tradition_add`
+  (asks for approval).
+
+### Seeding and agents
+
+`dixie serve` runs `creatures.SeedReference` after `creatures.Seed` in an area with the module (once per seed
+version; rows deleted by hand are not put back), and `creatures.UpgradeAgentTools` once, which gives agents seeded
+before phase 3 the evidence and folklore tools their `profile.toml` now lists.
 
 ### Seed sources
 

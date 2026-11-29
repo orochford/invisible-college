@@ -238,7 +238,7 @@ asyncio.run(main())
 		env = append(env, kv)
 	}
 	cmd.Env = append(env, "DATABASE_URL="+d.DSN, "DIXIE_WORKSPACE="+d.WS, "PYTHONDONTWRITEBYTECODE=1",
-		"DIXIE_FEATURES=sightings,sky,texts,creatures", "DIXIE_WORKER_URL="+d.Worker.URL,
+		"DIXIE_FEATURES=sightings,uap-stats,sky,texts,creatures", "DIXIE_WORKER_URL="+d.Worker.URL,
 		"DIXIE_EMBEDDING_MODEL="+testEmbedModel, "PYTHONPATH="+repoDir())
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

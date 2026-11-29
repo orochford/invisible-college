@@ -25,10 +25,12 @@ var crCategoryColour = map[string]string{"hominid": "#c8761b", "lake/sea monster
 func (s *Server) registerCreatures() {
 	s.Handle("/creatures", http.HandlerFunc(s.creatureIndex))
 	s.Handle("/creatures/", http.HandlerFunc(s.creatureOne))
+	s.registerEvidence() // phase 3: /evidence (pages_evidence.go)
 }
 
 func (s *Server) crShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Creatures", "creatures", webassets.Get("flaps.css")+webassets.Get("creatures.css"), body)
+	s.anPyShell(w, r, title, "Creatures", "creatures", webassets.Get("flaps.css")+webassets.Get("creatures.css")+
+		webassets.Get("evidence.css"), body)
 }
 
 func crStatus(st string) string {
@@ -135,7 +137,9 @@ func crIndexHTML(t string, all, shown []creatures.Creature, f creatures.Filter) 
 	b.WriteString(`</div>`)
 	b.WriteString(`<p class="note card">The register is a reference, not a verdict. Appearance is what reports and ` +
 		`traditions describe; first records are as reference works give them, and marked <i>uncertain</i> where sources ` +
-		`differ or rest on a later retelling. Status says where the evidence stands, from folklore to a described species.</p>`)
+		`differ or rest on a later retelling. Status says where the evidence stands, from folklore to a described species. ` +
+		`Compare with <a href="` + H(Q(t, "/creatures/rediscoveries")) + `">species declared extinct and found again</a> ` +
+		`and the <a href="` + H(Q(t, "/evidence")) + `">physical evidence</a>.</p>`)
 	var opts strings.Builder
 	opts.WriteString(`<option value="">Any status</option>`)
 	for _, st := range creatures.Statuses {
@@ -200,6 +204,20 @@ func crAllNames(c *creatures.Creature) []string {
 
 func (s *Server) creatureOne(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/creatures/")
+	if strings.HasPrefix(rest, "report/") { // phase 2: one report's known-animal check and habitat (pages_creatures_check.go)
+		s.creatureReport(w, r, strings.TrimPrefix(rest, "report/"))
+		return
+	}
+	if rest == "rediscoveries" { // phase 3 (pages_evidence.go)
+		s.rediscoveriesPage(w, r)
+		return
+	}
+	if id, action, ok := strings.Cut(rest, "/"); ok && r.Method == http.MethodPost {
+		if n, err := strconv.ParseInt(id, 10, 32); err == nil {
+			s.creaturePost(w, r, n, action)
+			return
+		}
+	}
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || rest == "" || strings.Contains(rest, "/") {
 		s.notServed(w, r)
 		return
@@ -229,7 +247,13 @@ func (s *Server) creatureOne(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	s.crShell(w, r, c.Name, crOneHTML(r.URL.Query().Get("t"), c, reps, srcs))
+	more, err := s.crPhase3(ctx, r.URL.Query().Get("t"), c) // evidence, traditions, story, comparable cases
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	more += s.crPhase2(ctx, r.URL.Query().Get("t"), c, reps) // possible misidentifications, habitat (pages_creatures_check.go)
+	s.crShell(w, r, c.Name, flashHTML(r)+crOneHTML(r.URL.Query().Get("t"), c, reps, srcs)+more)
 }
 
 func crFact(label string, v *string) string {
@@ -340,7 +364,7 @@ func crOneHTML(t string, c *creatures.Creature, reps []creatures.Report, srcs []
 			`<td class="summary"><span class="sub sm-only" style="margin:0 0 3px">` + H(anSp(r.Date)) + ` · ` + place + `</span>` +
 			H(anCut(r.Summary, 320)) + factLine + `<span class="sub"><a href="` + H(Q(t, "/atlas", "s", strconv.FormatInt(r.SightingID, 10))) +
 			`">case card</a> · <a href="` + H(Q(t, fmt.Sprintf("/doc/%d", r.DocumentID), pageArgs...)) + `">page</a> · ` +
-			H(anCut(r.DocTitle, 60)) + ` · linked ` + H(basis) + `</span></td>` +
+			H(anCut(r.DocTitle, 60)) + ` · linked ` + H(basis) + `</span>` + crTierForm(t, c.ID, r) + `</td>` +
 			`<td class="sm-hide">` + outcome + `</td></tr>`)
 	}
 	tbody := rows.String()

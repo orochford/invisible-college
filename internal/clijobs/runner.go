@@ -33,7 +33,8 @@ type Setup struct {
 func (s Setup) env() *Env {
 	return &Env{Pool: s.Pool, Workspace: s.Workspace, Repo: s.Repo, DSN: s.DSN, Graph: s.Graph,
 		HTTP: &http.Client{Timeout: 30 * time.Second}, NoSightings: s.NoSightings,
-		NoSky: s.NoSky, Creatures: s.Creatures, WorkerURL: s.Worker}
+		NoSky: s.NoSky, Creatures: s.Creatures, WorkerURL: s.Worker,
+		NoUAPStats: s.Refuse != nil && s.Refuse("families") != nil} // the module's command is refused here
 }
 
 func (s Setup) refuse(argv []string) error {

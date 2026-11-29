@@ -93,18 +93,25 @@ func sgFetch(ctx context.Context, q pgQuerier, sql string, args ...any) ([]*sgSt
 
 // sgInsert is sightings.insert_row.
 func sgInsert(ctx context.Context, tx pgx.Tx, docID int64, r sgStored) error {
+	_, err := sgInsertID(ctx, tx, docID, r)
+	return err
+}
+
+// sgInsertID is sgInsert, returning the new row's id.
+func sgInsertID(ctx context.Context, tx pgx.Tx, docID int64, r sgStored) (int64, error) {
 	sensors := r.Sensors
 	if sensors == nil {
 		sensors = []string{}
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,time_of_day,location,region,country,"+
+	var id int64
+	err := tx.QueryRow(ctx, "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,time_of_day,location,region,country,"+
 		"duration,object_count,shape,color,witnesses,witness_kind,sensors,behavior,outcome,explanation,"+
 		"summary,quote,quote_located,model,review,reviewed_at,review_prev) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,"+
-		"$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb)",
+		"$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb) RETURNING id",
 		docID, r.PageIdx, r.CaseRef, r.Date, r.Year, r.TimeOfDay, r.Location, r.Region, r.Country, r.Duration, r.ObjectCount,
 		r.Shape, r.Color, r.Witnesses, r.WitnessKind, sensors, r.Behavior, r.Outcome, r.Explanation, strp(r.Summary),
-		strp(r.Quote), r.QuoteLocated, r.Model, r.Review, r.ReviewedAt, r.ReviewPrev)
-	return err
+		strp(r.Quote), r.QuoteLocated, r.Model, r.Review, r.ReviewedAt, r.ReviewPrev).Scan(&id)
+	return id, err
 }
 
 // place8 is sightings._place8.

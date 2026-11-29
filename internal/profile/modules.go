@@ -18,6 +18,9 @@ const (
 	Sky       = "sky"
 	Texts     = "texts"
 	Creatures = "creatures"
+	// UAPStats is the statistics tuned on UAP reports (report families, resemblance, flaps): they mean little on
+	// other reports, so an area other than UAP leaves the module out.
+	UAPStats = "uap-stats"
 )
 
 // Module is one feature module, with the label and description the app shows.
@@ -27,10 +30,11 @@ type Module struct {
 
 var Modules = []Module{
 	{Core, "Core", "library and reader, add documents, search and dashboard, what's new, chat and agents, graph, timelines, dossiers, news feeds, System"},
-	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, flaps, report families, resemblance, retellings; claims and disputes; events and geocoding"},
+	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, retellings; claims and disputes; events and geocoding"},
+	{UAPStats, "UAP statistics", "statistics trained or tuned on UAP reports: report families, resemblance to explained families, flaps (needs sightings)"},
 	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
 	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
-	{Creatures, "Creatures", "cryptozoology: the creature register and its pages, creature reports in the sighting extraction, the creature tools"},
+	{Creatures, "Creatures", "cryptozoology: the creature register and its pages, creature reports in the sighting extraction and news, the known-animal check and habitat context, the creature tools"},
 }
 
 // ModuleLabel is the module's display name ("" for an unknown module).
@@ -65,19 +69,20 @@ var Routes = map[string]string{
 	"/review": Sightings, "/review/queue": Sightings, "/review/s/": Sightings,
 	"/atlas":  Sightings,
 	"/trends": Sightings, "/trends/data": Sightings,
-	"/flaps": Sightings, "/flaps/": Sightings,
-	"/families": Sightings, "/families/": Sightings,
-	"/resemblance": Sightings, "/resemblance/list/": Sightings,
+	"/flaps": UAPStats, "/flaps/": UAPStats,
+	"/families": UAPStats, "/families/": UAPStats,
+	"/resemblance": UAPStats, "/resemblance/list/": UAPStats,
 	"/retellings": Sightings, "/retellings/": Sightings,
 	"/atlas/sky/": Sky, // a sighting's sky chart
 	"/creatures":  Creatures, "/creatures/": Creatures,
+	"/evidence": Creatures, "/evidence/": Creatures, // the physical evidence register
 }
 
 // NavSlugs maps the left menu's entries (data-slug in webassets/nav.html) to modules; entries not listed are core.
 var NavSlugs = map[string]string{
-	"review": Sightings, "atlas": Sightings, "trends": Sightings, "families": Sightings, "flaps": Sightings,
-	"retellings": Sightings, "resemblance": Sightings, "claims": Sightings, "disputes": Sightings,
-	"creatures": Creatures,
+	"review": Sightings, "atlas": Sightings, "trends": Sightings, "families": UAPStats, "flaps": UAPStats,
+	"retellings": Sightings, "resemblance": UAPStats, "claims": Sightings, "disputes": Sightings,
+	"creatures": Creatures, "evidence": Creatures,
 }
 
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
@@ -85,11 +90,13 @@ var Commands = map[string]string{
 	"import": Core, "fetch": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
 	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core,
 	"timeline": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
-	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": Sightings, "families": Sightings,
-	"resemblance": Sightings, "retellings": Sightings,
+	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": UAPStats, "families": UAPStats,
+	"resemblance": UAPStats, "retellings": Sightings,
 	// graph, sightings, places, sky checks and events on a collection: the sightings pipeline after an import
 	"process":  Sightings,
 	"skycheck": Sky, "catalog": Sky, "geipan": Sky, "refcounts": Sky,
+	// the creature register's own commands (Go only): the known-animal check, habitat context, graph merge
+	"knownanimals": Creatures, "habitat": Creatures, "creature-graph": Creatures,
 }
 
 // JobKinds maps job kinds (Go executor and dixie/jobs_runner.py) to modules. news.sightings saves the items of
@@ -108,7 +115,7 @@ var Presets = map[string]string{
 	"read_only": Core, "kb_write": Core, "recon": Core, "models": Core, "integrations": Core, "verify": Core,
 	"graph": Core, "graph_admin": Core, "osint": Core, "archives": Core, "jobs": Core, "board": Core,
 	"analysis":  Sightings,
-	"creatures": Creatures,
+	"creatures": Creatures, "evidence": Creatures, "folklore": Creatures,
 }
 
 // Tools maps the tools that are not core; every other tool (and every MCP tool) is core. A profile's plugin tools
@@ -120,6 +127,9 @@ var Tools = map[string]string{
 	"sky_check":       Sky,
 	"gematria":        Texts,
 	"creature_search": Creatures, "creature_get": Creatures, "creature_link": Creatures,
+	"creature_candidates": Creatures,
+	"evidence_search":     Creatures, "evidence_get": Creatures, "evidence_add": Creatures,
+	"tradition_search": Creatures, "tradition_add": Creatures,
 }
 
 // Features is the set of modules a profile has; core is always in it.

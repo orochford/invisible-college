@@ -1,0 +1,73 @@
+{
+ "version": 1,
+ "_note": "The folklore layer's starter rows. Each restates what the reviewed creature register seed (seed_creatures.json) already says of a tradition; nothing here is new fact. The summary gives the tradition as the register describes it, and identification_note says where tying it to the modern cryptid is an outsider's reading.",
+ "traditions": [
+  {
+   "creature": "bigfoot",
+   "people": "Stó:lō (Coast Salish)",
+   "region": "British Columbia (Fraser Valley)",
+   "language": "Halq'eméylem",
+   "names": ["Sásq'ets"],
+   "summary": "A wild-man or giant being of the forest in the oral traditions of Northwest coast and interior peoples; sásq'ets is the Halq'eméylem name.",
+   "identification_note": "Whether these beings are the modern Bigfoot is debated: the identification belongs to 20th-century writers, beginning with J. W. Burns, who anglicised the name.",
+   "source_texts": "J. W. Burns, 'Introducing B.C.'s Hairy Giants', Maclean's (1929), the first use of the name Sasquatch in print",
+   "recorded": "1929 (in English print)",
+   "recorded_year": 1929,
+   "tier": "historical account"
+  },
+  {
+   "creature": "ogopogo",
+   "people": "Syilx (Okanagan Nation)",
+   "region": "Okanagan Valley, British Columbia",
+   "language": "Nsyilxcən",
+   "names": ["N'ha-a-itk"],
+   "summary": "A water spirit of Okanagan Lake, to whom offerings were made when crossing the lake. Spellings of the name vary.",
+   "identification_note": "How the spirit relates to the modern lake monster is debated; the name Ogopogo comes from a 1924 British music-hall song taken up locally, not from the Syilx tradition.",
+   "source_texts": "Syilx oral tradition; the creature register's seed",
+   "recorded_uncertain": true,
+   "tier": "tradition"
+  },
+  {
+   "creature": "bunyip",
+   "people": "Aboriginal peoples of south-eastern Australia",
+   "region": "Victoria, New South Wales, South Australia",
+   "language": "the word as usually traced to Wathaurong (Wadawurrung); many languages have their own names",
+   "names": ["bunyip"],
+   "summary": "A dangerous being of creeks, swamps, billabongs and waterholes, booming at night, described in many forms across language groups.",
+   "identification_note": "Settler accounts mixed these traditions with their own ideas; readings of the bunyip as a surviving animal (a seal, a bittern, Diprotodon) are outsiders' and speculative.",
+   "source_texts": "Colonial newspapers of the 1840s, among them the Geelong Advertiser's 1845 report of fossil bones taken to be a bunyip's",
+   "recorded": "1845 (in colonial print)",
+   "recorded_year": 1845,
+   "recorded_uncertain": true,
+   "tier": "historical account"
+  },
+  {
+   "creature": "yeti",
+   "people": "Sherpa and Tibetan peoples",
+   "region": "Nepal, Tibet, Bhutan",
+   "language": "Sherpa, Tibetan, Dzongkha",
+   "names": ["Meh-teh", "Migoi"],
+   "summary": "Wild beings of the snows in Sherpa and Tibetan Buddhist tradition; some monasteries kept relics said to be theirs (scalps and hands).",
+   "identification_note": "The 'Abominable Snowman' is a 1921 English newspaper coinage; samples attributed to the yeti and later tested genetically were identified as known animals, chiefly bears (see the register's status notes).",
+   "source_texts": "B. H. Hodgson, note in the Journal of the Asiatic Society of Bengal (1832), often cited as the first account in English",
+   "recorded": "1832 (in English)",
+   "recorded_year": 1832,
+   "recorded_uncertain": true,
+   "tier": "historical account"
+  },
+  {
+   "creature": "loch-ness-monster",
+   "people": "Scottish Gaels",
+   "region": "Scottish Highlands",
+   "language": "Scottish Gaelic",
+   "names": ["each-uisge", "Niseag"],
+   "summary": "Water-horse lore (each-uisge, kelpie) of Highland lochs, often compared with the modern monster; Adomnán's saint's life tells of Columba driving off a beast in the River Ness.",
+   "identification_note": "The saint's-life episode is a miracle story, not a natural-history record; reading it as an early Nessie sighting is a modern one.",
+   "source_texts": "Adomnán, Life of St Columba (late 7th century)",
+   "recorded": "c. 700",
+   "recorded_year": 700,
+   "recorded_uncertain": true,
+   "tier": "historical account"
+  }
+ ]
+}

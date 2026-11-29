@@ -140,7 +140,7 @@ func TestGoCatalogMatchesPython(t *testing.T) {
 		pyOv[n] = map[string]any{"enabled": o.Enabled, "approval": ap}
 	}
 	cfg := config.Load()
-	for _, c := range []struct{ name, features string }{{"", "sightings,sky,texts,creatures"}, {"", ""},
+	for _, c := range []struct{ name, features string }{{"", "sightings,uap-stats,sky,texts,creatures"}, {"", ""},
 		{"invisible-college", ""}, {"esoteric", ""}, {"cryptozoology", ""}} {
 		t.Run(c.name+"/"+c.features, func(t *testing.T) {
 			t.Setenv("DIXIE_FEATURES", c.features)

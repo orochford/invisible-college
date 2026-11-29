@@ -640,16 +640,21 @@ func (e *Env) placeNewsRows(ctx context.Context) jdict {
 		return fail(err)
 	}
 	out = append(out, jkv{"geocode", geo})
-	sky, err := runSkyChecks(ctx, q, &coll, false)
-	if err != nil {
-		return fail(err)
+	if !e.NoSky { // an area without the sky module (the Bestiary) has no sky checks
+		sky, err := runSkyChecks(ctx, q, &coll, false)
+		if err != nil {
+			return fail(err)
+		}
+		out = append(out, jkv{"sky", sky})
+		cx, _, err := runContext(ctx, q, []string{"fireball", "balloon", "weather"}, false, &coll)
+		if err != nil {
+			return fail(err)
+		}
+		out = append(out, jkv{"context", cx["done"]})
 	}
-	out = append(out, jkv{"sky", sky})
-	cx, _, err := runContext(ctx, q, []string{"fireball", "balloon", "weather"}, false, &coll)
-	if err != nil {
-		return fail(err)
+	if e.NoUAPStats { // nor report families without the uap-stats module
+		return out
 	}
-	out = append(out, jkv{"context", cx["done"]})
 	n, msg := e.placeFamilies(ctx)
 	if n == nil {
 		return fail(&PyError{"RuntimeError", msg})

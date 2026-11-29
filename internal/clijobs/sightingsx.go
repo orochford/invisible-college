@@ -642,12 +642,19 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 	}
 	defer tx.Rollback(ctx)
 	var window []int
+	if onlyPages != nil {
+		window = sortedInts(onlyPages)
+	}
+	// creature links made by hand or by an agent outlive the rows they point at (sightings_links.go)
+	kept, err := snapshotLinks(ctx, tx, docID, window)
+	if err != nil {
+		return 0, 0, nil, err
+	}
 	if onlyPages == nil {
 		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1", docID); err != nil {
 			return 0, 0, nil, err
 		}
 	} else {
-		window = sortedInts(onlyPages)
 		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1 AND page_idx = ANY($2::int[])", docID, window); err != nil {
 			return 0, 0, nil, err
 		}
@@ -675,6 +682,9 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 		if err != nil {
 			return 0, 0, nil, err
 		}
+	}
+	if err := kept.restore(ctx, tx, docID, window); err != nil {
+		return 0, 0, nil, err
 	}
 	var mark jdict
 	if onlyPages == nil {

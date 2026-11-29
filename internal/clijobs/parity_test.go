@@ -100,7 +100,7 @@ func pyCmd(ctx context.Context, t *testing.T, d *tdb, code string) *exec.Cmd {
 	}
 	// the stock profile with every module, so no command is refused as outside its research area
 	cmd.Env = append(env, "DATABASE_URL="+d.DSN, "DIXIE_WORKSPACE="+d.WS, "PYTHONDONTWRITEBYTECODE=1",
-		"DIXIE_FEATURES=sightings,sky,texts,creatures")
+		"DIXIE_FEATURES=sightings,uap-stats,sky,texts,creatures")
 	return cmd
 }
 

@@ -59,6 +59,28 @@ Items:
 %s
 
 Reply with JSON only: {"1": {"kind": "new|retelling|none", "why": "<a few words>"}, ...}`
+	// the creature variants (an area with the creatures module, Env.Creatures: the Bestiary); the UAP prompts
+	// above are Python's and stay as they are
+	newsScorePromptCreatures = `You triage news items for a research collection on cryptozoology (animals reported but not described by science, such as Bigfoot, lake monsters and big cats out of place, and the records and folklore around them).
+Score each item 0-3:
+3 = central: a reported sighting, track, photograph, sound or other trace of an unknown or out-of-place animal; cryptid
+    investigations, expeditions and hoaxes; lab tests (DNA, hair, casts) of claimed cryptid evidence
+2 = relevant: substantial cryptid content inside a broader story, rediscovered or newly described large animals,
+    escaped exotic animals, the folklore of such creatures, cryptozoology researchers or organisations
+1 = tangential: wildlife, zoology, palaeontology or folklore with at most a passing cryptid angle
+0 = unrelated
+Reply with JSON only: {"scores": [{"n": <item number>, "score": <0-3>, "why": "<at most 12 words>"}]}
+
+Items:
+`
+	newsClassifyPromptCreatures = `For each numbered news item, say whether it reports a specific encounter with an unknown, unidentified or out-of-place animal (a cryptid): something seen, heard, photographed or found (tracks, hair, scat, a carcass) at a particular time and place by particular witnesses.
+- "new": it reports an encounter that happened recently (this year or last), as news;
+- "retelling": it recounts a specific older encounter (a historical case, an anniversary, a new look at an old case);
+- "none": anything else — folklore told as tradition with no witness, general discussion, books, films, festivals, interviews about the subject in general, ordinary wildlife news, science without a specific encounter.
+
+%s
+
+Reply with JSON only: {"1": {"kind": "new|retelling|none", "why": "<a few words>"}, ...}`
 	newsMinDegree   = 3
 	newsMaxAliases  = 60
 	newsIndexTTL    = time.Hour
@@ -480,7 +502,7 @@ func scoreItems(ctx context.Context, env *Env, items []map[string]any) (int, []s
 				parts[n] = fmt.Sprintf("%d. [%s] %s\n%s", n+1, dbOr(it["feed_title"]), pyStr(it["title"]),
 					Trunc(strings.Join(PyFields(body), " "), 500))
 			}
-			prompt := newsScorePrompt + strings.Join(parts, "\n\n")
+			prompt := env.newsScorePrompt() + strings.Join(parts, "\n\n")
 			sem <- struct{}{}
 			raw, err := retry(ctx, 3, 5, func() (string, error) {
 				return env.complete(ctx, ref, prompt, call{Temp: 0, MaxTokens: 3000, Kind: "news_score"})
@@ -589,6 +611,22 @@ func pyTypeName(v any) string {
 	return "object"
 }
 
+// newsScorePrompt is the relevance prompt of the area: the creature variant with the creatures module, else UAP's.
+func (e *Env) newsScorePrompt() string {
+	if e.Creatures {
+		return newsScorePromptCreatures
+	}
+	return newsScorePrompt
+}
+
+// newsClassifyPrompt is the sighting classification prompt of the area (a creature encounter, or a UAP sighting).
+func (e *Env) newsClassifyPrompt() string {
+	if e.Creatures {
+		return newsClassifyPromptCreatures
+	}
+	return newsClassifyPrompt
+}
+
 // ── sightings classification ──────────────────────────────────────────────────────────────────────────────────
 
 const newsItemCols = "SELECT i.id, i.title, i.summary, i.content, i.link, i.resolved_link, i.published, i.document_id, i.relevance, " +
@@ -615,7 +653,7 @@ func classifyItems(ctx context.Context, env *Env, items []map[string]any) (int, 
 			}
 			parts[n] = fmt.Sprintf("%d. %s\n%s", n+1, pyStr(it["title"]), Trunc(news.ToText(body), 1500))
 		}
-		prompt := fmt.Sprintf(newsClassifyPrompt, strings.Join(parts, "\n\n"))
+		prompt := fmt.Sprintf(env.newsClassifyPrompt(), strings.Join(parts, "\n\n"))
 		raw, err := retry(ctx, 3, 10, func() (string, error) {
 			return env.complete(ctx, ref, prompt, call{Temp: 0, MaxTokens: 8000, Kind: "news_sightings"})
 		})

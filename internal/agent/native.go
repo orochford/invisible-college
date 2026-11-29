@@ -381,7 +381,9 @@ var Presets = map[string][]string{
 // Presets stays equal to it); the registry and the profile agents' tool lists take them like the others, and
 // profile.Presets gates them by module.
 var GoPresets = map[string][]string{
-	"creatures": {"creature_search", "creature_get", "creature_link"},
+	"creatures": {"creature_search", "creature_get", "creature_link", "creature_candidates"},
+	"evidence":  {"evidence_search", "evidence_get", "evidence_add"},
+	"folklore":  {"tradition_search", "tradition_add"},
 }
 
 func allPresets() map[string][]string {

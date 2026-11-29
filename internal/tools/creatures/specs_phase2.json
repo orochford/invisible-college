@@ -1,0 +1,20 @@
+[
+ {
+  "name": "creature_candidates",
+  "group": "creatures",
+  "description": "The known-animal check of a sighting report (cryptozoology): its possible misidentifications, i.e. the known animals and other things (people, objects, escaped animals) that reports of its creature category are often found to be, each with why it is listed, its GBIF occurrence records near the place (in season and in any month, nearest ring) and its weight; the light at the report's time (sun and moon, from the ephemeris); the habitat at the place (land cover, distance to open water, tree cover, elevation, people per km², protected area); and the sources, licences and GBIF citation. A list of candidates, never a verdict. Give a sighting_id, or a creature to get the candidates across its linked reports.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "sighting_id": {"type": "integer", "description": "A report id (from sighting_search or creature_get)"},
+    "creature": {"type": "string", "description": "Name, alias, regional name or register id: the candidates over its linked reports"},
+    "limit": {"type": "integer", "description": "How many candidates to list (default 12)"}
+   },
+   "required": []
+  },
+  "summary_keys": ["sighting_id", "creature"],
+  "self_approves": false
+ }
+]

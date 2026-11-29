@@ -1,0 +1,136 @@
+[
+ {
+  "name": "evidence_search",
+  "group": "creatures",
+  "description": "Search the physical evidence register (cryptozoology): footprints and casts, hair, DNA samples, scat, photographs, film and video, recordings, specimens and remains. Lists each item with its id, kind, creature, when and where collected, who holds it now, examination status, and how many custody steps, tests and documents it has. With no arguments: the whole register.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {"type": "string", "description": "Words in the title, description, place, collector, holder or identification"},
+    "creature": {"type": "string", "description": "Name, alias or register id of a creature"},
+    "kind": {"type": "string", "enum": ["footprint", "cast", "hair", "dna", "scat", "photo", "video", "audio", "specimen", "other"]},
+    "status": {"type": "string", "enum": ["unexamined", "inconclusive", "misidentified", "hoax", "unknown after examination"]},
+    "sighting_id": {"type": "integer", "description": "Items tied to this sighting report"},
+    "limit": {"type": "integer", "description": "Default 25"}
+   },
+   "required": []
+  },
+  "summary_keys": ["query", "creature", "kind", "status"],
+  "self_approves": false
+ },
+ {
+  "name": "evidence_get",
+  "group": "creatures",
+  "description": "One evidence item in full: what it is, measurements and dermal ridges (footprints and casts), when, where and by whom it was collected, who holds it now and its catalogue number, its chain of custody step by step, every laboratory or expert examination (lab, method, date, result, identification, report), the library documents and pages attached, the sighting reports it belongs to, its status, and its evidence tier (tier 1 when it has a chain of custody and a test with a report).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "item_id": {"type": "integer"}
+   },
+   "required": ["item_id"]
+  },
+  "summary_keys": ["item_id"],
+  "self_approves": false
+ },
+ {
+  "name": "evidence_add",
+  "group": "creatures",
+  "description": "Add to the physical evidence register. step='item' (default) adds an item, or with item_id changes the fields given. The other steps add to an existing item_id: 'custody' a step in its chain of custody (custody_action, date, from, to, note), 'test' an examination (lab, method, date, result, identified_as, published_ref), 'document' a library document and page that records it, 'report' a link to a sighting report. Custody steps and tests can cite a document_id and page too. Record only what a source says, and say which source in the note or published_ref. A misidentified item needs identified_as; a hoax needs hoax_source.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "step": {"type": "string", "enum": ["item", "custody", "test", "document", "report"]},
+    "item_id": {"type": "integer", "description": "The item to change or add to"},
+    "kind": {"type": "string", "enum": ["footprint", "cast", "hair", "dna", "scat", "photo", "video", "audio", "specimen", "other"]},
+    "title": {"type": "string", "description": "A short name, e.g. 'Skookum cast', 'Bluff Creek film'"},
+    "description": {"type": "string"},
+    "creature": {"type": "string", "description": "Name, alias or register id"},
+    "collected_on": {"type": "string", "description": "As precise as known: '1967-10-20', 'c. 1890'"},
+    "date_uncertain": {"type": "boolean"},
+    "place": {"type": "string"},
+    "collected_by": {"type": "string"},
+    "held_by": {"type": "string", "description": "Who holds it now (a person, museum or lab), or 'lost'"},
+    "catalogue_no": {"type": "string"},
+    "length_cm": {"type": "number"},
+    "width_cm": {"type": "number"},
+    "measurements": {"type": "string", "description": "Other measurements: stride, depth, digits, hair length"},
+    "dermal_ridges": {"type": "string", "description": "Footprints and casts: ridges reported or not, by whom, and the dispute"},
+    "status": {"type": "string", "enum": ["unexamined", "inconclusive", "misidentified", "hoax", "unknown after examination"]},
+    "identified_as": {"type": "string", "description": "What it was found to be (status misidentified, or a test's result)"},
+    "hoax_source": {"type": "string", "description": "Who showed it to be a hoax, and where"},
+    "status_notes": {"type": "string"},
+    "custody_action": {"type": "string", "enum": ["collected", "transferred", "sampled", "returned", "lost", "other"]},
+    "date": {"type": "string", "description": "The date of a custody step or test"},
+    "from": {"type": "string"},
+    "to": {"type": "string"},
+    "lab": {"type": "string"},
+    "method": {"type": "string", "description": "mtDNA, nuclear DNA, hair microscopy, morphology, photogrammetry"},
+    "result": {"type": "string"},
+    "published_ref": {"type": "string", "description": "The published report, as cited"},
+    "document_id": {"type": "integer", "description": "A library document that records this step"},
+    "page": {"type": "integer", "description": "Its page (1-based)"},
+    "sighting_id": {"type": "integer"},
+    "note": {"type": "string"}
+   },
+   "required": []
+  },
+  "summary_keys": ["step", "item_id", "title", "kind"],
+  "self_approves": false
+ },
+ {
+  "name": "tradition_search",
+  "group": "creatures",
+  "description": "Search the folklore layer: the traditions about a creature as a culture or people tells them, with region, language, the names used, the texts that record them, when first written down, the tier (tradition or historical account), and whether identifying the being with a modern cryptid is contested. With timeline=true and a creature: also 'how the story travelled', every attestation of the creature oldest first (traditions, linked reports by document, evidence documents) with the claim-lineage engine's citation links between the documents and which ones are independent.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {"type": "string", "description": "Words in the people, names, summary, sources, region or language"},
+    "creature": {"type": "string", "description": "Name, alias or register id"},
+    "people": {"type": "string"},
+    "region": {"type": "string"},
+    "language": {"type": "string"},
+    "timeline": {"type": "boolean", "description": "With a creature: add how the story travelled"},
+    "limit": {"type": "integer", "description": "Default 25"}
+   },
+   "required": []
+  },
+  "summary_keys": ["query", "creature", "people", "timeline"],
+  "self_approves": false
+ },
+ {
+  "name": "tradition_add",
+  "group": "creatures",
+  "description": "Add a tradition to the folklore layer: whose tradition it is (the people or culture, named as they name themselves where known), the region and language, the names used, a summary of the tradition on its own terms, the texts that record it (and a library document and page), when it was first written down, and the tier: 'tradition' (told as lore) or 'historical account' (a dated written record). A tradition is not a sighting: witness reports belong in the sightings table. Use identification_note to say when identifying the being with a modern cryptid is an outsider's reading or contested, and by whom.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "creature": {"type": "string", "description": "Name, alias or register id"},
+    "people": {"type": "string"},
+    "region": {"type": "string"},
+    "language": {"type": "string"},
+    "names": {"type": "array", "items": {"type": "string"}},
+    "summary": {"type": "string"},
+    "identification_note": {"type": "string"},
+    "source_texts": {"type": "string"},
+    "document_id": {"type": "integer"},
+    "page": {"type": "integer", "description": "1-based"},
+    "recorded": {"type": "string", "description": "When first written down: '1929', 'c. 700', 'undated'"},
+    "recorded_uncertain": {"type": "boolean"},
+    "tier": {"type": "string", "enum": ["tradition", "historical account"]}
+   },
+   "required": ["creature", "people", "summary"]
+  },
+  "summary_keys": ["creature", "people"],
+  "self_approves": false
+ }
+]
