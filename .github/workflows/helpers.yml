@@ -94,7 +94,7 @@ jobs:
           cp "$SRCROOT/whisper.cpp/LICENSE" "$L/whisper.cpp-LICENSE.txt"
           cp "$SRCROOT/tesseract/LICENSE" "$L/tesseract-LICENSE.txt"
           cp "$SRCROOT/leptonica/leptonica-license.txt" "$L/leptonica-LICENSE.txt" 2>/dev/null || cp "$SRCROOT/leptonica/LICENSE" "$L/leptonica-LICENSE.txt"
-          tar -xJOf "$SRCROOT/ffmpeg-7.1.1.tar.xz" ffmpeg-7.1.1/COPYING.LGPLv2.1 > "$L/ffmpeg-LICENSE.txt"
+          (cd "$SRCROOT" && tar -xJOf ffmpeg-7.1.1.tar.xz ffmpeg-7.1.1/COPYING.LGPLv2.1) > "$L/ffmpeg-LICENSE.txt"  # relative: git-bash tar reads "D:" as a host
           { echo "FFmpeg 7.1.1, LGPL-2.1-or-later. Source: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz"
             echo "Built by scripts/build_ffmpeg.sh with:"; cat "$OUT/ffmpeg-buildconf.txt"; } > "$L/ffmpeg-BUILDCONFIG.txt"
           rm -f "$OUT/ffmpeg-buildconf.txt"
