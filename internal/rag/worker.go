@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"dixie/internal/httperr"
 	"dixie/internal/llm"
 )
 
@@ -204,7 +205,7 @@ type HFError struct {
 }
 
 func (e *HFError) Error() string {
-	return fmt.Sprintf("Hugging Face feature-extraction: HTTP %d: %s", e.Status, e.Body)
+	return httperr.Format("Hugging Face feature-extraction", e.Status, []byte(e.Body), httperr.HFAuthHint)
 }
 
 // embedHF calls feature extraction in batches of 32 with Python's retry (_retry: 6 attempts, 5 s doubling, on

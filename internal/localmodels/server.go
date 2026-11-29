@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"dixie/internal/httperr"
 	"dixie/internal/paths"
 )
 
@@ -480,7 +481,7 @@ func (s *Server) post(ctx context.Context, path string, payload, out any, timeou
 			return fmt.Errorf("llama-server %s%s: %w", s.Model.Name, path, err)
 		}
 		if status != 200 {
-			return fmt.Errorf("llama-server %s%s failed (%d): %s", s.Model.Name, path, status, truncRunes(string(body), 300))
+			return fmt.Errorf("llama-server %s%s failed (%d): %s", s.Model.Name, path, status, httperr.Reason(status, body))
 		}
 		if err := json.Unmarshal(body, out); err != nil {
 			return fmt.Errorf("llama-server %s%s: bad JSON: %w", s.Model.Name, path, err)

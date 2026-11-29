@@ -18,10 +18,13 @@ import (
 	"dixie/internal/profile"
 )
 
-// Headers every page gets, as the Python web UI sends them.
+// Headers every page gets. Referrer-Policy is same-origin, not no-referrer: the page URLs carry the web token
+// (?t=), which must never reach another site, but under no-referrer browsers send "Origin: null" (and no
+// Referer) on a page's own form posts and fetches (the Fetch standard's "serialize a request origin"), so the
+// same-origin guards (SameOrigin, nwSameOrigin) refused every write made from a real browser.
 var pageHeaders = map[string]string{
 	"Cache-Control":   "no-store",
-	"Referrer-Policy": "no-referrer",
+	"Referrer-Policy": "same-origin",
 	"X-Frame-Options": "DENY",
 }
 

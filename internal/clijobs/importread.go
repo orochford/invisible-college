@@ -36,6 +36,7 @@ import (
 
 	xdraw "golang.org/x/image/draw"
 
+	"dixie/internal/httperr"
 	"dixie/internal/asr"
 	"dixie/internal/extract"
 	"dixie/internal/llm"
@@ -561,7 +562,7 @@ func (e *Env) transcribeHF(ctx context.Context, pcm []byte, model, name string) 
 				}
 				continue
 			}
-			return nil, &PyError{"RuntimeError", fmt.Sprintf("Whisper HTTP %d: %s", resp.StatusCode, Trunc(string(body), 200))}
+			return nil, &PyError{"RuntimeError", httperr.Format("Whisper", resp.StatusCode, body, httperr.AuthHint("huggingface"))}
 		}
 		return nil, nil
 	}

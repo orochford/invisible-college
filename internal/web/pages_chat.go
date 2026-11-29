@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -287,15 +286,7 @@ func (s *Server) chBody(r *http.Request) map[string]any {
 	if !s.Authorized(r) {
 		return nil
 	}
-	host := r.Host
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		origin = r.Header.Get("Referer")
-	}
-	if host == "" || origin == "" || origin == "null" {
-		return nil
-	}
-	if u, err := url.Parse(origin); err != nil || u.Host != host {
+	if !nwSameOrigin(r) {
 		return nil
 	}
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {

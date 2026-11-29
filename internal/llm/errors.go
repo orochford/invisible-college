@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"dixie/internal/httperr"
 )
 
 // APIError is a provider's error reply: an HTTP error status, or an error event inside a stream.
@@ -73,8 +75,16 @@ func apiErrorFromBody(ep endpoint, ref ModelRef, status int, body []byte) *APIEr
 			e.Message = j.Message
 		}
 	}
-	if e.Message == "" {
-		e.Message = strings.TrimSpace(string(body))
+	if e.Message == "" { // not the provider's JSON (an HTML error page, say): the status text, never the raw body
+		e.Message = httperr.Reason(status, nil)
+		if status == 0 {
+			e.Message = truncRunes(strings.Join(strings.Fields(string(body)), " "), 200)
+		}
+	}
+	if status == 401 || status == 403 {
+		if h := httperr.AuthHint(ep.name); h != "" {
+			e.Message += ". " + h
+		}
 	}
 	if t := truncRunes(e.Message, 500); t != e.Message {
 		e.Message = t + "…"

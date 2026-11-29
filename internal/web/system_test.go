@@ -86,6 +86,42 @@ func TestSystemPages(t *testing.T) {
 	if code, _ := post("/system/rag", url.Values{"rag_top_k": {"8"}}, "http://evil.test"); code != 403 {
 		t.Fatalf("cross-site post accepted: %d", code)
 	}
+	// what a browser sends (regression: the app's RAG page answered "forbidden"): pages are served with
+	// Referrer-Policy same-origin, so a form post carries the page's Origin; a browser that still sends
+	// "Origin: null" (no-referrer somewhere) says Sec-Fetch-Site: same-origin; a cross-site post says cross-site.
+	if rp := func() string { resp, _ := http.Get(ts.URL + "/system/rag?t=tok"); resp.Body.Close(); return resp.Header.Get("Referrer-Policy") }(); rp != "same-origin" {
+		t.Errorf("Referrer-Policy %q: under no-referrer browsers post with Origin: null", rp)
+	}
+	browserPost := func(origin, site, tok string) int {
+		form := url.Values{"rag_top_k": {"5"}, "t": {tok}}
+		req, _ := http.NewRequest("POST", ts.URL+"/system/rag?t=tok&_profile=invisible-college", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", origin)
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, c := range []struct {
+		origin, site, tok string
+		want              int
+	}{
+		{ts.URL, "same-origin", "tok", 303},
+		{"null", "same-origin", "tok", 303},
+		{"null", "", "tok", 403},
+		{"null", "cross-site", "tok", 403},
+		{"http://evil.test", "cross-site", "tok", 403},
+		{"null", "same-origin", "wrong", 303}, // the ?t= query token still authorises
+	} {
+		if got := browserPost(c.origin, c.site, c.tok); got != c.want {
+			t.Errorf("post with Origin %q, Sec-Fetch-Site %q, form t %q: %d, want %d", c.origin, c.site, c.tok, got, c.want)
+		}
+	}
 	code, loc := post("/system/rag", url.Values{"rag_top_k": {"8"}, "rag_candidates": {"30"}, "max_tool_steps": {"12"},
 		"rag_hybrid": {"1"}, "rerank_model": {"off"}, "scope": {"1"}}, ts.URL)
 	if code != 303 || !strings.Contains(loc, "flash=saved") {

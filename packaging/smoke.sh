@@ -78,6 +78,21 @@ curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/finish?t=$TOKEN"; echo
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after setup: $code" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); echo "library page: $code"; [ "$code" = 200 ]
 
+step "form posts as a browser makes them (System > Retrieval)"
+# pages are served with Referrer-Policy same-origin: under no-referrer browsers post "Origin: null" and every
+# System form answered "forbidden"
+curl -sfI "$B/system/rag?t=$TOKEN" | tr -d '\r' | grep -qi '^referrer-policy: same-origin' || { echo "pages are not served with Referrer-Policy same-origin" >&2; exit 1; }
+ragpost() { # ORIGIN SEC-FETCH-SITE
+  curl -s -o /dev/null -w "%{http_code}" -XPOST -H "Origin: $1" -H "Sec-Fetch-Site: $2" \
+    --data-urlencode "t=$TOKEN" -d do=save -d rag_top_k=5 -d rag_candidates=20 -d max_tool_steps=30 -d rag_hybrid=1 \
+    "$B/system/rag?t=$TOKEN&_profile=invisible-college"
+}
+code=$(ragpost "$B" same-origin); [ "$code" = 303 ] || { echo "RAG form post from the page: $code, want 303" >&2; exit 1; }
+code=$(ragpost null same-origin); [ "$code" = 303 ] || { echo "RAG form post with Origin null (same-origin fetch): $code, want 303" >&2; exit 1; }
+code=$(ragpost https://evil.example cross-site); [ "$code" = 403 ] || { echo "cross-site form post: $code, want 403" >&2; exit 1; }
+code=$(ragpost null cross-site); [ "$code" = 403 ] || { echo "cross-site form post with Origin null: $code, want 403" >&2; exit 1; }
+echo "form posts: same-origin 303, cross-site 403"
+
 step "clean shutdown"
 stop
 
