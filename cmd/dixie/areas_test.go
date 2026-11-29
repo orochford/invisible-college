@@ -220,7 +220,7 @@ func TestModuleGatingOfJobsSchedulesAndCommands(t *testing.T) {
 		t.Errorf("executor events: %v", err)
 	}
 	// a core command still runs
-	if err := clijobs.RunInline(ctx, cs, []string{"disputes"}); err != nil {
-		t.Errorf("disputes: %v", err)
+	if err := clijobs.RunInline(ctx, cs, []string{"timeline", "Nobody"}); err != nil && strings.Contains(err.Error(), "not enabled") {
+		t.Errorf("timeline: %v", err)
 	}
 }

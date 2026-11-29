@@ -75,7 +75,7 @@ var Routes = map[string]string{
 // NavSlugs maps the left menu's entries (data-slug in webassets/nav.html) to modules; entries not listed are core.
 var NavSlugs = map[string]string{
 	"review": Sightings, "atlas": Sightings, "trends": Sightings, "families": Sightings, "flaps": Sightings,
-	"retellings": Sightings, "resemblance": Sightings,
+	"retellings": Sightings, "resemblance": Sightings, "claims": Sightings, "disputes": Sightings,
 }
 
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.

@@ -129,7 +129,7 @@ func TestSiteServesEveryArea(t *testing.T) {
 	// the menu: each area's modules, and the switcher with every area
 	_, ua, _ := do("GET", "/system/jobs?t=tokA", "uap", nil, "")
 	_, eb, _ := do("GET", "/system/jobs?t=tokA", "eso", nil, "")
-	for _, slug := range []string{"atlas", "trends", "flaps", "families", "resemblance", "retellings", "review"} {
+	for _, slug := range []string{"atlas", "trends", "flaps", "families", "resemblance", "retellings", "review", "claims", "disputes"} {
 		if !strings.Contains(ua, `data-slug="`+slug+`"`) {
 			t.Errorf("uap menu lacks %s", slug)
 		}
@@ -137,7 +137,7 @@ func TestSiteServesEveryArea(t *testing.T) {
 			t.Errorf("eso menu has %s", slug)
 		}
 	}
-	for _, slug := range []string{"home", "library", "chat", "graph", "timelines", "claims", "disputes", "dossier", "news", "add", "jobs"} {
+	for _, slug := range []string{"home", "library", "chat", "graph", "timelines", "dossier", "news", "add", "jobs"} {
 		if !strings.Contains(eb, `data-slug="`+slug+`"`) {
 			t.Errorf("eso menu lacks %s", slug)
 		}

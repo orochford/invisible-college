@@ -71,6 +71,8 @@
   ],
   "nav": {
     "atlas": "sightings",
+    "claims": "sightings",
+    "disputes": "sightings",
     "families": "sightings",
     "flaps": "sightings",
     "resemblance": "sightings",
