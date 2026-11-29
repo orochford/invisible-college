@@ -21,6 +21,8 @@ SRC=${SRC:-$HOME/.local/src}
 BIN_DIR=${BIN_DIR:-$HOME/.local/share/dixie/bin}
 TESSDATA=${TESSDATA:-$HOME/.cache/dixie/tessdata}
 JOBS=${JOBS:-2}
+EXE=; WIN=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; WIN=1 ;; esac
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 PREFIX=$SRC/tesseract-prefix   # leptonica is installed here for tesseract's build, then deleted
 
 if [ "${MODELS_ONLY:-0}" != 1 ]; then
@@ -43,6 +45,7 @@ clone tesseract-ocr/tesseract "$TESS_TAG" "$SRC/tesseract"
 COMMON=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX="$PREFIX"
         -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
 [ "$(uname -s)" = Linux ] && COMMON+=(-DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++")
+[ "$WIN" = 1 ] && COMMON+=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
 
 "$CMAKE" -S "$SRC/leptonica" -B "$SRC/leptonica/build" "${COMMON[@]}" -DBUILD_PROG=OFF -DSW_BUILD=OFF \
   -DENABLE_ZLIB=OFF -DENABLE_PNG=OFF -DENABLE_GIF=OFF -DENABLE_JPEG=OFF -DENABLE_TIFF=OFF -DENABLE_WEBP=OFF \
@@ -56,9 +59,8 @@ COMMON=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFI
 "$CMAKE" --build "$SRC/tesseract/build" --config Release --target tesseract -j "$JOBS"
 
 mkdir -p "$BIN_DIR"
-EXE=tesseract; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=tesseract.exe ;; esac
-install -m 755 "$(find "$SRC/tesseract/build" -name "$EXE" -type f -perm -u+x | head -1)" "$BIN_DIR/$EXE"
-"$BIN_DIR/$EXE" --version >/dev/null 2>&1 || { echo "built binary does not run" >&2; exit 1; }
+install -m 755 "$(find "$SRC/tesseract/build" -name "tesseract$EXE" -type f | head -1)" "$BIN_DIR/tesseract$EXE"
+"$BIN_DIR/tesseract$EXE" --version >/dev/null 2>&1 || { echo "built binary does not run" >&2; exit 1; }
 [ "${KEEP_BUILD:-0}" = 1 ] || rm -rf "$SRC/leptonica/build" "$SRC/tesseract/build" "$PREFIX"
 fi
 
@@ -67,12 +69,12 @@ TD_COMMIT=e12c65a915945e4c28e237a9b52bc4a8f39a0cec
 TD_SHA=${TD_SHA:-8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba}
 mkdir -p "$TESSDATA"
 url="https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/$TD_COMMIT/eng.traineddata"
-if [ ! -f "$TESSDATA/eng.traineddata" ] || { [ -n "$TD_SHA" ] && [ "$(sha256sum "$TESSDATA/eng.traineddata" | cut -d' ' -f1)" != "$TD_SHA" ]; }; then
+if [ ! -f "$TESSDATA/eng.traineddata" ] || { [ -n "$TD_SHA" ] && [ "$(sha256 "$TESSDATA/eng.traineddata")" != "$TD_SHA" ]; }; then
   curl -fsSL --retry 3 -o "$TESSDATA/eng.traineddata.part" "$url"
-  got=$(sha256sum "$TESSDATA/eng.traineddata.part" | cut -d' ' -f1)
+  got=$(sha256 "$TESSDATA/eng.traineddata.part")
   if [ -n "$TD_SHA" ] && [ "$got" != "$TD_SHA" ]; then
     rm -f "$TESSDATA/eng.traineddata.part"; echo "eng.traineddata: sha256 $got, expected $TD_SHA" >&2; exit 1
   fi
   mv "$TESSDATA/eng.traineddata.part" "$TESSDATA/eng.traineddata"
 fi
-echo "tesseract: $BIN_DIR/tesseract  tessdata: $TESSDATA ($(sha256sum "$TESSDATA/eng.traineddata" | cut -d' ' -f1))"
+echo "tesseract: $BIN_DIR/tesseract$EXE  tessdata: $TESSDATA ($(sha256 "$TESSDATA/eng.traineddata"))"

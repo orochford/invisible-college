@@ -1,0 +1,151 @@
+name: Helper binaries
+
+# llama-server, whisper-cli, tesseract (+ eng.traineddata) and ffmpeg/ffprobe for the packaged app, one artifact
+# per platform with a flat layout: helpers-<os>-<arch>/{binaries, tessdata/, licenses/, BUILDINFO.txt}.
+# Reusable: package.yml calls it with `uses: ./.github/workflows/helpers.yml`.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [packaging-helpers]
+    paths:
+      - .github/workflows/helpers.yml
+      - scripts/build_llama.sh
+      - scripts/build_whisper.sh
+      - scripts/build_tesseract.sh
+      - scripts/build_ffmpeg.sh
+      - scripts/llama-bert-pair-types.patch
+
+concurrency:
+  group: helpers-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: helpers (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, target: windows-amd64 }
+          - { runner: macos-15, target: darwin-arm64 }
+          - { runner: macos-15-intel, target: darwin-amd64 }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      JOBS: "4"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set paths
+        run: |
+          echo "OUT=$GITHUB_WORKSPACE/out" >> "$GITHUB_ENV"
+          echo "SRCROOT=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
+
+      - name: Tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          command -v cmake || brew install cmake
+          [ "$(uname -m)" = x86_64 ] && { command -v nasm || brew install nasm; } || true
+
+      - name: llama-server
+        env: { BUILD_ONLY: "1" }
+        run: SRC=$SRCROOT/llama.cpp BIN_DIR=$OUT scripts/build_llama.sh
+
+      - name: whisper-cli
+        env: { BUILD_ONLY: "1" }
+        run: SRC=$SRCROOT/whisper.cpp BIN_DIR=$OUT scripts/build_whisper.sh
+
+      - name: tesseract + eng.traineddata
+        run: SRC=$SRCROOT BIN_DIR=$OUT TESSDATA=$OUT/tessdata scripts/build_tesseract.sh
+
+      - name: ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: SRC=$SRCROOT BIN_DIR=$OUT scripts/build_ffmpeg.sh
+
+      # Windows: the same LGPL configure, built with mingw-w64 gcc in MSYS2 (ffmpeg doesn't build with plain
+      # MSVC from bash without extra tooling); -static links libgcc and winpthreads in, so no DLLs.
+      - name: MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: make diffutils tar xz curl mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm
+      - name: ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          OUT=$(cygpath -u "$GITHUB_WORKSPACE")/out SRCROOT=$(cygpath -u "$RUNNER_TEMP")/src
+          SRC=$SRCROOT BIN_DIR=$OUT scripts/build_ffmpeg.sh
+
+      - name: Licences and BUILDINFO
+        run: |
+          L=$OUT/licenses; mkdir -p "$L"
+          cp "$SRCROOT/llama.cpp/LICENSE" "$L/llama.cpp-LICENSE.txt"
+          cp "$SRCROOT/whisper.cpp/LICENSE" "$L/whisper.cpp-LICENSE.txt"
+          cp "$SRCROOT/tesseract/LICENSE" "$L/tesseract-LICENSE.txt"
+          cp "$SRCROOT/leptonica/leptonica-license.txt" "$L/leptonica-LICENSE.txt" 2>/dev/null || cp "$SRCROOT/leptonica/LICENSE" "$L/leptonica-LICENSE.txt"
+          tar -xJOf "$SRCROOT/ffmpeg-7.1.1.tar.xz" ffmpeg-7.1.1/COPYING.LGPLv2.1 > "$L/ffmpeg-LICENSE.txt"
+          { echo "FFmpeg 7.1.1, LGPL-2.1-or-later. Source: https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz"
+            echo "Built by scripts/build_ffmpeg.sh with:"; cat "$OUT/ffmpeg-buildconf.txt"; } > "$L/ffmpeg-BUILDCONFIG.txt"
+          rm -f "$OUT/ffmpeg-buildconf.txt"
+          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          tag() { grep -m1 "^$2=" "scripts/$1" | sed -E 's/^[A-Z_]+=\$\{[A-Z_]+:-([^}]*)\}.*/\1/'; }
+          {
+            echo "target: ${{ matrix.target }} (runner ${{ matrix.runner }}, $(uname -sm))"
+            echo "commit: $GITHUB_SHA"
+            echo "llama.cpp $(tag build_llama.sh TAG) + scripts/llama-bert-pair-types.patch"
+            echo "whisper.cpp $(tag build_whisper.sh TAG) + VAD single-thread patch"
+            echo "tesseract $(tag build_tesseract.sh TESS_TAG), leptonica $(tag build_tesseract.sh LEPT_TAG)"
+            echo "ffmpeg $(tag build_ffmpeg.sh VER) (LGPL, no external libraries)"
+            [ "$RUNNER_OS" = macOS ] && echo "macOS deployment target: $MACOSX_DEPLOYMENT_TARGET"
+            echo; echo "sha256:"
+            (cd "$OUT" && find . -type f ! -name BUILDINFO.txt | sort | while read -r f; do echo "$(sha "$f")  ${f#./}"; done)
+          } > "$OUT/BUILDINFO.txt"
+          cat "$OUT/BUILDINFO.txt"
+
+      - name: Smoke test (every binary runs)
+        run: |
+          cd "$OUT"; E=; [ "$RUNNER_OS" = Windows ] && E=.exe
+          ./llama-server$E --version
+          ./whisper-cli$E --help > /dev/null 2>&1 && echo "whisper-cli ok"
+          ./tesseract$E --version
+          ./tesseract$E --list-langs --tessdata-dir tessdata | grep -qx eng && echo "tesseract eng ok"
+          ./ffmpeg$E -hide_banner -version | head -1
+          ./ffprobe$E -hide_banner -version | head -1
+
+      - name: No non-system dylibs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd "$OUT"; bad=0
+          for f in llama-server whisper-cli tesseract ffmpeg ffprobe; do
+            echo "== $f ($(lipo -archs $f))"; otool -L $f | tail -n +2
+            if otool -L $f | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/)'; then bad=1; fi
+          done
+          [ $bad = 0 ] || { echo "non-system dylibs linked" >&2; exit 1; }
+
+      - name: No non-system DLLs (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cd "$OUT"; bad=0
+          for f in llama-server whisper-cli tesseract ffmpeg ffprobe; do
+            echo "== $f.exe"; ldd $f.exe
+            if ldd $f.exe | awk '{print $3}' | grep -viE '^/c/windows/' | grep -v '^$'; then bad=1; fi
+          done
+          [ $bad = 0 ] || { echo "non-system DLLs linked" >&2; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helpers-${{ matrix.target }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
