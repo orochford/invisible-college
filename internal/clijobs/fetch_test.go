@@ -146,7 +146,7 @@ func TestFetchParity(t *testing.T) {
 			t.Errorf("%v files:\n py:\n%s\n go:\n%s", extra, pt, gt)
 		}
 	}
-	for argv, goes := range map[string]bool{"fetch http://x": true, "fetch http://x --import -c Y": false, "fetch http://x -t a -c Y --ocr off": true} {
+	for argv, goes := range map[string]bool{"fetch http://x": true, "fetch http://x --import -c Y": true, "fetch http://x -t a -c Y --ocr off": true} {
 		if Route(PyFields(argv)) != goes {
 			t.Errorf("Route(%s) != %v", argv, goes)
 		}

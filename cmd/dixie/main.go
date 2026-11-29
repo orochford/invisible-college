@@ -420,7 +420,8 @@ func runJob(cfg config.Config, name string, args []string) error {
 		}
 		defer pool.Close()
 		err = clijobs.RunInline(ctx, clijobs.Setup{Pool: pool, Workspace: p.Workspace, Repo: cfg.Repo, DSN: p.DSN(cfg),
-			Graph: web.NewGraphFix(pool, nil), Refuse: p.RefuseCommand, NoSightings: !p.Features.Has(profile.Sightings)}, argv)
+			Graph: web.NewGraphFix(pool, nil), Refuse: p.RefuseCommand, NoSightings: !p.Features.Has(profile.Sightings),
+			NoSky: !p.Features.Has(profile.Sky), Worker: envStr("DIXIE_WORKER_URL", "http://127.0.0.1:8770")}, argv)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "failed:", err)
 			os.Exit(1)

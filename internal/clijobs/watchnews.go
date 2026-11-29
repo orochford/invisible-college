@@ -2,7 +2,7 @@ package clijobs
 
 // The database-only modes of `dixie watch` (cli.job_watch, dixie/feeds.py) and `dixie news` (cli.job_news,
 // dixie/rss.py, news_intel's watchlist). Modes that download, import, save articles or ask a model stay in
-// Python: watch check and add --baseline (fetch + import), news refresh, add and import-opml (subscribing reads
+// Python: news refresh, add and import-opml (subscribing reads
 // the feed and scores its items), save (embeddings), score, and sightings other than on/off.
 
 import (
@@ -26,10 +26,6 @@ func init() {
 			Bool("--due"), Bool("--baseline"), Bool("--no-process")},
 		Pos: []Pos{{Dest: "action", Optional: true, Choices: []string{"list", "check", "add", "remove", "enable", "disable"}},
 			{Dest: "names", Rest: true}},
-		Python: func(a Args) bool {
-			act := actionOf(a)
-			return act == "check" || (act == "add" && a.Bool("baseline"))
-		},
 		Run: runWatch,
 	})
 	register(&Command{
@@ -174,7 +170,25 @@ func runWatch(ctx context.Context, env *Env, a Args) (any, error) {
 			return nil, err
 		}
 		env.Sayf("feed %s → %s, every %s h", name, coll, pyGen(float64(every)))
+		if a.Bool("baseline") {
+			if _, err := env.watchCheck(ctx, []string{name}, false, true); err != nil {
+				return nil, err
+			}
+		}
 		return 0, nil
+	case "check":
+		res, err := env.watchCheck(ctx, names, a.Bool("due"), a.Bool("baseline"))
+		if err != nil {
+			return nil, err
+		}
+		if l, _ := res.([]any); len(l) == 0 {
+			if a.Bool("due") {
+				env.Say("no feeds were due")
+			} else {
+				env.Say("nothing checked")
+			}
+		}
+		return res, nil
 	default: // remove, enable, disable
 		if len(names) != 1 {
 			return nil, valueError("usage: watch %s NAME", act)

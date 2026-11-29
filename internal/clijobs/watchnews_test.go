@@ -96,7 +96,7 @@ func TestWatchNewsParity(t *testing.T) {
 			t.Errorf("%s: %v", c, err)
 		}
 	}
-	for argv, goes := range map[string]bool{"watch check": false, "watch": true, "watch add A u -c C --baseline": false,
+	for argv, goes := range map[string]bool{"watch check": true, "watch": true, "watch add A u -c C --baseline": true,
 		"news refresh": false, "news add http://x": false, "news save 3": false, "news score": false, "news import-opml f": false,
 		"news sightings": false, "news sightings 3 4": false, "news sightings on": true, "news items": true, "news": true} {
 		if Route(strings.Fields(argv)) != goes {

@@ -130,3 +130,7 @@ func countDigits(s string) int {
 	}
 	return n
 }
+
+// HintsFromPages is books.hints_from_pages for callers outside the package (the PDF reader of the import):
+// {"isbn", "other_isbns", "copyright_year"} as found, empty when nothing is.
+func HintsFromPages(pages []string) map[string]any { return hintsFromPages(pages) }

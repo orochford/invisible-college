@@ -53,6 +53,31 @@ def test_embed_rerank_health_and_unload(fake_models):
     assert worker_api.loaded() == []
 
 
+def test_ocr_runs_rapidocr_and_unloads(monkeypatch):
+    """POST /ocr: the Go importer's --ocr local (media.ocr_image_bytes in the worker)."""
+    import base64
+
+    from dixie import media
+    seen = []
+
+    class Engine:
+        def __call__(self, data):
+            seen.append(data)
+            return [[[[10, 40], [0, 0], [0, 0], [0, 0]], "second", 0.9], [[[5, 2], [0, 0], [0, 0], [0, 0]], "first", 0.9]], 0.1
+
+    monkeypatch.setattr(media, "_ocr_engine", Engine())
+    worker_api._last_used.clear()
+    with TestClient(worker_api.build_app("sekret")) as c:
+        h = {"x-dixie-worker-token": "sekret"}
+        img = base64.b64encode(b"\x89PNG fake").decode()
+        assert c.post("/ocr", json={"image": img}).status_code == 403
+        assert c.post("/ocr", json={"image": "not base64!"}, headers=h).status_code == 400
+        assert c.post("/ocr", json={}, headers=h).status_code == 400
+        assert c.post("/ocr", json={"image": img}, headers=h).json() == {"text": "first\nsecond"}
+        assert seen == [b"\x89PNG fake"] and "ocr:rapidocr" in c.get("/health", headers=h).json()["loaded"]
+    assert worker_api.unload_idle(idle=0) == ["ocr:rapidocr"] and media._ocr_engine is None
+
+
 async def test_app_routes_local_models_to_worker(monkeypatch):
     calls = []
 

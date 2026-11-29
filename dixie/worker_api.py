@@ -48,7 +48,7 @@ import threading
 import time
 
 log = logging.getLogger("dixie.worker")
-VERSION = 4
+VERSION = 5          # 5: POST /ocr (RapidOCR) for the Go importer
 IDLE = float(os.environ.get("DIXIE_MODEL_IDLE", "600"))
 
 _last_used: dict[str, float] = {}      # "embed:<model>" / "rerank:<model>" -> monotonic time of last use
@@ -88,6 +88,10 @@ def unload_idle(now: float | None = None, idle: float = IDLE) -> list[str]:
             if kind == "embed":
                 with local_embed._lock:
                     local_embed._models.pop(name, None)
+            elif kind == "ocr":
+                from . import media
+                with _ocr_lock:
+                    media._ocr_engine = None
             else:
                 with rerank._lock:
                     rerank._encoders.pop(name, None)
@@ -100,8 +104,19 @@ def unload_idle(now: float | None = None, idle: float = IDLE) -> list[str]:
 
 
 def loaded() -> list[str]:
-    from . import local_embed, rerank
-    return [f"embed:{m}" for m in local_embed._models] + [f"rerank:{m}" for m in rerank._encoders]
+    from . import local_embed, media, rerank
+    return ([f"embed:{m}" for m in local_embed._models] + [f"rerank:{m}" for m in rerank._encoders]
+            + (["ocr:rapidocr"] if media._ocr_engine is not None and "ocr:rapidocr" in _last_used else []))
+
+
+_ocr_lock = threading.Lock()      # RapidOCR's engine is not safe to call from two threads at once
+
+
+def ocr_sync(data: bytes) -> str:
+    """media.ocr_image_bytes (RapidOCR on the CPU) for the Go importer's --ocr local."""
+    from . import media
+    with _ocr_lock:
+        return media.ocr_image_bytes(data)
 
 
 def neighbours(db: str, run: int, rows: list[dict], fam_idx: dict[int, int], n: int = 3) -> dict[int, list[int]]:
@@ -249,6 +264,24 @@ def build_app(token: str | None = None, tool_env: ToolEnv | ToolEnvs | None = No
         vectors = await asyncio.to_thread(local_embed.embed_sync, name, d["texts"])
         _touch(f"embed:{name}")
         return JSONResponse({"model": model, "dim": len(vectors[0]) if vectors else 0, "vectors": vectors})
+
+    async def ocr(request):
+        """POST /ocr {"image": base64 PNG/JPEG} -> {"text": the lines in reading order} (RapidOCR)."""
+        if not ok(request):
+            return bad("forbidden", 403)
+        import base64
+        import binascii
+        d = await body(request)
+        if not d or not isinstance(d.get("image"), str):
+            return bad("want {image: base64}")
+        try:
+            data = base64.b64decode(d["image"], validate=True)
+        except (binascii.Error, ValueError):
+            return bad("image is not base64")
+        _touch("ocr:rapidocr")
+        text = await asyncio.to_thread(ocr_sync, data)
+        _touch("ocr:rapidocr")
+        return JSONResponse({"text": text})
 
     async def do_rerank(request):
         if not ok(request):
@@ -442,7 +475,7 @@ def build_app(token: str | None = None, tool_env: ToolEnv | ToolEnvs | None = No
 
     return Starlette(routes=[Route("/embed", embed, methods=["POST"]), Route("/rerank", do_rerank, methods=["POST"]),
                              Route("/warm", warm, methods=["POST"]), Route("/render", render, methods=["POST"]),
-                             Route("/boxes", boxes, methods=["POST"]),
+                             Route("/boxes", boxes, methods=["POST"]), Route("/ocr", ocr, methods=["POST"]),
                              Route("/family-neighbours", family_neighbours, methods=["POST"]),
                              Route("/health", health), Route("/tools", tools),
                              Route("/tools/call", tool_call, methods=["POST"]),

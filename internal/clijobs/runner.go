@@ -25,11 +25,14 @@ type Setup struct {
 	Refuse func(cmd string) error
 	// NoSightings: the research area has no sightings module, so news.process doesn't classify sighting reports.
 	NoSightings bool
+	NoSky       bool   // no sky module: the import chain skips the sky checks
+	Worker      string // the Python worker's URL (embeddings, local OCR); "" = $DIXIE_WORKER_URL or the default
 }
 
 func (s Setup) env() *Env {
 	return &Env{Pool: s.Pool, Workspace: s.Workspace, Repo: s.Repo, DSN: s.DSN, Graph: s.Graph,
-		HTTP: &http.Client{Timeout: 30 * time.Second}, NoSightings: s.NoSightings}
+		HTTP: &http.Client{Timeout: 30 * time.Second}, NoSightings: s.NoSightings,
+		NoSky: s.NoSky, WorkerURL: s.Worker}
 }
 
 func (s Setup) refuse(argv []string) error {

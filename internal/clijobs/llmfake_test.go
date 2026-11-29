@@ -85,6 +85,26 @@ func (f *fakeModel) requests() []fakeReq {
 	return append([]fakeReq(nil), f.Reqs...)
 }
 
+// fakeContentText is a message's text: the string, or the text parts of a content array (vision calls).
+func fakeContentText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	json.Unmarshal(raw, &parts)
+	out := ""
+	for _, p := range parts {
+		if p.Type == "text" {
+			out += p.Text
+		}
+	}
+	return out
+}
+
 // newFakeModel starts the server and points the aliases (default "small") at it, in this database.
 func newFakeModel(t *testing.T, d *tdb, replies []canned, aliases ...string) *fakeModel {
 	t.Helper()
@@ -95,14 +115,14 @@ func newFakeModel(t *testing.T, d *tdb, replies []canned, aliases ...string) *fa
 			Temperature *float64 `json:"temperature"`
 			MaxTokens   int      `json:"max_tokens"`
 			Messages    []struct {
-				Content string `json:"content"`
+				Content json.RawMessage `json:"content"`
 			} `json:"messages"`
 			ResponseFormat json.RawMessage `json:"response_format"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
 		prompt := ""
 		if n := len(body.Messages); n > 0 {
-			prompt = body.Messages[n-1].Content
+			prompt = fakeContentText(body.Messages[n-1].Content)
 		}
 		f.mu.Lock()
 		f.Reqs = append(f.Reqs, fakeReq{body.Model, prompt, body.Temperature, body.MaxTokens, body.ResponseFormat})
@@ -149,10 +169,14 @@ func (f *fakeModel) env(d *tdb, lines *[]string) *Env {
 		HTTP: &http.Client{Timeout: 5 * time.Second},
 		say: func(m string) {
 			if lines != nil {
+				fakeSayMu.Lock()
 				*lines = append(*lines, m)
+				fakeSayMu.Unlock()
 			}
 		}}
 }
+
+var fakeSayMu sync.Mutex
 
 // pyFakeModel is Python code (after pyGuard) that answers litellm.acompletion from the same canned replies, with
 // the same usage counts, and no retry waits.
@@ -181,6 +205,8 @@ def _rule_reply(rule, prompt):
     return _json.dumps({"same": same})
 async def _fake_acompletion(**kw):
     prompt = kw["messages"][-1]["content"]
+    if isinstance(prompt, list):                 # vision: the text parts
+        prompt = "".join(p.get("text", "") for p in prompt if p.get("type") == "text")
     for c in _CANNED:
         if c["Needle"] in prompt:
             if c["Status"]:

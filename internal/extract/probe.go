@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// FFmpeg is the ffmpeg (or ffprobe) binary: $DIXIE_FFMPEG, else ffmpeg or ffprobe on PATH. The packaged app
+// FFmpeg is the ffmpeg (or ffprobe) binary: $DIXIE_FFMPEG, else ~/.local/share/dixie/bin/ffmpeg, else ffmpeg or
+// ffprobe on PATH. The packaged app
 // sets DIXIE_FFMPEG to its bundled binary.
 func FFmpeg() (string, error) {
 	if p := os.Getenv("DIXIE_FFMPEG"); p != "" {
@@ -18,6 +19,12 @@ func FFmpeg() (string, error) {
 			return "", err
 		}
 		return p, nil
+	}
+	if home, err := os.UserHomeDir(); err == nil { // next to whisper-cli (scripts/build_whisper.sh)
+		p := home + "/.local/share/dixie/bin/ffmpeg"
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, nil
+		}
 	}
 	for _, name := range []string{"ffmpeg", "ffprobe"} {
 		if p, err := exec.LookPath(name); err == nil {

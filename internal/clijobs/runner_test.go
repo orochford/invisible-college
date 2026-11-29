@@ -47,7 +47,9 @@ func TestHandlerRunsQueuedGoJobs(t *testing.T) {
 	s := Setup{Pool: d.Pool, Workspace: d.WS, Repo: repoDir(), DSN: d.DSN}
 	go q.Execute(ctx, map[string]jobs.Handler{"cli": Handler(s)})
 	id, _ := q.Enqueue(ctx, "cli", map[string]any{"argv": []string{"refcounts"}, "runner": "go"}, "test", false)
-	py, _ := q.Enqueue(ctx, "cli", map[string]any{"argv": []string{"refcounts"}}, "test", false)
+	// a job queued without the mark (older ones, anything that bypasses Route) stays with the Python runner
+	var py int64
+	d.Pool.QueryRow(ctx, `INSERT INTO jobs(kind, args, created_by) VALUES('cli', '{"argv": ["refcounts"]}', 'test') RETURNING id`).Scan(&py)
 	deadline := time.Now().Add(30 * time.Second)
 	var status string
 	for time.Now().Before(deadline) {
@@ -116,7 +118,9 @@ print(json.dumps(out))
 func TestRoute(t *testing.T) {
 	for argv, goes := range map[string]bool{"events": true, "events --show 5": true, "events --review": true,
 		"events --rev": true, "backup": true, "backup --restore f --yes": false, "geocode -c X --redo": true,
-		"refcounts --list": true, "import /x": false, "sightings -c X": false, "nosuch": false, "": false,
+		"refcounts --list": true, "import /x": true, "sightings -c X": true, "sightings --export f.csv": false,
+		"sightings --stats year": false, "sightings --reprocess 1,2": false, "process -c X": true, "graph -c X": true,
+		"books http://x": false, "nosuch": false, "": false,
 		"events --show x": true} {
 		if got := Route(PyFields(argv)); got != goes {
 			t.Errorf("Route(%q) = %v", argv, got)

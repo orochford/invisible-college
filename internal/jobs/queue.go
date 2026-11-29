@@ -50,6 +50,7 @@ func (q Queue) tag() string {
 // Enqueue adds a job and wakes executors. With unique=true it does nothing (returns 0) when a job of the same
 // kind is already queued or running, so a schedule never piles up work behind a slow run.
 func (q Queue) Enqueue(ctx context.Context, kind string, args any, createdBy string, unique bool) (int64, error) {
+	args = markRunner(kind, args)
 	b, err := json.Marshal(args)
 	if err != nil {
 		return 0, err
@@ -82,8 +83,31 @@ type Opts struct {
 	Priority    int
 }
 
-// EnqueueOpts is Enqueue (not unique) with Opts.
+// RouteCLI says whether the Go executor runs a cli command line (internal/clijobs sets it to clijobs.Route, the
+// one copy of the rules); nil: every cli job is the Python runner's.
+var RouteCLI func(argv []string) bool
+
+// markRunner adds "runner": "go" to a cli job's args when RouteCLI says Go runs its argv.
+func markRunner(kind string, args any) any {
+	m, ok := args.(map[string]any)
+	if kind != "cli" || RouteCLI == nil || !ok {
+		return args
+	}
+	argv, ok := m["argv"].([]string)
+	if !ok || !RouteCLI(argv) {
+		return args
+	}
+	out := make(map[string]any, len(m)+1)
+	for k, v := range m {
+		out[k] = v
+	}
+	out["runner"] = "go"
+	return out
+}
+
+// EnqueueOpts is Enqueue (not unique) with Opts. A cli job whose command Go runs is marked for the Go executor.
 func (q Queue) EnqueueOpts(ctx context.Context, kind string, args any, createdBy string, o Opts) (int64, error) {
+	args = markRunner(kind, args)
 	b, err := json.Marshal(args)
 	if err != nil {
 		return 0, err

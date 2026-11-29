@@ -15,6 +15,10 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dixie/internal/asr"
+	"dixie/internal/jobs"
+	"dixie/internal/rag"
 )
 
 // Env is what a command runs with: the profile's database and workspace, and the job's output.
@@ -26,8 +30,15 @@ type Env struct {
 	HTTP      *http.Client
 	LLM       Completer // model calls (nil = an llm.Client recording usage in llm_usage)
 	Graph     GraphOps  // graph-audit --fix / --apply-plan (internal/web.GraphFix)
-	// NoSightings: the research area has no sightings module (news.process skips the sighting classification)
+	// NoSightings: the research area has no sightings module (news.process skips the sighting classification,
+	// the import chain skips sighting extraction)
 	NoSightings bool
+	NoSky       bool // the research area has no sky module (the import chain skips the sky checks)
+	// WorkerURL is the Python worker (embeddings, local OCR); "" = $DIXIE_WORKER_URL or 127.0.0.1:8770
+	WorkerURL string
+	Embed     rag.Models // embeddings (nil = rag.Worker on WorkerURL, recording usage)
+	// ASR transcribes 16 kHz mono PCM (nil = whisper.cpp, internal/asr): tests give a canned transcript
+	ASR func(ctx context.Context, pcm []byte) ([]asr.Segment, error)
 	say       func(string)
 	stop      func() bool
 	scoreSink func(id int64, score int, why string) // ScoreNewsDry
@@ -35,7 +46,7 @@ type Env struct {
 
 // Say adds one line to the job's output (Python's `await progress(msg)`).
 func (e *Env) Say(msg string) {
-	if e.say != nil {
+	if e.say != nil { // sinks must be safe for concurrent use (the graph and sighting steps report from goroutines)
 		e.say(msg)
 	}
 }
@@ -60,6 +71,9 @@ type Command struct {
 var commands = map[string]*Command{}
 
 func register(c *Command) { commands[c.Name] = c }
+
+// queued cli jobs (the Add page's uploads and their process job, jobs.Queue.EnqueueOpts) are routed by Route
+func init() { jobs.RouteCLI = Route }
 
 // Commands lists the ported command names.
 func Commands() []string { return sortedKeys(commands) }

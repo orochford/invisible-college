@@ -162,7 +162,8 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 	}
 	if runJobs {
 		cs := clijobs.Setup{Pool: a.pool, Workspace: a.p.Workspace, Repo: cfg.Repo, DSN: a.p.DSN(cfg),
-			Graph: web.NewGraphFix(a.pool, nil), Refuse: a.p.RefuseCommand, NoSightings: !f.Has(profile.Sightings)}
+			Graph: web.NewGraphFix(a.pool, nil), Refuse: a.p.RefuseCommand, NoSightings: !f.Has(profile.Sightings),
+			NoSky: !f.Has(profile.Sky), Worker: a.srv.Worker}
 		// agent.run: a trigger's headless chat turn (tools still run in Python, through the worker's tool bridge)
 		execute(map[string]jobs.Handler{"news.fetch": newsFetch(q, a.pool), "agent.run": a.srv.AgentRunJob})
 		// news.process: scoring, entity links, watchlist and sighting classification of new items (the saves and

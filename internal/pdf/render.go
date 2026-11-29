@@ -38,6 +38,16 @@ func pixelSize(wPt, hPt float64, dpi int) (int, int) {
 // cache snap it with SnapDPI first, as render_pdf_page does). Annotations are drawn, as PyMuPDF does by
 // default; the size matches PyMuPDF's get_pixmap(dpi=dpi).
 func (p *Pool) Render(ctx context.Context, path string, idx, dpi int) ([]byte, error) {
+	return p.render(ctx, path, idx, dpi, requests.RenderToFileOutputFormatJPG)
+}
+
+// RenderPNG is Render as PNG (lossless), as PyMuPDF's get_pixmap(dpi=dpi).tobytes("png") gives the OCR of a
+// scanned page at import.
+func (p *Pool) RenderPNG(ctx context.Context, path string, idx, dpi int) ([]byte, error) {
+	return p.render(ctx, path, idx, dpi, requests.RenderToFileOutputFormatPNG)
+}
+
+func (p *Pool) render(ctx context.Context, path string, idx, dpi int, format requests.RenderToFileOutputFormat) ([]byte, error) {
 	if dpi <= 0 {
 		return nil, errors.New("dpi must be positive")
 	}
@@ -58,7 +68,7 @@ func (p *Pool) Render(ctx context.Context, path string, idx, dpi int) ([]byte, e
 				Height:      h,
 				RenderFlags: enums.FPDF_RENDER_FLAG_ANNOT,
 			},
-			OutputFormat:  requests.RenderToFileOutputFormatJPG,
+			OutputFormat:  format,
 			OutputTarget:  requests.RenderToFileOutputTargetBytes,
 			OutputQuality: JPEGQuality,
 		})

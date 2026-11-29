@@ -5,7 +5,7 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
 `go_routes_off` rollback. What still runs in Python:
 
 - **The worker** (`dixie/worker_api.py`, docker service `worker`, port 8770): local embeddings and reranking,
-  PDF page rendering and quote boxes, report-family neighbours, and the **tool bridge**
+  local OCR for the Go importer (`POST /ocr`, RapidOCR: `import --ocr local`), PDF page rendering and quote boxes, report-family neighbours, and the **tool bridge**
   (`dixie/tool_bridge.py`): `GET /tools` (the catalog), `POST /tools/call` (run one tool for the Go agent loop,
   `internal/agent.Bridge`), `GET /agent-defaults` and `GET /mcp-servers` (the System pages). The tool routes open
   the database of the profile the request names (default `DIXIE_PROFILE`) on first use. Requests carry `X-Dixie-Worker-Token` when `DIXIE_WORKER_TOKEN` is
@@ -14,8 +14,26 @@ itself, and unknown paths are 404. There is no Python web UI behind it any more,
   embedding half of news processing (`news.sightings`), dossier builds and the headless commands not yet ported
   (`dixie job …`, kind `cli`, `dixie/cli.py`). Graph backups, `news.process` and the ported commands (events
   incl. `--review`, geocode, backup, refcounts, timeline, retellings, skycheck, `claims` incl. `--threads`, the
-  `disputes` listing, every mode of `graph-audit`, `graph-clean`) run in the Go server (`internal/clijobs`; the
+  `disputes` listing, every mode of `graph-audit`, `graph-clean`, and the statistics jobs `flaps`, `resemblance` and
+  `graph-communities`, `internal/stats`; and the import pipeline: `import`, `fetch` incl. `--import`, `graph`,
+  `sightings` extraction, `process`, `watch check` and `add --baseline`) run in the Go server (`internal/clijobs`; the
   sky check's astronomy and time zones are `internal/sky`).
+
+## The import pipeline
+
+`internal/clijobs/importer.go` (importer.import_drop), `importread.go` (media.read_any: PDF text through
+`internal/pdf` with OCR of pages under 40 characters, images, video and audio through ffmpeg and whisper.cpp),
+`ingest.go` (rag.ingest_source and chunk_text; embeddings through the worker's `/embed`, same model tag and
+dimension), `graphextract.go` (graph_extract, extract_graph, rebuild_graph), `sightingsx.go` (extract_sightings),
+`process.go` (feeds.run_chain, check_feed). The Add page's uploads and their `process` job are routed by
+`clijobs.Route` when queued (`jobs.RouteCLI`, set by clijobs), so they run in Go. Still Python: `books` (HTML
+books), `sightings --export/--stats/--reprocess`, the embeddings and local OCR in the worker, and placing new
+reports in families (`process` queues `families --assign` for the Python runner and waits up to 5 minutes).
+Known differences, by design: PDF page images (PDFium, not MuPDF) and PDF text-layer spacing (PDFium writes one
+space where MuPDF sometimes writes two; soft hyphens at line ends), image scaling (Catmull-Rom), the ffmpeg binary
+($DIXIE_FFMPEG or PATH: set it to the imageio-ffmpeg binary for identical keyframes), whisper.cpp for
+faster-whisper. A research area without the sightings module gets the graph only from the chain. Parity:
+`import_parity_test.go`, `importflow_test.go` (real library files through symlinks; canned models and OCR).
 
 ## Research areas (profiles) and feature modules
 

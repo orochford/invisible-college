@@ -2,8 +2,7 @@ package clijobs
 
 // dixie fetch URL (dixie/fetcher.py fetch_listing, cli job_fetch): download the files a release page links to
 // (documents and media, not site chrome), optionally following same-site pagination, with a size cap, resume by
-// size, unpacking ZIPs (safe_unzip) and a polite delay. --import (import the folder afterwards) needs the Python
-// importer (embeddings, OCR, transcription), so that mode stays in Python.
+// size, unpacking ZIPs (safe_unzip) and a polite delay. --import imports the folder afterwards (importer.go).
 
 import (
 	"archive/zip"
@@ -33,9 +32,8 @@ func init() {
 		Opts: append([]Opt{Str("--into", nil), Str("--follow", nil), Int("--max-pages", 20), Int("--max-mb", 2048),
 			Str("--match", nil), Bool("--keep-zips"), Bool("--dry-run"), Bool("--import").To("import_after")},
 			importFlags()...),
-		Pos:    []Pos{{Dest: "url"}},
-		Python: func(a Args) bool { return a.Bool("import_after") },
-		Run:    runFetch,
+		Pos: []Pos{{Dest: "url"}},
+		Run: runFetch,
 	})
 }
 
@@ -415,6 +413,13 @@ func runFetch(ctx context.Context, env *Env, a Args) (any, error) {
 				break
 			}
 			env.Sayf("failed %s: %s", f[0], f[1])
+		}
+		if a.Bool("import_after") { // the folder imported afterwards (importer.go)
+			imp, err := env.fetchImport(ctx, a, into, a.Str("url"))
+			if err != nil {
+				return nil, err
+			}
+			res.Imported = imp
 		}
 	}
 	return res, nil
