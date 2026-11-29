@@ -1,5 +1,12 @@
 # Statistics jobs: Go against Python
 
+**Status (29 November 2026): switched to Go.** Oliver approved replacing all three. `flaps`, `resemblance` and
+`graph-communities` are registered in `internal/clijobs` (every mode, the model naming and the store step), so
+queued jobs run in Go; Python's versions stay in `dixie/` but are no longer claimed. The parity tests on throwaway
+databases are `internal/clijobs/stats_jobs_test.go` (see "After the switch" at the end). The read-only comparison
+command (`dixie debug compare-stats`) was removed with the switch: it stood in for the model names by reusing
+stored ones, which the real naming step replaces. This page is kept as the record of the decision.
+
 Level 2 of the move to Go also has to cover the three jobs that lean on Python's numeric stack:
 **graph-communities** (networkx), **flaps** (scipy) and **resemblance** (scikit-learn). Each has a Go version
 now, but nothing is replaced yet: the Go versions are not registered as commands, so `clijobs.Route` still
@@ -240,3 +247,39 @@ NICAP, NASA, CIA WASHDC. Python's tenth is Luis Elizondo, Go's is BAASS.
 - `cmd/dixie/comparestats.go`: `dixie debug compare-stats`, plus one dispatch line in `cmd/dixie/main.go`.
 - Results: `/tmp/claude-1000/stats/{py,go,compare}_*.json`. Python harness: `/tmp/claude-1000/stats/py/ref.py`
   and `tight.py`.
+
+## After the switch (29 November 2026)
+
+What was ported to finish the move:
+
+- **flaps**: every option (`--rebuild`, `--eps-km`, `--eps-days`, `--no-names`, `--model`) and the listing; the
+  naming (`NAME_PROMPT` verbatim, alias `small`, temperature 0, 4000 tokens, usage kind `flaps`, 4 calls at a
+  time, `llm._retry(3, 10)`, no fallback model: a flap the model doesn't name is named by place and date and says
+  why); the store (`flap_runs`, `flaps`, `flap_reports`, newest three runs kept).
+- **graph-communities**: `--types`, `--rebuild`, `--no-names`, `--model` and the overview it prints; the naming
+  (the first 40 communities of 5 or more, 8 to a call, 12000 tokens, usage kind `graph_communities`; a failed call
+  leaves its communities unnamed and prints the error type); the store (`graph_community_runs`, `graph_communities`,
+  `entity_community`, method `louvain`, newest three kept). `params` gains one key, `implementation`.
+- **resemblance**: `--train`, `--score` (Python's `rescore`) and the listing; the store (`resemblance_runs`,
+  `resemblance_scores` replaced, newest three runs kept), with `top_features` and `neighbours` in Python's shape.
+  `params` gains `implementation`; `model_version` stays `lr-1`.
+- **The model file.** Only `resemblance --score` read Python's pickle (`<workspace>/models/resemblance-lr-1-runN.pkl`;
+  the worker's `/family-neighbours` and the reader use the families' joblib file, not this one). Go writes its own
+  next to it: `resemblance-lr-1-runN.json.gz`, gzipped JSON with the vectorisers (token pattern, n-grams, limits,
+  vocabulary, idf), the feature names, the classes and the coefficients and intercepts (shortest round-trip
+  floats, so a reload predicts exactly what the fitted model did). `--score` uses the newest run's Go file; on a
+  run trained by Python it says "no saved model: run `resemblance --train` first", as Python does without a pickle.
+
+Parity, on throwaway databases (`internal/clijobs/stats_jobs_test.go`; the real-data tests copy a sample read-only
+from `DIXIE_PARITY_SOURCE`):
+
+| test | data | result |
+|---|---|---|
+| flaps | synthetic (4 bursts, 843 reports), 4 option sets | identical lines, rows, `llm_usage`, job results, listing |
+| flaps | real: 7,059 reports around San Diego, Phoenix, Seattle, Tinley Park | 36 and 30 flaps, all identical |
+| graph-communities | six cliques with brokers and exclusions, 3 option sets | identical lines and rows (betweenness included) |
+| graph-communities | real: 9,291 entities, 13,686 relations from 400 documents | same graph and exclusions; 887 vs 891 communities, modularity 0.804 vs 0.803, NMI 0.885, ARI 0.620; bridges 68 vs 57 (41 common) |
+| resemblance | real: 2,165 reports, 12 classes of 82–160, 150 held back for `--score` | same rows scored; same family 99.8%; \|Δp\| mean 0.0005, max 0.003; features 0.998, neighbours 0.94; importances identical; mislabels 15 vs 14; `--score` the same 550 reports |
+
+The comparison command (`dixie debug compare-stats`, `cmd/dixie/comparestats.go`, `internal/clijobs/stats_compare.go`)
+was removed; the files listed under "Files" above for it no longer exist.

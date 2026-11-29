@@ -1,18 +1,22 @@
 package clijobs
 
-// flaps in Go (dixie/flaps.py), for comparison only: not registered as a command. Flaps computes what build()
-// would store (the scan, the sensitivity counts and each flap's description and coincidences) from a read of
-// the sightings table, and returns it; nothing is written. The naming step doesn't ask a model: a flap takes the
-// name of the stored flap it matches (same reports), or "unnamed (comparison)".
+// flaps (dixie/flaps.py, cli.job_flaps): bursts of reports close in place and time, against each place's usual
+// rate. The scan, the sensitivity counts and the descriptions reproduce Python's bit for bit (see
+// docs/stats-comparison.md); the model names each flap as name_flaps does, and the run is stored in flap_runs /
+// flaps / flap_reports exactly as store() writes it, so /flaps and the atlas read it unchanged.
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/stats"
@@ -601,101 +605,284 @@ func flDescribe(f *FlFlap, sd map[string]map[int]int) map[string]any {
 		"typicality": typicality, "examples": examples, "coincidences": flCoincidences(lat, lon, f.D0, f.D1, cty)}
 }
 
-// FlResult is what flaps --rebuild would store.
-type FlResult struct {
-	Scan        *FlScan
-	Rows        []*FlRow
-	Described   []map[string]any
-	Sensitivity map[string]int
-	Seconds     map[string]float64
+// ── the command: flaps [--rebuild] [--eps-km K] [--eps-days D] [--no-names] [--model M] (cli.job_flaps) ──────
+
+func init() {
+	register(&Command{
+		Name: "flaps",
+		Opts: []Opt{Bool("--rebuild"), Float("--eps-km", flEpsKM), Int("--eps-days", flEpsDays), Bool("--no-names"),
+			Str("--model", "small")},
+		Run: runFlaps,
+	})
 }
 
-// Flaps computes flaps.build's run without storing it (and without a model: see flReuseNames).
-func Flaps(ctx context.Context, pool *pgxpool.Pool) (*FlResult, error) {
-	t := time.Now()
-	rows, err := flLoad(ctx, pool)
+func runFlaps(ctx context.Context, env *Env, a Args) (any, error) {
+	var have bool
+	if err := env.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM flap_runs)").Scan(&have); err != nil {
+		return nil, err
+	}
+	if a.Bool("rebuild") || !have {
+		r, err := flBuild(ctx, env, a.Float("eps_km"), a.Int("eps_days"), a.Str("model"), !a.Bool("no_names"))
+		if err != nil {
+			return nil, err
+		}
+		env.Sayf("%d flap(s) among %s dated, placed reports in %s s. See /flaps in the web UI.", r.flaps,
+			Commas(r.points), PyFloatRepr(r.seconds))
+		return map[string]any{"run": r.run, "flaps": r.flaps, "points": r.points, "seconds": PyFloat(r.seconds),
+			"sensitivity": r.sens.object()}, nil
+	}
+	var id int64
+	var created time.Time
+	var nFlaps, nPoints int
+	if err := env.Pool.QueryRow(ctx, "SELECT id, created_at, n_flaps, n_points FROM flap_runs ORDER BY id DESC LIMIT 1").
+		Scan(&id, &created, &nFlaps, &nPoints); err != nil {
+		return nil, err
+	}
+	rows, err := queryDicts(ctx, env.Pool, "SELECT * FROM flaps WHERE run_id=$1 ORDER BY n_reports DESC", id)
 	if err != nil {
 		return nil, err
 	}
-	out := &FlResult{Rows: rows, Seconds: map[string]float64{"load": time.Since(t).Seconds()}}
-	t = time.Now()
-	out.Scan = flScan(rows, flEpsKM, flEpsDays)
-	out.Seconds["scan"] = time.Since(t).Seconds()
-	out.Sensitivity = map[string]int{"50 km / 3 d": len(out.Scan.Flaps)}
-	for _, p := range []struct {
-		km   float64
-		days int
-	}{{25, 1}, {100, 7}} {
-		out.Sensitivity[fmt.Sprintf("%g km / %d d", p.km, p.days)] = len(flScan(rows, p.km, p.days).Flaps)
+	env.Sayf("run %d (%s): %d flaps from %s reports. --rebuild to redo.", id, created.UTC().Format("2006-01-02 15:04"),
+		nFlaps, Commas(nPoints))
+	for _, f := range rows[:min(40, len(rows))] {
+		env.Sayf("  %s  %s  %s %s", Rjust(pyStr(f["n_reports"]), 5), pyStr(f["start_date"]), Ljust(pyStr(f["kind"]), 13),
+			Trunc(pyStr(f["name"]), 70))
 	}
-	// the sensitivity scans moved the rows' cells; the main scan's members keep theirs only through the rows
-	t = time.Now()
-	for _, f := range out.Scan.Flaps {
-		out.Described = append(out.Described, flDescribe(f, out.Scan.sourceDays))
-	}
-	out.Seconds["describe"] = time.Since(t).Seconds()
-	if err := flReuseNames(ctx, pool, out.Described); err != nil {
-		return nil, err
+	out := make([]any, len(rows))
+	for i, r := range rows {
+		out[i] = r
 	}
 	return out, nil
 }
 
-// flReuseNames stands in for name_flaps: each flap takes the name of the stored flap (newest run) that shares
-// the most of its reports, when the overlap (Jaccard) is at least 0.5; otherwise "unnamed (comparison)".
-func flReuseNames(ctx context.Context, pool *pgxpool.Pool, described []map[string]any) error {
-	var run *int64
-	if err := pool.QueryRow(ctx, "SELECT max(id) FROM flap_runs").Scan(&run); err != nil || run == nil {
-		return err
+// flCounts is a dict of counts with Python's key order (a repeated key keeps its place and takes the new value).
+type flCounts struct {
+	keys []string
+	n    map[string]int
+}
+
+func (c *flCounts) set(k string, v int) {
+	if c.n == nil {
+		c.n = map[string]int{}
 	}
-	rs, err := pool.Query(ctx, "SELECT f.id, f.name, f.description, fr.sighting_id FROM flaps f JOIN flap_reports fr "+
-		"ON fr.flap_id=f.id WHERE f.run_id=$1 ORDER BY f.id, fr.sighting_id", *run)
+	if _, ok := c.n[k]; !ok {
+		c.keys = append(c.keys, k)
+	}
+	c.n[k] = v
+}
+
+func (c *flCounts) object() map[string]any {
+	if c == nil {
+		return nil
+	}
+	out := make(map[string]any, len(c.keys))
+	for _, k := range c.keys {
+		out[k] = c.n[k]
+	}
+	return out
+}
+
+type flBuilt struct {
+	run           int64
+	flaps, points int
+	seconds       float64
+	sens          *flCounts
+}
+
+// flPyG is f"{x:g}".
+func flPyG(x float64) string { return strconv.FormatFloat(x, 'g', 6, 64) }
+
+// flBuild is flaps.build (sensitivity on): scan, describe, name and store a new run.
+func flBuild(ctx context.Context, env *Env, epsKM float64, epsDays int, model string, name bool) (*flBuilt, error) {
+	t := time.Now()
+	rows, err := flLoad(ctx, env.Pool)
+	if err != nil {
+		return nil, err
+	}
+	env.Sayf("%d report(s) with a full date and a precise place", len(rows))
+	res := flScan(rows, epsKM, epsDays)
+	env.Sayf("%d significant cell-day(s) of %d → %d flap(s)", res.NSignificant, res.NCellDays, len(res.Flaps))
+	sens := &flCounts{}
+	for _, p := range []struct {
+		km   float64
+		days int
+	}{{25, 1}, {epsKM, epsDays}, {100, 7}} {
+		k := flPyG(p.km) + " km / " + strconv.Itoa(p.days) + " d"
+		if p.km == epsKM && p.days == epsDays {
+			sens.set(k, len(res.Flaps))
+			continue
+		}
+		sens.set(k, len(flScan(rows, p.km, p.days).Flaps))
+	}
+	parts := make([]string, len(sens.keys))
+	for i, k := range sens.keys {
+		parts[i] = fmt.Sprintf("%s: %d", k, sens.n[k])
+	}
+	env.Say("sensitivity: " + strings.Join(parts, ", "))
+	described := make([]map[string]any, len(res.Flaps))
+	for i, f := range res.Flaps {
+		described[i] = flDescribe(f, res.sourceDays)
+	}
+	if name && len(described) > 0 {
+		env.Sayf("naming %d flap(s)…", len(described))
+		if err := flName(ctx, env, described, model); err != nil {
+			return nil, err
+		}
+	}
+	run, err := flStore(ctx, env, res, sens, described, time.Since(t).Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return &flBuilt{run: run, flaps: len(described), points: len(rows), seconds: pyRound(time.Since(t).Seconds(), 1),
+		sens: sens}, nil
+}
+
+const flNamePrompt = `Name this burst of UFO/UAP reports (a "flap") by place and date, in at most 9 plain words, ` +
+	`e.g. "Lights over Phoenix, Arizona, 13 March 1997" or "Belgian triangle reports, Eupen, November 1989". Use ` +
+	`the most common place; mention what was described only if the reports agree. Don't speculate about causes. Then ` +
+	`one neutral sentence on what the reports describe.
+
+Dates: {start} to {end} ({n} reports, {sources})
+Places: {places}
+Shapes: {shapes}
+Example reports:
+{examples}
+
+Reply with JSON only: {"name": "...", "description": "..."}`
+
+func flJoinCounts(xs [][2]any, sep, format, empty string) string {
+	parts := make([]string, len(xs))
+	for i, x := range xs {
+		parts[i] = fmt.Sprintf(format, x[0], x[1])
+	}
+	if s := strings.Join(parts, sep); s != "" {
+		return s
+	}
+	return empty
+}
+
+// flPrompt is NAME_PROMPT.format(...) for one described flap.
+func flPrompt(d map[string]any) string {
+	ex := d["examples"].([]string)
+	lines := make([]string, len(ex))
+	for i, e := range ex {
+		lines[i] = "- " + e
+	}
+	return strings.NewReplacer("{start}", d["start"].(string), "{end}", d["end"].(string),
+		"{n}", strconv.Itoa(d["n_reports"].(int)),
+		"{sources}", flJoinCounts(d["sources"].([][2]any), ", ", "%v %v", ""),
+		"{places}", flJoinCounts(d["places"].([][2]any), "; ", "%v (%v)", "?"),
+		"{shapes}", flJoinCounts(d["shapes"].([][2]any), ", ", "%v (%v)", "not stated"),
+		"{examples}", strings.Join(lines, "\n")).Replace(flNamePrompt)
+}
+
+// flName is flaps.name_flaps: one call per flap (4 at a time), temperature 0, 4000 tokens, usage kind "flaps";
+// a flap the model gives no name to is named by place and date, and says why.
+func flName(ctx context.Context, env *Env, described []map[string]any, model string) error {
+	ref, err := env.resolve(ctx, model)
 	if err != nil {
 		return err
 	}
-	type sf struct {
-		name, desc string
-		ids        []int64
-	}
-	byID := map[int64]*sf{}
-	var order []int64
-	for rs.Next() {
-		var id, sid int64
-		var name, desc *string
-		rs.Scan(&id, &name, &desc, &sid)
-		s := byID[id]
-		if s == nil {
-			s = &sf{}
-			if name != nil {
-				s.name = *name
-			}
-			if desc != nil {
-				s.desc = *desc
-			}
-			byID[id] = s
-			order = append(order, id)
-		}
-		s.ids = append(s.ids, sid)
-	}
-	rs.Close()
-	parts := make([][]int64, len(order))
-	for i, id := range order {
-		parts[i] = byID[id].ids
-	}
-	labels := stats.Memberships(parts)
+	env.model()
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
 	for _, d := range described {
-		var ids []int64
-		for id := range d["typicality"].(map[int64]float64) {
-			ids = append(ids, id)
+		wg.Add(1)
+		go func(d map[string]any) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			prompt := flPrompt(d)
+			var ans jdict
+			var fail string
+			raw, err := retry(ctx, 3, 10, func() (string, error) {
+				return env.complete(ctx, ref, prompt, call{Temp: 0, MaxTokens: 4000, Kind: "flaps"})
+			})
+			if err == nil && PyStrip(raw) != "" {
+				ans, err = jsonObject(raw)
+			}
+			if err != nil {
+				fail, ans = pyExc(err), nil
+			}
+			name := Trunc(strings.Join(PyFields(jOrStr(ans.g("name"))), " "), 100)
+			if name != "" {
+				d["name"] = name
+				d["description"] = Trunc(strings.Join(PyFields(jOrStr(ans.g("description"))), " "), 400)
+				d["named_by"] = "model (" + ref.Label() + ")"
+				return
+			}
+			place := d["place"].(string)
+			if place == "" {
+				place = "unplaced"
+			}
+			d["name"], d["description"] = place+", "+d["start"].(string), ""
+			why := ""
+			if fail != "" {
+				why = ": " + fail
+			}
+			d["named_by"] = "place and date (the model gave no name" + why + ")"
+		}(d)
+	}
+	wg.Wait()
+	return nil
+}
+
+func flStr(d map[string]any, k string) string { s, _ := d[k].(string); return s }
+
+// flStore is flaps.store: the run, its flaps and their reports in one transaction; the newest three runs are kept.
+func flStore(ctx context.Context, env *Env, res *FlScan, sens *flCounts, described []map[string]any, seconds float64) (int64, error) {
+	params := res.Params
+	pj, _ := json.Marshal(map[string]any{"eps_km": PyFloat(params["eps_km"].(float64)), "eps_days": params["eps_days"],
+		"min_reports": params["min_reports"], "ratio": PyFloat(flRatio), "alpha": PyFloat(flAlpha),
+		"base_years": params["base_years"], "gap_days": params["gap_days"], "precision": params["precision"]})
+	nj, _ := json.Marshal(map[string]any{"cell_days": res.NCellDays, "significant_cell_days": res.NSignificant,
+		"sensitivity": sens.object()})
+	tx, err := env.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	var run int64
+	if err := tx.QueryRow(ctx, "INSERT INTO flap_runs(params, n_points, n_flaps, seconds, notes) VALUES($1::jsonb,$2,$3,$4,$5::jsonb) "+
+		"RETURNING id", string(pj), res.NPoints, len(described), float32(seconds), string(nj)).Scan(&run); err != nil {
+		return 0, err
+	}
+	for i, d := range described {
+		f := res.Flaps[i]
+		st := map[string]any{}
+		for _, k := range []string{"sources", "shapes", "outcomes", "explanations", "typical", "coincidences", "places"} {
+			st[k] = d[k]
 		}
-		m := stats.BestMatchOverlapping(ids, parts, labels)
-		d["name"], d["description"], d["named_by"] = gaUnnamed, "", "no stored flap shares its reports"
-		if m.Index >= 0 && m.Jaccard >= gaReuseMinJaccard {
-			s := byID[order[m.Index]]
-			d["name"], d["description"] = s.name, s.desc
-			d["named_by"] = fmt.Sprintf("reused from run %d, flap %d (Jaccard %.2f)", *run, order[m.Index], m.Jaccard)
-		} else if m.Index >= 0 {
-			d["named_by"] = fmt.Sprintf("best stored flap %q overlaps only %.2f", byID[order[m.Index]].name, m.Jaccard)
+		sj, err := json.Marshal(st)
+		if err != nil {
+			return 0, err
+		}
+		var wide any
+		if w, ok := d["source_wide"].(float64); ok {
+			wide = float32(w)
+		}
+		var fid int64
+		if err := tx.QueryRow(ctx, "INSERT INTO flaps(run_id,name,description,named_by,start_date,end_date,days,lat,lon,radius_km,"+
+			"place,country,n_reports,n_incidents,n_documents,n_sources,kind,expected,ratio,p,source_wide,stats) "+
+			"VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22::jsonb) RETURNING id",
+			run, flStr(d, "name"), flStr(d, "description"), flStr(d, "named_by"), d["start"], d["end"], d["days"], d["lat"], d["lon"],
+			float32(d["radius_km"].(float64)), d["place"], d["country"], d["n_reports"], d["n_incidents"], d["n_documents"],
+			len(d["sources"].([][2]any)), d["kind"], float32(f.Expected), float32(f.Ratio), float32(f.P), wide, string(sj)).
+			Scan(&fid); err != nil {
+			return 0, err
+		}
+		typ := d["typicality"].(map[int64]float64)
+		recs := make([][]any, 0, len(typ))
+		for _, r := range f.Members { // dict order: the flap's members
+			recs = append(recs, []any{fid, r.ID, float32(typ[r.ID])})
+		}
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"flap_reports"}, []string{"flap_id", "sighting_id", "typicality"},
+			pgx.CopyFromRows(recs)); err != nil {
+			return 0, err
 		}
 	}
-	return nil
+	if _, err := tx.Exec(ctx, "DELETE FROM flap_runs WHERE id NOT IN (SELECT id FROM flap_runs ORDER BY id DESC LIMIT 3)"); err != nil {
+		return 0, err
+	}
+	return run, tx.Commit(ctx)
 }

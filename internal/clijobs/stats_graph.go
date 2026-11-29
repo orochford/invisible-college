@@ -1,19 +1,25 @@
 package clijobs
 
-// graph-communities in Go (dixie/graph_analysis.py), for comparison only: not registered as a command, so
-// Route never sends a job here. GraphCommunities computes what build() would store, and returns it; it reads
-// the database and never writes. The naming step doesn't ask a model: names come from the newest stored run
-// where a community matches one there, and the rest are "unnamed (comparison)".
+// graph-communities (dixie/graph_analysis.py, cli.job_graph_communities): communities (Louvain) and the people or
+// bodies that broker between them (sampled betweenness, participation) in the graph of people, organisations and
+// programmes. gonum's Louvain stands in for networkx's: both are randomised, and a Go run agrees with Python's as
+// closely as Python's runs agree with each other (docs/stats-comparison.md), so community ids differ from run to
+// run by design. The model names the larger communities as name_communities does, and the run is stored in
+// graph_community_runs / graph_communities / entity_community as build() writes it, for /graph/communities, the
+// entity pages and the disputes listing.
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/stats"
@@ -33,11 +39,9 @@ var (
 )
 
 const (
-	gaMinNamed        = 5
-	gaNameTop         = 40
-	gaBetweennessK    = 500
-	gaReuseMinJaccard = 0.5
-	gaUnnamed         = "unnamed (comparison)"
+	gaMinNamed     = 5   // communities of at least this many members get a name from the model
+	gaNameTop      = 40  // ...at most this many of them
+	gaBetweennessK = 500 // sampled sources for betweenness
 )
 
 // pyWordRune is a character Python's re counts as \w.
@@ -117,6 +121,7 @@ type GAEdge struct {
 type GALoaded struct {
 	Nodes    map[int64]GANode
 	Edges    map[[2]int64]*GAEdge
+	Order    [][2]int64 // the edges in the order Python's dict holds them (first relation's id)
 	Excluded []map[string]any
 }
 
@@ -182,6 +187,7 @@ func gaLoad(ctx context.Context, pool *pgxpool.Pool, types []string) (*GALoaded,
 		if e == nil {
 			e = &GAEdge{}
 			out.Edges[k] = e
+			out.Order = append(out.Order, k)
 			docSets[k] = map[int64]bool{}
 		}
 		e.Rels++
@@ -207,26 +213,65 @@ func gaLoad(ctx context.Context, pool *pgxpool.Pool, types []string) (*GALoaded,
 	return out, nil
 }
 
-// GAResult is what graph-communities would store: the run, its communities and the per-entity rows.
-type GAResult struct {
-	Run         map[string]any     `json:"run"`
-	Communities []map[string]any   `json:"communities"`
-	Entities    []map[string]any   `json:"entity_community"`
-	Brokers     []map[string]any   `json:"brokers"`
-	Partitions  [][][]int64        `json:"-"` // per seed: communities of entity ids (seed 0 first)
-	Modularity  []float64          `json:"-"`
-	Betweenness map[int64]float64  `json:"-"`
-	Bridges     []int64            `json:"-"`
-	Graph       *stats.Graph       `json:"-"`
-	Loaded      *GALoaded          `json:"-"`
-	Seconds     map[string]float64 `json:"seconds"`
+// gaBridgeEvidence is graph_analysis._bridge_evidence.
+func gaBridgeEvidence(ctx context.Context, pool *pgxpool.Pool, relIDs []int64) (map[string]any, error) {
+	rows, err := queryDicts(ctx, pool, "SELECT r.id, r.rel, s.name AS src, d.name AS dst, v.quote, v.document_id, "+
+		"v.page_idx, doc.title FROM relations r JOIN entities s ON s.id=r.src_id JOIN entities d ON d.id=r.dst_id "+
+		"LEFT JOIN evidence v ON v.relation_id=r.id AND v.quote <> '' LEFT JOIN documents doc ON doc.id=v.document_id "+
+		"WHERE r.id = ANY($1::int[]) ORDER BY (v.quote IS NULL), length(v.quote) DESC LIMIT 1", relIDs)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
 }
 
-// GraphCommunities computes graph_analysis.build's run without storing it. seeds[0] is the kept partition, the
-// others measure stability (Python: 0 and 1..4).
-func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k int) (*GAResult, error) {
+// ── the command: graph-communities [--types T,…] [--rebuild] [--no-names] [--model M] (cli.job_graph_communities)
+
+func init() {
+	register(&Command{
+		Name: "graph-communities",
+		Opts: []Opt{Str("--types", "person,org,program"), Bool("--rebuild"), Bool("--no-names"), Str("--model", "small")},
+		Run:  runGraphCommunities,
+	})
+}
+
+var gaSeeds = []uint64{0, 1, 2, 3, 4} // seed 0 is kept; the others measure stability
+
+func runGraphCommunities(ctx context.Context, env *Env, a Args) (any, error) {
+	var have bool
+	if err := env.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM graph_community_runs)").Scan(&have); err != nil {
+		return nil, err
+	}
+	if a.Bool("rebuild") || !have {
+		var types []string
+		for _, t := range strings.Split(a.Str("types"), ",") {
+			if t = PyStrip(t); t != "" {
+				types = append(types, t)
+			}
+		}
+		r, err := gaBuild(ctx, env, types, a.Str("model"), !a.Bool("no_names"), gaBetweennessK)
+		if err != nil {
+			return nil, err
+		}
+		env.Sayf("run %d: %s communities over %s entities (%s ties), modularity %.3f, stability %.2f, %.0fs", r.run,
+			Commas(r.communities), Commas(r.nodes), Commas(r.edges), r.modularity, r.stability, r.runtime)
+	}
+	return gaPrintOverview(ctx, env, 15, 15)
+}
+
+type gaBuilt struct {
+	run                       int64
+	nodes, edges, communities int
+	modularity, stability     float64
+	runtime                   float64
+}
+
+// gaBuild is graph_analysis.build: communities (Louvain, seed 0; seeds 1-4 for stability), brokers (sampled
+// betweenness, participation), the model's names for the larger communities, stored as a new run (the newest
+// three are kept).
+func gaBuild(ctx context.Context, env *Env, types []string, model string, name bool, k int) (*gaBuilt, error) {
 	t0 := time.Now()
-	ld, err := gaLoad(ctx, pool, gaDefaultTypes)
+	ld, err := gaLoad(ctx, env.Pool, types)
 	if err != nil {
 		return nil, err
 	}
@@ -242,43 +287,36 @@ func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k
 		edges[i] = stats.Edge{A: k[0], B: k[1], Weight: ld.Edges[k].Weight}
 	}
 	g := stats.NewGraph(edges)
-	res := &GAResult{Graph: g, Loaded: ld, Seconds: map[string]float64{"load": time.Since(t0).Seconds()}}
-	t := time.Now()
-	for _, s := range seeds {
-		p := g.Louvain(s)
-		res.Partitions = append(res.Partitions, p)
-		res.Modularity = append(res.Modularity, g.Modularity(p))
+	env.Sayf("analysis graph: %s entities, %s ties (%s linked entities left out)", Commas(len(g.IDs)), Commas(len(edges)),
+		Commas(len(ld.Excluded)))
+	var parts [][][]int64
+	for _, s := range gaSeeds {
+		parts = append(parts, g.Louvain(s))
 	}
-	res.Seconds["louvain_each"] = time.Since(t).Seconds() / float64(len(seeds))
-	base := res.Partitions[0]
-	others := res.Partitions[1:]
-	if len(others) > 4 {
-		others = others[:4]
+	base := parts[0]
+	mod := 0.0
+	if len(base) > 0 {
+		mod = g.Modularity(base)
 	}
-	stab, per := stats.Stability(base, others)
+	stab, per := stats.Stability(base, parts[1:])
 	member := map[int64]int{}
 	for i, c := range base {
 		for _, n := range c {
 			member[n] = i
 		}
 	}
-	t = time.Now()
+	env.Sayf("%s communities, modularity %.3f, membership stability %.2f over %d other seeds", Commas(len(base)), mod, stab,
+		len(gaSeeds)-1)
 	kk := min(k, len(g.IDs))
-	var btw []float64
+	btw := make([]float64, len(g.IDs))
 	if kk > 0 {
 		btw = g.Betweenness(kk, 0)
-	} else {
-		btw = make([]float64, len(g.IDs))
-	}
-	res.Seconds["betweenness"] = time.Since(t).Seconds()
-	res.Betweenness = map[int64]float64{}
-	for i, v := range btw {
-		res.Betweenness[g.IDs[i]] = v
 	}
 	part := g.Participation(member)
 	strength := g.Strength()
 	str := func(id int64) float64 { return strength[g.Index[id]] }
 
+	// communities: top members, key documents, links to other communities
 	cross := map[[2]int]float64{}
 	for _, k := range keys {
 		ca, cb := member[k[0]], member[k[1]]
@@ -291,47 +329,49 @@ func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k
 		links[xy[0]] = append(links[xy[0]], map[string]any{"cid": xy[1], "weight": w})
 		links[xy[1]] = append(links[xy[1]], map[string]any{"cid": xy[0], "weight": w})
 	}
-	docCounts := make([]map[int64]int, len(base))
+	// Counter.update over the edges in dict order, each edge's documents sorted: most_common keeps that order
+	// among equal counts
+	docCounts := make([]*pyCounter, len(base))
 	for i := range docCounts {
-		docCounts[i] = map[int64]int{}
+		docCounts[i] = newPyCounter()
 	}
-	for _, k := range keys {
+	for _, k := range ld.Order {
 		if ca := member[k[0]]; ca == member[k[1]] {
 			for _, d := range ld.Edges[k].Docs {
-				docCounts[ca][d]++
+				docCounts[ca].add(strconv.FormatInt(d, 10))
 			}
 		}
 	}
-	comms := make([]map[string]any, len(base))
+	comms := make([]*gaComm, len(base))
 	tops := make([][]int64, len(base))
 	topDocs := make([][][2]int64, len(base))
 	for i, c := range base {
 		top := append([]int64(nil), c...)
 		sort.SliceStable(top, func(a, b int) bool { return str(top[a]) > str(top[b]) })
 		tops[i] = top
-		var tm []map[string]any
+		tm := []map[string]any{}
 		for _, n := range top[:min(25, len(top))] {
-			tm = append(tm, map[string]any{"id": n, "name": ld.Nodes[n].Name, "type": ld.Nodes[n].Type, "strength": str(n)})
+			tm = append(tm, map[string]any{"id": n, "name": ld.Nodes[n].Name, "type": ld.Nodes[n].Type, "strength": PyFloat(str(n))})
 		}
 		var dc [][2]int64
-		for d, n := range docCounts[i] {
-			dc = append(dc, [2]int64{d, int64(n)})
+		for _, x := range docCounts[i].mostCommon(8) {
+			d, _ := strconv.ParseInt(x[0].(string), 10, 64)
+			dc = append(dc, [2]int64{d, int64(x[1].(int))})
 		}
-		sort.Slice(dc, func(a, b int) bool { return dc[a][1] > dc[b][1] || dc[a][1] == dc[b][1] && dc[a][0] < dc[b][0] })
-		topDocs[i] = dc[:min(8, len(dc))]
+		topDocs[i] = dc
 		l := links[i]
 		sort.SliceStable(l, func(a, b int) bool {
-			return l[a]["weight"].(float64) > l[b]["weight"].(float64) ||
-				l[a]["weight"].(float64) == l[b]["weight"].(float64) && l[a]["cid"].(int) < l[b]["cid"].(int)
+			wa, wb := l[a]["weight"].(float64), l[b]["weight"].(float64)
+			return wa > wb || wa == wb && l[a]["cid"].(int) < l[b]["cid"].(int)
 		})
 		if len(l) > 12 {
 			l = l[:12]
 		}
-		if l == nil {
-			l = []map[string]any{}
+		ls := make([]map[string]any, len(l))
+		for j, x := range l {
+			ls[j] = map[string]any{"cid": x["cid"], "weight": PyFloat(x["weight"].(float64))}
 		}
-		comms[i] = map[string]any{"cid": i, "size": len(c), "stability": per[i], "top_members": tm, "links": l,
-			"name": nil, "summary": nil}
+		comms[i] = &gaComm{cid: i, size: len(c), stability: per[i], topMembers: tm, links: ls, keyDocs: []map[string]any{}}
 	}
 	docIDs := map[int64]bool{}
 	for i := 0; i < len(comms) && i < gaNameTop*2; i++ {
@@ -345,40 +385,47 @@ func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k
 		for d := range docIDs {
 			ids = append(ids, d)
 		}
-		rs, err := pool.Query(ctx, "SELECT id, coalesce(title, '') FROM documents WHERE id = ANY($1::int[])", ids)
+		rs, err := env.Pool.Query(ctx, "SELECT id, coalesce(title, '') FROM documents WHERE id = ANY($1::int[])", ids)
 		if err != nil {
 			return nil, err
 		}
 		for rs.Next() {
 			var id int64
 			var title string
-			rs.Scan(&id, &title)
+			if err := rs.Scan(&id, &title); err != nil {
+				rs.Close()
+				return nil, err
+			}
 			titles[id] = title
 		}
 		rs.Close()
+		if err := rs.Err(); err != nil {
+			return nil, err
+		}
 	}
 	for i, cm := range comms {
-		var kd []map[string]any
 		for _, d := range topDocs[i] {
 			if t, ok := titles[d[0]]; ok {
-				kd = append(kd, map[string]any{"id": d[0], "title": t, "links": d[1]})
+				cm.keyDocs = append(cm.keyDocs, map[string]any{"id": d[0], "title": t, "links": d[1]})
 			}
 		}
-		if kd == nil {
-			kd = []map[string]any{}
-		}
-		cm["key_docs"] = kd
 	}
-	if err := gaReuseNames(ctx, pool, base, comms); err != nil {
-		return nil, err
+	if name {
+		env.Say("naming the larger communities…")
+		if err := gaName(ctx, env, comms, model); err != nil {
+			return nil, err
+		}
 	}
 
 	// roles and bridges
-	ranked := append([]int64(nil), g.IDs...)
-	sort.SliceStable(ranked, func(a, b int) bool { return res.Betweenness[ranked[a]] > res.Betweenness[ranked[b]] })
-	topBtw := map[int64]bool{}
-	for _, n := range ranked[:min(len(ranked), max(50, len(ranked)/100))] {
-		topBtw[n] = true
+	ranked := make([]int, len(g.IDs))
+	for i := range ranked {
+		ranked[i] = i
+	}
+	sort.SliceStable(ranked, func(a, b int) bool { return btw[ranked[a]] > btw[ranked[b]] })
+	topBtw := map[int]bool{}
+	for _, i := range ranked[:min(len(ranked), max(50, len(ranked)/100))] {
+		topBtw[i] = true
 	}
 	core := map[int64]bool{}
 	for _, top := range tops {
@@ -386,13 +433,21 @@ func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k
 			core[n] = true
 		}
 	}
+	type ecRow struct {
+		id                 int64
+		cid                int
+		role               string
+		strength, part, bw float64
+		bridges            []byte
+	}
+	var ec []ecRow
 	for i, n := range g.IDs {
 		role := "member"
 		if core[n] {
 			role = "core"
 		}
 		bridges := []map[string]any{}
-		if topBtw[n] && part[i] >= 0.3 {
+		if topBtw[i] && part[i] >= 0.3 {
 			role = "bridge"
 			own := member[n]
 			type wv struct {
@@ -416,122 +471,232 @@ func GraphCommunities(ctx context.Context, pool *pgxpool.Pool, seeds []uint64, k
 			}
 			sort.Slice(cs, func(a, b int) bool { return sums[cs[a]] > sums[cs[b]] || sums[cs[a]] == sums[cs[b]] && cs[a] < cs[b] })
 			for _, c := range cs[:min(3, len(cs))] {
-				best := by[c][0]
+				best := by[c][0] // max((weight, id)): the heaviest tie, then the highest id
 				for _, x := range by[c][1:] {
 					if x.w > best.w || x.w == best.w && x.m > best.m {
 						best = x
 					}
 				}
-				ev, err := gaBridgeEvidence(ctx, pool, ld.Edges[[2]int64{min(n, best.m), max(n, best.m)}].RelIDs)
+				ev, err := gaBridgeEvidence(ctx, env.Pool, ld.Edges[[2]int64{min(n, best.m), max(n, best.m)}].RelIDs)
 				if err != nil {
 					return nil, err
 				}
 				bridges = append(bridges, map[string]any{"to_cid": c, "via": best.m, "via_name": ld.Nodes[best.m].Name,
-					"weight": best.w, "evidence": ev})
+					"weight": PyFloat(best.w), "evidence": ev})
 			}
-			res.Bridges = append(res.Bridges, n)
 		}
-		res.Entities = append(res.Entities, map[string]any{"entity_id": n, "cid": member[n], "role": role,
-			"strength": strength[i], "participation": part[i], "betweenness": btw[i], "bridges": bridges})
+		bj, err := json.Marshal(bridges)
+		if err != nil {
+			return nil, err
+		}
+		ec = append(ec, ecRow{n, member[n], role, strength[i], part[i], btw[i], bj})
 	}
-	brokers := append([]int64(nil), res.Bridges...)
-	sort.SliceStable(brokers, func(a, b int) bool { return res.Betweenness[brokers[a]] > res.Betweenness[brokers[b]] })
-	for _, n := range brokers[:min(10, len(brokers))] {
-		res.Brokers = append(res.Brokers, map[string]any{"id": n, "name": ld.Nodes[n].Name,
-			"betweenness": res.Betweenness[n], "participation": part[g.Index[n]]})
-	}
-	seedList := make([]uint64, 0, len(seeds))
-	seedList = append(seedList, seeds...)
+	runtime := time.Since(t0).Seconds()
 	excl := ld.Excluded
 	if len(excl) > 500 {
 		excl = excl[:500]
 	}
-	res.Run = map[string]any{"method": "louvain (gonum)", "params": map[string]any{"types": gaDefaultTypes,
-		"weight": "relations + distinct documents", "louvain_seed": seeds[0], "resolution": 1.0, "betweenness_k": kk,
-		"betweenness_weight": "1/weight", "stability_seeds": seedList[1:min(5, len(seedList))],
-		"bridge_rule": "top 1% betweenness (min 50) and participation >= 0.3"},
-		"modularity": res.Modularity[0], "stability": stab, "n_nodes": len(g.IDs), "n_edges": len(edges),
-		"excluded": excl, "n_excluded": len(ld.Excluded), "runtime_s": time.Since(t0).Seconds()}
-	res.Communities = comms
-	return res, nil
-}
-
-// gaBridgeEvidence is graph_analysis._bridge_evidence.
-func gaBridgeEvidence(ctx context.Context, pool *pgxpool.Pool, relIDs []int64) (map[string]any, error) {
-	rows, err := queryDicts(ctx, pool, "SELECT r.id, r.rel, s.name AS src, d.name AS dst, v.quote, v.document_id, "+
-		"v.page_idx, doc.title FROM relations r JOIN entities s ON s.id=r.src_id JOIN entities d ON d.id=r.dst_id "+
-		"LEFT JOIN evidence v ON v.relation_id=r.id AND v.quote <> '' LEFT JOIN documents doc ON doc.id=v.document_id "+
-		"WHERE r.id = ANY($1::int[]) ORDER BY (v.quote IS NULL), length(v.quote) DESC LIMIT 1", relIDs)
-	if err != nil || len(rows) == 0 {
+	if excl == nil {
+		excl = []map[string]any{}
+	}
+	pj, _ := json.Marshal(map[string]any{"types": types, "weight": "relations + distinct documents",
+		"louvain_seed": gaSeeds[0], "resolution": PyFloat(1.0), "betweenness_k": kk, "betweenness_weight": "1/weight",
+		"stability_seeds": gaSeeds[1:], "bridge_rule": "top 1% betweenness (min 50) and participation >= 0.3",
+		"implementation": "Go: gonum Louvain, Brandes betweenness"})
+	xj, err := json.Marshal(excl)
+	if err != nil {
 		return nil, err
 	}
-	return rows[0], nil
+	tx, err := env.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	var run int64
+	if err := tx.QueryRow(ctx, "INSERT INTO graph_community_runs(method,params,modularity,stability,n_nodes,n_edges,excluded,"+
+		"runtime_s) VALUES('louvain',$1::jsonb,$2,$3,$4,$5,$6::jsonb,$7) RETURNING id", string(pj), float32(mod), float32(stab),
+		len(g.IDs), len(edges), string(xj), float32(runtime)).Scan(&run); err != nil {
+		return nil, err
+	}
+	crow := make([][]any, len(comms))
+	for i, cm := range comms {
+		tj, _ := json.Marshal(cm.topMembers)
+		kj, _ := json.Marshal(cm.keyDocs)
+		lj, _ := json.Marshal(cm.links)
+		crow[i] = []any{run, cm.cid, cm.name, cm.summary, cm.size, string(tj), string(kj), string(lj), float32(cm.stability)}
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"graph_communities"}, []string{"run_id", "cid", "name", "summary", "size",
+		"top_members", "key_docs", "links", "stability"}, pgx.CopyFromRows(crow)); err != nil {
+		return nil, err
+	}
+	erow := make([][]any, len(ec))
+	for i, r := range ec {
+		erow[i] = []any{run, r.id, r.cid, r.role, float32(r.strength), float32(r.part), float32(r.bw), string(r.bridges)}
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"entity_community"}, []string{"run_id", "entity_id", "cid", "role", "strength",
+		"participation", "betweenness", "bridges"}, pgx.CopyFromRows(erow)); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM graph_community_runs WHERE id NOT IN (SELECT id FROM graph_community_runs "+
+		"ORDER BY id DESC LIMIT $1)", 3); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &gaBuilt{run: run, nodes: len(g.IDs), edges: len(edges), communities: len(base), modularity: mod,
+		stability: stab, runtime: runtime}, nil
 }
 
-// gaReuseNames stands in for name_communities: each community the model would name (size >= 5, the first 40)
-// takes the name and summary of its best-matching named community in the newest stored run, when they overlap
-// enough (Jaccard >= 0.5); otherwise it is "unnamed (comparison)". No model is called.
-func gaReuseNames(ctx context.Context, pool *pgxpool.Pool, base [][]int64, comms []map[string]any) error {
-	var run *int64
-	if err := pool.QueryRow(ctx, "SELECT max(id) FROM graph_community_runs").Scan(&run); err != nil || run == nil {
-		return err
+// gaComm is one community as build() keeps it before storing.
+type gaComm struct {
+	cid, size     int
+	stability     float64
+	topMembers    []map[string]any
+	keyDocs       []map[string]any
+	links         []map[string]any
+	name, summary *string
+}
+
+const gaNamePrompt = `These are communities found in a research graph about UFO/UAP history (people, organisations and ` +
+	`programmes linked by relations quoted from documents). For each numbered community, give a short descriptive ` +
+	`name (3-8 words) from what its members have in common, and one plain sentence saying what ties them. Describe ` +
+	`only what the members and documents show; no speculation or judgement.
+
+{items}
+
+Reply with JSON only: {"1": {"name": "...", "summary": "..."}, "2": ...}`
+
+// gaName is graph_analysis.name_communities: the first 40 communities of 5 or more, 8 to a call (temperature 0,
+// 12000 tokens, usage kind "graph_communities"); a failed call leaves its communities unnamed and says so.
+func gaName(ctx context.Context, env *Env, comms []*gaComm, model string) error {
+	var todo []*gaComm
+	for _, c := range comms {
+		if c.size >= gaMinNamed {
+			todo = append(todo, c)
+		}
 	}
-	stored := map[int][]int64{}
-	rs, err := pool.Query(ctx, "SELECT cid, entity_id FROM entity_community WHERE run_id=$1 ORDER BY cid, entity_id", *run)
+	if len(todo) > gaNameTop {
+		todo = todo[:gaNameTop]
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	ref, err := env.resolve(ctx, model)
 	if err != nil {
 		return err
 	}
-	for rs.Next() {
-		var cid int
-		var id int64
-		rs.Scan(&cid, &id)
-		stored[cid] = append(stored[cid], id)
-	}
-	rs.Close()
-	names := map[int][2]*string{}
-	rs, err = pool.Query(ctx, "SELECT cid, name, summary FROM graph_communities WHERE run_id=$1 AND name IS NOT NULL", *run)
-	if err != nil {
-		return err
-	}
-	for rs.Next() {
-		var cid int
-		var n, s *string
-		rs.Scan(&cid, &n, &s)
-		names[cid] = [2]*string{n, s}
-	}
-	rs.Close()
-	cids := make([]int, 0, len(stored))
-	for c := range stored {
-		cids = append(cids, c)
-	}
-	sort.Ints(cids)
-	parts := make([][]int64, len(cids))
-	for i, c := range cids {
-		parts[i] = stored[c]
-	}
-	labels := stats.Labels(parts)
-	todo := 0
-	for i, c := range base {
-		if len(c) < gaMinNamed || todo >= gaNameTop {
-			continue
+	for i := 0; i < len(todo); i += 8 {
+		chunk := todo[i:min(i+8, len(todo))]
+		items := make([]string, len(chunk))
+		for n, c := range chunk {
+			ms := make([]string, 0, 12)
+			for _, m := range c.topMembers[:min(12, len(c.topMembers))] {
+				ms = append(ms, m["name"].(string)+" ("+m["type"].(string)+")")
+			}
+			s := fmt.Sprintf("%d. members (%d): %s", n+1, c.size, strings.Join(ms, "; "))
+			if len(c.keyDocs) > 0 {
+				ds := make([]string, 0, 5)
+				for _, d := range c.keyDocs[:min(5, len(c.keyDocs))] {
+					ds = append(ds, Trunc(d["title"].(string), 90))
+				}
+				s += "\n   documents that tie them: " + strings.Join(ds, "; ")
+			}
+			items[n] = s
 		}
-		todo++
-		m := stats.BestMatch(c, parts, labels)
-		comms[i]["name"], comms[i]["named_by"] = gaUnnamed, "no stored community matches"
-		if m.Index < 0 {
-			continue
+		prompt := strings.Replace(gaNamePrompt, "{items}", strings.Join(items, "\n\n"), 1)
+		raw, err := retry(ctx, 3, 10, func() (string, error) {
+			return env.complete(ctx, ref, prompt, call{Temp: 0, MaxTokens: 12000, Kind: "graph_communities"})
+		})
+		var ans jdict
+		if err == nil && PyStrip(raw) != "" {
+			ans, err = jsonObject(raw)
 		}
-		cid := cids[m.Index]
-		nm, ok := names[cid]
-		switch {
-		case !ok:
-			comms[i]["named_by"] = fmt.Sprintf("best stored match (run %d, cid %d, Jaccard %.2f) has no name", *run, cid, m.Jaccard)
-		case m.Jaccard < gaReuseMinJaccard:
-			comms[i]["named_by"] = fmt.Sprintf("best stored match %q (run %d, cid %d) overlaps only %.2f", *nm[0], *run, cid, m.Jaccard)
-		default:
-			comms[i]["name"], comms[i]["summary"] = *nm[0], nm[1]
-			comms[i]["named_by"] = fmt.Sprintf("reused from run %d, cid %d (Jaccard %.2f)", *run, cid, m.Jaccard)
+		if err != nil {
+			ans = nil
+			typ, _, _ := strings.Cut(pyExc(err), ":")
+			env.Sayf("  naming failed for communities %d-%d: %s", i+1, i+len(chunk), typ)
+		}
+		for n, c := range chunk {
+			a, _ := ans.g(strconv.Itoa(n + 1)).(jdict)
+			c.name, c.summary = nil, nil
+			if s := Trunc(PyStrip(jOrStr(a.g("name"))), 120); s != "" {
+				c.name = &s
+			}
+			if s := Trunc(PyStrip(jOrStr(a.g("summary"))), 400); s != "" {
+				c.summary = &s
+			}
 		}
 	}
 	return nil
+}
+
+// gaPrintOverview prints the latest run as job_graph_communities does (graph_analysis.overview(c, 15, 15)) and
+// returns its id.
+func gaPrintOverview(ctx context.Context, env *Env, nComm, nBrk int) (any, error) {
+	var run int64
+	if err := env.Pool.QueryRow(ctx, "SELECT id FROM graph_community_runs ORDER BY id DESC LIMIT 1").Scan(&run); err != nil {
+		return nil, err
+	}
+	names := map[int64]*string{}
+	rs, err := env.Pool.Query(ctx, "SELECT cid, name FROM graph_communities WHERE run_id=$1", run)
+	if err != nil {
+		return nil, err
+	}
+	for rs.Next() {
+		var cid int64
+		var n *string
+		if err := rs.Scan(&cid, &n); err != nil {
+			rs.Close()
+			return nil, err
+		}
+		names[cid] = n
+	}
+	rs.Close()
+	comms, err := queryDicts(ctx, env.Pool, "SELECT * FROM graph_communities WHERE run_id=$1 ORDER BY size DESC LIMIT $2", run, nComm)
+	if err != nil {
+		return nil, err
+	}
+	env.Say("largest communities:")
+	for _, cm := range comms {
+		label := pyStr(cm["name"])
+		if cm["name"] == nil || label == "" {
+			var tm []map[string]any
+			json.Unmarshal([]byte(pyStr(cm["top_members"])), &tm)
+			if len(tm) > 0 {
+				var ns []string
+				for _, m := range tm[:min(3, len(tm))] {
+					ns = append(ns, fmt.Sprint(m["name"]))
+				}
+				label = strings.Join(ns, ", ")
+			} else {
+				label = "community " + pyStr(cm["cid"])
+			}
+		}
+		env.Sayf("  %s %s  %s", Rjust(pyStr(cm["cid"]), 4), Rjust(pyStr(cm["size"]), 5), Trunc(label, 70))
+	}
+	env.Say("top brokers:")
+	brk, err := queryDicts(ctx, env.Pool, "SELECT ec.*, e.name, e.type FROM entity_community ec JOIN entities e ON "+
+		"e.id=ec.entity_id WHERE ec.run_id=$1 AND ec.role='bridge' ORDER BY ec.betweenness DESC LIMIT $2", run, nBrk)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range brk {
+		var bridges []struct {
+			ToCID int64 `json:"to_cid"`
+		}
+		json.Unmarshal([]byte(pyStr(b["bridges"])), &bridges)
+		var to []string
+		for _, x := range bridges {
+			s := strconv.FormatInt(x.ToCID, 10)
+			if n := names[x.ToCID]; n != nil && *n != "" {
+				s = *n
+			}
+			to = append(to, Trunc(s, 30))
+		}
+		f := func(v any) float64 { x, _ := v.(PyFloat); return float64(x) }
+		env.Sayf("  %s betweenness %.3f · participation %.2f · bridges %s", Ljust(Trunc(pyStr(b["name"]), 40), 40),
+			f(b["betweenness"]), f(b["participation"]), strings.Join(to, "; "))
+	}
+	return run, nil
 }

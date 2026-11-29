@@ -71,8 +71,6 @@ func main() {
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])
-		} else if len(args) > 1 && args[1] == "compare-stats" {
-			err = runCompareStats(cfg, *prof, args[2:])
 		} else {
 			err = runDebug(args[1:])
 		}

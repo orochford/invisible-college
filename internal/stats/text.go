@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -258,4 +259,40 @@ func (v *Vectorizer) build(counts []map[string]int) *CSR {
 		m.Ptr = append(m.Ptr, len(m.Ind))
 	}
 	return m
+}
+
+// VectorizerState is a fitted vectorizer as a model file keeps it (resemblance's saved model).
+type VectorizerState struct {
+	TokenPattern string    `json:"token_pattern"`
+	NgramMax     int       `json:"ngram_max"`
+	MinDF        int       `json:"min_df"`
+	MaxDF        float64   `json:"max_df"`
+	MaxFeatures  int       `json:"max_features"`
+	Binary       bool      `json:"binary"`
+	TFIDF        bool      `json:"tfidf"`
+	Vocab        []string  `json:"vocabulary"`
+	IDF          []float64 `json:"idf,omitempty"`
+}
+
+// State is the fitted vectorizer's state.
+func (v *Vectorizer) State() VectorizerState {
+	return VectorizerState{TokenPattern: v.Token.String(), NgramMax: v.NgramMax, MinDF: v.MinDF, MaxDF: v.MaxDF,
+		MaxFeatures: v.MaxFeatures, Binary: v.Binary, TFIDF: v.TFIDF, Vocab: v.Vocab, IDF: v.IDF}
+}
+
+// FromState rebuilds a fitted vectorizer (Transform works on it as on the original).
+func FromState(s VectorizerState) (*Vectorizer, error) {
+	re, err := regexp.Compile(s.TokenPattern)
+	if err != nil {
+		return nil, err
+	}
+	if s.TFIDF && len(s.IDF) != len(s.Vocab) {
+		return nil, fmt.Errorf("vectorizer state: %d idf values for %d terms", len(s.IDF), len(s.Vocab))
+	}
+	v := &Vectorizer{Token: re, NgramMax: s.NgramMax, MinDF: s.MinDF, MaxDF: s.MaxDF, MaxFeatures: s.MaxFeatures,
+		Binary: s.Binary, TFIDF: s.TFIDF, Vocab: s.Vocab, IDF: s.IDF, index: make(map[string]int, len(s.Vocab))}
+	for i, t := range s.Vocab {
+		v.index[t] = i
+	}
+	return v, nil
 }

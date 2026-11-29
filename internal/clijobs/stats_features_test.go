@@ -41,14 +41,14 @@ func TestFacetNormalisersMatchPython(t *testing.T) {
 	}
 }
 
-func sp(s string) *string { return &s }
+func sPtr(s string) *string { return &s }
 
 func TestResemblanceDocumentMatchesPython(t *testing.T) {
 	year := int64(1997)
-	en := &ftRow{Summary: sp("Three bright orange lights hovered silently over Phoenix, Arizona near the air force base, " +
-		"then turned out to be balloons."), Location: sp("Phoenix"), Country: sp("USA"), Coll: "NUFORC", Shape: sp("light"),
-		TimeOfDay: sp("20:30"), Duration: sp("about 5 minutes"), ObjectCount: sp("3"),
-		Sensors: []string{"video camera", "naked eye"}, Year: &year, Outcome: sp("resolved"), Explanation: sp("Sky lanterns")}
+	en := &ftRow{Summary: sPtr("Three bright orange lights hovered silently over Phoenix, Arizona near the air force base, " +
+		"then turned out to be balloons."), Location: sPtr("Phoenix"), Country: sPtr("USA"), Coll: "NUFORC", Shape: sPtr("light"),
+		TimeOfDay: sPtr("20:30"), Duration: sPtr("about 5 minutes"), ObjectCount: sPtr("3"),
+		Sensors: []string{"video camera", "naked eye"}, Year: &year, Outcome: sPtr("resolved"), Explanation: sPtr("Sky lanterns")}
 	if got := strings.Join(famTextTokens(en), " "); got != "bright orange lights hovered silently turned balloons" {
 		t.Errorf("text_tokens = %q", got)
 	}
@@ -61,8 +61,8 @@ func TestResemblanceDocumentMatchesPython(t *testing.T) {
 		t.Errorf("label = %q", l)
 	}
 	y2 := int64(2010)
-	fr := &ftRow{Summary: sp("Une boule lumineuse orange, sans bruit, immobile. Le GEIPAN classe le cas en A: ballon."),
-		Coll: "GEIPAN", Outcome: sp("resolved"), Explanation: sp("Lanterne thaïlandaise"), Country: sp("France"), Year: &y2}
+	fr := &ftRow{Summary: sPtr("Une boule lumineuse orange, sans bruit, immobile. Le GEIPAN classe le cas en A: ballon."),
+		Coll: "GEIPAN", Outcome: sPtr("resolved"), Explanation: sPtr("Lanterne thaïlandaise"), Country: sPtr("France"), Year: &y2}
 	w, f, ok = rsDocument(fr)
 	if !ok || w != "ball luminous orange silent stationary" || f != "country_france dec_2010s src_geipan" {
 		t.Errorf("French document = %q / %q / %v", w, f, ok)
