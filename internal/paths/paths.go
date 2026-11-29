@@ -154,8 +154,15 @@ func Workspace() string {
 }
 
 // Library is the library root: stored documents name their files relative to it (meta.library_path), so an
-// install can move or be restored elsewhere. It is the base workspace, where collections/<slug>/ live.
-func Library() string { return Workspace() }
+// install can move or be restored elsewhere. It is $DIXIE_LIBRARY, else the base workspace, where
+// collections/<slug>/ live (on the dev box the research areas' workspace is ~/dixie-workspace while
+// DIXIE_WORKSPACE names another folder: set DIXIE_LIBRARY=~/dixie-workspace there).
+func Library() string {
+	if l := os.Getenv("DIXIE_LIBRARY"); l != "" {
+		return expandHome(l)
+	}
+	return Workspace()
+}
 
 // Profiles is the user's research-area folder (config/profiles).
 func Profiles() string { return filepath.Join(Config(), "profiles") }
