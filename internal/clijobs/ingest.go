@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"dixie/internal/config"
 	"dixie/internal/extract"
@@ -131,18 +130,6 @@ func (e *Env) embedder() rag.Models {
 		e.Embed = w
 	}
 	return e.Embed
-}
-
-// EmbeddingTagKey is the settings key naming the model the area's stored vectors were made with: written with
-// the first chunks (TagEmbeddingModel), read by System > Retrieval and cmd/dixie to keep queries on that model.
-const EmbeddingTagKey = "embedding_model"
-
-// TagEmbeddingModel records model as the library's embedding model unless one is recorded already.
-func TagEmbeddingModel(ctx context.Context, q interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}, model string) error {
-	_, err := q.Exec(ctx, "INSERT INTO settings(key, value) VALUES($1, $2) ON CONFLICT (key) DO NOTHING", EmbeddingTagKey, model)
-	return err
 }
 
 // embeddingModel is settings.dixie_embedding_model.
@@ -338,7 +325,7 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return 0, 0, err
 	}
-	if err := TagEmbeddingModel(ctx, tx, embeddingModel()); err != nil {
+	if err := rag.TagEmbeddingModel(ctx, tx, embeddingModel()); err != nil {
 		return 0, 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -216,5 +217,44 @@ func DownloadFile(ctx context.Context, url, dst, want string, size int64) error 
 	return download(ctx, &http.Client{Timeout: 2 * time.Hour}, url, dst, want)
 }
 
-// FileHas reports whether path exists with this sha256.
-func FileHas(path, want string) bool { ok, _ := fileHas(path, want); return ok }
+// FileHas reports whether path exists with this sha256. A file's hash is remembered by its path, size and
+// modification time: the wizard and System > Models ask on every view, and hashing bge-m3 takes seconds.
+func FileHas(path, want string) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	if v, ok := hashMemo.Load(key); ok {
+		return v.(string) == want
+	}
+	ok, got := fileHas(path, want)
+	if got != "" {
+		hashMemo.Store(key, got)
+	}
+	return ok
+}
+
+var hashMemo sync.Map
+
+// FileLooksOK is FileHas for pages: when the hash is not known yet, a file of the expected size (size 0: any)
+// counts as present while it is hashed in the background (the download itself always checks the hash).
+func FileLooksOK(path, want string, size int64) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	if v, ok := hashMemo.Load(key); ok {
+		return v.(string) == want
+	}
+	if size > 0 && st.Size() != size {
+		return false
+	}
+	if _, loaded := hashing.LoadOrStore(key, true); !loaded {
+		go FileHas(path, want)
+	}
+	return true
+}
+
+var hashing sync.Map

@@ -6,7 +6,10 @@
 # shuts down cleanly (dixie stop: the server stops and stops its Postgres); then starts once more on the same
 # data folder (the restart path), makes a backup (System > Backups and `dixie backups`), stops, restores it, and
 # checks the restored areas. The wizard must offer all three research areas, and the Bestiary (cryptozoology)
-# must have its seed creature register once it is created.
+# must have its seed creature register once it is created. Form posts are made as a browser makes them
+# (Origin and the form's t). The starter collection is installed from a local feed: packaging/smoke-starter.json
+# (signed with the test key) names the published pack at 127.0.0.1:18799, served from SMOKE_STARTER_DIR (the
+# workflow downloads the pack there; the step is skipped without it).
 set -euo pipefail
 BIN=$1
 EXE=dixie; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=dixie.exe; WIN=1 ;; *) WIN=0 ;; esac
@@ -78,6 +81,16 @@ curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/finish?t=$TOKEN"; echo
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after setup: $code" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); echo "library page: $code"; [ "$code" = 200 ]
 
+step "System > Models and Retrieval show the local models, not the worker"
+curl -sf "$B/system/models?t=$TOKEN" > "$HOME_DIR/models.html"
+for want in "This computer" "llama-server" "Local models" "Download a model" "Found on this machine" "Search and speech models"; do
+  grep -q "$want" "$HOME_DIR/models.html" || { echo "System > Models lacks '$want'" >&2; exit 1; }
+done
+curl -sf "$B/system/rag?t=$TOKEN" > "$HOME_DIR/rag.html"
+grep -q "worker not answering" "$HOME_DIR/rag.html" && { echo "System > Retrieval talks about the worker" >&2; exit 1; }
+grep -q "fastembed/BAAI/bge-m3" "$HOME_DIR/rag.html" || { echo "the app does not embed locally by default" >&2; exit 1; }
+echo "models and retrieval pages: local"
+
 step "form posts as a browser makes them (System > Retrieval)"
 # pages are served with Referrer-Policy same-origin: under no-referrer browsers post "Origin: null" and every
 # System form answered "forbidden"
@@ -92,6 +105,32 @@ code=$(ragpost null same-origin); [ "$code" = 303 ] || { echo "RAG form post wit
 code=$(ragpost https://evil.example cross-site); [ "$code" = 403 ] || { echo "cross-site form post: $code, want 403" >&2; exit 1; }
 code=$(ragpost null cross-site); [ "$code" = 403 ] || { echo "cross-site form post with Origin null: $code, want 403" >&2; exit 1; }
 echo "form posts: same-origin 303, cross-site 403"
+
+step "starter collection from a local feed"
+if [ -n "${SMOKE_STARTER_DIR:-}" ] && ls "$SMOKE_STARTER_DIR"/*.zip >/dev/null 2>&1; then
+  HERE=$(cd "$(dirname "$0")" && pwd)
+  cp "$HERE/smoke-starter.json" "$SMOKE_STARTER_DIR/starter.json"
+  PY=$(command -v python3 || command -v python)
+  "$PY" -m http.server 18799 --bind 127.0.0.1 --directory "$SMOKE_STARTER_DIR" >/dev/null 2>&1 &
+  FEED_PID=$!
+  sleep 2
+  # the server reads the feed from config/starter.json (as a user would set it)
+  printf '{"feed":"http://127.0.0.1:18799/starter.json"}' > "$HOME_DIR/config/starter.json"
+  curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"summary":"[^"]*"' | head -1
+  curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/starter?t=$TOKEN"; echo
+  for i in $(seq 1 600); do
+    st=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"installed":"[^"]*"' | head -1 || true)
+    case "$st" in *'"installed":"installed'*) echo "starter: $st after ${i}s"; break ;; esac
+    if curl -sf "$B/setup/api/state?t=$TOKEN" | grep -q '"failed: '; then curl -sf "$B/setup/api/state?t=$TOKEN" | head -c 3000 >&2; echo "starter install failed" >&2; exit 1; fi
+    sleep 1
+  done
+  kill $FEED_PID 2>/dev/null || true
+  case "$st" in *installed*) ;; *) echo "starter collection not installed after 600 s" >&2; exit 1 ;; esac
+  n=$(curl -sf "$B/library?t=$TOKEN" | grep -c 'href="/doc/' || true)
+  echo "library links after the starter: $n"
+else
+  echo "skipped: no SMOKE_STARTER_DIR with the pack"
+fi
 
 step "clean shutdown"
 stop

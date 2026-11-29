@@ -199,7 +199,8 @@ func Export(ctx context.Context, o Options) (*Manifest, error) {
 	}
 	m := &Manifest{Format: FormatVersion, Name: "Invisible College starter pack", Area: o.AreaName,
 		Created: time.Now().UTC().Format(time.RFC3339), AppVersion: o.AppVersion,
-		Embedding: map[string]any{"dim": o.Dim}, Extra: map[string]interface{}{}}
+		Embedding: map[string]any{"dim": o.Dim, "model": firstNonEmpty(os.Getenv("DIXIE_EMBEDDING_MODEL"), PackEmbeddingModel)},
+		Extra:     map[string]interface{}{}}
 	var ids []string
 	for _, c := range cols {
 		if c.Licence.Shippable {

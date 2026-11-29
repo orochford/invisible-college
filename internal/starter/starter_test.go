@@ -162,6 +162,11 @@ func TestExportInstall(t *testing.T) {
 	}
 	var lc string
 	dst.QueryRow(ctx, "SELECT settings->'licence'->>'licence' FROM collections WHERE slug='gov'").Scan(&lc)
+	var emb string
+	dst.QueryRow(ctx, "SELECT value FROM settings WHERE key='embedding_model'").Scan(&emb)
+	if emb == "" {
+		t.Error("the installed library is not tagged with its embedding model")
+	}
 	if lc != "Public domain" {
 		t.Errorf("licence flag: %q", lc)
 	}

@@ -160,14 +160,14 @@ func models() []*Model {
 			want = m.PatchedSHA256
 		}
 		out = append(out, &Model{Name: m.File, Label: label, Size: m.Size, Needed: true,
-			Present: localmodels.FileHas(m.Path(), want),
+			Present: localmodels.FileLooksOK(m.Path(), want, map[bool]int64{true: 0, false: m.Size}[m.Patch != nil]),
 			fetch:   func(ctx context.Context) error { return localmodels.Fetch(ctx, m, nil) }})
 	}
 	for _, w := range whisperFiles {
 		w := w
 		dst := filepath.Join(asr.ModelDir(), w.file)
 		out = append(out, &Model{Name: w.file, Label: w.label, Size: w.size, Needed: w.needed,
-			Present: localmodels.FileHas(dst, w.sha),
+			Present: localmodels.FileLooksOK(dst, w.sha, w.size),
 			fetch: func(ctx context.Context) error {
 				return localmodels.DownloadFile(ctx, "https://huggingface.co/"+w.repo+"/resolve/main/"+w.file, dst, w.sha, w.size)
 			}})

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"dixie/internal/asr"
-	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/gpuinfo"
 	"dixie/internal/localdetect"
@@ -409,7 +408,7 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 		for _, sv := range s.allServers() {
 			sv.Profile.EmbeddingModel = config.LocalEmbeddingModel
 			// the same model run here: the stored vectors stay valid, so the tag moves with it
-			sv.Pool.Exec(ctx, "UPDATE settings SET value=$2 WHERE key=$1 AND value=$3", clijobs.EmbeddingTagKey,
+			sv.Pool.Exec(ctx, "UPDATE settings SET value=$2 WHERE key=$1 AND value=$3", rag.EmbeddingTagKey,
 				config.LocalEmbeddingModel, config.HostedEmbeddingModel)
 		}
 		redirect(w, r, page, "embedding on this computer from now on ("+config.LocalEmbeddingModel+"); fetch the model below if it is missing")
@@ -634,7 +633,7 @@ func aliasSuggestion(kind, id string) string {
 // embeddingNotice compares the model queries use with the one the stored vectors were made with.
 func (s *Server) embeddingNotice(ctx context.Context, t string, chunks int64) string {
 	cur := rag.EnvCfg().EmbeddingModel
-	tag := s.getSetting(ctx, clijobs.EmbeddingTagKey, "")
+	tag := s.getSetting(ctx, rag.EmbeddingTagKey, "")
 	base := func(m string) string {
 		if i := strings.Index(m, "/"); i >= 0 && (strings.HasPrefix(m, "huggingface/") || strings.HasPrefix(m, "fastembed/") || strings.HasPrefix(m, "local/")) {
 			return m[i+1:]

@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"dixie/internal/clijobs"
 	"dixie/internal/config"
+	"dixie/internal/rag"
 )
 
 // reconcileEmbedding runs at serve start in the app when the user has not chosen an embedding model
@@ -28,13 +28,13 @@ func reconcileEmbedding(ctx context.Context, cfg *config.Config, pools []*pgxpoo
 	for _, p := range pools {
 		var tag string
 		var n int64
-		p.QueryRow(ctx, "SELECT value FROM settings WHERE key=$1", clijobs.EmbeddingTagKey).Scan(&tag)
+		p.QueryRow(ctx, "SELECT value FROM settings WHERE key=$1", rag.EmbeddingTagKey).Scan(&tag)
 		if tag == "" {
 			if p.QueryRow(ctx, "SELECT count(*) FROM chunks WHERE embedding IS NOT NULL").Scan(&n) != nil || n == 0 {
 				continue
 			}
 			tag = config.HostedEmbeddingModel // the app's default before it embedded locally
-			if err := clijobs.TagEmbeddingModel(ctx, p, tag); err != nil {
+			if err := rag.TagEmbeddingModel(ctx, p, tag); err != nil {
 				log.Printf("embedding tag: %v", err)
 			}
 		}
