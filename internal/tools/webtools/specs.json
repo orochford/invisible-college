@@ -1,0 +1,1267 @@
+[
+ {
+  "name": "archive_lookup",
+  "group": "osint",
+  "description": "Is a URL archived? Closest Wayback Machine snapshot (optionally near a date) and archive.today. Use for dead links, changed pages and evidence of what a page said.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "date": {
+     "type": "string",
+     "description": "Optional YYYYMMDD or YYYY-MM-DD to find the snapshot closest to"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url",
+   "date"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "archive_save",
+  "group": "osint",
+  "description": "Ask the Wayback Machine to capture a URL now (evidence preservation). Public and permanent.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "archive_snapshots",
+  "group": "osint",
+  "description": "List Wayback Machine snapshots of a URL over time, collapsed to content changes by default, so you can see when a page changed. Read one with http_get on its archive URL.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "since": {
+     "type": "string",
+     "description": "YYYY or YYYYMMDD (optional)"
+    },
+    "until": {
+     "type": "string",
+     "description": "YYYY or YYYYMMDD (optional)"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 30, max 200"
+    },
+    "changes_only": {
+     "type": "boolean",
+     "description": "Collapse identical captures (default true)"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url",
+   "since",
+   "until"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "ask_model",
+  "group": "models",
+  "description": "Send a one-shot prompt to another model and return its reply. Use the alias 'small' for cheap bulk work (summarise, extract, classify, translate, draft) to save cost. The other model sees only what you put in the prompt.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": "string",
+     "description": "Alias (small, big, jev, ...) or a LiteLLM model string"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "system": {
+     "type": "string",
+     "description": "Optional system prompt"
+    },
+    "max_tokens": {
+     "type": "integer",
+     "description": "Default 1500"
+    }
+   },
+   "required": [
+    "model",
+    "prompt"
+   ]
+  },
+  "summary_keys": [
+   "model",
+   "prompt"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "call_api",
+  "group": "integrations",
+  "description": "Call a registered integration's HTTP API. Authentication is added for you; never put keys in arguments. `path` is relative to the integration's base URL.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "integration": {
+     "type": "string"
+    },
+    "method": {
+     "type": "string",
+     "enum": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE"
+     ]
+    },
+    "path": {
+     "type": "string",
+     "description": "e.g. /request or /v1/items?limit=5"
+    },
+    "query": {
+     "type": "object",
+     "description": "Query-string parameters"
+    },
+    "json_body": {
+     "type": "object",
+     "description": "JSON request body"
+    },
+    "timeout": {
+     "type": "integer",
+     "description": "Seconds, default 60, max 300"
+    }
+   },
+   "required": [
+    "integration",
+    "method",
+    "path"
+   ]
+  },
+  "summary_keys": [
+   "integration",
+   "method",
+   "path"
+  ],
+  "self_approves": true
+ },
+ {
+  "name": "case_dossier",
+  "group": "analysis",
+  "description": "Build a case dossier on one incident: every report across books, government documents and case catalogues (Blue Book, GEIPAN, NUFORC), the official verdicts side by side, sky and weather checks, people cited on the same pages, where sources disagree, and open questions. The summary is cited to the numbered reports and checked; failing sentences are left out. Saved as a library document in 'Dossiers'. Give an incident id (e:123), several (e:1,2), a sighting (s:456), a graph entity (entity:789) or words such as 'Socorro 1964'; ambiguous words return choices to pick from.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "incident": {
+     "type": "string",
+     "description": "e:<id>, e:<id>,<id>, s:<sighting id>, entity:<id>, or words"
+    },
+    "model": {
+     "type": "string",
+     "description": "Model for the summary (default small)"
+    }
+   },
+   "required": [
+    "incident"
+   ]
+  },
+  "summary_keys": [
+   "incident"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "check_page",
+  "group": "verify",
+  "description": "Fetch one URL through the source-check page layer: is it live (or dead, moved, paywalled, blocked, a soft 404), what text it holds, and whether it is in the knowledge base.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "fresh": {
+     "type": "boolean",
+     "description": "Ignore recent captures"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "check_sources",
+  "group": "verify",
+  "description": "Verify citations by text matching against the cited pages (no model): is the page live, does the title match, is the quote in the article body as written, are the claim's figures, names and dates there. Verdicts: verified (quote found), partial (datapoints found, no quote), unsupported, unreachable, unchecked. Pages already in the knowledge base are checked against the stored text.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "citations": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       },
+       "claim": {
+        "type": "string",
+        "description": "The sentence attributed to the url"
+       },
+       "quote": {
+        "type": "string",
+        "description": "Verbatim words from the page; this is what earns 'verified'"
+       },
+       "title": {
+        "type": "string",
+        "description": "The title you print for the source"
+       }
+      },
+      "required": [
+       "url",
+       "claim"
+      ]
+     },
+     "maxItems": 60
+    },
+    "policy": {
+     "type": "string",
+     "enum": [
+      "open_web_research",
+      "interactive_advisory",
+      "customer_report_strict"
+     ],
+     "description": "Default open_web_research"
+    },
+    "paraphrase": {
+     "type": "boolean",
+     "description": "Also ask the local jev model whether the page states the claim in other words (slow; shown beside the verdict, never in it)"
+    }
+   },
+   "required": [
+    "citations"
+   ]
+  },
+  "summary_keys": [
+   "citations"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "check_text",
+  "group": "verify",
+  "description": "Find every sentence with a markdown link [title](url) in a text (e.g. your draft or a report) and verify each against its page with check_sources.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "policy": {
+     "type": "string",
+     "enum": [
+      "open_web_research",
+      "interactive_advisory",
+      "customer_report_strict"
+     ],
+     "description": "Default open_web_research"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "claim_lineage",
+  "group": "library",
+  "description": "Trace a claim back to its sources: every document that asserts, disputes or mentions it (rewordings of the same claim are grouped into one thread), oldest first, with who said it, the earliest attestation, citation links between the sources (only where the evidence shows one), circular sourcing, and how many attestations are independent. Dates are approximate (publication year; for official records, the record's own date where its first pages give one). Give a thread id, a claim entity id, or words of the claim.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "claim": {
+     "type": "string",
+     "description": "Thread id, claim entity id, or words of the claim"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many sources to list (default 25)"
+    }
+   },
+   "required": [
+    "claim"
+   ]
+  },
+  "summary_keys": [
+   "claim"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "create_task",
+  "group": "board",
+  "description": "Create a task on the kanban board, optionally assigned to an agent by name.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "agent": {
+     "type": "string",
+     "description": "Agent name to assign"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "backlog",
+      "in_progress",
+      "review",
+      "done"
+     ]
+    }
+   },
+   "required": [
+    "title"
+   ]
+  },
+  "summary_keys": [
+   "title",
+   "agent"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "decide",
+  "group": "models",
+  "description": "Make a calibrated decision between explicit options (classification, triage, ranking a single choice, yes/no). Returns a probability for every option. Uses the OpenJev decision protocol: the local 'jev' model first, then a hosted logprob-capable fallback.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "state": {
+     "type": "string",
+     "description": "All facts the decision depends on"
+    },
+    "question": {
+     "type": "string"
+    },
+    "options": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 2,
+     "maxItems": 20
+    },
+    "model": {
+     "type": "string",
+     "description": "Optional alias/model override"
+    }
+   },
+   "required": [
+    "state",
+    "question",
+    "options"
+   ]
+  },
+  "summary_keys": [
+   "question",
+   "options"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "deep_research",
+  "group": "jobs",
+  "description": "Run a full research pipeline on a topic and return the cited report: plans questions, gathers library and web sources (imported into the library), extracts verbatim quotes, writes a report with [FACT]/[INFERRED]/[HYPOTHESIS] markers, checks citations, and builds the graph. Takes minutes.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "topic": {
+     "type": "string"
+    },
+    "depth": {
+     "type": "string",
+     "enum": [
+      "quick",
+      "standard",
+      "deep"
+     ],
+     "description": "Default standard"
+    },
+    "library_only": {
+     "type": "boolean",
+     "description": "Use only the library, no web"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Limit library sources to these tags"
+    },
+    "collections": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Limit library sources to these collections (names)"
+    }
+   },
+   "required": [
+    "topic"
+   ]
+  },
+  "summary_keys": [
+   "topic",
+   "depth"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "delegate",
+  "group": "board",
+  "description": "Hand a self-contained sub-task to another agent and get its answer back. The other agent does not see this conversation, so include all needed context in the prompt.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "agent": {
+     "type": "string",
+     "description": "Agent name"
+    },
+    "prompt": {
+     "type": "string",
+     "description": "Complete instructions for the other agent"
+    }
+   },
+   "required": [
+    "agent",
+    "prompt"
+   ]
+  },
+  "summary_keys": [
+   "agent",
+   "prompt"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "dns_lookup",
+  "group": "recon",
+  "description": "Resolve DNS records for a hostname (A, AAAA, MX, NS, TXT, CNAME, SOA, CAA) or a PTR for an IP.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Hostname or IP address"
+    },
+    "record_types": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Default A, AAAA, CNAME, MX, NS, TXT, SOA"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "summary_keys": [
+   "name",
+   "record_types"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "dork_suggest",
+  "group": "osint",
+  "description": "Google dorks from the Exploit-DB GHDB (~7,900 in 14 categories), optionally scoped to a domain with site:. Run the ones you pick with web_search. Without a category, lists the categories.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "category": {
+     "type": "string",
+     "description": "Category name or part of it, e.g. 'login', 'passwords'"
+    },
+    "domain": {
+     "type": "string",
+     "description": "Optional domain to scope with site:"
+    },
+    "contains": {
+     "type": "string",
+     "description": "Only dorks containing this text (optional)"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 25"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "category",
+   "domain"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "email_headers",
+  "group": "osint",
+  "description": "Analyse raw email headers: Received chain with delays and originating IP, SPF/DKIM/DMARC, From/Reply-To/Return-Path mismatches and a verdict. Pass the header text or a .eml file in the workspace.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "headers": {
+     "type": "string",
+     "description": "Raw headers (or the whole message)"
+    },
+    "path": {
+     "type": "string",
+     "description": "Or a .eml / .txt file in the workspace"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "path"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "fetch_files",
+  "group": "jobs",
+  "description": "Download every importable file (PDF, video, images, Office, text) that a web page links to, e.g. a government records release, into the workspace; optionally import them right away.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "collection": {
+     "type": "string",
+     "description": "Name for this release; folder and tag"
+    },
+    "import_after": {
+     "type": "boolean",
+     "description": "Import the downloaded files (default true)"
+    },
+    "graph": {
+     "type": "boolean",
+     "description": "Extract into the graph when importing"
+    },
+    "follow": {
+     "type": "string",
+     "description": "Regex for same-site listing pages to follow (pagination)"
+    },
+    "dry_run": {
+     "type": "boolean",
+     "description": "Only list the file links"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "get_task",
+  "group": "library",
+  "description": "Read a task's description and current result.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "task_id"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "http_get",
+  "group": "recon",
+  "description": "Fetch a URL over HTTP(S) and return its text content (HTML is stripped to text).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "import_folder",
+  "group": "jobs",
+  "description": "Bulk import a folder (or file) from the workspace into the library: PDFs with OCR for scanned pages, images (text + description), video and audio (transcript + keyframe descriptions), Word/Excel/PowerPoint, text. Skips files already imported. Optionally extracts entities and relations into the graph.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Folder or file inside the workspace"
+    },
+    "collection": {
+     "type": "string",
+     "description": "Name for this drop, becomes a tag"
+    },
+    "graph": {
+     "type": "boolean",
+     "description": "Also extract into the graph (slower, uses the small model)"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  },
+  "summary_keys": [
+   "path",
+   "collection",
+   "graph"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "ip_info",
+  "group": "osint",
+  "description": "What is known about an IP without touching it: open ports, CPEs, known vulns and hostnames (Shodan InternetDB), reverse DNS, and owner/ASN/location (ipinfo.io). Flags CDN and hosting IPs, whose location says nothing about a person.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "ip": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ip"
+   ]
+  },
+  "summary_keys": [
+   "ip"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "js_secrets",
+  "group": "osint",
+  "description": "Fetch a page and its JavaScript files and look for exposed keys, tokens, database URIs and API endpoints. Values are shown masked. Only for targets you are authorised to assess.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "max_files": {
+     "type": "integer",
+     "description": "JS files to fetch (default 15)"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "leak_check",
+  "group": "osint",
+  "description": "Has an email, username or domain shown up in infostealer logs (Hudson Rock, free) or breaches (Have I Been Pwned, needs HIBP_API_KEY)? Returns counts, dates and breach names, never passwords.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "target": {
+     "type": "string",
+     "description": "email, username or domain"
+    }
+   },
+   "required": [
+    "target"
+   ]
+  },
+  "summary_keys": [
+   "target"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "list_integrations",
+  "group": "integrations",
+  "description": "List the external APIs registered with the operator (name, base URL, what it is for, whether its key is set). Read an integration's docs before calling it.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "list_models",
+  "group": "models",
+  "description": "List the model aliases you can call with ask_model or decide, with what each is for and whether it is currently available.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "list_tasks",
+  "group": "library",
+  "description": "List tasks on the kanban board, optionally filtered by status.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "backlog",
+      "in_progress",
+      "review",
+      "done"
+     ]
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "status"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "rdap_lookup",
+  "group": "recon",
+  "description": "Registration data (modern WHOIS via RDAP) for a domain, IP address or ASN like AS13335: registrar, registrant org, dates, nameservers, network range, country.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  "summary_keys": [
+   "query"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "read_integration_docs",
+  "group": "integrations",
+  "description": "Read the API documentation registered for an integration, or search it for a topic (endpoints, parameters, examples).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "integration": {
+     "type": "string"
+    },
+    "query": {
+     "type": "string",
+     "description": "Optional topic to search for"
+    }
+   },
+   "required": [
+    "integration"
+   ]
+  },
+  "summary_keys": [
+   "integration",
+   "query"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "reddit_search",
+  "group": "osint",
+  "description": "Search a subreddit's archive (Arctic Shift, includes removed posts) over a date range, optionally filtered by keywords. Good for how a topic was discussed and when. Keep the range narrow for big subreddits.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "subreddit": {
+     "type": "string"
+    },
+    "since": {
+     "type": "string",
+     "description": "YYYY-MM-DD"
+    },
+    "until": {
+     "type": "string",
+     "description": "YYYY-MM-DD"
+    },
+    "keywords": {
+     "type": "string",
+     "description": "Words that must all appear (case-insensitive), optional"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "posts",
+      "comments"
+     ],
+     "description": "Default posts"
+    },
+    "max_items": {
+     "type": "integer",
+     "description": "Default 300"
+    }
+   },
+   "required": [
+    "subreddit",
+    "since",
+    "until"
+   ]
+  },
+  "summary_keys": [
+   "subreddit",
+   "since",
+   "until",
+   "keywords"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "reddit_user",
+  "group": "osint",
+  "description": "Profile a Reddit account from the Arctic Shift archive, including removed and deleted items: activity span, top subreddits, posting hours and a timezone guess, removed content and identifiers (emails, Telegram, crypto, mentions) found in their text.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "username": {
+     "type": "string"
+    },
+    "max_items": {
+     "type": "integer",
+     "description": "Per kind, default 1000"
+    }
+   },
+   "required": [
+    "username"
+   ]
+  },
+  "summary_keys": [
+   "username"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "reverse_ip",
+  "group": "osint",
+  "description": "Other domains hosted on the same IP (HackerTarget reverse IP, plus InternetDB hostnames). Shared hosting and CDNs return unrelated sites.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "ip": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ip"
+   ]
+  },
+  "summary_keys": [
+   "ip"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "run_python",
+  "group": "other",
+  "description": "Run a Python 3 script in the workspace for data analysis (pandas/numpy if installed). Print what you need; stdout and stderr are returned.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "timeout": {
+     "type": "integer",
+     "description": "Seconds, default 120, max 600"
+    }
+   },
+   "required": [
+    "code"
+   ]
+  },
+  "summary_keys": [
+   "code"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "run_shell",
+  "group": "other",
+  "description": "Run a shell command (starting in the workspace directory) and return its exit code and output. Not sandboxed: the operator approves each command.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "command": {
+     "type": "string"
+    },
+    "timeout": {
+     "type": "integer",
+     "description": "Seconds, default 60, max 300"
+    }
+   },
+   "required": [
+    "command"
+   ]
+  },
+  "summary_keys": [
+   "command"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "social_lookup",
+  "group": "osint",
+  "description": "Look up a handle on Bluesky and Mastodon (public APIs, no login): profile, bio, counts, creation date, links. Also searches Bluesky for similar handles.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "handle": {
+     "type": "string",
+     "description": "e.g. alice, alice.bsky.social, @alice@mastodon.social"
+    },
+    "mastodon_instance": {
+     "type": "string",
+     "description": "Default mastodon.social"
+    }
+   },
+   "required": [
+    "handle"
+   ]
+  },
+  "summary_keys": [
+   "handle"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "subdomains",
+  "group": "osint",
+  "description": "Passive subdomain discovery from certificate transparency (crt.sh, Cert Spotter) and passive DNS (HackerTarget, AlienVault OTX with OTX_API_KEY). Sends nothing to the target.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "domain": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "domain"
+   ]
+  },
+  "summary_keys": [
+   "domain"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "system_info",
+  "group": "other",
+  "description": "Read-only snapshot of this machine. Sections: overview, disk, memory, processes, services, network, docker, logs, all.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "section": {
+     "type": "string",
+     "enum": [
+      "overview",
+      "disk",
+      "memory",
+      "processes",
+      "services",
+      "network",
+      "docker",
+      "logs",
+      "all"
+     ]
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "section"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "update_task",
+  "group": "board",
+  "description": "Update a task: move it to another column, rename it, or append notes to its result.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "backlog",
+      "in_progress",
+      "review",
+      "done"
+     ]
+    },
+    "title": {
+     "type": "string"
+    },
+    "append_result": {
+     "type": "string",
+     "description": "Markdown appended to the task's result"
+    }
+   },
+   "required": [
+    "task_id"
+   ]
+  },
+  "summary_keys": [
+   "task_id",
+   "status",
+   "title"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "username_search",
+  "group": "osint",
+  "description": "Check which of ~480 websites have an account with this username (Sherlock rules). A hit means the profile URL exists, not that it is the same person: corroborate before linking identities.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "username": {
+     "type": "string"
+    },
+    "include_nsfw": {
+     "type": "boolean",
+     "description": "Also check adult sites (default false)"
+    },
+    "sites": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Only these site names (optional)"
+    }
+   },
+   "required": [
+    "username"
+   ]
+  },
+  "summary_keys": [
+   "username"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "web_fingerprint",
+  "group": "osint",
+  "description": "One normal visit to a site: status, redirects, server and framework headers, CDN/WAF, missing security headers, cookies flags, robots.txt and security.txt. Touches the target lightly.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "web_search",
+  "group": "recon",
+  "description": "Search the web (DuckDuckGo) and return titles, URLs and snippets.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string"
+    },
+    "max_results": {
+     "type": "integer",
+     "description": "Default 8, max 25"
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  "summary_keys": [
+   "query"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "write_file",
+  "group": "other",
+  "description": "Create or overwrite a text file inside the workspace.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "content": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "content"
+   ]
+  },
+  "summary_keys": [
+   "path"
+  ],
+  "self_approves": false
+ }
+]

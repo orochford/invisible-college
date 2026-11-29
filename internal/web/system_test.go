@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/db"
+	"dixie/internal/mcp"
 	"dixie/internal/testdb"
 	"dixie/migrations"
 )
@@ -152,6 +155,12 @@ func TestAgentPages(t *testing.T) {
 	}
 	c.Release()
 	pool.Exec(ctx, "INSERT INTO settings(key, value) VALUES('web_token', 'tok')")
+	// The MCP servers come from mcp.json (internal/mcp), no longer from the worker.
+	oldDir := mcp.ConfigDir
+	mcp.ConfigDir = t.TempDir()
+	defer func() { mcp.ConfigDir = oldDir }()
+	os.WriteFile(filepath.Join(mcp.ConfigDir, "mcp.json"), []byte(`{"mcpServers": {"intel": {"url": "https://intel.invalid/mcp", "approval": "ask"},
+		"files": {"command": "x", "enabled": false}}}`), 0o600)
 	pool.Exec(ctx, `INSERT INTO agents(name, system_prompt, temperature, tools) VALUES
 		('curator', 'Keep the record straight. Cite everything.', 0.4, '{search_knowledge,mcp:intel}'),
 		('helper', 'Help out.', 0.7, '{search_knowledge}')`)

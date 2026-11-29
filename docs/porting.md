@@ -96,6 +96,66 @@ Keep the catalog entry (description, parameters, approval) identical, so the mod
 against the Python tool's own tests: same arguments, same output text, on a throwaway database
 (`internal/testdb` in Go, the `dsn` fixture in pytest).
 
+The library, graph and analysis tools are `internal/tools/library` (blank-imported from `cmd/dixie`): the
+catalog entries are `specs.json` (`scripts/gen_tool_specs.py`), arguments are bound as `handler(ctx, **args)`
+binds them (`args.go`: the same TypeError texts, Python truthiness for flags), and an output is truncated only
+where the Python tool calls `truncate()`. They reuse the Go ports in `internal/clijobs` (ingest, graph extraction,
+graph audit and clean, sky check, news) and `internal/web` (timelines, graph split) through `tools_export.go` in
+each. Still bridged: `enrich_entity`, `book_lookup`, `news_subscribe`, `news_refresh`, `sighting_reprocess`.
+Tests: `*_test.go` there run every call through `tool_bridge.call_tool` in a guarded Python subprocess and through
+`agent.Execute` in Go on the same seed (one database for reads, two for writes, rows compared), with a fake worker
+for embeddings and reranking and a fake model; `TestCatalogUnchanged` checks the model-visible catalog is
+byte-identical before and after `UseNatives`.
+
+### The other tools: web, verify, models, board, integrations, jobs, MCP, plugins
+
+`internal/agent/native.go` is the hook both tool packages use: `AddNative(NativeTool{Spec, New})` from `init()`,
+`Registry.UseNatives(ctx, env)` (called in `internal/web/pages_chat.go` right after `LoadRegistry`, before the
+feature-module filter), `AddDynamic` for tools known only at run time (MCP), `PyArgs` (Python's keyword checks and
+TypeError texts), `NativeExact` (Python's error naming without a length cut: `tools.execute` never truncates),
+`Presets` (`tools.PRESETS`) and `NativeRegistry` (the Go tools alone: chat uses it when the worker can't be
+reached and no catalog was loaded). `Call.Approve` carries the turn's approval callback (delegate).
+
+`internal/tools/webtools` (blank-imported from `cmd/dixie/tools_native.go`) has `recon` (web_search on DuckDuckGo's
+HTML endpoint, the only search backend, no key; http_get; dns_lookup with dnspython's resolver behaviour and
+`to_text` formats over `golang.org/x/net/dns/dnsmessage`; rdap_lookup), `osint` and `archives`, `verify`
+(`internal/sourcecheck`), `case_dossier` and `claim_lineage` (`internal/clijobs/agenttools.go`), `models`
+(`llm.Decide` for the logprob route), `board` and `delegate` (the Go agent loop, one level deeper, with the turn's
+approvals), `integrations` (keys from the environment, which holds `secrets.env`; `call_api`'s approval is
+asked by the loop with the same rule and re-checked in the tool), `jobs` (`import_folder`, `fetch_files` on the
+Go import pipeline; `deep_research` stays bridged while `research` is Python), and `write_file`, `run_shell`,
+`system_info`, `run_python` with the workspace confinement, secrets-file refusal and approval flags unchanged.
+`run_python` runs `DIXIE_PYTHON`, else the checkout's `.venv` python, else `python3`/`python` on PATH; with none
+the tool is left out of the catalog. Tests: `*_test.go` there run each call through `tool_bridge.call_tool`
+(guarded subprocess; httpx requests rewritten to httptest servers, dnspython pointed at a fake DNS server, a fake
+OpenAI-compatible model) and through `agent.Execute`, outputs compared; `TestCatalogMatchesPython` regenerates the
+catalog entries from Python. Known differences: transport error texts are Go's (the httpx class names are kept:
+ConnectError, ReadTimeout, TooManyRedirects); `decide` records an llm_usage row for a failed logprob request
+(Python records none); dns_lookup prints record types other than A, AAAA, CNAME, MX, NS, TXT, SOA, PTR, SRV, CAA
+as `error: UnknownRdatatype`.
+
+`internal/tools/texts` is the `texts` module's `gematria` (was Scriptorium's plugin `profiles/esoteric/plugins/
+gematria.py`, same entry except source `built-in`): Python's NFD mark stripping and `str.lower` incl. final sigma.
+**Plugins without Python:** a plugin tool is Go code in the module it belongs to (a package under
+`internal/tools/`, registered with `AddNative` and listed in `profile.Tools`). Declarative tools (TOML) or WASM
+modules were considered: most plugin ideas need real logic (gematria) or call an HTTP API, which an integration
+plus `call_api` already covers declaratively, and an MCP server covers third-party code; a WASM host would add a
+sandbox ABI to maintain for no current plugin.
+
+`internal/mcp` runs `~/.config/dixie/mcp.json` (same format as the Python client: stdio with `env`/`cwd`/`args`,
+streamable HTTP, SSE, `headers` with `${NAME}`, `approval` auto|ask|never, `enabled`, `auth: "oauth"`, `scope`) on
+`github.com/mark3labs/mcp-go`, one process-wide `mcp.Default`. Servers are connected when the registry is built
+(waiting up to 10 s, failures retried after 30 s), their tools registered as `mcp__<server>__<tool>`, source
+`mcp:<server>`, approval as in Python (auto asks unless the tool's readOnlyHint), results formatted as
+`format_result`. Chat now offers them (`WebAgent` drops only bridged MCP tools). OAuth 2.1 with PKCE and dynamic
+client registration: System → MCP (`/system/mcp`) "Log in" redirects to the authorization server; the redirect
+lands on `/mcp/oauth/callback`, served by `web.MCPCallback` in front of the site (checked by its one-time state,
+never by the web token, which must not travel to a third party). The redirect URI is DIXIE_PUBLIC_URL +
+`/mcp/oauth/callback`, else the address the page was opened on (http only on localhost: use ssh -L). Tokens and
+the client registration are kept in `~/.config/dixie/mcp_auth/<server>.json` (0600; the Python file format,
+Go-only fields under `dixie_go`), never logged or shown. Tests: `internal/mcp/mcp_test.go` (the test binary as a
+stdio server, a streamable HTTP server behind a fake authorization server, the full login through the callback).
+
 ## Porting a job kind
 
 A job kind moves when the Go job executor (`internal/jobs`, `q.Execute` in `cmd/dixie/main.go`) handles it and

@@ -143,7 +143,11 @@ func (st *chatState) registry(ctx context.Context, s *Server) (*agent.Registry, 
 	}
 	b := &agent.Bridge{Base: s.Worker, WorkerToken: os.Getenv("DIXIE_WORKER_TOKEN"), Token: s.Token(ctx), Profile: s.Profile.Name}
 	fresh, err := agent.LoadRegistry(ctx, b)
+	if err != nil && reg == nil { // no worker: the Go tools alone
+		fresh, err = agent.NativeRegistry(ctx, s.nativeEnv(st)), nil
+	}
 	if err == nil {
+		fresh.UseNatives(ctx, s.nativeEnv(st))
 		fresh.Keep(func(name string) bool { return s.Profile.Features.Has(profile.ToolModule(name)) },
 			func(preset string) bool { return s.Profile.Features.Has(profile.PresetModule(preset)) })
 	}

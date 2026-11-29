@@ -93,7 +93,7 @@ func Execute(ctx context.Context, ex Executing, agent Agent, name, raw string) (
 		}
 		approved = true
 	}
-	out, err := t.Exec.Exec(ctx, Call{Agent: agent, Name: name, Args: args, Approved: approved, Turn: ex.Turn})
+	out, err := t.Exec.Exec(ctx, Call{Agent: agent, Name: name, Args: args, Approved: approved, Turn: ex.Turn, Approve: ex.Approve})
 	if err != nil {
 		return false, "Error: " + err.Error(), args
 	}

@@ -143,6 +143,8 @@
     "/system/agents": "core",
     "/system/agents/": "core",
     "/system/jobs": "core",
+    "/system/mcp": "core",
+    "/system/mcp/": "core",
     "/system/models": "core",
     "/system/rag": "core",
     "/system/tools": "core",

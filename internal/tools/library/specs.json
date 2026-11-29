@@ -1,0 +1,1782 @@
+[
+ {
+  "name": "annotate",
+  "group": "library edit",
+  "description": "Highlight a passage in a knowledge-base document and attach a note, kind and tags. The quote must be copied from the document text (read_pages); it is located automatically.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "quote": {
+     "type": "string",
+     "description": "Exact passage from the document"
+    },
+    "note": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "highlight",
+      "note",
+      "question"
+     ]
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "page": {
+     "type": "integer",
+     "description": "Optional 1-based page index hint"
+    }
+   },
+   "required": [
+    "document_id",
+    "quote"
+   ]
+  },
+  "summary_keys": [
+   "document_id",
+   "quote",
+   "kind"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "book_lookup",
+  "group": "library edit",
+  "description": "Look a book up in Open Library by ISBN or title/author and, for a library document, fill its missing catalogue fields (author, year, publisher, ISBN, subjects). Existing values are kept unless overwrite is set; differences are reported.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer",
+     "description": "Library document to enrich (optional)"
+    },
+    "isbn": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string"
+    },
+    "overwrite": {
+     "type": "boolean"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "document_id",
+   "isbn",
+   "title"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "collection_info",
+  "group": "library",
+  "description": "One collection in detail: contents by type, size, video hours, highlights, graph entities, source, import defaults, failed and unsupported files, and its documents.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "documents": {
+     "type": "integer",
+     "description": "How many documents to list (default 30)"
+    }
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "summary_keys": [
+   "name"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "delete_annotation",
+  "group": "other",
+  "description": "Delete an annotation.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "annotation_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "annotation_id"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "delete_document",
+  "group": "other",
+  "description": "Permanently delete a knowledge-base document and its chunks.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "document_id"
+   ]
+  },
+  "summary_keys": [
+   "document_id",
+   "reason"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "disputes",
+  "group": "library",
+  "description": "Open disputes in the library: claims that some sources assert and others contradict, rival claims that contradict each other, and incidents whose official verdicts disagree between collections. Without an id: a ranked list (most active first), optionally filtered by words. With an id: both (or all) positions side by side, with a neutral summary of each checked against its quotes, who takes each side and when, how many of each side's sources are independent, and the quotes with document and page.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Words to look for in disputes (optional)"
+    },
+    "id": {
+     "type": "integer",
+     "description": "A dispute id, to see it in full"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many disputes to list (default 20)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "query",
+   "id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "enrich_entity",
+  "group": "graph",
+  "description": "Enrich an entity from Wikidata: description, aliases, dates, website, Wikipedia link, and (with link=true) relations such as employer, membership, party, positions held, citizenship.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "wikidata_id": {
+     "type": "string",
+     "description": "Q-id if the first search hit is wrong"
+    },
+    "link": {
+     "type": "boolean",
+     "description": "Add relations from Wikidata (default true)"
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [
+   "entity",
+   "wikidata_id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "entity_timeline",
+  "group": "library",
+  "description": "The timeline of a person, organisation or programme: roles held, cases investigated or witnessed, publications and statements, each with its date, where the date came from (the link's own date, the case's date, a year in the quote, or only the source's date) and the source page. Warns about impossible timelines (acts after death, before birth, or spanning more than a working life), which usually mean a bad merge. Give an entity id or name; add others in 'with' to compare on one time axis.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity id or name"
+    },
+    "with": {
+     "type": "string",
+     "description": "Optional: other entities to compare, comma-separated"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many facts to list per entity (default 40)"
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [
+   "entity"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "event_get",
+  "group": "analysis",
+  "description": "One event in full: every report of it with its document, page, date, place, outcome, quote and sky check, oldest first.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "event_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "event_id"
+   ]
+  },
+  "summary_keys": [
+   "event_id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "event_search",
+  "group": "analysis",
+  "description": "Search events: sightings grouped across documents and collections when they describe the same incident (same case reference, or same date and place). Events reported in several independent documents come first. Use it to find corroborated incidents and to trace a story from the record to the books.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "Words in the place or summary"
+    },
+    "min_documents": {
+     "type": "integer",
+     "description": "Only events in at least this many documents (default 2)"
+    },
+    "cross_collection": {
+     "type": "boolean",
+     "description": "Only events found in more than one collection"
+    },
+    "year_from": {
+     "type": "integer"
+    },
+    "year_to": {
+     "type": "integer"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 20"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "text",
+   "min_documents",
+   "cross_collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_add",
+  "group": "graph",
+  "description": "Add an entity to the research graph (or update it: new aliases are merged, an empty description is filled). Types: person, org, place, event, program, claim, concept, artifact, document, date.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "person",
+      "org",
+      "place",
+      "event",
+      "program",
+      "claim",
+      "concept",
+      "artifact",
+      "document",
+      "date"
+     ]
+    },
+    "aliases": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "description": {
+     "type": "string"
+    },
+    "document_id": {
+     "type": "integer",
+     "description": "Source the entity was read in"
+    },
+    "quote": {
+     "type": "string",
+     "description": "Where it appears, verbatim"
+    }
+   },
+   "required": [
+    "name",
+    "type"
+   ]
+  },
+  "summary_keys": [
+   "name",
+   "type"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_audit",
+  "group": "graph",
+  "description": "Find likely bad merges in the graph: people whose names clash (two surnames, or one surname with different first names), people carrying descriptions as aliases ('ten-year old boy'), and catch-all entities with a generic name ('the committee', 'Subject') holding several different proper names. Worst first. Fix one with graph_split.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "description": "Default 20"
+    },
+    "type": {
+     "type": "string",
+     "description": "Only this entity type (person, org, program, …)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "type"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_cleanup",
+  "group": "graph",
+  "description": "Clean the research graph: delete junk entities (classification markings, FOIA codes, archive stamps), merge names that differ only in punctuation, and merge likely duplicates after a model confirms each pair. apply=false (default) only reports what would change.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "apply": {
+     "type": "boolean"
+    },
+    "review": {
+     "type": "boolean",
+     "description": "Model-checked fuzzy merges (default true)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "apply"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_crossref",
+  "group": "graph",
+  "description": "Every page in the library that mentions an entity (by name or alias), most mentions first, with context. Use it to cross-reference a person or claim across sources.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "record": {
+     "type": "boolean",
+     "description": "Also store each mention as evidence"
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [
+   "entity"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_delete",
+  "group": "graph",
+  "description": "Delete an entity and its links.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "graph_entity",
+  "group": "graph",
+  "description": "Show an entity: type, aliases, description, every link grouped by relation, and the sources it was read in.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "graph_extract",
+  "group": "graph",
+  "description": "Extract entities and relations from a document into the graph with a cheap model, each relation backed by a verbatim quote that is located in the source. scope 'marks' reads only the highlights and notes (curated, cheap); 'pages' reads page text.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "marks",
+      "pages"
+     ]
+    },
+    "start": {
+     "type": "integer",
+     "description": "First page for scope 'pages' (1-based, default 1)"
+    },
+    "count": {
+     "type": "integer",
+     "description": "Pages to read for scope 'pages' (default 5)"
+    },
+    "model": {
+     "type": "string",
+     "description": "Alias or model, default 'small'"
+    }
+   },
+   "required": [
+    "document_id"
+   ]
+  },
+  "summary_keys": [
+   "document_id",
+   "scope",
+   "start",
+   "count"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_link",
+  "group": "graph",
+  "description": "Link two entities with a typed, directed relation, e.g. Grusch —testified_to→ House Oversight Committee. Missing entities are created with the given types. Give document_id and a verbatim quote so the link is traceable. Suggested relations: works_for, member_of, leads, founded, funded, part_of, located_in, participated_in, witnessed, testified_to, reported, investigated, authored, cites, mentions, supports, contradicts, same_as, preceded, caused, related_to, affiliated_with, owns, accused.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "src": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "rel": {
+     "type": "string"
+    },
+    "dst": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "src_type": {
+     "type": "string",
+     "enum": [
+      "person",
+      "org",
+      "place",
+      "event",
+      "program",
+      "claim",
+      "concept",
+      "artifact",
+      "document",
+      "date"
+     ]
+    },
+    "dst_type": {
+     "type": "string",
+     "enum": [
+      "person",
+      "org",
+      "place",
+      "event",
+      "program",
+      "claim",
+      "concept",
+      "artifact",
+      "document",
+      "date"
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "confidence": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "date_from": {
+     "type": "string",
+     "description": "YYYY, YYYY-MM or YYYY-MM-DD"
+    },
+    "date_to": {
+     "type": "string"
+    },
+    "document_id": {
+     "type": "integer"
+    },
+    "page": {
+     "type": "integer",
+     "description": "1-based page hint"
+    },
+    "quote": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "src",
+    "rel",
+    "dst"
+   ]
+  },
+  "summary_keys": [
+   "src",
+   "rel",
+   "dst"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_merge",
+  "group": "graph",
+  "description": "Merge a duplicate entity into another: links and evidence move over, its names become aliases, the duplicate is deleted.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "keep": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "merge": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    }
+   },
+   "required": [
+    "keep",
+    "merge"
+   ]
+  },
+  "summary_keys": [
+   "keep",
+   "merge"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_neighbors",
+  "group": "graph",
+  "description": "The neighbourhood of an entity: everything within 1 or 2 hops and how each is connected.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "depth": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 3
+    }
+   },
+   "required": [
+    "entity"
+   ]
+  },
+  "summary_keys": [
+   "entity",
+   "depth"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_path",
+  "group": "graph",
+  "description": "Shortest chain of links connecting two entities, if any (undirected, up to 6 hops).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    },
+    "b": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ]
+  },
+  "summary_keys": [
+   "a",
+   "b"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_search",
+  "group": "graph",
+  "description": "Find entities by name, alias or description, optionally of one type. Empty query lists the most connected entities.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "person",
+      "org",
+      "place",
+      "event",
+      "program",
+      "claim",
+      "concept",
+      "artifact",
+      "document",
+      "date"
+     ]
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 30"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "query",
+   "type"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_split",
+  "group": "graph",
+  "description": "Undo a bad merge: move the given aliases out of an entity into an entity of their own (or into an existing entity with new_name). Links and evidence move with them when their quotes mention only the moved names; links with no quote naming either side stay and are reported.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity_id": {
+     "type": "integer"
+    },
+    "aliases": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Aliases to move, exactly as listed"
+    },
+    "new_name": {
+     "type": "string",
+     "description": "Name of the new entity (default: the longest moved alias)"
+    },
+    "new_type": {
+     "type": "string",
+     "description": "Type of the new entity (default: the same)"
+    }
+   },
+   "required": [
+    "entity_id",
+    "aliases"
+   ]
+  },
+  "summary_keys": [
+   "entity_id",
+   "new_name"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_timeline",
+  "group": "graph",
+  "description": "Dated links and events in order, for one entity or the whole graph.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "entity": {
+     "type": "string",
+     "description": "Entity name, alias or id"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "entity"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "graph_unlink",
+  "group": "graph",
+  "description": "Delete one relation by its id (shown as 'rel N' in graph_entity).",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "relation_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "relation_id"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "ingest_file",
+  "group": "library edit",
+  "description": "Add a PDF, EPUB, Markdown, HTML or text file from the workspace to the knowledge base, keeping page or chapter structure.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Path relative to the workspace"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection to put it in (e.g. 'UFO books'); created if new. Leave empty only for loose notes."
+    }
+   },
+   "required": [
+    "path"
+   ]
+  },
+  "summary_keys": [
+   "path",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "ingest_url",
+  "group": "library edit",
+  "description": "Fetch a web article (clean text, title, author, date) and store it in the knowledge base.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection to put it in (e.g. 'UFO books'); created if new. Leave empty only for loose notes."
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "list_agents",
+  "group": "library",
+  "description": "List the available agents with their models and purpose.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "list_annotations",
+  "group": "library",
+  "description": "List highlights, notes and questions, optionally for one document, tag or kind.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "tag": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "highlight",
+      "note",
+      "question"
+     ]
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 50"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "document_id",
+   "tag",
+   "kind"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "list_collections",
+  "group": "library",
+  "description": "List the library's collections (datasets: records releases, book shelves, research sources) with document, page and highlight counts, and which ones searches are currently limited to.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "list_dir",
+  "group": "library",
+  "description": "List files and directories inside the workspace.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Directory relative to the workspace, default '.'"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "path"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "list_documents",
+  "group": "library",
+  "description": "List documents in the knowledge base (id, title, tags, pages, author, collection, last update), newest first. Filter by tag, title or author substring, and/or collection.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "tag": {
+     "type": "string"
+    },
+    "title_contains": {
+     "type": "string"
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection name"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 50"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "tag",
+   "title_contains",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "list_tags",
+  "group": "library",
+  "description": "List all tags in the knowledge base with how many documents carry each.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "move_to_collection",
+  "group": "library edit",
+  "description": "Move documents into a collection (created if new) or out of any collection (collection ''). A document is in one collection at a time; tags are unchanged.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_ids": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection name, or '' for none"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "records",
+      "books",
+      "research",
+      "web",
+      "mixed"
+     ],
+     "description": "Kind, if the collection is new"
+    }
+   },
+   "required": [
+    "document_ids",
+    "collection"
+   ]
+  },
+  "summary_keys": [
+   "document_ids",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "news_feeds",
+  "group": "library",
+  "description": "List the subscribed RSS/Atom news feeds with unread counts and errors.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "news_refresh",
+  "group": "library edit",
+  "description": "Check subscribed news feeds for new items now (all, or one feed).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "feed": {
+     "type": "string",
+     "description": "Feed id or title (default all)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "feed"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "news_save",
+  "group": "library edit",
+  "description": "Fetch a news item's full article into the library (tagged news), so it can be read with read_pages, searched and cited. Returns the document id.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "item_id": {
+     "type": "integer"
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection to put it in"
+    }
+   },
+   "required": [
+    "item_id"
+   ]
+  },
+  "summary_keys": [
+   "item_id",
+   "collection"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "news_search",
+  "group": "library",
+  "description": "Search the news items from subscribed RSS/Atom feeds (newest first). Filter by words, feed, folder, unread, or the last N days. With no filters, lists the newest items. Use news_save to pull an item's full article into the library before quoting it.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Words in the title or text"
+    },
+    "feed": {
+     "type": "string",
+     "description": "Feed id or title"
+    },
+    "folder": {
+     "type": "string"
+    },
+    "unread_only": {
+     "type": "boolean"
+    },
+    "days": {
+     "type": "integer",
+     "description": "Only items from the last N days"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Default 20, max 100"
+    },
+    "full": {
+     "type": "boolean",
+     "description": "Include each item's text from the feed (default: titles and the first lines)"
+    },
+    "min_relevance": {
+     "type": "integer",
+     "description": "UAP relevance 0-3 scored on arrival (3 central, 2 relevant, 1 tangential); 2 skips off-topic items"
+    },
+    "entity_id": {
+     "type": "integer",
+     "description": "Only items that name this graph entity"
+    },
+    "watchlist": {
+     "type": "boolean",
+     "description": "Only items matching the watchlist"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "query",
+   "feed",
+   "days",
+   "min_relevance"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "news_subscribe",
+  "group": "library edit",
+  "description": "Subscribe to an RSS/Atom feed. Give the feed URL or a site's page; the feed the page advertises is found. Stores the current items.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string"
+    },
+    "folder": {
+     "type": "string",
+     "description": "Folder to file it under"
+    },
+    "every_minutes": {
+     "type": "integer",
+     "description": "Minutes between checks (default 60)"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "summary_keys": [
+   "url",
+   "folder"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "news_watch",
+  "group": "library edit",
+  "description": "The news watchlist: terms (words, phrases, names) whose new matches are announced in chat. action list (default), add or remove.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "list",
+      "add",
+      "remove"
+     ]
+    },
+    "term": {
+     "type": "string",
+     "description": "add: the term · remove: the term or its id"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "action",
+   "term"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "read_document",
+  "group": "library",
+  "description": "Read the full text of a knowledge-base document by id.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "max_chars": {
+     "type": "integer",
+     "description": "Default 12000"
+    }
+   },
+   "required": [
+    "document_id"
+   ]
+  },
+  "summary_keys": [],
+  "self_approves": false
+ },
+ {
+  "name": "read_file",
+  "group": "library",
+  "description": "Read a text file inside the workspace. Returns numbered lines.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "start_line": {
+     "type": "integer",
+     "description": "1-based, default 1"
+    },
+    "max_lines": {
+     "type": "integer",
+     "description": "default 400"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  },
+  "summary_keys": [
+   "path",
+   "start_line"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "read_pages",
+  "group": "library",
+  "description": "Read specific pages or chapters of a document, with their labels, for quoting and citing.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "start": {
+     "type": "integer",
+     "description": "First page index, 1-based (default 1)"
+    },
+    "count": {
+     "type": "integer",
+     "description": "Number of pages (default 3)"
+    }
+   },
+   "required": [
+    "document_id"
+   ]
+  },
+  "summary_keys": [
+   "document_id",
+   "start",
+   "count"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "save_note",
+  "group": "library edit",
+  "description": "Save a new note into the knowledge base so any agent can retrieve it later. Saving again with the same title replaces that note.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "e.g. ['osint', 'acme-corp', 'finding']"
+    }
+   },
+   "required": [
+    "title",
+    "text"
+   ]
+  },
+  "summary_keys": [
+   "title",
+   "tags"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "search_annotations",
+  "group": "library",
+  "description": "Semantic search over highlights and notes (what the operator and agents marked as important), optionally within one document.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string"
+    },
+    "document_id": {
+     "type": "integer"
+    },
+    "top_k": {
+     "type": "integer",
+     "description": "Default 8"
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  "summary_keys": [
+   "query",
+   "document_id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "search_knowledge",
+  "group": "library",
+  "description": "Hybrid search over the knowledge base (meaning + exact keywords such as names, places and form numbers, re-ranked by a relevance model). Returns matching chunks with document id, title, page, tags, similarity score and relevance (0-1). By default searches the collections currently in use (all if none); restrict with tags and/or collections, or pass collections ['*'] for the whole library.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "What to look for"
+    },
+    "top_k": {
+     "type": "integer",
+     "description": "Number of chunks, default 5",
+     "minimum": 1,
+     "maximum": 20
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Only search documents with at least one of these tags"
+    },
+    "collections": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Only these collections (names); ['*'] = everything"
+    },
+    "document_id": {
+     "type": "integer",
+     "description": "Only this document"
+    }
+   },
+   "required": [
+    "query"
+   ]
+  },
+  "summary_keys": [
+   "query",
+   "tags",
+   "collections",
+   "document_id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "sighting_reprocess",
+  "group": "graph",
+  "description": "Redo a sighting that looks wrong (garbled fields, a quote not found on its page): extract sightings again from its page and the pages either side, replacing only those rows. reread=true first transcribes the page again from the source file with the vision model (for bad OCR); the old page text is kept in the document's history.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "sighting_id": {
+     "type": "integer"
+    },
+    "reread": {
+     "type": "boolean",
+     "description": "Re-read the page first"
+    }
+   },
+   "required": [
+    "sighting_id"
+   ]
+  },
+  "summary_keys": [
+   "sighting_id",
+   "reread"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "sighting_search",
+  "group": "analysis",
+  "description": "Search the sightings table: one row per reported UAP sighting extracted from the library, with date, place, objects, witnesses, sensors, outcome and a located quote. Filter by any field; results are in date order with their source document and page.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "collection": {
+     "type": "string",
+     "description": "Collection name, e.g. 'PURSUE releases'"
+    },
+    "year_from": {
+     "type": "integer"
+    },
+    "year_to": {
+     "type": "integer"
+    },
+    "country": {
+     "type": "string"
+    },
+    "region": {
+     "type": "string",
+     "description": "State, province or sea area"
+    },
+    "location": {
+     "type": "string",
+     "description": "Words in the place name (base, town)"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "color": {
+     "type": "string"
+    },
+    "sensor": {
+     "type": "string",
+     "description": "visual, radar, flir, infrared, camera, video, satellite…"
+    },
+    "witness_kind": {
+     "type": "string",
+     "description": "military pilot, police, civilian, scientist…"
+    },
+    "outcome": {
+     "type": "string",
+     "description": "unresolved, resolved, insufficient data, under analysis, hoax"
+    },
+    "explanation": {
+     "type": "string",
+     "description": "balloon, birds, aircraft, satellite, starlink…"
+    },
+    "text": {
+     "type": "string",
+     "description": "Words anywhere in the summary, behaviour, witnesses or quote"
+    },
+    "document_id": {
+     "type": "integer"
+    },
+    "source_class": {
+     "type": "string",
+     "description": "An outside database's verdict, e.g. GEIPAN A, B, C, D"
+    },
+    "corroborated": {
+     "type": "integer",
+     "description": "Only sightings whose event is reported in at least this many documents"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Rows to show (default 25, max 200)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "collection",
+   "country",
+   "year_from",
+   "year_to",
+   "sensor",
+   "outcome",
+   "text"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "sighting_stats",
+  "group": "analysis",
+  "description": "Count sightings grouped by year, decade, country, region, shape, color, witness_kind, sensor, outcome, explanation, collection or document, with the same filters as sighting_search. Use it for patterns: by decade, where, what sensors, how many were resolved and as what.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "group_by": {
+     "type": "string",
+     "enum": [
+      "year",
+      "decade",
+      "country",
+      "region",
+      "shape",
+      "color",
+      "witness_kind",
+      "sensor",
+      "outcome",
+      "explanation",
+      "collection",
+      "document",
+      "source_class",
+      "geo_precision",
+      "light"
+     ]
+    },
+    "collection": {
+     "type": "string",
+     "description": "Collection name, e.g. 'PURSUE releases'"
+    },
+    "year_from": {
+     "type": "integer"
+    },
+    "year_to": {
+     "type": "integer"
+    },
+    "country": {
+     "type": "string"
+    },
+    "region": {
+     "type": "string",
+     "description": "State, province or sea area"
+    },
+    "location": {
+     "type": "string",
+     "description": "Words in the place name (base, town)"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "color": {
+     "type": "string"
+    },
+    "sensor": {
+     "type": "string",
+     "description": "visual, radar, flir, infrared, camera, video, satellite…"
+    },
+    "witness_kind": {
+     "type": "string",
+     "description": "military pilot, police, civilian, scientist…"
+    },
+    "outcome": {
+     "type": "string",
+     "description": "unresolved, resolved, insufficient data, under analysis, hoax"
+    },
+    "explanation": {
+     "type": "string",
+     "description": "balloon, birds, aircraft, satellite, starlink…"
+    },
+    "text": {
+     "type": "string",
+     "description": "Words anywhere in the summary, behaviour, witnesses or quote"
+    },
+    "document_id": {
+     "type": "integer"
+    },
+    "source_class": {
+     "type": "string",
+     "description": "An outside database's verdict, e.g. GEIPAN A, B, C, D"
+    },
+    "corroborated": {
+     "type": "integer",
+     "description": "Only sightings whose event is reported in at least this many documents"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Groups to show (default 40)"
+    }
+   },
+   "required": [
+    "group_by"
+   ]
+  },
+  "summary_keys": [
+   "group_by",
+   "collection",
+   "country",
+   "outcome"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "sky_check",
+  "group": "analysis",
+  "description": "What was in the sky for a sighting: Sun (day/twilight/night), Moon, bright planets and stars with bearing and altitude, active meteor showers, and rocket launches within a day with their distance. Needs the sighting's full date and coordinates; says which time was assumed.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "sighting_id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "sighting_id"
+   ]
+  },
+  "summary_keys": [
+   "sighting_id"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "update_annotation",
+  "group": "library edit",
+  "description": "Change an annotation's note or kind, or add/remove tags.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "annotation_id": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "highlight",
+      "note",
+      "question"
+     ]
+    },
+    "add_tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "remove_tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "annotation_id"
+   ]
+  },
+  "summary_keys": [
+   "annotation_id",
+   "kind",
+   "add_tags"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "update_document",
+  "group": "library edit",
+  "description": "Update a knowledge-base document: rename it, add or remove tags, or replace its text (re-embedded in place, same id).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "integer"
+    },
+    "title": {
+     "type": "string"
+    },
+    "add_tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "remove_tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "text": {
+     "type": "string",
+     "description": "New full text; replaces the old content"
+    }
+   },
+   "required": [
+    "document_id"
+   ]
+  },
+  "summary_keys": [
+   "document_id",
+   "title",
+   "add_tags",
+   "remove_tags"
+  ],
+  "self_approves": false
+ }
+]

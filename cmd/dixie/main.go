@@ -26,6 +26,7 @@ import (
 	"dixie/internal/db"
 	"dixie/internal/jobs"
 	"dixie/internal/llm"
+	"dixie/internal/mcp"
 	"dixie/internal/news"
 	"dixie/internal/profile"
 	"dixie/internal/web"
@@ -176,7 +177,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 		host = "0.0.0.0"
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(*port))
-	hs := &http.Server{Addr: addr, Handler: site, ReadHeaderTimeout: 15 * time.Second}
+	defer mcp.Default.Close() // stops the MCP servers' processes
+	hs := &http.Server{Addr: addr, Handler: web.MCPCallback(site), ReadHeaderTimeout: 15 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -111,6 +111,8 @@ type Call struct {
 	Args     json.RawMessage // a JSON object
 	Approved bool            // the operator approved it (self-approving tools act on this)
 	Turn     TurnContext
+	// Approve is the turn's approval callback (delegate hands it to the sub-agent; nil denies).
+	Approve ApproveFunc
 }
 
 // TurnContext is what a tool may need about the turn it runs in (ToolContext fields).
@@ -260,7 +262,7 @@ func (r *Registry) Schemas(grants []string, ov Overrides) []llm.Tool {
 func (r *Registry) WebAgent(a Agent) (Agent, []string) {
 	var keep, dropped []string
 	for _, n := range r.ExpandGrants(a.Tools) {
-		if t, ok := r.Get(n); ok && strings.HasPrefix(t.Source, "mcp:") {
+		if t, ok := r.Get(n); ok && strings.HasPrefix(t.Source, "mcp:") && t.Bridged { // Go's MCP tools (internal/mcp) work here
 			dropped = append(dropped, n)
 		} else {
 			keep = append(keep, n)

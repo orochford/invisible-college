@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"dixie/internal/mcp"
 )
 
 const agentCSS = `
@@ -141,11 +143,13 @@ func (s *Server) agentDefaults(ctx context.Context, token string) (map[string]ag
 }
 
 func (s *Server) mcpServers(ctx context.Context, token string) ([]mcpServer, error) {
-	var resp struct {
-		Servers []mcpServer `json:"servers"`
+	// mcp.json is read here (internal/mcp), as tool_bridge.mcp_servers did in the worker: names, transport,
+	// approval and enabled only.
+	var out []mcpServer
+	for _, sv := range mcp.Servers() {
+		out = append(out, mcpServer{Name: sv.Name, Transport: sv.Transport, Approval: sv.Approval, Enabled: sv.Enabled})
 	}
-	err := s.workerGet(ctx, "/mcp-servers", &resp)
-	return resp.Servers, err
+	return out, nil
 }
 
 func (s *Server) loadAgents(ctx context.Context) ([]agentRow, error) {
@@ -632,7 +636,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	for _, m := range mcpGrants {
 		granted[m] = true
 	}
-	b.WriteString(`<p class="note">Grant a whole MCP server: the agent may call every tool it offers (<span class="mono">mcp:&lt;server&gt;</span>). Servers are configured in <span class="mono">~/.config/dixie/mcp.json</span>.</p>`)
+	b.WriteString(`<p class="note">Grant a whole MCP server: the agent may call every tool it offers (<span class="mono">mcp:&lt;server&gt;</span>). Servers are configured in <span class="mono">~/.config/dixie/mcp.json</span>; their status and OAuth log in: <a href="` + H(Q(t, "/system/mcp")) + `">System › MCP</a>.</p>`)
 	if mcpErr != nil {
 		b.WriteString(`<p class="flash err">Couldn't read the MCP servers from the worker: ` + H(mcpErr.Error()) + `. The current grants are kept.</p>`)
 		for _, m := range mcpGrants {

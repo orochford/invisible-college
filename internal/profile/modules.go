@@ -59,6 +59,7 @@ var Routes = map[string]string{
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
 	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
+	"/system/mcp": Core, "/system/mcp/": Core,
 	"/_go/health": Core, "/_go/nav": Core,
 	// the review queue is the sightings whose quote wasn't found on its page (or that have no place)
 	"/review": Sightings, "/review/queue": Sightings, "/review/s/": Sightings,

@@ -1,0 +1,41 @@
+[
+ {
+  "name": "gematria",
+  "group": "other",
+  "description": "Compute Hebrew gematria (standard, gadol with final-letter values, katan), Greek isopsephy, or English ordinal/reduction values for words or phrases, with a letter-by-letter breakdown.",
+  "approval_default": false,
+  "source": "plugin:esoteric_gematria",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "One or more words; separate phrases with ';' to compare"
+    },
+    "systems": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "hebrew_standard",
+       "hebrew_gadol",
+       "hebrew_katan",
+       "greek_isopsephy",
+       "english_ordinal",
+       "english_reduction"
+      ]
+     },
+     "description": "Default: every system that matches the script"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "summary_keys": [
+   "text",
+   "systems"
+  ],
+  "self_approves": false
+ }
+]
