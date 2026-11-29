@@ -94,7 +94,11 @@ func download(ctx context.Context, c *http.Client, url, dst, want string) error 
 		return err
 	}
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), resp.Body)
+	var w io.Writer = io.MultiWriter(f, h)
+	if p, ok := ctx.Value(progressKey{}).(func(string, int64, int64)); ok {
+		w = &progressWriter{w: w, name: filepath.Base(dst), total: resp.ContentLength, fn: p}
+	}
+	_, err = io.Copy(w, resp.Body)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -143,3 +147,46 @@ func Status() []string {
 	}
 	return out
 }
+
+type progressKey struct{}
+
+// WithProgress makes the downloads under ctx report their bytes: fn(file name, bytes so far, total or -1).
+func WithProgress(ctx context.Context, fn func(file string, done, total int64)) context.Context {
+	return context.WithValue(ctx, progressKey{}, fn)
+}
+
+type progressWriter struct {
+	w           io.Writer
+	name        string
+	done, total int64
+	last        time.Time
+	fn          func(string, int64, int64)
+}
+
+func (p *progressWriter) Write(b []byte) (int, error) {
+	n, err := p.w.Write(b)
+	p.done += int64(n)
+	if now := time.Now(); now.Sub(p.last) > 250*time.Millisecond || p.done == p.total {
+		p.last = now
+		p.fn(p.name, p.done, p.total)
+	}
+	return n, err
+}
+
+// DownloadFile fetches url into dst unless dst already has sha256 want (checked after the download; the free
+// disk is checked first against size). For the models outside the catalog (whisper's ggml files).
+func DownloadFile(ctx context.Context, url, dst, want string, size int64) error {
+	if ok, _ := fileHas(dst, want); ok {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := checkFree(filepath.Dir(dst), size+64<<20); err != nil {
+		return err
+	}
+	return download(ctx, &http.Client{Timeout: 2 * time.Hour}, url, dst, want)
+}
+
+// FileHas reports whether path exists with this sha256.
+func FileHas(path, want string) bool { ok, _ := fileHas(path, want); return ok }

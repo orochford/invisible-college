@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"dixie/internal/paths"
 )
 
 // FFmpeg is the ffmpeg (or ffprobe) binary: $DIXIE_FFMPEG, else ~/.local/share/dixie/bin/ffmpeg, else ffmpeg or
@@ -20,14 +22,9 @@ func FFmpeg() (string, error) {
 		}
 		return p, nil
 	}
-	if home, err := os.UserHomeDir(); err == nil { // next to whisper-cli (scripts/build_whisper.sh)
-		p := home + "/.local/share/dixie/bin/ffmpeg"
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
-		}
-	}
+	// next to the executable (the packaged app), the app's bin folder (scripts/build_whisper.sh), PATH
 	for _, name := range []string{"ffmpeg", "ffprobe"} {
-		if p, err := exec.LookPath(name); err == nil {
+		if p, ok := paths.FindHelper(name); ok {
 			return p, nil
 		}
 	}

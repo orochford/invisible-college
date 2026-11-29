@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/webassets"
+	"dixie/internal/paths"
 )
 
 var flapKinds = []string{"multi-source", "single source", "one document"}
@@ -110,8 +111,7 @@ const worldURL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.
 var landCache sync.Map // "WxH" -> string
 
 func worldJSON() ([]byte, error) {
-	home, _ := os.UserHomeDir()
-	f := filepath.Join(home, ".cache", "dixie", "countries-110m.json")
+	f := paths.CacheSub("countries-110m.json")
 	if b, err := os.ReadFile(f); err == nil {
 		return b, nil
 	}

@@ -19,3 +19,17 @@ func checkFree(dir string, need int64) error {
 	}
 	return nil
 }
+
+// FreeBytes is the free space on dir's disk (dir or its nearest existing parent).
+func FreeBytes(dir string) (int64, error) {
+	var st syscall.Statfs_t
+	var err error
+	for d := dir; ; d = parentDir(d) {
+		if err = syscall.Statfs(d, &st); err == nil {
+			return int64(st.Bavail) * int64(st.Bsize), nil
+		}
+		if parentDir(d) == d {
+			return 0, err
+		}
+	}
+}

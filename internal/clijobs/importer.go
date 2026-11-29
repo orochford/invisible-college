@@ -608,6 +608,7 @@ func (e *Env) importOne(ctx context.Context, root string, rootIsDir bool, f stri
 	st, _ := os.Stat(f)
 	src.Meta["sha256"] = sha
 	src.Meta["original_path"] = path
+	setLibraryPaths(src.Meta)
 	src.Meta["file_name"] = name
 	src.Meta["size"] = st.Size()
 	src.Meta["imported_at"] = pyIsoNow()

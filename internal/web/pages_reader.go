@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/webassets"
+	"dixie/internal/paths"
 )
 
 func (s *Server) registerReader() {
@@ -181,8 +182,8 @@ func rdFail(w http.ResponseWriter, err error) {
 // worker container mounts (the workspaces, the old upload folder), plus DIXIE_FILE_ROOTS (":"-separated).
 func (s *Server) readerRoots() []string {
 	home, _ := os.UserHomeDir()
-	roots := []string{s.Profile.Workspace}
-	if home != "" {
+	roots := []string{s.Profile.Workspace, paths.Library()}
+	if home != "" && !paths.AppLayout() {
 		roots = append(roots, filepath.Join(home, "dixie-workspace"), filepath.Join(home, "dixie-osint-workspace"),
 			filepath.Join(home, "dixie", "uploads"))
 	}
@@ -257,7 +258,7 @@ func rdTruthy(v any) bool {
 
 // sourceFile is pageview.source_file: meta.original_path when it is a file (and, here, under a root).
 func (s *Server) rdSourceFile(m rdMeta, roots []string) string {
-	if p := m.str("original_path"); p != "" && rdAllowedFile(p, roots) {
+	if p := paths.ResolveDocFile(m.str("library_path"), m.str("original_path")); p != "" && rdAllowedFile(p, roots) {
 		return p
 	}
 	return ""
@@ -265,9 +266,15 @@ func (s *Server) rdSourceFile(m rdMeta, roots []string) string {
 
 func (s *Server) rdFrames(m rdMeta, roots []string) []string {
 	var out []string
+	rel, _ := m.o.get("library_frames").([]any)
 	if fs, ok := m.o.get("frames").([]any); ok {
-		for _, f := range fs {
-			if p, ok := f.(string); ok && rdAllowedFile(p, roots) {
+		for i, f := range fs {
+			p, _ := f.(string)
+			var lp string
+			if i < len(rel) {
+				lp, _ = rel[i].(string)
+			}
+			if p = paths.ResolveDocFile(lp, p); p != "" && rdAllowedFile(p, roots) {
 				out = append(out, p)
 			}
 		}
@@ -631,8 +638,7 @@ func rdCachePath(path string, idx int64, dpi int64, key string) (string, int) {
 		}
 		key = string(r)
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".cache", "dixie", "pages", key, fmt.Sprintf("%d-%d.jpg", idx, best)), best
+	return filepath.Join(paths.CacheSub("pages"), key, fmt.Sprintf("%d-%d.jpg", idx, best)), best
 }
 
 var rdSafeKey = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

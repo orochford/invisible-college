@@ -13,6 +13,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"dixie/internal/config"
+	"dixie/internal/paths"
 )
 
 type Profile struct {
@@ -55,8 +56,7 @@ type file struct {
 }
 
 func FindDir(repo, name string) string {
-	home, _ := os.UserHomeDir()
-	for _, root := range []string{filepath.Join(home, ".config", "dixie", "profiles"), filepath.Join(repo, "profiles")} {
+	for _, root := range []string{paths.Profiles(), filepath.Join(repo, "profiles")} {
 		d := filepath.Join(root, name)
 		if st, err := os.Stat(filepath.Join(d, "profile.toml")); err == nil && !st.IsDir() {
 			return d
@@ -154,10 +154,9 @@ func expand(p, home string) string {
 // replaces it), then the directories in ~/.config/dixie/profiles and <repo>/profiles (a user profile hides a
 // shipped one of the same name), sorted by name.
 func Names(cfg config.Config) []string {
-	home, _ := os.UserHomeDir()
 	seen := map[string]bool{"flatline": true}
 	out := []string{}
-	for _, root := range []string{filepath.Join(home, ".config", "dixie", "profiles"), filepath.Join(cfg.Repo, "profiles")} {
+	for _, root := range []string{paths.Profiles(), filepath.Join(cfg.Repo, "profiles")} {
 		ents, _ := os.ReadDir(root)
 		for _, e := range ents {
 			if st, err := os.Stat(filepath.Join(root, e.Name(), "profile.toml")); err == nil && !st.IsDir() && !seen[e.Name()] {

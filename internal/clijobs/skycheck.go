@@ -18,6 +18,7 @@ import (
 	_ "time/tzdata" // zone rules on systems without a tz database (Windows); /usr/share/zoneinfo wins where present
 
 	"dixie/internal/sky"
+	"dixie/internal/paths"
 )
 
 // dixie skycheck (dixie/skycheck.py, dixie/skycontext.py): what was in the sky at each dated, geocoded sighting
@@ -38,10 +39,7 @@ var (
 	gcatURL      = "https://planet4589.org/space/gcat/tsv/derived/launchlog.tsv"
 	gcatSitesURL = "https://planet4589.org/space/gcat/tsv/tables/sites.tsv"
 	// skyDataDir is skycheck.data_dir(): shared by every profile
-	skyDataDir = func() string {
-		h, _ := os.UserHomeDir()
-		return filepath.Join(h, ".cache", "dixie", "sky")
-	}
+	skyDataDir = func() string { return paths.CacheSub("sky") }
 )
 
 func skyDir() string {

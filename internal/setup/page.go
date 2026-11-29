@@ -1,0 +1,113 @@
+package setup
+
+const pageHTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invisible College · Setup</title>
+<style>
+:root{--bg:#f6f4ef;--fg:#1d1b18;--muted:#6b665d;--card:#fff;--line:#ddd7cc;--accent:#8a5a14;--ok:#2f6f3e;--bad:#a33}
+@media (prefers-color-scheme:dark){:root{--bg:#16150f;--fg:#ece7dc;--muted:#a49d8f;--card:#211f19;--line:#3a362d;--accent:#e0a84a;--ok:#7cc48c;--bad:#f08080}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 16px 64px}h1{font-size:28px;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin:0 0 16px}
+h2{font-size:18px;margin:0 0 4px}h2 small{color:var(--muted);font-weight:400}.note{color:var(--muted);font-size:14px;margin:4px 0 12px}
+label.row{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}label.row:first-of-type{border-top:0}
+.row b{display:block}.row span{color:var(--muted);font-size:14px}
+input[type=password],input[type=text]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+.key{padding:8px 0;border-top:1px solid var(--line)}.key:first-of-type{border-top:0}.key a{color:var(--accent)}
+button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;cursor:pointer}
+button[disabled]{opacity:.5;cursor:default}.status{margin-left:12px;font-size:14px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.model{padding:10px 0;border-top:1px solid var(--line)}.model:first-of-type{border-top:0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);width:0}
+pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;overflow:auto}
+.done{font-size:18px}
+</style></head><body><main>
+<h1>Invisible College</h1>
+<p class="lead">A few choices before you start. You can change all of them later.</p>
+
+<section id="s-areas"><h2>1. Research areas</h2>
+<p class="note">Each area has its own library, graph and chat. Pick the ones you want now; you can add others later.</p>
+<div id="areas"></div><button id="b-areas">Create these areas</button><span class="status" id="st-areas"></span></section>
+
+<section id="s-keys"><h2>2. API keys <small>(optional now)</small></h2>
+<p class="note">The chat and research tools use a hosted model. Keys are stored only on this computer, in a settings file only you can read. Leave a box empty to keep the current key.</p>
+<div id="keys"></div><button id="b-keys">Save keys</button><span class="status" id="st-keys"></span></section>
+
+<section id="s-models"><h2>3. Local models</h2>
+<p class="note">Search runs on this computer with these models. <span id="free"></span></p>
+<div id="models"></div><button id="b-models">Download selected</button><span class="status" id="st-models"></span></section>
+
+<section id="s-starter" hidden><h2>4. Starter pack <small>(optional)</small></h2>
+<p class="note">Public-domain disclosure records (US government releases) with their text, search index and extracted sightings, ready to explore. No books or copyrighted material.</p>
+<label class="row"><input type="checkbox" id="c-starter" checked><div><b id="starter-name"></b><span id="starter-size"></span></div></label>
+<button id="b-starter">Install the starter pack</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
+
+<section><h2>Finish</h2><p class="note">You can come back to this page from the System menu at any time.</p>
+<button id="b-finish">Open Invisible College</button><span class="status" id="st-finish"></span></section>
+</main>
+<script>
+const T = new URLSearchParams(location.search).get('t') || '';
+const q = p => p + (p.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(T);
+const $ = id => document.getElementById(id);
+const mb = n => n >= 1e9 ? (n/1e9).toFixed(2)+' GB' : (n/1e6).toFixed(n < 1e7 ? 1 : 0)+' MB';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function post(path, body){
+  const r = await fetch(q(path), {method:'POST', headers:{'Content-Type':'application/json','X-Setup':'1'}, body: JSON.stringify(body||{})});
+  if(!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+  return r.json();
+}
+function status(id, text, ok){ const e=$(id); e.textContent=text; e.className='status '+(ok===false?'bad':ok?'ok':''); }
+let S = null, polling = false;
+async function load(){
+  S = await (await fetch(q('/setup/api/state'))).json();
+  $('areas').innerHTML = S.areas.map(a => '<label class="row"><input type="checkbox" name="area" value="'+esc(a.name)+'"'+(a.selected?' checked':'')+'><div><b>'+esc(a.title)+(a.created?' <span class="ok">(created)</span>':'')+'</b><span>'+esc(a.subtitle||'')+'</span></div></label>').join('');
+  $('keys').innerHTML = S.keys.map(k => '<div class="key"><b>'+esc(k.label)+'</b> '+(k.set?'<span class="ok">saved</span>':'')+'<div class="note">'+esc(k.help)+' · <a href="'+esc(k.url)+'" target="_blank" rel="noopener">get a key</a></div><input type="password" autocomplete="off" data-env="'+esc(k.env)+'" placeholder="'+(k.set?'(saved, leave empty to keep)':'paste the key')+'"></div>').join('');
+  renderModels();
+  if (S.starter){ $('s-starter').hidden=false; $('starter-name').textContent=S.starter.file; $('starter-size').textContent=mb(S.starter.size)+(S.starter.installed?' · '+S.starter.installed:''); }
+}
+function renderModels(){
+  $('free').textContent = S.free ? 'Free disk space: '+mb(S.free)+'.' : '';
+  $('models').innerHTML = S.models.map(m => {
+    const p = S.progress[m.name] || {}; const pct = m.present||p.status==='done' ? 100 : (p.total ? Math.floor(100*p.done/p.total) : 0);
+    const st = m.present||p.status==='done' ? '<span class="ok">downloaded</span>' : p.status ? esc(p.status.startsWith('failed')?p.status:p.status+' '+pct+'%') : '';
+    return '<div class="model"><label><input type="checkbox" name="model" value="'+esc(m.name)+'"'+((m.needed&&!m.present)?' checked':'')+(m.present?' disabled':'')+'> <b>'+esc(m.label)+'</b> · '+mb(m.size)+' '+st+'</label><div class="bar"><i style="width:'+pct+'%"></i></div></div>';
+  }).join('');
+}
+async function poll(){
+  if (polling) return; polling = true;
+  while (true){
+    await new Promise(r => setTimeout(r, 800));
+    const s = await (await fetch(q('/setup/api/state'))).json();
+    S.progress = s.progress; S.models = s.models; renderModels();
+    if (s.starter){ $('starter-log').textContent = (s.starter.lines||[]).join('\n'); }
+    const busy = Object.values(s.progress).some(p => p.status==='queued'||p.status==='downloading') || (s.starter && (s.starter.lines||[]).length && !['done'].includes(s.starter.lines.slice(-1)[0]) && !String(s.starter.lines.slice(-1)[0]).startsWith('failed'));
+    if (!busy) break;
+  }
+  polling = false;
+}
+$('b-areas').onclick = async () => {
+  const names = [...document.querySelectorAll('input[name=area]:checked')].map(e => e.value);
+  status('st-areas', 'creating… (the first time takes a minute)'); $('b-areas').disabled = true;
+  try { await post('/setup/api/areas', {areas:names}); status('st-areas', 'ready', true); await load(); }
+  catch(e){ status('st-areas', e.message, false); } finally { $('b-areas').disabled = false; }
+};
+$('b-keys').onclick = async () => {
+  const body = {}; document.querySelectorAll('input[data-env]').forEach(e => { if (e.value.trim()) body[e.dataset.env] = e.value.trim(); });
+  try { const r = await post('/setup/api/keys', body); status('st-keys', r.saved.length ? 'saved' : 'nothing to save', true); await load(); }
+  catch(e){ status('st-keys', e.message, false); }
+};
+$('b-models').onclick = async () => {
+  const names = [...document.querySelectorAll('input[name=model]:checked')].map(e => e.value);
+  try { const r = await post('/setup/api/models', {names}); status('st-models', r.queued ? 'downloading…' : 'nothing to download', true); poll(); }
+  catch(e){ status('st-models', e.message, false); }
+};
+$('b-starter').onclick = async () => {
+  if (!$('c-starter').checked) return;
+  try { await post('/setup/api/starter'); status('st-starter', 'installing…'); poll(); }
+  catch(e){ status('st-starter', e.message, false); }
+};
+$('b-finish').onclick = async () => {
+  try { await post('/setup/api/finish'); location.href = q('/'); }
+  catch(e){ status('st-finish', e.message, false); }
+};
+load().catch(e => document.querySelector('main').insertAdjacentHTML('beforeend', '<p class="bad">'+esc(e.message)+'</p>'));
+</script></body></html>`
