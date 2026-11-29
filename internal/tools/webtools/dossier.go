@@ -20,7 +20,7 @@ func init() {
 func cliEnv(env *agent.NativeEnv) *clijobs.Env {
 	return &clijobs.Env{Pool: env.DB, Workspace: workspace(env), Repo: env.Repo, HTTP: &http.Client{Timeout: 30 * time.Second},
 		WorkerURL: env.Worker, Embed: env.Models, NoSightings: env.Has != nil && !env.Has("sightings"),
-		NoSky: env.Has != nil && !env.Has("sky")}
+		NoSky: env.Has != nil && !env.Has("sky"), Creatures: env.Has != nil && env.Has("creatures")}
 }
 
 func cliErr(err error) error {

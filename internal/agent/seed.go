@@ -94,6 +94,9 @@ func ExpandToolPresets(names []string) []string {
 	for _, n := range names {
 		list, ok := Presets[n]
 		if !ok {
+			list, ok = GoPresets[n]
+		}
+		if !ok {
 			list = []string{n}
 		}
 		for _, t := range list {

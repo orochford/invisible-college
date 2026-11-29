@@ -2401,6 +2401,9 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 	if len(e.Aliases) > 0 {
 		b.WriteString(`<a class="btn ghost" href="#split">Split</a>`)
 	}
+	if n, ok := e.Attrs.get("creature_id").(json.Number); ok && e.Type == "creature" { // its creature register entry
+		b.WriteString(`<a class="btn ghost" href="/creatures/` + H(n.String()) + `?t=` + H(token) + `">Register entry</a>`)
+	}
 	b.WriteString(`</div></div>`)
 	gs := "s"
 	if len(groups) == 1 {

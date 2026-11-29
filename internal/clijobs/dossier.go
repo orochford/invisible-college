@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"dixie/internal/dossierchat"
 	"dixie/internal/extract"
 	"dixie/internal/jobs"
 	"dixie/internal/sourcecheck"
@@ -1198,6 +1199,12 @@ func (e *Env) dosBuild(ctx context.Context, query, model, createdBy string) (dos
 	made := dosNow().Format("2006-01-02 15:04")
 	md := dosRenderMarkdown(data, written, checked, made, model)
 	slug := dosSlugify(strings.SplitN(subj.label, ";", 2)[0])
+	// answers filed from the chat outlive a rebuild: their section is appended again (dossier_chats.go)
+	chats, err := dossierchat.List(ctx, e.Pool, slug)
+	if err != nil {
+		return dosResult{}, err
+	}
+	md += dossierchat.Section(chats)
 	out := filepath.Join(e.Workspace, "dossiers")
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return dosResult{}, err
@@ -1206,9 +1213,7 @@ func (e *Env) dosBuild(ctx context.Context, query, model, createdBy string) (dos
 	if err := os.WriteFile(mdPath, []byte(md), 0o644); err != nil {
 		return dosResult{}, err
 	}
-	page := strings.Replace(strings.Replace(dosHTMLPage, "{title}", dosHTMLEscape("Dossier: "+subj.label), 1), "{body}",
-		dosMarkdownToHTML(md), 1)
-	if err := os.WriteFile(htmlPath, []byte(page), 0o644); err != nil {
+	if err := os.WriteFile(htmlPath, []byte(dosHTMLFile(subj.label, md)), 0o644); err != nil {
 		return dosResult{}, err
 	}
 	var entity any
@@ -1218,6 +1223,7 @@ func (e *Env) dosBuild(ctx context.Context, query, model, createdBy string) (dos
 	meta := jdict{{"query", query}, {"label", subj.label}, {"kind", subj.kind}, {"event_ids", scInt64sAny(subj.events)},
 		{"entity_id", entity}, {"reports", int64(len(data.reports))}, {"made", made}, {"model", model}, {"check", checked.counts},
 		{"dropped", int64(len(checked.dropped))}}
+	meta = dosWithChats(meta, chats)
 	if err := os.WriteFile(filepath.Join(out, slug+".json"), []byte(dosASCIIJSON(pyDumpIndent(meta, 1))), 0o644); err != nil {
 		return dosResult{}, err
 	}

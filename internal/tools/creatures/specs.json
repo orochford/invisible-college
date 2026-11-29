@@ -1,0 +1,58 @@
+[
+ {
+  "name": "creature_search",
+  "group": "creatures",
+  "description": "Search the creature register (cryptozoology) by name, alias or regional name, category, status or region. Lists each creature with its id, category, status, first record, regions and number of linked sighting reports. With no arguments: the whole register.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {"type": "string", "description": "Words in a name, alias, regional name, summary or tradition"},
+    "category": {"type": "string", "enum": ["hominid", "lake/sea monster", "flying", "feline", "canid", "reptile", "other"]},
+    "status": {"type": "string", "enum": ["unconfirmed", "folklore", "extinct, survival claimed", "identified", "hoax", "confirmed"]},
+    "region": {"type": "string", "description": "A region, country or lake, e.g. 'Sumatra', 'British Columbia'"},
+    "limit": {"type": "integer", "description": "Default 25"}
+   },
+   "required": []
+  },
+  "summary_keys": ["query", "category", "status", "region"],
+  "self_approves": false
+ },
+ {
+  "name": "creature_get",
+  "group": "creatures",
+  "description": "One creature from the register in full: its names (aliases, regional names with language), described appearance (size, gait, colour, behaviour, sounds), first record and its source, regions, folklore origin and tradition, status and status notes, its graph entity, and the sighting reports linked to it (sighting id, date, place, size, distance, light, evidence, outcome, document and page), oldest first.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "creature": {"type": "string", "description": "Name, alias, regional name or register id"},
+    "reports": {"type": "integer", "description": "How many linked reports to list (default 20, 0 for none)"}
+   },
+   "required": ["creature"]
+  },
+  "summary_keys": ["creature"],
+  "self_approves": false
+ },
+ {
+  "name": "creature_link",
+  "group": "creatures",
+  "description": "Link a sighting report (its id, from sighting_search or creature_get) to a creature in the register, so it counts among that creature's reports and shows on its map and timeline; unlink=true removes the link. Give a note saying why (e.g. 'the witness names it a yowie', 'tracks match the description').",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "creature": {"type": "string", "description": "Name, alias, regional name or register id"},
+    "sighting_id": {"type": "integer"},
+    "note": {"type": "string"},
+    "unlink": {"type": "boolean", "description": "Remove the link instead"}
+   },
+   "required": ["creature", "sighting_id"]
+  },
+  "summary_keys": ["creature", "sighting_id", "unlink"],
+  "self_approves": false
+ }
+]

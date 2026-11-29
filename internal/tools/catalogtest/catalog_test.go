@@ -24,6 +24,7 @@ import (
 	"dixie/internal/db"
 	"dixie/internal/profile"
 	"dixie/internal/testdb"
+	_ "dixie/internal/tools/creatures"
 	_ "dixie/internal/tools/library"
 	_ "dixie/internal/tools/texts"
 	_ "dixie/internal/tools/webtools"
@@ -140,7 +141,7 @@ func TestGoCatalogMatchesPython(t *testing.T) {
 	}
 	cfg := config.Load()
 	for _, c := range []struct{ name, features string }{{"", "sightings,sky,texts,creatures"}, {"", ""},
-		{"invisible-college", ""}, {"esoteric", ""}} {
+		{"invisible-college", ""}, {"esoteric", ""}, {"cryptozoology", ""}} {
 		t.Run(c.name+"/"+c.features, func(t *testing.T) {
 			t.Setenv("DIXIE_FEATURES", c.features)
 			p, err := profile.Load(cfg, c.name)
@@ -187,6 +188,19 @@ func TestGoCatalogMatchesPython(t *testing.T) {
 				}
 				old.Register(spec, tl.Exec)
 			}
+			// likewise the presets of Go-only module tools (agent.GoPresets), kept to the area's tools and modules
+			for p, names := range agent.GoPresets {
+				if !presetOK(p) {
+					continue
+				}
+				var kept []string
+				for _, n := range names {
+					if _, ok := old.Get(n); ok {
+						kept = append(kept, n)
+					}
+				}
+				old.Presets[p] = kept
+			}
 			before, after := snapshot(t, old), snapshot(t, gocat)
 			if before != after {
 				bl, al := strings.Split(before, "\n"), strings.Split(after, "\n")
@@ -215,8 +229,10 @@ func TestGoCatalogMatchesPython(t *testing.T) {
 				}
 			}
 			t.Logf("%d tools (Python %d; Go only: %v), %d presets", len(goNames), len(pyNames), extra, len(gocat.Presets))
-			if len(extra) > 1 || (len(extra) == 1 && extra[0] != "gematria") {
-				t.Errorf("Go-only tools beyond gematria: %v", extra)
+			for _, n := range extra {
+				if n != "gematria" && profile.ToolModule(n) != profile.Creatures {
+					t.Errorf("Go-only tool beyond gematria and the creatures module's: %s", n)
+				}
 			}
 		})
 	}

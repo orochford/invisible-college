@@ -122,6 +122,7 @@ type Options struct {
 	Documents    []int64 // documents searches are limited to (the reader's Ask panel): tools and the offline answer
 	DefaultModel string
 	Depth        int
+	Conversation int64 // the chat conversation the turn runs in (0 = none), for tools that file from it
 	// Overrides; nil = read tool_settings fresh from DB (or the catalog's, without a DB).
 	Overrides Overrides
 }
@@ -232,7 +233,8 @@ func (r *run) run(ctx context.Context) error {
 	jsonMode := ref.JSONMode() && len(schemas) > 0
 	exec := Executing{Registry: r.deps.Registry, Overrides: r.ov, Approve: r.deps.Approve, SelfApprovals: r.deps.SelfApprovals,
 		Turn: TurnContext{Kind: r.opts.Kind, TaskID: r.opts.TaskID, Scope: r.opts.Scope, Collections: r.opts.Collections,
-			Documents: r.opts.Documents, DefaultModel: r.opts.DefaultModel, MaxSteps: r.maxSteps, Depth: r.opts.Depth}}
+			Documents: r.opts.Documents, DefaultModel: r.opts.DefaultModel, MaxSteps: r.maxSteps, Depth: r.opts.Depth,
+			Conversation: r.opts.Conversation}}
 	if r.deps.DB != nil {
 		exec.DB = r.deps.DB
 	}

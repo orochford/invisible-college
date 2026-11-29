@@ -8,3 +8,30 @@ main table { border-collapse: collapse; width: 100%; font-size: 13px; display: b
 main th, main td { border-bottom: 1px solid var(--rule); padding: 4px 6px; text-align: left; vertical-align: top }
 main del { color: var(--ink-3) } a.cite { font-size: 12px; text-decoration: none }
 .k { font-size: 12px; color: var(--ink-3) }
+/* answers filed from the chat into the dossier (pages_dossier_chats.go) */
+section.chats { display: grid; gap: 12px; margin-top: 8px } section.chats [hidden] { display: none !important }
+.chats-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px }
+.chats-head h2 { margin: 0; border: 0; padding: 0; font-size: 18px }
+article.chat { padding: 16px 20px; display: grid; gap: 8px; scroll-margin-top: 16px }
+article.chat.hl { box-shadow: 0 0 0 2px var(--accent-2) }
+article.chat .chead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--ink-2) }
+article.chat h3.q { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere }
+article.chat .fullq summary { font-size: 12px; color: var(--ink-2); cursor: pointer } article.chat .fullq p { margin: 6px 0 0; font-size: 14px }
+article.chat .ans { min-width: 0; overflow-wrap: anywhere } article.chat .ans > :first-child { margin-top: 0 }
+article.chat .ans p { margin: 0 0 8px } article.chat .ans ul { margin: 0 0 8px; padding-left: 20px }
+article.chat h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em }
+article.chat .cites { border-top: 1px solid var(--rule); padding-top: 8px }
+article.chat .cites ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px }
+article.chat .cites li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0 }
+article.chat .cites li a { overflow-wrap: anywhere }
+article.chat .cites .claim { flex-basis: 100%; color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere }
+article.chat .note { background: var(--paper); border-radius: 8px; padding: 8px 12px } article.chat .note p { margin: 0; font-size: 14px }
+article.chat form.nedit { display: grid; gap: 6px } article.chat form.nedit textarea { width: 100%; box-sizing: border-box;
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px; resize: vertical }
+article.chat .cacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+article.chat .btn { height: 30px; padding: 0 12px; font-size: 13px }
+.btn.danger { color: var(--bad) } .btn.ghost.danger:hover { border-color: var(--bad) }
+dialog.dcconfirm { max-width: min(440px, calc(100vw - 32px)); color: var(--ink) } dialog.dcconfirm::backdrop { background: rgba(0,0,0,.35) }
+dialog.dcconfirm h3 { margin: 0 0 6px; font-size: 16px } dialog.dcconfirm p { margin: 0 0 14px }
+dialog.dcconfirm .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff }
+@media (max-width: 600px) { article.chat { padding: 12px 14px } }

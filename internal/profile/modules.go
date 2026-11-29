@@ -30,7 +30,7 @@ var Modules = []Module{
 	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, flaps, report families, resemblance, retellings; claims and disputes; events and geocoding"},
 	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
 	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
-	{Creatures, "Creatures", "cryptozoology (reserved: nothing in it yet)"},
+	{Creatures, "Creatures", "cryptozoology: the creature register and its pages, creature reports in the sighting extraction, the creature tools"},
 }
 
 // ModuleLabel is the module's display name ("" for an unknown module).
@@ -54,7 +54,7 @@ var Routes = map[string]string{
 	"/timelines": Core,
 	"/claims":    Sightings, "/claims/": Sightings,
 	"/disputes": Sightings, "/disputes/": Sightings,
-	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core,
+	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core, "/dossier/chats/": Core,
 	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
@@ -70,12 +70,14 @@ var Routes = map[string]string{
 	"/resemblance": Sightings, "/resemblance/list/": Sightings,
 	"/retellings": Sightings, "/retellings/": Sightings,
 	"/atlas/sky/": Sky, // a sighting's sky chart
+	"/creatures":  Creatures, "/creatures/": Creatures,
 }
 
 // NavSlugs maps the left menu's entries (data-slug in webassets/nav.html) to modules; entries not listed are core.
 var NavSlugs = map[string]string{
 	"review": Sightings, "atlas": Sightings, "trends": Sightings, "families": Sightings, "flaps": Sightings,
 	"retellings": Sightings, "resemblance": Sightings, "claims": Sightings, "disputes": Sightings,
+	"creatures": Creatures,
 }
 
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
@@ -105,7 +107,8 @@ var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "back
 var Presets = map[string]string{
 	"read_only": Core, "kb_write": Core, "recon": Core, "models": Core, "integrations": Core, "verify": Core,
 	"graph": Core, "graph_admin": Core, "osint": Core, "archives": Core, "jobs": Core, "board": Core,
-	"analysis": Sightings,
+	"analysis":  Sightings,
+	"creatures": Creatures,
 }
 
 // Tools maps the tools that are not core; every other tool (and every MCP tool) is core. A profile's plugin tools
@@ -114,8 +117,9 @@ var Tools = map[string]string{
 	"sighting_search": Sightings, "sighting_stats": Sightings, "sighting_reprocess": Sightings,
 	"event_search": Sightings, "event_get": Sightings,
 	"claim_lineage": Sightings, "disputes": Sightings,
-	"sky_check": Sky,
-	"gematria":  Texts,
+	"sky_check":       Sky,
+	"gematria":        Texts,
+	"creature_search": Creatures, "creature_get": Creatures, "creature_link": Creatures,
 }
 
 // Features is the set of modules a profile has; core is always in it.

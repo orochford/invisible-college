@@ -1,0 +1,36 @@
+[
+ {
+  "name": "add_to_dossier",
+  "group": "library edit",
+  "description": "File an answer from this conversation into a case dossier, in its 'From research chats' section: a copy of the question and the answer with its citations, each citation checked against the page it cites by text matching. Without 'answer' your latest saved answer in this conversation is filed; with it, that text is filed as the answer to the latest question. Name an existing dossier by its slug or title, or give 'new_title' to start a dossier made from chats only. Use it only when the user asks to file something.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "dossier": {
+     "type": "string",
+     "description": "the dossier's slug or title, e.g. 'socorro-1964'"
+    },
+    "new_title": {
+     "type": "string",
+     "description": "start a new dossier from chats with this title instead"
+    },
+    "answer": {
+     "type": "string",
+     "description": "the answer to file, in Markdown with its citations (default: your latest saved answer here)"
+    },
+    "note": {
+     "type": "string",
+     "description": "a short note shown with it"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "dossier",
+   "new_title"
+  ],
+  "self_approves": false
+ }
+]

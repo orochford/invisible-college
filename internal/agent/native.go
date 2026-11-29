@@ -377,12 +377,30 @@ var Presets = map[string][]string{
 	"board":    {"list_tasks", "get_task", "create_task", "update_task"},
 }
 
+// GoPresets are the presets of Go-only feature-module tools, which Python's tools.PRESETS doesn't have (so
+// Presets stays equal to it); the registry and the profile agents' tool lists take them like the others, and
+// profile.Presets gates them by module.
+var GoPresets = map[string][]string{
+	"creatures": {"creature_search", "creature_get", "creature_link"},
+}
+
+func allPresets() map[string][]string {
+	out := make(map[string][]string, len(Presets)+len(GoPresets))
+	for k, v := range Presets {
+		out[k] = v
+	}
+	for k, v := range GoPresets {
+		out[k] = v
+	}
+	return out
+}
+
 // NativeRegistry is the registry without the Python worker: every Go tool and the presets (minus tools that have
 // no Go version). Used when the tool bridge can't be reached.
 func NativeRegistry(ctx context.Context, env *NativeEnv) *Registry {
 	r := NewRegistry()
 	r.UseNatives(ctx, env)
-	for p, names := range Presets {
+	for p, names := range allPresets() {
 		var kept []string
 		for _, n := range names {
 			if _, ok := r.Get(n); ok {

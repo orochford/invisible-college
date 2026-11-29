@@ -18,6 +18,7 @@ import (
 	"dixie/internal/agent"
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
+	"dixie/internal/creatures"
 	"dixie/internal/jobs"
 	"dixie/internal/profile"
 	"dixie/internal/web"
@@ -74,6 +75,13 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 			// job ran on its database)
 			if err := agent.SeedDefaults(ctx, a.pool, a.p.Agents, a.p.Aliases, a.p.Name, a.p.DefaultAgent); err != nil {
 				log.Printf("research area %s: seeding agents and aliases: %v", n, err)
+			}
+			if a.p.Features.Has(profile.Creatures) { // the starter creature register, once per seed version
+				if k, err := creatures.Seed(ctx, a.pool); err != nil {
+					log.Printf("research area %s: seeding the creature register: %v", n, err)
+				} else if k > 0 {
+					log.Printf("research area %s: %d creature(s) added to the register", n, k)
+				}
 			}
 		}
 		if a.err != nil {
@@ -171,7 +179,7 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 	if runJobs {
 		cs := clijobs.Setup{Pool: a.pool, Workspace: a.p.Workspace, Repo: cfg.Repo, DSN: a.p.DSN(cfg),
 			Graph: web.NewGraphFix(a.pool, nil), Refuse: a.p.RefuseCommand, NoSightings: !f.Has(profile.Sightings),
-			NoSky: !f.Has(profile.Sky), Worker: a.srv.Worker}
+			NoSky: !f.Has(profile.Sky), Creatures: f.Has(profile.Creatures), Worker: a.srv.Worker}
 		// agent.run: a trigger's headless chat turn (on the Go tool catalog)
 		execute(map[string]jobs.Handler{"news.fetch": newsFetch(q, a.pool), "agent.run": a.srv.AgentRunJob})
 		// news.process: scoring, entity links, watchlist and sighting classification of new items, then

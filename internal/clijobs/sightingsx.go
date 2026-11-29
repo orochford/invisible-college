@@ -319,7 +319,10 @@ func place(s *string, n int) string {
 
 // sgDedupe is sightings._dedupe: one row per incident within a document (same case number, or the same date
 // and place), gaps filled from the twin.
-func sgDedupe(rows []*sgRow) []*sgRow {
+func sgDedupe(rows []*sgRow) []*sgRow { return sgDedupeBy(rows, sgRowOrder) }
+
+// sgDedupeBy is sgDedupe with the row's key order (the creature-report variant has more keys).
+func sgDedupeBy(rows []*sgRow, order []string) []*sgRow {
 	var out []*sgRow
 	for _, r := range rows {
 		keyPlace := place(r.vals["location"], 30)
@@ -340,7 +343,7 @@ func sgDedupe(rows []*sgRow) []*sgRow {
 			continue
 		}
 		// r.items() in its insertion order; twin.get(k) in (None, "", False) (0 == False) and v not in (None, "")
-		for _, k := range sgRowOrder {
+		for _, k := range order {
 			switch k {
 			case "sensors":
 				merged := append([]string{}, twin.Sensors...)
@@ -389,6 +392,24 @@ type sgExtractor struct {
 	mu       sync.Mutex
 	nCalls   int
 	errors   []string
+	cr       *crVariant // the creature-report variant (an area with the creatures module), nil for UAP
+}
+
+// prompt is the extraction prompt for these pages: the UAP prompt, or the creature-report one.
+func (x *sgExtractor) prompt(texts []string) string {
+	if x.cr != nil {
+		return x.cr.prompt(texts)
+	}
+	prompt := strings.NewReplacer("{kinds}", strings.Join(sgWitnessKinds, ", "), "{sensors}", strings.Join(sgSensors, ", "),
+		"{outcomes}", strings.Join(sgOutcomes, ", ")).Replace(sightingsPrompt)
+	return strings.Replace(prompt, "{text}", strings.Join(texts, "\n\n"), 1)
+}
+
+func (x *sgExtractor) order() []string {
+	if x.cr != nil {
+		return x.cr.order()
+	}
+	return sgRowOrder
 }
 
 func (x *sgExtractor) call(ctx context.Context, ref llm.ModelRef, prompt string, maxTokens int) (string, error) {
@@ -434,9 +455,7 @@ func (x *sgExtractor) ask(ctx context.Context, group []sgPage, split bool) ([]an
 	for i, g := range group {
 		texts[i] = g.piece
 	}
-	prompt := strings.NewReplacer("{kinds}", strings.Join(sgWitnessKinds, ", "), "{sensors}", strings.Join(sgSensors, ", "),
-		"{outcomes}", strings.Join(sgOutcomes, ", ")).Replace(sightingsPrompt)
-	prompt = strings.Replace(prompt, "{text}", strings.Join(texts, "\n\n"), 1)
+	prompt := x.prompt(texts)
 	last := ""
 	for attempt := 0; attempt < 3; attempt++ {
 		started := time.Now()
@@ -514,6 +533,11 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 		return 0, 0, nil, err
 	}
 	x := &sgExtractor{e: e, ref: ref, calls: calls}
+	if e.Creatures {
+		if x.cr, err = e.creatureVariant(ctx); err != nil {
+			return 0, 0, nil, err
+		}
+	}
 	if fallback != "" && fallback != model {
 		if fr, err := e.resolve(ctx, fallback); err == nil {
 			x.fallback = &fr
@@ -569,6 +593,9 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 					r.Model = m
 				}
 				r.vals["outcome"] = sgOutcome(s.g("outcome"))
+				if x.cr != nil {
+					x.cr.fill(r, s)
+				}
 				r.Year = sgYear(r.vals["date"])
 				pageIdx := sgPageFor(s.g("page"), group)
 				quote := strp(r.vals["quote"])
@@ -608,7 +635,7 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 	for _, rs := range results {
 		found = append(found, rs...)
 	}
-	found = sgDedupe(found)
+	found = sgDedupeBy(found, x.order())
 	tx, err := e.Pool.Begin(ctx)
 	if err != nil {
 		return 0, 0, nil, err
@@ -634,12 +661,18 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 	}
 	for _, r := range found {
 		v := r.vals
-		if err := sgInsert(ctx, tx, docID, sgStored{PageIdx: r.PageIdx, CaseRef: v["case_ref"], Date: v["date"], Year: r.Year,
+		st := sgStored{PageIdx: r.PageIdx, CaseRef: v["case_ref"], Date: v["date"], Year: r.Year,
 			TimeOfDay: v["time_of_day"], Location: v["location"], Region: v["region"], Country: v["country"],
 			Duration: v["duration"], ObjectCount: v["object_count"], Shape: v["shape"], Color: v["color"],
 			Witnesses: v["witnesses"], WitnessKind: v["witness_kind"], Sensors: r.Sensors, Behavior: v["behavior"],
 			Outcome: v["outcome"], Explanation: v["explanation"], Summary: v["summary"], Quote: v["quote"],
-			QuoteLocated: r.QuoteLocated, Model: nullStrPtr(r.Model)}); err != nil {
+			QuoteLocated: r.QuoteLocated, Model: nullStrPtr(r.Model)}
+		if x.cr != nil {
+			err = x.cr.insert(ctx, tx, docID, r, st)
+		} else {
+			err = sgInsert(ctx, tx, docID, st)
+		}
+		if err != nil {
 			return 0, 0, nil, err
 		}
 	}

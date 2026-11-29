@@ -485,7 +485,8 @@ func searchKnowledgeTool(ctx context.Context, t *tc, a *Args) (string, error) {
 }
 
 func (t *tc) jobsEnv() *clijobs.Env {
-	return &clijobs.Env{Pool: t.db(), Workspace: t.env.Workspace, Repo: t.env.Repo, WorkerURL: t.env.Worker, Embed: t.env.Models}
+	return &clijobs.Env{Pool: t.db(), Workspace: t.env.Workspace, Repo: t.env.Repo, WorkerURL: t.env.Worker, Embed: t.env.Models,
+		Creatures: t.env.Has != nil && t.env.Has("creatures")}
 }
 
 func saveNoteTool(ctx context.Context, t *tc, a *Args) (string, error) {

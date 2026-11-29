@@ -298,6 +298,22 @@ dialog.confirm h3 { margin: 0 0 6px; font-size: 16px } dialog.confirm p { margin
 dialog.confirm .row { display: flex; justify-content: flex-end; gap: 8px }
 dialog.confirm button { border-radius: 8px; padding: 6px 14px }
 dialog.confirm .danger { background: var(--bad); color: #fff; border-color: var(--bad); font-weight: 600 }
+/* filing answers into a case dossier */
+dialog.dpick { width: min(520px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box }
+dialog.dpick input, dialog.dpick textarea { width: 100%; box-sizing: border-box; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px }
+dialog.dpick textarea { resize: vertical; min-height: 54px }
+.dplab { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 12px 0 4px } .dplab span { font-weight: 400; color: var(--ink-3) }
+.dplist { display: grid; gap: 4px; max-height: 210px; overflow-y: auto; margin-top: 6px }
+.dplist button { display: grid; gap: 1px; width: 100%; text-align: left; padding: 6px 10px; border-radius: 8px; background: none; color: var(--ink) }
+.dplist button:hover { background: var(--grey) } .dplist button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent) }
+.dplist button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dplist small { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dpempty { font-size: 13px; color: var(--ink-3); padding: 4px 2px }
+.dpst { font-size: 13px; color: var(--ink-2); min-height: 1.3em; margin: 10px 0 } .dpst.bad { color: var(--bad) }
+dialog.confirm .go { background: var(--ink); color: var(--surface); border: 1px solid var(--ink); font-weight: 600; border-radius: 8px;
+  padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center }
+dialog.confirm .go:disabled { opacity: .45 }
+.turn.bot.hl { box-shadow: 0 0 0 2px var(--accent-2); border-radius: 12px }
 
 /* side question: a slide-over panel on the right */
 .sq { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 50; background: var(--surface);
@@ -403,6 +419,18 @@ __TOPBAR__
 <div class="menu" id="menu" role="menu" hidden></div>
 <dialog class="confirm" id="confirm"><h3 id="cfH"></h3><p id="cfP"></p>
   <div class="row"><button type="button" id="cfNo">Cancel</button><button type="button" class="danger" id="cfYes">Delete</button></div></dialog>
+<dialog class="confirm dpick" id="dpick" aria-labelledby="dpH"><form id="dpForm">
+  <h3 id="dpH"></h3><p id="dpSub"></p>
+  <label class="dplab" for="dpQ">Dossier</label><input id="dpQ" type="search" placeholder="Search by title or slug" autocomplete="off">
+  <div class="dplist" id="dpList" role="group" aria-label="Dossiers"></div>
+  <label class="dplab" for="dpNew">Or a new dossier <span>(from chats only, no generated case part)</span></label>
+  <input id="dpNew" type="text" placeholder="Title" maxlength="200" autocomplete="off">
+  <label class="dplab" for="dpNote">Note <span>(optional)</span></label>
+  <textarea id="dpNote" rows="2" maxlength="4000" placeholder="Why it belongs in the dossier"></textarea>
+  <div class="dpst" id="dpSt" aria-live="polite"></div>
+  <div class="row"><button type="button" id="dpCancel">Cancel</button><button type="submit" class="go" id="dpGo">Add</button></div></form>
+  <div id="dpDone" hidden><h3>Added to the dossier</h3><p id="dpMsg"></p><p class="dpst" id="dpWarn"></p>
+  <div class="row"><button type="button" id="dpClose">Close</button><a class="go" id="dpLink">Open the dossier</a></div></div></dialog>
 <script>
 const CFG = __CFG__;
 const T = encodeURIComponent(CFG.token);
@@ -669,6 +697,8 @@ function finishCard(c, retryable) {
     const vote = async v => { const nv = c.fb === v ? 0 : v;
       try { await api("/chat/feedback", {message_id: mid, value: nv}); c.fb = nv; show(nv); } catch (e) { status(c.V, "Feedback not saved: " + e.message, "bad"); } };
     show(c.fb); c.acts.append(up, down);
+    c.el.dataset.mids = c.ids.join(",");
+    if (!c.V.side) c.acts.append(btn("Add to dossier", "File this answer in a case dossier", () => dossierPicker({message_id: mid})));
   }
   if (!raw && !c.flow.children.length) c.el.remove();
 }
@@ -762,6 +792,47 @@ function renderStored(V, c) {
   return users;
 }
 
+// ---- filing an answer, or a whole conversation, into a case dossier (/dossier/chats/*)
+function dossierPicker(what, title) {
+  const d = $("#dpick"), list = $("#dpList"), q = $("#dpQ"), nt = $("#dpNew"), st = $("#dpSt"), go = $("#dpGo");
+  let pick = null, timer = null;
+  $("#dpH").textContent = what.conversation_id ? "Add the conversation to a dossier" : "Add this answer to a dossier";
+  $("#dpSub").textContent = what.conversation_id ? `Every answered prompt of “${title}” is copied in, one card each, with its citations checked.`
+    : "The question, the answer and its citations are copied in; the citations are checked against the pages they cite.";
+  q.value = nt.value = $("#dpNote").value = ""; st.textContent = ""; st.className = "dpst";
+  $("#dpForm").hidden = false; $("#dpDone").hidden = true; go.disabled = true;
+  const sync = () => { go.disabled = !(pick || nt.value.trim()); };
+  const mark = () => list.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.slug === pick)));
+  async function search() {
+    let r; try { r = await (await api("/dossier/chats/find?q=" + encodeURIComponent(q.value.trim()))).json(); }
+    catch (e) { st.textContent = "Could not list the dossiers: " + e.message; return; }
+    list.innerHTML = "";
+    if (!r.dossiers.length) list.append(el("div", "dpempty", q.value.trim() ? "No dossier matches." : "No dossiers yet: start one below."));
+    for (const x of r.dossiers) {
+      const b = btn("", null, () => { pick = x.slug; nt.value = ""; mark(); sync(); }); b.dataset.slug = x.slug;
+      b.innerHTML = `<span>${esc(x.label)}</span><small>${esc(x.slug)}${x.chat_only ? " · chats only" : x.reports ? ` · ${x.reports} reports` : ""}${x.chats ? ` · ${x.chats} from chats` : ""}</small>`;
+      list.append(b);
+    }
+    mark();
+  }
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 180); };
+  nt.oninput = () => { if (nt.value.trim()) { pick = null; mark(); } sync(); };
+  $("#dpCancel").onclick = $("#dpClose").onclick = () => d.close();
+  $("#dpForm").onsubmit = async e => {
+    e.preventDefault(); if (go.disabled) return;
+    go.disabled = true; st.className = "dpst"; st.textContent = "Adding, and checking the citations…";
+    try {
+      const r = await (await api("/dossier/chats/add", {...what, ...(pick ? {slug: pick} : {new_title: nt.value.trim()}),
+        note: $("#dpNote").value.trim()})).json();
+      $("#dpForm").hidden = true; $("#dpDone").hidden = false;
+      $("#dpMsg").textContent = `${r.ids.length === 1 ? "1 answer" : r.ids.length + " answers"} added to ${r.created ? "the new dossier " : ""}“${r.label}”.`;
+      $("#dpWarn").textContent = r.warning || "";
+      $("#dpLink").href = `/dossier/view/${encodeURIComponent(r.slug)}?t=${T}#chat-${r.ids[0]}`; $("#dpLink").focus();
+    } catch (err) { st.textContent = "Not added: " + err.message; st.className = "dpst bad"; go.disabled = false; }
+  };
+  search(); d.showModal(); q.focus();
+}
+
 // ---- the conversation column
 function agentName(id) { return agentById(id)?.name || (id == null ? "No agent" : "agent " + id); }
 async function loadList() {
@@ -812,6 +883,7 @@ function convRow(c, q) {
   more.onclick = () => menu(more, [
     {label: "Rename", fn: () => rename(c, row)},
     {label: c.pinned ? "Unpin" : "Pin to the top", fn: () => update(c.id, {pinned: !c.pinned})},
+    {label: "Add conversation to a dossier…", fn: () => dossierPicker({conversation_id: c.id}, c.title)},
     "-", {label: "Delete…", danger: true, fn: () => removeConvs([c.id], `“${c.title}”`)}]);
   row.append(b, more); return row;
 }
@@ -1327,6 +1399,9 @@ setBusy(MV, false); setBusy(SV, false);
   }
   if (id != null) await open(id);
   else blank();
+  const wantM = new URLSearchParams(location.search).get("m");       // &m=<message id>: show that answer
+  const at = wantM && [...MV.log.querySelectorAll(".turn.bot")].find(b => (b.dataset.mids || "").split(",").includes(wantM));
+  if (at) { at.scrollIntoView({block: "center"}); at.classList.add("hl"); setTimeout(() => at.classList.remove("hl"), 2400); }
   if (!matchMedia("(hover: none)").matches) text.focus();
 })();
 </script>

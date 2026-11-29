@@ -198,6 +198,11 @@ profile on a shared database), so the `runner: go` claim split stays per databas
 in `/tools/call` and `?profile=` on `/tools` and `/agent-defaults`, and opens that profile's database on first
 use; the Python runners take `--profiles a,b,c` (one loop per database, `--parallel` jobs at once in all).
 
+The `creatures` module (the Bestiary, `profiles/cryptozoology`) is Go-only: the creature register
+(`internal/creatures`, migration 0007, seeded by `serve` from `seed_creatures.json`), `/creatures` pages, the
+creature-report variant of the sighting extraction (`Env.Creatures`; the UAP prompt is untouched) and the tools in
+`internal/tools/creatures` with their preset in `agent.GoPresets`. See `docs/cryptozoology.md`.
+
 ## Porting a tool
 
 A tool moves to Go by registering a Go executor for its name in the agent registry (`internal/agent`), which

@@ -125,6 +125,7 @@ type TurnContext struct {
 	DefaultModel string
 	MaxSteps     int
 	Depth        int
+	Conversation int64 // the chat conversation (0 = none: a task, a delegate, a test)
 }
 
 // Output is a tool's result: ok, the text for the model, and the arguments as parsed.

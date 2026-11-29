@@ -34,11 +34,14 @@ type Env struct {
 	// the import chain skips sighting extraction)
 	NoSightings bool
 	NoSky       bool // the research area has no sky module (the import chain skips the sky checks)
+	// Creatures: the research area has the creatures module, so the sighting extraction asks for creature reports
+	// (sightings_creatures.go) and links them to the creature register
+	Creatures bool
 	// WorkerURL is the Python worker (embeddings, local OCR); "" = $DIXIE_WORKER_URL or 127.0.0.1:8770
 	WorkerURL string
 	Embed     rag.Models // embeddings (nil = rag.Worker on WorkerURL, recording usage)
 	// ASR transcribes 16 kHz mono PCM (nil = whisper.cpp, internal/asr): tests give a canned transcript
-	ASR func(ctx context.Context, pcm []byte) ([]asr.Segment, error)
+	ASR       func(ctx context.Context, pcm []byte) ([]asr.Segment, error)
 	say       func(string)
 	stop      func() bool
 	scoreSink func(id int64, score int, why string) // ScoreNewsDry

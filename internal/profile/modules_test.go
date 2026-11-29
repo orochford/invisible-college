@@ -62,7 +62,8 @@ func TestShippedProfilesFeatures(t *testing.T) {
 	home := t.TempDir() // no user profiles
 	t.Setenv("HOME", home)
 	cfg := config.Config{Repo: filepath.Join("..", ".."), DatabaseURL: "postgresql://u:p@h:1/dixie_osint"}
-	want := map[string]string{"invisible-college": "core,sightings,sky", "esoteric": "core,texts", "flatline": "core"}
+	want := map[string]string{"invisible-college": "core,sightings,sky", "esoteric": "core,texts", "flatline": "core",
+		"cryptozoology": "core,sightings,creatures"}
 	names := Names(cfg)
 	if names[0] != "flatline" {
 		t.Fatal(names)
@@ -90,6 +91,27 @@ func TestShippedProfilesFeatures(t *testing.T) {
 	if err := ic.RefuseCommand("skycheck"); err != nil {
 		t.Error(err)
 	}
+	// the Bestiary: the creatures module, the sightings pipeline, no sky; the others have no creatures
+	cz, _ := Load(cfg, "cryptozoology")
+	if cz.Database != "dixie_crypto" || cz.Title != "BESTIARY" || cz.Accent != "#7fa650" || cz.DefaultAgent != "curator" {
+		t.Errorf("cryptozoology: %+v", cz)
+	}
+	if err := cz.RefuseCommand("skycheck"); err == nil || !strings.Contains(err.Error(), "Sky module") {
+		t.Errorf("refuse skycheck in the Bestiary: %v", err)
+	}
+	if err := cz.RefuseCommand("sightings"); err != nil {
+		t.Error(err)
+	}
+	if ic.Features.Has(Creatures) || es.Features.Has(Creatures) || !cz.Features.Has(Creatures) {
+		t.Error("creatures module: only in the Bestiary")
+	}
+	var agents []string
+	for _, a := range cz.Agents {
+		agents = append(agents, a["name"].(string))
+	}
+	if strings.Join(agents, ",") != "curator,naturalist,folklorist,statistician,copyist" {
+		t.Errorf("Bestiary agents: %v", agents)
+	}
 }
 
 // A profile in ~/.config/dixie/profiles hides a shipped one of the same name and is listed once.
@@ -101,7 +123,7 @@ func TestUserProfilesAreListed(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "profile.toml"), []byte("features = [\"creatures\"]\n[app]\ntitle = \"BESTIARY\"\naccent = \"#123456\"\n"), 0o644)
 	cfg := config.Config{Repo: filepath.Join("..", ".."), DatabaseURL: "postgresql://u:p@h:1/x"}
 	got := strings.Join(Names(cfg), ",")
-	if got != "flatline,crypto,esoteric,invisible-college" {
+	if got != "flatline,crypto,cryptozoology,esoteric,invisible-college" {
 		t.Fatal(got)
 	}
 	p, err := Load(cfg, "crypto")

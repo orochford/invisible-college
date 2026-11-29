@@ -253,7 +253,7 @@ func (s *Server) chatRunTurn(ctx context.Context, cid int64, text string, turn *
 	deps := agent.Deps{LLM: st.llmClient(s), Registry: reg, DB: s.Pool, Models: models, Approve: approve,
 		Fallback: st.options().Fallback}
 	opts := agent.Options{Model: ref, MaxSteps: cfg.maxSteps, Kind: "chat", Scope: cfg.scope, Collections: collections,
-		Documents: documents, DefaultModel: cfg.defaultModel, Overrides: ov}
+		Documents: documents, DefaultModel: cfg.defaultModel, Overrides: ov, Conversation: cid}
 
 	var buf, think strings.Builder
 	pieces := 0
