@@ -49,6 +49,9 @@ mystical studies.
 
 ## Quick start
 
+> The packaged desktop app for Windows and macOS (Invisible College: bundled Postgres, tray, setup page, no
+> Docker) is described in [docs/packaging.md](docs/packaging.md). What follows is the developer setup.
+
 ```bash
 cd ~/dixie
 cp .env.example .env                       # then set HF_TOKEN (or another provider key)
