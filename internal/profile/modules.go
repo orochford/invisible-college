@@ -26,8 +26,8 @@ type Module struct {
 }
 
 var Modules = []Module{
-	{Core, "Core", "library and reader, add documents, search and dashboard, what's new, chat and agents, graph, timelines, claims, disputes, dossiers, news feeds, System"},
-	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, flaps, report families, resemblance, retellings; events and geocoding"},
+	{Core, "Core", "library and reader, add documents, search and dashboard, what's new, chat and agents, graph, timelines, dossiers, news feeds, System"},
+	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, flaps, report families, resemblance, retellings; claims and disputes; events and geocoding"},
 	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
 	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
 	{Creatures, "Creatures", "cryptozoology (reserved: nothing in it yet)"},
@@ -52,8 +52,8 @@ var Routes = map[string]string{
 	"/chat": Core, "/chat/": Core,
 	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core,
 	"/timelines": Core,
-	"/claims": Core, "/claims/": Core,
-	"/disputes": Core, "/disputes/": Core,
+	"/claims":    Sightings, "/claims/": Sightings,
+	"/disputes": Sightings, "/disputes/": Sightings,
 	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core,
 	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
@@ -82,7 +82,7 @@ var NavSlugs = map[string]string{
 var Commands = map[string]string{
 	"import": Core, "fetch": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
 	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core,
-	"timeline": Core, "claims": Core, "disputes": Core, "dossier": Core,
+	"timeline": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
 	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": Sightings, "families": Sightings,
 	"resemblance": Sightings, "retellings": Sightings,
 	// graph, sightings, places, sky checks and events on a collection: the sightings pipeline after an import
@@ -113,6 +113,7 @@ var Presets = map[string]string{
 var Tools = map[string]string{
 	"sighting_search": Sightings, "sighting_stats": Sightings, "sighting_reprocess": Sightings,
 	"event_search": Sightings, "event_get": Sightings,
+	"claim_lineage": Sightings, "disputes": Sightings,
 	"sky_check": Sky,
 	"gematria":  Texts,
 }
@@ -206,4 +207,3 @@ func ModulesJSON() []byte {
 	b, _ := json.MarshalIndent(out, "", "  ") // map keys come out sorted
 	return append(b, '\n')
 }
-
