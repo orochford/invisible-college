@@ -2,6 +2,8 @@ name: Helper binaries
 
 # llama-server, whisper-cli, tesseract (+ eng.traineddata) and ffmpeg/ffprobe for the packaged app, one artifact
 # per platform with a flat layout: helpers-<os>-<arch>/{binaries, tessdata/, licenses/, BUILDINFO.txt}.
+# Windows also gets GPU builds of llama-server and whisper-cli (Vulkan), in their own job and artifact:
+# helpers-windows-amd64-vulkan/{llama-server-vulkan.exe, whisper-cli-vulkan.exe, licenses/, BUILDINFO-vulkan.txt}.
 # Reusable: package.yml calls it with `uses: ./.github/workflows/helpers.yml`.
 
 on:
@@ -146,6 +148,106 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: helpers-${{ matrix.target }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  # GPU builds for Windows: ggml's Vulkan backend, one binary for NVIDIA, AMD and Intel that needs only the
+  # driver's vulkan-1.dll. Same sources, patches and static runtime as above (scripts/build_*.sh VARIANT=vulkan);
+  # the app picks them at run time when a Vulkan device answers (internal/gpu) and falls back to the CPU builds.
+  vulkan:
+    name: helpers (windows-amd64, Vulkan)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      JOBS: "4"
+      VULKAN_VERSION: "1.4.357.0"   # as llama.cpp's own Windows release builds at the pinned tag
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set paths
+        run: |
+          echo "OUT=$GITHUB_WORKSPACE/out" >> "$GITHUB_ENV"
+          echo "SRCROOT=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
+
+      - name: Vulkan SDK (LunarG)
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\VulkanSDK-Installer.exe"
+          curl.exe -fsSL --retry 3 -o $exe "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          Start-Process -FilePath $exe -ArgumentList "--accept-licenses","--default-answer","--confirm-command","install" -Wait -NoNewWindow
+          $sdk = "C:\VulkanSDK\$env:VULKAN_VERSION"
+          if (-not (Test-Path "$sdk\Bin\glslc.exe")) { Get-ChildItem C:\VulkanSDK -ErrorAction SilentlyContinue; throw "Vulkan SDK not installed" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
+
+      - name: llama-server (Vulkan)
+        env: { BUILD_ONLY: "1", VARIANT: vulkan }
+        run: SRC=$SRCROOT/llama.cpp BIN_DIR=$OUT scripts/build_llama.sh
+
+      - name: whisper-cli (Vulkan)
+        env: { BUILD_ONLY: "1", VARIANT: vulkan }
+        run: SRC=$SRCROOT/whisper.cpp BIN_DIR=$OUT scripts/build_whisper.sh
+
+      - name: Licences and BUILDINFO
+        run: |
+          L=$OUT/licenses; mkdir -p "$L"
+          SDK=$(cygpath -u "$VULKAN_SDK")
+          for f in LICENSE.txt LICENSE; do [ -f "$SDK/$f" ] && { cp "$SDK/$f" "$L/VulkanSDK-LICENSE.txt"; break; }; done
+          cat > "$L/vulkan-NOTICE.txt" <<'EOT'
+          llama-server-vulkan.exe and whisper-cli-vulkan.exe are llama.cpp and whisper.cpp (MIT, see
+          llama.cpp-LICENSE.txt and whisper.cpp-LICENSE.txt) built with ggml's Vulkan backend.
+
+          They were compiled against the Khronos Vulkan headers (Vulkan-Headers, Apache-2.0 OR MIT) from the
+          LunarG Vulkan SDK, and their compute shaders were compiled to SPIR-V with glslc (shaderc, Apache-2.0);
+          the shaders themselves are part of ggml (MIT). No Vulkan SDK component is shipped.
+
+          At run time they load the Vulkan loader, vulkan-1.dll (Khronos Vulkan-Loader, Apache-2.0), which is
+          installed with the graphics driver (NVIDIA, AMD, Intel) and is not part of this package.
+          Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+          EOT
+          sha() { sha256sum < "$1" | cut -d' ' -f1; }
+          tag() { grep -m1 "^$2=" "scripts/$1" | sed -E 's/^[A-Z_]+=\$\{[A-Z_]+:-([^}]*)\}.*/\1/'; }
+          {
+            echo "target: windows-amd64, Vulkan (runner windows-latest, $(uname -sm))"
+            echo "commit: $GITHUB_SHA"
+            echo "llama.cpp $(tag build_llama.sh TAG) + scripts/llama-bert-pair-types.patch, GGML_VULKAN=ON"
+            echo "whisper.cpp $(tag build_whisper.sh TAG) + VAD single-thread patch, GGML_VULKAN=ON"
+            echo "Vulkan SDK $VULKAN_VERSION (build only; the loader comes with the GPU driver)"
+            echo; echo "sha256:"
+            (cd "$OUT" && find . -type f ! -name 'BUILDINFO*' | sort | while read -r f; do echo "$(sha "$f")  ${f#./}"; done)
+          } > "$OUT/BUILDINFO-vulkan.txt"
+          cat "$OUT/BUILDINFO-vulkan.txt"
+
+      - name: DLLs (only Windows' own and the driver's vulkan-1.dll)
+        run: |
+          cd "$OUT"; bad=0
+          for f in llama-server-vulkan whisper-cli-vulkan; do
+            echo "== $f.exe"; ldd $f.exe || true
+            grep -aqi 'vulkan-1\.dll' $f.exe || { echo "$f does not import vulkan-1.dll" >&2; bad=1; }
+            # every other DLL resolves into C:\Windows (vulkan-1.dll may be "not found" on a runner without one)
+            if ldd $f.exe | grep -vi 'vulkan-1\.dll' | awk '{print $3}' | grep -viE '^/c/windows/' | grep -v '^$'; then bad=1; fi
+          done
+          [ $bad = 0 ] || { echo "non-system DLLs linked" >&2; exit 1; }
+
+      - name: Smoke test (runs; this runner has no GPU, so no device is expected)
+        run: |
+          cd "$OUT"
+          if [ -f /c/Windows/System32/vulkan-1.dll ]; then
+            ./llama-server-vulkan.exe --list-devices 2>&1 | tee devices.txt || true
+            grep -q 'Available devices:' devices.txt && echo "llama-server-vulkan ok" || { echo "--list-devices printed no list" >&2; exit 1; }
+            ./whisper-cli-vulkan.exe --help > /dev/null 2>&1 && echo "whisper-cli-vulkan ok"
+            rm -f devices.txt
+          else
+            echo "::warning::no vulkan-1.dll on this runner: the Vulkan builds can't be started here (on a PC the GPU driver installs it)"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: helpers-windows-amd64-vulkan
           path: out/
           retention-days: 14
           if-no-files-found: error

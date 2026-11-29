@@ -29,7 +29,81 @@ honoured, so nothing moves there. `dixie paths` prints the layout in use.
 Bundled read-only files sit beside the executable on Windows and in `Contents/Resources` in the macOS app. The
 `.dixie-bundle` marker tells `paths.Resources()` where they are. They are `profiles/`, `pgsql/`, `tessdata/` and
 `licenses/`. Helpers are looked up in this order: the environment variable (`DIXIE_LLAMA_SERVER`,
-`DIXIE_WHISPER`, `DIXIE_TESSERACT`, `DIXIE_FFMPEG`), next to the executable, Resources, `bin/`, then `PATH`.
+`DIXIE_WHISPER`, `DIXIE_TESSERACT`, `DIXIE_FFMPEG`), next to the executable, Resources, `bin/`, then `PATH`. The
+Windows GPU builds (`llama-server-vulkan`, `whisper-cli-vulkan`) are found the same way, or set with
+`DIXIE_LLAMA_SERVER_GPU` and `DIXIE_WHISPER_GPU` (see "GPU acceleration").
+
+## GPU acceleration (`internal/gpu`, Windows)
+
+The Windows app ships two builds of the two model helpers:
+- `llama-server.exe` and `whisper-cli.exe`: CPU only (AVX2), as before;
+- `llama-server-vulkan.exe` and `whisper-cli-vulkan.exe`: the same sources and patches (the BERT pair-types
+  patch, the whisper VAD-thread patch) with ggml's Vulkan backend.
+
+Vulkan runs on NVIDIA, AMD and Intel GPUs from one binary. The only thing it needs at run time is the
+`vulkan-1.dll` that every current GPU driver installs into System32, so nothing extra ships. The Vulkan
+backend and its shaders are compiled in, with the static C runtime as for the CPU builds. On macOS the one
+build uses Metal by itself, and nothing changes there.
+
+**Builds.** `scripts/build_llama.sh` and `scripts/build_whisper.sh` take `VARIANT=vulkan`. The `vulkan` job
+in `helpers.yml` installs the LunarG Vulkan SDK (1.4.357.0, as llama.cpp's own release builds use) on the
+Windows runner. It uploads `helpers-windows-amd64-vulkan` (the two `-vulkan.exe` files,
+`licenses/vulkan-NOTICE.txt` and `BUILDINFO-vulkan.txt`). `package.yml` adds them to the Windows bundle.
+- **Licences.** The SDK is used only to build: the Vulkan headers are Apache-2.0 OR MIT, glslc is
+  Apache-2.0, and the shaders are ggml's (MIT). The loader is Khronos' Vulkan-Loader (Apache-2.0). It is part
+  of the driver and is not shipped. `licenses/vulkan-NOTICE.txt` says so.
+- **CUDA.** CUDA is the other option (`-DGGML_CUDA=ON`), and it can be faster on NVIDIA. It only runs on
+  NVIDIA, though, and it needs cudart and cublas DLLs of several hundred MB beside the exe. Vulkan covers all
+  three vendors for a few MB. If NVIDIA users need more speed, a CUDA build could be a third, optional
+  variant chosen the same way.
+
+**Choosing at run time.** Once per process, the first time a local model starts:
+1. `DIXIE_GPU=off` (also `0`, `false`, `no`, `cpu`) means the CPU builds, with no probing.
+2. No `llama-server-vulkan` found means the CPU builds. It is looked up like the other helpers, or set by
+   `DIXIE_LLAMA_SERVER_GPU` and `DIXIE_WHISPER_GPU`.
+3. No `vulkan-1.dll` in System32 means the CPU builds. Nothing is started that Windows would refuse to load.
+4. `llama-server-vulkan --list-devices` runs with a 20 s timeout. Software rasterisers (llvmpipe and the
+   like) are ignored. A discrete card is preferred over an integrated one, then the device with the most free
+   memory. No device, an error or a timeout means the CPU builds.
+5. Per model: about the weights plus compute buffers plus a margin, minus what this process's other GPU
+   servers already took (bge-m3 F16 is about 3.1 GB at its 8192-token batch; the reranker about 0.6 GB).
+   - It fits: `--device VulkanN -ngl 99` (every layer).
+   - At least 768 MB free: `-ngl auto`, and llama.cpp's `--fit` decides how many layers fit.
+   - Less than that: the CPU build.
+6. whisper-cli uses `whisper-cli-vulkan -dev N` on the same device.
+
+**Fallback.** These all fall back to the CPU build:
+- The GPU llama-server exits while starting or never becomes healthy. It gets one attempt, not three.
+- It crashes later.
+- The GPU whisper-cli fails on a file. That file is then done again on the CPU.
+
+Each case logs a `gpu: WARNING: the GPU build of … failed, falling back to the CPU: …` line, which goes to
+`logs/dixie.log` in the app. The GPU build is then set aside for the rest of that process, and the Models
+page says why. Restarting the app tries the GPU again. `DIXIE_GPU=force` uses the GPU builds even when no
+device is listed. It is for a driver the probe misjudges, and for testing the fallback: CI does this on the
+GPU-less runner.
+
+**Where it shows.**
+- System > Models has a line for the local models and one for speech to text. It comes from
+  `localmodels.Device()` and `asr.Device()`.
+- `dixie models status` prints `device:` and `speech to text:`.
+- `dixie models check` runs each downloaded model twice and prints where it ran, with timings.
+
+**What Oliver should see on the RTX machine (6 GB).**
+- System > Models: `Local models: GPU: Vulkan, NVIDIA GeForce RTX … (Vulkan0, NNNN of 6144 MiB free)`, and
+  the same for speech to text.
+- In a terminal in the install folder (`%LOCALAPPDATA%\Programs\Invisible College`):
+  - `dixie models status`: the same device line.
+  - `dixie models check`: each model `ok … on GPU Vulkan0, NVIDIA … (--device Vulkan0 -ngl 99)`. The second
+    call should be much faster than on the CPU (`set DIXIE_GPU=off` and run it again to compare).
+- Task Manager > Performance > GPU shows dedicated memory in use while a search or an import embeds. That is
+  about 3 GB with both models loaded, freed when they go idle after 10 minutes.
+- If it says CPU:
+  - the reason is in brackets;
+  - `llama-server-vulkan.exe --list-devices` in the install folder shows what Vulkan sees;
+  - `logs/dixie.log` has the `gpu:` lines.
+  - An old driver can lack Vulkan 1.2 features that ggml needs, and updating the NVIDIA driver is the first
+    fix to try.
 
 ## Library root: portable file paths
 

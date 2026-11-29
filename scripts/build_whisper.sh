@@ -12,6 +12,8 @@
 #   $MODEL_DIR/ggml-silero-v5.1.2.bin    (voice activity detection, as faster-whisper's vad_filter)
 #
 # The build is CPU-only and portable to any x86-64 with AVX2/FMA/F16C (Haswell, 2013+) unless NATIVE=1.
+# VARIANT=vulkan adds ggml's Vulkan backend and installs whisper-cli-vulkan beside the CPU build (as
+# build_llama.sh; internal/asr uses it when internal/gpu finds a device).
 # On macOS, cmake turns on Metal and Accelerate by default (GGML_METAL=ON); on arm64 that is the fast path.
 # Build intermediates are deleted afterwards (KEEP_BUILD=1 keeps them).
 set -euo pipefail
@@ -23,6 +25,9 @@ BIN_DIR=${BIN_DIR:-$HOME/.local/share/dixie/bin}
 MODEL_DIR=${MODEL_DIR:-$HOME/.cache/dixie/whisper/ggml}
 VAD=ggml-silero-v5.1.2.bin
 JOBS=${JOBS:-$(( $(nproc 2>/dev/null || sysctl -n hw.ncpu) ))}
+VARIANT=${VARIANT:-cpu}     # cpu | vulkan
+case "$VARIANT" in cpu) SUFFIX= ;; vulkan) SUFFIX=-vulkan ;; *) echo "VARIANT must be cpu or vulkan" >&2; exit 1 ;; esac
+BUILD=$SRC/build$SUFFIX
 EXE=; WIN=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; WIN=1 ;; esac
 sha256() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
 
@@ -60,17 +65,24 @@ case "$(uname -s)-$(uname -m)" in
 esac
 [ "$(uname -s)" = Linux ] && ARGS+=(-DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++")
 [ "$WIN" = 1 ] && ARGS+=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
+# Vulkan: the backend and its SPIR-V shaders are compiled in (static); the loader (vulkan-1.dll) comes with
+# the GPU driver and is not shipped
+[ "$VARIANT" = vulkan ] && ARGS+=(-DGGML_VULKAN=ON)
 
-"$CMAKE" -S "$SRC" -B "$SRC/build" "${ARGS[@]}" ${CMAKE_ARGS:-}
-"$CMAKE" --build "$SRC/build" --config Release --target whisper-cli -j "$JOBS"
+"$CMAKE" -S "$SRC" -B "$BUILD" "${ARGS[@]}" ${CMAKE_ARGS:-}
+"$CMAKE" --build "$BUILD" --config Release --target whisper-cli -j "$JOBS"
 
 mkdir -p "$BIN_DIR"
-built=$(find "$SRC/build/bin" -name "whisper-cli$EXE" -type f | head -1)
-install -m 755 "$built" "$BIN_DIR/whisper-cli$EXE"
-"$BIN_DIR/whisper-cli$EXE" --help >/dev/null 2>&1 || { echo "built binary does not run" >&2; exit 1; }
-[ "${KEEP_BUILD:-0}" = 1 ] || rm -rf "$SRC/build"
+built=$(find "$BUILD/bin" -name "whisper-cli$EXE" -type f | head -1)
+install -m 755 "$built" "$BIN_DIR/whisper-cli$SUFFIX$EXE"
+if ! "$BIN_DIR/whisper-cli$SUFFIX$EXE" --help >/dev/null 2>&1; then
+  # a Vulkan build needs the Vulkan loader to start at all; a build machine without one can't run it
+  [ "$VARIANT" = vulkan ] && echo "warning: whisper-cli$SUFFIX does not run here (no Vulkan loader?)" >&2 ||
+    { echo "built binary does not run" >&2; exit 1; }
 fi
-[ "${BUILD_ONLY:-0}" = 1 ] && { echo "whisper-cli: $BIN_DIR/whisper-cli$EXE"; exit 0; }
+[ "${KEEP_BUILD:-0}" = 1 ] || rm -rf "$BUILD"
+fi
+[ "${BUILD_ONLY:-0}" = 1 ] && { echo "whisper-cli: $BIN_DIR/whisper-cli$SUFFIX$EXE"; exit 0; }
 
 # Models from the official repos, checked against the SHA-256 that Hugging Face publishes for the LFS object
 # (the x-linked-etag of the resolve URL is the LFS oid, i.e. the file's sha256).

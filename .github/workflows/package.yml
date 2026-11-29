@@ -112,6 +112,9 @@ jobs:
       - uses: actions/download-artifact@v7
         continue-on-error: true
         with: { name: helpers-windows-amd64, path: dl/helpers, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v7
+        continue-on-error: true   # helpers runs before the GPU builds have none
+        with: { name: helpers-windows-amd64-vulkan, path: dl/helpers-vulkan, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
       - name: Assemble the bundle
         run: |
           set -euo pipefail
@@ -126,6 +129,12 @@ jobs:
             [ -d dl/helpers/licenses ] && cp dl/helpers/licenses/* "$B/licenses/"
             [ -f dl/helpers/BUILDINFO.txt ] && cp dl/helpers/BUILDINFO.txt "$B/licenses/helpers-BUILDINFO.txt"
           else echo "::warning::no helper binaries (helpers run ${{ inputs.helpers_run || env.HELPERS_RUN }}): llama-server, whisper, tesseract and ffmpeg are missing from this build"; fi
+          # the GPU (Vulkan) builds of llama-server and whisper-cli, used when the PC has a Vulkan GPU (internal/gpu)
+          if ls dl/helpers-vulkan/*-vulkan.exe >/dev/null 2>&1; then
+            cp dl/helpers-vulkan/*-vulkan.exe "$B/"
+            [ -d dl/helpers-vulkan/licenses ] && cp dl/helpers-vulkan/licenses/* "$B/licenses/"
+            cp dl/helpers-vulkan/BUILDINFO-vulkan.txt "$B/licenses/helpers-vulkan-BUILDINFO.txt"
+          else echo "::warning::no GPU (Vulkan) helper builds in helpers run ${{ inputs.helpers_run || env.HELPERS_RUN }}: this build is CPU-only"; fi
           cp "$B"/pgsql/licenses/* "$B/licenses/" 2>/dev/null || true
           cp dl/dixie/go-modules.txt "$B/licenses/"
           cp packaging/NOTICE.txt "$B/licenses/NOTICE.txt"
@@ -151,6 +160,24 @@ jobs:
           for i in $(seq 1 60); do [ -f "$DIR/unins000.exe" ] && break; sleep 2; done
           ls "$DIR"
           SMOKE_HOME="$RUNNER_TEMP/ic home" packaging/smoke.sh "$DIR"
+      - name: GPU selection (this runner has no GPU, so the CPU builds; a forced GPU start falls back)
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/IC install"
+          export DIXIE_HOME=$(cygpath -w "$RUNNER_TEMP/ic gpu home")
+          "$DIR/dixie.exe" models status 2>&1 | tee status.txt
+          grep -q '^device: CPU (' status.txt || { echo "expected the CPU here" >&2; exit 1; }
+          if [ ! -f "$DIR/llama-server-vulkan.exe" ]; then echo "::warning::no llama-server-vulkan.exe in this build"; exit 0; fi
+          "$DIR/dixie.exe" models fetch Xenova/ms-marco-MiniLM-L-12-v2
+          "$DIR/dixie.exe" models check 2>&1 | tee check.txt
+          grep -q 'ok .* on CPU$' check.txt
+          # DIXIE_GPU=force starts llama-server-vulkan without a device: it must fail, be reported, and the CPU serve
+          DIXIE_GPU=force "$DIR/dixie.exe" models check 2>&1 | tee forced.txt
+          grep -q 'GPU build of llama-server failed, falling back to the CPU' forced.txt
+          grep -q 'ok .* on CPU$' forced.txt
+          grep -q '^device: CPU: the GPU build failed' forced.txt
+          DIXIE_GPU=off "$DIR/dixie.exe" models status 2>&1 | grep -q '^device: CPU (DIXIE_GPU=off)'
+          echo "GPU selection and fallback ok"
       - name: Uninstall (keeps the data folder)
         run: |
           DIR="$RUNNER_TEMP/IC install"

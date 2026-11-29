@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"dixie/internal/gpu"
 )
 
 // The test binary doubles as a fake llama-server (FAKE_LLAMA_SERVER=1): /health, /metrics, /v1/embeddings
@@ -23,6 +25,16 @@ import (
 // passage length - 10, a logit). FAKE_LLAMA_CRASH_AFTER=N exits after N requests.
 func TestMain(m *testing.M) {
 	if os.Getenv("FAKE_LLAMA_SERVER") == "1" {
+		for _, a := range os.Args {
+			switch {
+			case a == "--list-devices": // as llama.cpp prints it; FAKE_DEVICES holds the device lines
+				fmt.Print("Available devices:\n" + os.Getenv("FAKE_DEVICES"))
+				os.Exit(0)
+			case a == "--device" && os.Getenv("FAKE_GPU_FAIL") == "1": // the GPU build cannot start
+				fmt.Fprintln(os.Stderr, "ggml_vulkan: vk::Device::createBuffer: ErrorOutOfDeviceMemory")
+				os.Exit(1)
+			}
+		}
 		fakeServer()
 		return
 	}
@@ -130,6 +142,9 @@ func fakeModels(t *testing.T, models ...*Model) *Models {
 		Catalog[m.Name] = m
 		t.Cleanup(func() { delete(Catalog, m.Name) })
 	}
+	t.Setenv("DIXIE_GPU", "off") // the GPU tests (gpu_test.go) turn it back on
+	gpu.Reset()
+	t.Cleanup(gpu.Reset)
 	ms := &Models{Configure: func(s *Server) { s.Binary = self; s.Threads = 1 }}
 	t.Cleanup(ms.Close)
 	return ms
