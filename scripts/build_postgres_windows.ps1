@@ -4,13 +4,12 @@
 #
 #   pwsh scripts/build_postgres_windows.ps1 -Out dist     # -> dist\pgsql\{bin,lib,share,licenses,BUILDINFO.txt}
 #
-# EDB_SHA256 pins the zip; when it is empty the hash is printed and recorded but not checked (EDB publishes no
-# checksum file for the zips).
+# EDB_SHA256 pins the zip (the hash of the 16.16-1 download; EDB publishes no checksum file for the zips).
 param(
   [string]$Out = "dist",
   [string]$PgVersion = $(if ($env:PG_VERSION) { $env:PG_VERSION } else { "16.16" }),
   [string]$EdbBuild = "1",
-  [string]$EdbSha256 = $env:EDB_SHA256,
+  [string]$EdbSha256 = $(if ($env:EDB_SHA256) { $env:EDB_SHA256 } else { "5c0d06f3d26a929ecb36dd931409f1e51a4181355794a259b90aae8bffc57a9f" }),
   [string]$PgvectorTag = $(if ($env:PGVECTOR_TAG) { $env:PGVECTOR_TAG } else { "v0.8.7" })
 )
 $ErrorActionPreference = "Stop"
@@ -52,7 +51,8 @@ Pop-Location
 # the trimmed tree: the programs the app runs and every DLL beside them, the server modules, share/
 New-Item -ItemType Directory -Force "$pg\bin","$pg\lib","$pg\licenses" | Out-Null
 foreach ($b in $keepBin) { Copy-Item "$src\bin\$b.exe" "$pg\bin\" }
-Copy-Item "$src\bin\*.dll" "$pg\bin\"
+# every DLL beside postgres.exe except pgAdmin/StackBuilder's wxWidgets and EDB's test plugin
+Get-ChildItem "$src\bin\*.dll" | Where-Object { $_.Name -notmatch "^(wx|testplug)" } | Copy-Item -Destination "$pg\bin\"
 Copy-Item "$src\lib\*.dll" "$pg\lib\"
 Copy-Item -Recurse "$src\share" "$pg\share"
 foreach ($d in "doc","man") { if (Test-Path "$pg\share\$d") { Remove-Item -Recurse -Force "$pg\share\$d" } }
@@ -61,8 +61,8 @@ foreach ($d in "doc","man") { if (Test-Path "$pg\share\$d") { Remove-Item -Recur
 # and whatever third-party licence texts the zip ships for the libraries beside postgres.exe
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/postgres/postgres/REL_$($PgVersion.Replace('.','_'))/COPYRIGHT" -OutFile "$pg\licenses\PostgreSQL-COPYRIGHT.txt"
 Copy-Item (Join-Path $work "pgvector\LICENSE") "$pg\licenses\pgvector-LICENSE.txt"
-Get-ChildItem -Recurse $src -Include *licen*,*copying*,*copyright*,*notice* -File |
-  Where-Object { $_.FullName -notmatch "\\pgAdmin 4\\|\\StackBuilder\\" } |
+Get-ChildItem $src -Include *licen* -File -Recurse -Depth 0 |
+  Where-Object { $_.Name -notmatch "pgAdmin|StackBuilder" } |
   ForEach-Object { Copy-Item $_.FullName ("$pg\licenses\edb-" + ($_.FullName.Substring($src.Length + 1) -replace "[\\/ ]","_")) }
 
 $dlls = (Get-ChildItem "$pg\bin\*.dll" | ForEach-Object Name) -join " "

@@ -64,7 +64,9 @@ if [ "$OS" = Linux ]; then
     patchelf --set-rpath '$ORIGIN/../lib' "$f"
     strip --strip-unneeded "$f" 2>/dev/null || true
   done
-  bad=$(for f in "$PREFIX"/bin/*; do ldd "$f" | grep -E "not found|$PREFIX" || true; done)
+  # every library resolves, and no RUNPATH names the build directory ($ORIGIN resolves into it here, that's fine)
+  bad=$(for f in "$PREFIX"/bin/* "$PREFIX"/lib/*.so*; do [ -L "$f" ] || { ldd "$f" | grep "not found" || true;
+        readelf -d "$f" | grep -E "R(UN)?PATH" | grep -v 'ORIGIN' || true; }; done)
   [ -z "$bad" ] || { echo "unresolved or absolute libraries: $bad" >&2; exit 1; }
 else
   machos=()
