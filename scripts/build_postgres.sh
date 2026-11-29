@@ -7,7 +7,8 @@
 # The tree works from any directory (also one with spaces in its path): Postgres finds share/ and lib/ relative
 # to bin/ by itself; libpq is found through $ORIGIN/../lib (Linux RPATH) or @loader_path (macOS install names,
 # every Mach-O re-signed ad hoc afterwards, as arm64 runs no unsigned or modified code).
-# The configure is minimal: no ICU, readline, OpenSSL, LDAP, GSSAPI, NLS or PL languages beyond plpgsql; zlib
+# The configure is minimal (the defaults leave out OpenSSL, LDAP, GSSAPI, lz4, zstd, libxml, PL languages beyond
+# plpgsql; ICU, readline and NLS are turned off); zlib
 # (pg_dump -Fc compression) is the system's (libz.so.1 / /usr/lib/libz.1.dylib).
 # Only bin/ programs the app uses are kept. Build intermediates live in $WORK (a temp dir, deleted).
 set -euo pipefail
@@ -40,10 +41,7 @@ curl -fsSL --retry 3 -o pg.tar.bz2 "$PG_URL"
 got=$(sha256 pg.tar.bz2)
 [ "$got" = "$PG_SHA256" ] || { echo "postgresql-$PG_VERSION.tar.bz2: sha256 $got, expected $PG_SHA256" >&2; exit 1; }
 tar xjf pg.tar.bz2
-CONF=(--prefix="$PREFIX" --without-icu --without-readline --without-openssl --without-ldap --without-gssapi
-      --without-libxml --without-libxslt --without-lz4 --without-zstd --without-perl --without-python --without-tcl
-      --without-pam --without-bonjour --without-selinux --without-systemd --without-uuid --disable-nls
-      --disable-rpath --disable-debug)
+CONF=(--prefix="$PREFIX" --without-icu --without-readline --disable-nls --disable-rpath --disable-debug)
 (cd postgresql-$PG_VERSION && ./configure "${CONF[@]}" CFLAGS="-O2" >configure.log && make -s -j"$JOBS" >/dev/null && make -s install >/dev/null)
 
 git clone -q --depth 1 --branch "$PGVECTOR_TAG" https://github.com/pgvector/pgvector
