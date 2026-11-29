@@ -100,12 +100,22 @@ func (s *Server) SameOrigin(r *http.Request) bool {
 	if !s.Authorized(r) && !s.authorizedForm(r) {
 		return false
 	}
+	if fetchedSameOrigin(r) {
+		return true
+	}
 	o := r.Header.Get("Origin")
-	if o == "" {
+	if o == "" || o == "null" {
 		o = r.Header.Get("Referer")
 	}
 	u, err := url.Parse(o)
 	return err == nil && u.Host == r.Host
+}
+
+// fetchedSameOrigin: the browser says the request came from this site's own pages (Sec-Fetch-Site, a header
+// pages cannot set). It stands in for Origin when a browser sends "Origin: null" (a page or a proxy with
+// Referrer-Policy no-referrer); a cross-site form post says cross-site, and is still refused.
+func fetchedSameOrigin(r *http.Request) bool {
+	return r.Header.Get("Sec-Fetch-Site") == "same-origin"
 }
 
 func (s *Server) authorizedForm(r *http.Request) bool {

@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"dixie/internal/localmodels"
 	"dixie/internal/profile"
+	"dixie/internal/rag"
 )
 
 const sysCSS = `
@@ -213,6 +215,9 @@ func (s *Server) aliasNames(ctx context.Context) []string {
 		rows.Scan(&a)
 		out = append(out, a)
 	}
+	for _, m := range localmodels.Library() { // this computer's chat models (System > Models)
+		out = append(out, m.Ref())
+	}
 	return out
 }
 
@@ -238,6 +243,9 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	ctx, t := r.Context(), r.URL.Query().Get("t")
 	if r.Method == http.MethodPost {
 		if !postGuard(s, w, r) {
+			return
+		}
+		if s.localPost(w, r, "/system/models") {
 			return
 		}
 		f := r.PostForm
@@ -296,34 +304,63 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	def := s.getSetting(ctx, "default_model", "")
 	var b strings.Builder
-	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r) + localDeviceHTML())
+	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r))
+	if !s.workerMode() {
+		b.WriteString(s.localMachineCard(ctx)) // where the local models run, with the GPU plan
+	} else {
+		b.WriteString(localDeviceHTML())
+	}
 	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/models")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="default">
 		<label>Default chat model (agents without their own)<input type="text" name="default_model" value="` + H(def) + `" list="aliases"></label>
 		<div class="actions"><button class="btn" type="submit">Set default</button><span class="note">An alias below, or a full model name such as anthropic/claude-sonnet-5-5.</span></div></form><datalist id="aliases">`)
 	for _, a := range list {
 		b.WriteString(`<option value="` + H(a.Alias) + `">`)
 	}
-	b.WriteString(`</datalist><div class="tblwrap"><table class="tbl"><thead><tr><th>Alias</th><th>Model</th><th>Runs at</th><th>Tool calls</th><th class="num">$ in / 1M</th><th class="num">$ out / 1M</th><th></th></tr></thead><tbody>`)
+	for _, m := range localmodels.Library() {
+		b.WriteString(`<option value="` + H(m.Ref()) + `">`)
+	}
+	b.WriteString(`</datalist>`)
+	if !s.workerMode() {
+		b.WriteString(s.localChatSections(ctx, r, t))
+	}
+	b.WriteString(`<h2 style="margin:6px 0 0">Aliases</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Alias</th><th>Model</th><th>Runs at</th><th>Tool calls</th><th class="num">$ in / 1M</th><th class="num">$ out / 1M</th><th></th></tr></thead><tbody>`)
 	for _, a := range list {
 		where := `<span class="pill muted">provider</span>`
 		if a.Base != "" {
 			where = `<span class="pill h2 mono">` + H(a.Base) + `</span>`
+		}
+		if strings.HasPrefix(a.Model, "local/") {
+			where = `<span class="pill ok">this computer</span>`
 		}
 		mark := ""
 		if a.Alias == def {
 			mark = ` <span class="pill dot info">default</span>`
 		}
 		fmt.Fprintf(&b, `<tr><td><b>%s</b>%s<div class="note">%s</div></td><td class="mono">%s</td><td>%s</td><td>%s</td><td class="num">%.2f</td><td class="num">%.2f</td><td><details><summary class="note">edit</summary>%s</details></td></tr>`,
-			H(a.Alias), mark, H(clipText(a.Desc, 90)), H(a.Model), where, H(a.Mode), a.In, a.Out, aliasForm(t, a.Alias, a.Model, a.Base, a.Mode, a.Desc, a.In, a.Out))
+			H(a.Alias), mark, H(clipText(a.Desc, 90)), H(a.Model), where, H(a.Mode), a.In, a.Out, aliasForm(t, a.Alias, a.Alias, a.Model, a.Base, a.Mode, a.Desc, a.In, a.Out))
 	}
-	b.WriteString(`</tbody></table></div><section class="card"><h2>Add a model alias</h2>` + aliasForm(t, "", "", "", "native", "", 0, 0) + `</section>`)
-	b.WriteString(`<p class="note">api_base may be <span class="mono">env:VAR</span> (read from the environment). Tool calls "json" is for local models without native tool calling.</p></main>`)
+	q := r.URL.Query()
+	pm := q.Get("prefill_mode")
+	if pm != "json" {
+		pm = "native"
+	}
+	addTitle := "Add a model alias"
+	if q.Get("prefill_model") != "" {
+		addTitle = "Add a model alias: " + q.Get("prefill_desc") + " (check, then Save)"
+	}
+	b.WriteString(`</tbody></table></div><section class="card" id="addalias"><h2>` + H(addTitle) + `</h2>` +
+		aliasForm(t, "", q.Get("prefill_alias"), q.Get("prefill_model"), q.Get("prefill_base"), pm, q.Get("prefill_desc"), 0, 0) + `</section>`)
+	b.WriteString(`<p class="note">api_base may be <span class="mono">env:VAR</span> (read from the environment). Tool calls "json" is for local models without native tool calling.</p>`)
+	if !s.workerMode() {
+		b.WriteString(s.searchModelsCard(ctx, t, "/system/models"))
+	}
+	b.WriteString(`</main>`)
 	s.Page(w, r, "Models", "Models", "models", sysCSS, b.String())
 }
 
-func aliasForm(t, alias, model, base, mode, desc string, in, out float64) string {
+func aliasForm(t, old, alias, model, base, mode, desc string, in, out float64) string {
 	del := ""
-	if alias != "" {
+	if old != "" {
 		del = `<button class="link bad" name="do" value="delete" onclick="return confirm('Delete alias ` + H(alias) + `?')">delete</button>`
 	}
 	return fmt.Sprintf(`<form class="grid" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="old" value="%s">
@@ -331,7 +368,7 @@ func aliasForm(t, alias, model, base, mode, desc string, in, out float64) string
 <label>api_base<input type="text" name="api_base" value="%s"></label><label>Tool calls<select name="tool_mode"><option%s>native</option><option%s>json</option></select></label>
 <label>$ in / 1M<input type="number" step="0.01" min="0" name="price_in" value="%.2f"></label><label>$ out / 1M<input type="number" step="0.01" min="0" name="price_out" value="%.2f"></label>
 <label class="full">Description<input type="text" name="description" value="%s"></label><div class="actions"><button class="btn" name="do" value="save">Save</button>%s</div></form>`,
-		H(Q(t, "/system/models")), H(t), H(alias), H(alias), H(model), H(base), selected(mode, "native"), selected(mode, "json"), in, out, H(desc), del)
+		H(Q(t, "/system/models")), H(t), H(old), H(alias), H(model), H(base), selected(mode, "native"), selected(mode, "json"), in, out, H(desc), del)
 }
 
 func orZero(s string) string {
@@ -431,6 +468,9 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 		if !postGuard(s, w, r) {
 			return
 		}
+		if s.localPost(w, r, "/system/rag") {
+			return
+		}
 		f := r.PostForm
 		if f.Get("do") == "warm" {
 			s.warmWorker(ctx)
@@ -478,9 +518,15 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 	s.Pool.QueryRow(ctx, "SELECT count(*) FROM chunks WHERE embedding IS NOT NULL").Scan(&embedded)
 	var b strings.Builder
 	b.WriteString(`<main class="sys">` + head("Retrieval (RAG)", "How Chat and the agents search the library before answering: embedding and keyword search, fused, then re-ranked.", "") + flashHTML(r))
-	health, _ := probe(ctx, s.Worker+"/health").(map[string]any)
+	embedModel := rag.EnvCfg().EmbeddingModel
+	b.WriteString(s.embeddingNotice(ctx, t, embedded))
+	var health map[string]any
 	loaded, rss := "nothing loaded (models load on first search)", ""
-	if health == nil {
+	workerLab := "Worker"
+	if !s.workerMode() {
+		workerLab = "Search models"
+		loaded, rss = ragLocalStat(ctx, embedModel)
+	} else if health, _ = probe(ctx, s.Worker+"/health").(map[string]any); health == nil {
 		loaded = "worker not answering at " + s.Worker
 	} else {
 		if l, ok := health["loaded"].([]any); ok && len(l) > 0 {
@@ -494,8 +540,8 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 			rss = fmt.Sprintf("%.0f MB in use", v)
 		}
 	}
-	fmt.Fprintf(&b, `<div class="statgrid"><div class="stat g3"><span class="lab">Passages (chunks)</span><span class="val">%s</span><span class="sub">%s with embeddings</span></div><div class="stat g2"><span class="lab">Documents searchable</span><span class="val">%s</span></div><div class="stat g4"><span class="lab">Embedding model</span><span class="val" style="font-size:15px">%s</span><span class="sub">%d dimensions; changing it means re-embedding everything</span></div><div class="stat g1"><span class="lab">Worker</span><span class="val" style="font-size:15px">%s</span><span class="sub">%s</span></div></div>`,
-		N(chunks), N(embedded), N(docs), H(s.Profile.EmbeddingModel), s.Profile.EmbeddingDim, H(loaded), H(rss))
+	fmt.Fprintf(&b, `<div class="statgrid"><div class="stat g3"><span class="lab">Passages (chunks)</span><span class="val">%s</span><span class="sub">%s with embeddings</span></div><div class="stat g2"><span class="lab">Documents searchable</span><span class="val">%s</span></div><div class="stat g4"><span class="lab">Embedding model</span><span class="val" style="font-size:15px">%s</span><span class="sub">%d dimensions; changing it means re-embedding everything</span></div><div class="stat g1"><span class="lab">%s</span><span class="val" style="font-size:15px">%s</span><span class="sub">%s</span></div></div>`,
+		N(chunks), N(embedded), N(docs), H(embedModel), s.Profile.EmbeddingDim, H(workerLab), H(loaded), H(rss))
 	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="save">`)
 	b.WriteString(`<label>Passages handed to the model (top k)<input type="number" name="rag_top_k" min="1" max="200" value="` + H(topK) + `"></label>`)
 	b.WriteString(`<label>Candidates before re-ranking<input type="number" name="rag_candidates" min="1" max="200" value="` + H(cands) + `"></label>`)
@@ -525,13 +571,17 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	b.WriteString(`</div></div></div><div class="actions"><button class="btn" type="submit">Save</button></div></form>`)
-	b.WriteString(`<form class="card" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="warm"><h2>Search models</h2><p class="note">The embedder (~2 GB) and re-ranker load in the worker on the first search and unload after 10 idle minutes. Load them now to make the next search fast.</p><div class="actions" style="margin-top:8px"><button class="btn ghost" type="submit">Load now</button></div></form></main>`)
+	if s.workerMode() {
+		b.WriteString(`<form class="card" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="warm"><h2>Search models</h2><p class="note">The embedder (~2 GB) and re-ranker load in the worker on the first search and unload after 10 idle minutes. Load them now to make the next search fast.</p><div class="actions" style="margin-top:8px"><button class="btn ghost" type="submit">Load now</button></div></form></main>`)
+	} else {
+		b.WriteString(s.searchModelsCard(ctx, t, "/system/rag") + s.localMachineCard(ctx) + `</main>`)
+	}
 	s.Page(w, r, "Retrieval", "Retrieval (RAG)", "rag", sysCSS, b.String())
 }
 
 func (s *Server) warmWorker(ctx context.Context) {
 	rerank := s.getSetting(ctx, "rerank_model", envOr("DIXIE_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-12-v2"))
-	body := map[string]string{"embed": s.Profile.EmbeddingModel}
+	body := map[string]string{"embed": rag.EnvCfg().EmbeddingModel}
 	if rerank != "" && rerank != "off" {
 		body["rerank"] = rerank
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -75,36 +76,64 @@ func Fetch(ctx context.Context, m *Model, say func(string)) error {
 	return nil
 }
 
+// download fetches url into dst, checked against sha256 want. It resumes: a dst+".part" left by an interrupted
+// download is continued with a Range request (and started over when the server ignores the range).
 func download(ctx context.Context, c *http.Client, url, dst, want string) error {
+	tmp := dst + ".part"
+	h := sha256.New()
+	var have int64
+	if f, err := os.Open(tmp); err == nil {
+		have, _ = io.Copy(h, f)
+		f.Close()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
+	}
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
 	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
+	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	switch {
+	case resp.StatusCode == http.StatusPartialContent && have > 0:
+		flags = os.O_WRONLY | os.O_APPEND
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && have > 0:
+		// the part is already whole (or longer than the file): check it
+		resp.Body.Close()
+		if got := hex.EncodeToString(h.Sum(nil)); got == want {
+			return os.Rename(tmp, dst)
+		}
+		os.Remove(tmp)
+		return download(ctx, c, url, dst, want)
+	case resp.StatusCode == http.StatusOK:
+		h.Reset()
+		have = 0
+	default:
+		return fmt.Errorf("%s: HTTP %d %s", url, resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
-	tmp := dst + ".part"
-	f, err := os.Create(tmp)
+	f, err := os.OpenFile(tmp, flags, 0o644)
 	if err != nil {
 		return err
 	}
-	h := sha256.New()
 	var w io.Writer = io.MultiWriter(f, h)
 	if p, ok := ctx.Value(progressKey{}).(func(string, int64, int64)); ok {
-		w = &progressWriter{w: w, name: filepath.Base(dst), total: resp.ContentLength, fn: p}
+		total := resp.ContentLength
+		if total >= 0 {
+			total += have
+		}
+		w = &progressWriter{w: w, name: filepath.Base(dst), done: have, total: total, fn: p}
 	}
 	_, err = io.Copy(w, resp.Body)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(tmp)
-		return err
+		return err // the part stays: the next try resumes it
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		os.Remove(tmp)
@@ -188,5 +217,44 @@ func DownloadFile(ctx context.Context, url, dst, want string, size int64) error 
 	return download(ctx, &http.Client{Timeout: 2 * time.Hour}, url, dst, want)
 }
 
-// FileHas reports whether path exists with this sha256.
-func FileHas(path, want string) bool { ok, _ := fileHas(path, want); return ok }
+// FileHas reports whether path exists with this sha256. A file's hash is remembered by its path, size and
+// modification time: the wizard and System > Models ask on every view, and hashing bge-m3 takes seconds.
+func FileHas(path, want string) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	if v, ok := hashMemo.Load(key); ok {
+		return v.(string) == want
+	}
+	ok, got := fileHas(path, want)
+	if got != "" {
+		hashMemo.Store(key, got)
+	}
+	return ok
+}
+
+var hashMemo sync.Map
+
+// FileLooksOK is FileHas for pages: when the hash is not known yet, a file of the expected size (size 0: any)
+// counts as present while it is hashed in the background (the download itself always checks the hash).
+func FileLooksOK(path, want string, size int64) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	if v, ok := hashMemo.Load(key); ok {
+		return v.(string) == want
+	}
+	if size > 0 && st.Size() != size {
+		return false
+	}
+	if _, loaded := hashing.LoadOrStore(key, true); !loaded {
+		go FileHas(path, want)
+	}
+	return true
+}
+
+var hashing sync.Map

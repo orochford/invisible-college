@@ -114,7 +114,11 @@ type Manifest struct {
 	Schema      int                    `json:"schema_version"`
 	Embedding   map[string]any         `json:"embedding"`
 	Included    []Collection           `json:"included"`
-	Excluded    []Collection           `json:"excluded"`
+	// Excluded stays empty in a written manifest: the collections left out are counted, never named (their
+	// names can be private). Packs made before this have it filled; install ignores it.
+	Excluded      []Collection `json:"excluded"`
+	ExcludedCount int          `json:"excluded_count"`
+	ExcludedNote  string       `json:"excluded_note,omitempty"`
 	Tables      []TableInfo            `json:"tables"`
 	Files       []string               `json:"files,omitempty"`
 	Checks      Checks                 `json:"checks"`
@@ -195,7 +199,8 @@ func Export(ctx context.Context, o Options) (*Manifest, error) {
 	}
 	m := &Manifest{Format: FormatVersion, Name: "Invisible College starter pack", Area: o.AreaName,
 		Created: time.Now().UTC().Format(time.RFC3339), AppVersion: o.AppVersion,
-		Embedding: map[string]any{"dim": o.Dim}, Extra: map[string]interface{}{}}
+		Embedding: map[string]any{"dim": o.Dim, "model": firstNonEmpty(os.Getenv("DIXIE_EMBEDDING_MODEL"), PackEmbeddingModel)},
+		Extra:     map[string]interface{}{}}
 	var ids []string
 	for _, c := range cols {
 		if c.Licence.Shippable {
@@ -204,8 +209,13 @@ func Export(ctx context.Context, o Options) (*Manifest, error) {
 			m.Attribution = append(m.Attribution, map[string]string{"collection": c.Name, "licence": c.Licence.Licence,
 				"attribution": c.Licence.Attribution, "source": firstNonEmpty(c.Licence.Source, c.SourceURL)})
 		} else {
-			m.Excluded = append(m.Excluded, c)
+			m.ExcludedCount++
 		}
+	}
+	m.Excluded = []Collection{}
+	if m.ExcludedCount > 0 {
+		m.ExcludedNote = fmt.Sprintf("%d collection(s) of the source library were left out: their licences do not allow "+
+			"redistribution. They are not named here.", m.ExcludedCount)
 	}
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("no collection is flagged shippable")

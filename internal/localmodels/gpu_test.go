@@ -38,8 +38,8 @@ func TestGPUPlan(t *testing.T) {
 	if !l.gpu || strings.Join(l.extra, " ") != "--device Vulkan0 -ngl 99" || !strings.Contains(l.device, "RTX 4050") {
 		t.Fatalf("6 GB card, 1.1 GB model: %+v", l)
 	}
-	if !strings.Contains(Device(), "GPU: Vulkan, NVIDIA GeForce RTX 4050") {
-		t.Fatal(Device())
+	if !strings.Contains(DeviceStatus(), "GPU: Vulkan, NVIDIA GeForce RTX 4050") {
+		t.Fatal(DeviceStatus())
 	}
 	// a card with less free memory than the model needs: llama.cpp fits what it can
 	t.Setenv("FAKE_DEVICES", "  Vulkan0: Intel(R) UHD Graphics (2048 MiB, 1500 MiB free)\n")
@@ -68,8 +68,8 @@ func TestGPUPlan(t *testing.T) {
 		t.Setenv("FAKE_DEVICES", c.devices)
 		t.Setenv("DIXIE_GPU", c.off)
 		gpu.Reset()
-		if l := s.plan(); l.gpu || !strings.Contains(Device(), c.want) {
-			t.Errorf("%q off=%q: %+v, %s", c.devices, c.off, l, Device())
+		if l := s.plan(); l.gpu || !strings.Contains(DeviceStatus(), c.want) {
+			t.Errorf("%q off=%q: %+v, %s", c.devices, c.off, l, DeviceStatus())
 		}
 	}
 	// forced with no device: every layer, on Vulkan0
@@ -111,8 +111,8 @@ func TestGPUServerRunsAndFallsBackWhenItCannotStart(t *testing.T) {
 	if s := ms2.Server(em); s.onGPU {
 		t.Fatal("still on the GPU")
 	}
-	if d := Device(); !strings.Contains(d, "CPU: the GPU build failed") || !strings.Contains(d, "ErrorOutOfDeviceMemory") {
-		t.Fatalf("Device() = %q", d)
+	if d := DeviceStatus(); !strings.Contains(d, "CPU: the GPU build failed") || !strings.Contains(d, "ErrorOutOfDeviceMemory") {
+		t.Fatalf("DeviceStatus() = %q", d)
 	}
 }
 

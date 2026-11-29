@@ -89,6 +89,14 @@ func main() {
 		rag.Local = localmodels.Default
 		clijobs.LocalOCR = localocr.OCR // Tesseract, not RapidOCR in the worker
 	}
+	// "local/<id>" chat models: the library's GGUFs, each in its own llama-server (either backend)
+	llm.LocalChat = localmodels.ChatBase
+	llm.LocalToolMode = func(id string) string {
+		if m, ok := localmodels.LibraryModel(id); ok {
+			return m.ToolMode()
+		}
+		return ""
+	}
 	var err error
 	switch args[0] {
 	case "version":
@@ -110,7 +118,7 @@ func main() {
 	case "paths":
 		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
 	case "starter":
-		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) })
+		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) }, !(len(args) > 1 && args[1] == "index"))
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])
@@ -133,7 +141,7 @@ func main() {
 // modelsCheck is `models check [NAME...]`: run each downloaded local model (all by default) once and say
 // where it ran (GPU or CPU) and how long it took, to see GPU acceleration work.
 func modelsCheck(names []string) error {
-	fmt.Printf("device: %s\n", localmodels.Device())
+	fmt.Printf("device: %s\n", localmodels.DeviceStatus())
 	if len(names) == 0 {
 		for _, m := range localmodels.All() {
 			if _, err := os.Stat(m.Path()); err == nil {
@@ -175,7 +183,7 @@ func modelsCheck(names []string) error {
 		fmt.Printf("%-32s ok  first call %v (with start-up), then %v  on %s\n", m.Name,
 			first.Round(time.Millisecond), time.Since(start).Round(time.Millisecond), localmodels.Default.Server(m).Where())
 	}
-	fmt.Printf("device: %s\n", localmodels.Device())
+	fmt.Printf("device: %s\n", localmodels.DeviceStatus())
 	return nil
 }
 
@@ -184,7 +192,7 @@ func modelsCheck(names []string) error {
 func runModels(args []string) error {
 	if len(args) == 0 || args[0] == "status" {
 		fmt.Printf("backend: %s (DIXIE_MODELS_BACKEND)  llama-server: %s\n", localmodels.Backend(), localmodels.Binary())
-		fmt.Printf("device: %s\n", localmodels.Device())
+		fmt.Printf("device: %s\n", localmodels.DeviceStatus())
 		fmt.Printf("speech to text: %s\n", asr.Device())
 		for _, l := range localmodels.Status() {
 			fmt.Println(l)

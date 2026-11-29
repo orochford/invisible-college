@@ -132,7 +132,7 @@ func Binary() string {
 	return paths.Helper("whisper-cli", "DIXIE_WHISPER")
 }
 
-// Device says where speech to text runs ("GPU: Vulkan, NVIDIA ..." or "CPU (...)"), as localmodels.Device.
+// Device says where speech to text runs ("GPU: Vulkan, NVIDIA ..." or "CPU (...)"), as localmodels.DeviceStatus.
 func Device() string {
 	if p := gpu.Detect(); p.GPU() && gpu.WhisperBinary() == "" {
 		return "CPU (no GPU build of whisper-cli installed: whisper-cli-vulkan)"

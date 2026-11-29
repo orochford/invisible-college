@@ -13,8 +13,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/internal/db"
+	"dixie/internal/rag"
 	"dixie/migrations"
 )
+
+// PackEmbeddingModel is the embedding model of packs whose manifest does not name one.
+const PackEmbeddingModel = "fastembed/BAAI/bge-m3"
 
 // ReadManifest opens a pack and returns its manifest.
 func ReadManifest(path string) (*Manifest, error) {
@@ -134,6 +138,15 @@ func Install(ctx context.Context, path, dsn, dbName, workspace string, say func(
 		}
 		res.Tables[t.Name] = tag.RowsAffected()
 		say(fmt.Sprintf("%s: %d row(s)", t.Name, tag.RowsAffected()))
+	}
+	// the model the pack's vectors were made with (packs before the manifest said so: bge-m3 run locally,
+	// which gives the same vectors as the hosted API)
+	model, _ := m.Embedding["model"].(string)
+	if model == "" {
+		model = PackEmbeddingModel
+	}
+	if err := rag.TagEmbeddingModel(ctx, tx, model); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

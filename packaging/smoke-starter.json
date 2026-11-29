@@ -1,0 +1,5 @@
+{
+  "payload": "{\n  \"product\": \"invisible-college-starter\",\n  \"name\": \"Invisible College starter collection\",\n  \"date\": \"2026-11-29\",\n  \"area\": \"invisible-college\",\n  \"url\": \"http://127.0.0.1:18799/invisible-college-starter-2026-11-29-public.zip\",\n  \"size\": 164569420,\n  \"sha256\": \"e461286c5c3e7c0cc624a0367ef25f899372e822843ecfacc0643a7b227a3a2e\",\n  \"documents\": 594,\n  \"collections\": [\n    \"AARO imagery\",\n    \"PURSUE releases\",\n    \"Project Blue Book index\"\n  ],\n  \"licence\": \"AARO imagery: Public domain in the United States: works of the US Government (17 U.S.C. § 105); PURSUE releases: Public domain in the United States: works of the US Government (17 U.S.C. § 105); Project Blue Book index: Public domain (US Air Force records; Internet Archive public-domain mark)\",\n  \"manifest_url\": \"http://127.0.0.1:18799/invisible-college-starter-2026-11-29-public.manifest.json\"\n}",
+  "key_id": "test-2026-11",
+  "signature": "bbpwEWWIXt7xmhQLzkwmbdM85jGdMdhvWXiPtLk67bGgZnSDv6mF9YjNhxWmE28VNGETXGACuFg8oz0j78BLDA=="
+}

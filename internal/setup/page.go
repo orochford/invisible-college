@@ -15,7 +15,9 @@ label.row{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:
 input[type=password],input[type=text]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
 .key{padding:8px 0;border-top:1px solid var(--line)}.key:first-of-type{border-top:0}.key a{color:var(--accent)}
 button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;cursor:pointer}
-button[disabled]{opacity:.5;cursor:default}.status{margin-left:12px;font-size:14px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+button[disabled]{opacity:.5;cursor:default}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+.pick{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.pick:first-child{border-top:0}
+.pick .what{flex:1 1 300px;min-width:0;overflow-wrap:anywhere}.pick .what span{color:var(--muted);font-size:14px;display:block}.status{margin-left:12px;font-size:14px}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .model{padding:10px 0;border-top:1px solid var(--line)}.model:first-of-type{border-top:0}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);width:0}
 pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;overflow:auto}
@@ -36,10 +38,15 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <p class="note">Search runs on this computer with these models. <span id="free"></span></p>
 <div id="models"></div><button id="b-models">Download selected</button><span class="status" id="st-models"></span></section>
 
-<section id="s-starter" hidden><h2>4. Starter pack <small>(optional)</small></h2>
+<section id="s-chat"><h2>4. Run models on this computer? <small>(optional)</small></h2>
+<p class="note">Chat and the agents can use a model that runs here: no account, no API cost, nothing leaves the computer. Slower than the hosted models, and best for short tasks. <span id="machine"></span></p>
+<div id="rec"></div><div id="found"></div><span class="status" id="st-chat"></span></section>
+
+<section id="s-starter"><h2>5. Starter collection <small>(optional)</small></h2>
 <p class="note">Public-domain disclosure records (US government releases) with their text, search index and extracted sightings, ready to explore. No books or copyrighted material.</p>
-<label class="row"><input type="checkbox" id="c-starter" checked><div><b id="starter-name"></b><span id="starter-size"></span></div></label>
-<button id="b-starter">Install the starter pack</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
+<p id="starter-what"><b id="starter-name">Install the starter collection</b> <span class="note" id="starter-size"></span></p>
+<div class="bar" id="starter-bar" hidden><i></i></div>
+<button id="b-starter">Install the starter collection</button> <button id="b-starter-skip" class="ghost">Skip</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
 
 <section><h2>Finish</h2><p class="note">You can come back to this page from the System menu at any time.</p>
 <button id="b-finish">Open Invisible College</button><span class="status" id="st-finish"></span></section>
@@ -61,8 +68,42 @@ async function load(){
   S = await (await fetch(q('/setup/api/state'))).json();
   $('areas').innerHTML = S.areas.map(a => '<label class="row"><input type="checkbox" name="area" value="'+esc(a.name)+'"'+(a.selected?' checked':'')+'><div><b>'+esc(a.title)+(a.created?' <span class="ok">(created)</span>':'')+'</b><span>'+esc(a.subtitle||'')+'</span></div></label>').join('');
   $('keys').innerHTML = S.keys.map(k => '<div class="key"><b>'+esc(k.label)+'</b> '+(k.set?'<span class="ok">saved</span>':'')+'<div class="note">'+esc(k.help)+' · <a href="'+esc(k.url)+'" target="_blank" rel="noopener">get a key</a></div><input type="password" autocomplete="off" data-env="'+esc(k.env)+'" placeholder="'+(k.set?'(saved, leave empty to keep)':'paste the key')+'"></div>').join('');
-  renderModels();
-  if (S.starter){ $('s-starter').hidden=false; $('starter-name').textContent=S.starter.file; $('starter-size').textContent=mb(S.starter.size)+(S.starter.installed?' · '+S.starter.installed:''); }
+  renderModels(); renderChat(); renderStarter();
+}
+function renderChat(){
+  const M = S.machine || {}; const r = M.recommend;
+  $('machine').textContent = 'This computer: ' + (M.gpu||'CPU only') + (M.ram_mb ? ', ' + (M.ram_mb/1024).toFixed(0) + ' GB of memory' : '') + '.';
+  const isDef = ref => M.default === ref ? ' <span class="ok">(your default)</span>' : '';
+  let h = '';
+  if (r) {
+    const p = S.progress['chat:'+r.id] || {}; const busy = p.status==='queued'||p.status==='downloading';
+    const pct = p.total ? Math.floor(100*p.done/p.total) : 0;
+    h += '<div class="pick"><div class="what"><b>Recommended: '+esc(r.label)+'</b>'+isDef('local/'+r.id)+'<span>'+esc(r.why)+'. '+esc(r.note)+' Download '+mb(r.size)+' from huggingface.co/'+esc(r.repo)+'; licence <a href="'+esc(r.licence_url)+'" target="_blank" rel="noopener">'+esc(r.licence)+'</a>.</span>'+
+      (busy||p.status ? '<span>'+esc(p.status&&p.status.startsWith('failed')?p.status+' (click again to resume)':(p.status||'')+(busy?' '+pct+'%':''))+'</span><div class="bar"><i style="width:'+(p.status==='done'?100:pct)+'%"></i></div>' : '')+
+      '</div>'+(r.installed ? '<span class="ok">installed</span>' : '<button data-dl="'+esc(r.id)+'"'+(busy?' disabled':'')+'>Download and use for chat</button>')+'</div>';
+  }
+  for (const sv of (M.servers||[])) for (const m of (sv.models||[])) {
+    const alias = (sv.kind+'-'+m.id.split('/').pop().replace(/\.gguf$/i,'')).toLowerCase().replace(/[^a-z0-9.-]+/g,'-');
+    h += '<div class="pick"><div class="what"><b>'+esc(m.id)+'</b>'+isDef(alias)+'<span>running in '+esc(sv.name)+' ('+esc(sv.api_base)+'); tool calls: '+(m.tools?'native':'json')+'</span></div><button class="ghost" data-srv="'+esc(JSON.stringify({alias, model:'openai/'+m.id, api_base:sv.api_base, tool_mode:m.tools?'native':'json'}))+'">Use for chat</button></div>';
+  }
+  const lib = new Set((M.library||[]).map(m => m.path));
+  for (const f of (M.files||[])) {
+    h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>'+(f.source==='ollama'?'Ollama':'LM Studio')+' model on disk, '+mb(f.size)+': used where it is, nothing is copied</span></div>'+(lib.has(f.path)&&M.default==='local/'+f.id?'<span class="ok">in use</span>':'<button class="ghost" data-file="'+esc(JSON.stringify({path:f.path, id:f.id, label:f.name, source:f.source}))+'">Use for chat</button>')+'</div>';
+  }
+  $('rec').innerHTML = h || '<p class="note">No recommendation for this computer.</p>';
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+    try { await post('/setup/api/chatmodel', {id:b.dataset.dl}); status('st-chat','downloading…'); poll(); } catch(e){ status('st-chat', e.message, false); } });
+  document.querySelectorAll('[data-srv],[data-file]').forEach(b => b.onclick = async () => {
+    try { await post('/setup/api/usemodel', JSON.parse(b.dataset.srv||b.dataset.file)); status('st-chat','set as the default chat model', true); await load(); } catch(e){ status('st-chat', e.message, false); } });
+}
+function renderStarter(){
+  const st = S.starter || {};
+  $('starter-name').textContent = 'Install the starter collection' + (st.summary ? ' (' + st.summary + (st.size && st.source==='feed' ? '' : '') + ')' : '');
+  $('starter-size').textContent = !st.available ? (st.error || 'not available yet') : (st.installed ? st.installed : (st.licence ? 'Licence: ' + st.licence : ''));
+  $('b-starter').disabled = !st.available || String(st.installed||'').startsWith('installed');
+  const d = st.download; const bar = $('starter-bar');
+  if (d && d.total) { bar.hidden = false; bar.firstChild.style.width = (d.status==='done'?100:Math.floor(100*d.done/d.total))+'%'; }
+  $('starter-log').textContent = (st.lines||[]).join('\n');
 }
 function renderModels(){
   $('free').textContent = S.free ? 'Free disk space: '+mb(S.free)+'.' : '';
@@ -77,8 +118,7 @@ async function poll(){
   while (true){
     await new Promise(r => setTimeout(r, 800));
     const s = await (await fetch(q('/setup/api/state'))).json();
-    S.progress = s.progress; S.models = s.models; renderModels();
-    if (s.starter){ $('starter-log').textContent = (s.starter.lines||[]).join('\n'); }
+    S.progress = s.progress; S.models = s.models; S.machine = s.machine; S.starter = s.starter; renderModels(); renderChat(); renderStarter();
     const busy = Object.values(s.progress).some(p => p.status==='queued'||p.status==='downloading') || (s.starter && (s.starter.lines||[]).length && !['done'].includes(s.starter.lines.slice(-1)[0]) && !String(s.starter.lines.slice(-1)[0]).startsWith('failed'));
     if (!busy) break;
   }
@@ -101,8 +141,11 @@ $('b-models').onclick = async () => {
   catch(e){ status('st-models', e.message, false); }
 };
 $('b-starter').onclick = async () => {
-  if (!$('c-starter').checked) return;
-  try { await post('/setup/api/starter'); status('st-starter', 'installing…'); poll(); }
+  try { await post('/setup/api/starter'); status('st-starter', 'downloading and installing…'); poll(); }
+  catch(e){ status('st-starter', e.message, false); }
+};
+$('b-starter-skip').onclick = async () => {
+  try { await post('/setup/api/starter/skip'); status('st-starter', 'skipped: you can install it later from this page', true); }
   catch(e){ status('st-starter', e.message, false); }
 };
 $('b-finish').onclick = async () => {

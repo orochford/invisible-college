@@ -31,6 +31,10 @@ type Model struct {
 	Args []string // llama-server flags beyond --embedding/--reranking
 	Ctx  int      // context per sequence (tokens); inputs longer than this are cut (as fastembed truncates)
 	Dim  int      // embedding size (embed models)
+
+	// Chat models (Kind "chat", from the library): Abs is the GGUF's own path (outside ModelDir). Where their
+	// layers go is the Server's plan (ChatBase).
+	Abs string
 }
 
 // Catalog is the models the local backend can run, by worker name.
@@ -83,7 +87,12 @@ func ModelDir() string {
 }
 
 // Path is the model's file in ModelDir.
-func (m *Model) Path() string { return filepath.Join(ModelDir(), m.File) }
+func (m *Model) Path() string {
+	if m.Abs != "" {
+		return m.Abs
+	}
+	return filepath.Join(ModelDir(), m.File)
+}
 
 // Binary is the llama-server to run: $DIXIE_LLAMA_SERVER (a file, or a directory holding llama-server), else
 // llama-server next to the dixie executable (the packaged app), else ~/.local/share/dixie/bin/llama-server,

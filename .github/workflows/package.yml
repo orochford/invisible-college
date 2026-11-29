@@ -26,6 +26,9 @@ permissions:
   actions: read
 
 env:
+  # the published starter pack, served from a local feed in the smoke test (packaging/smoke-starter.json)
+  SMOKE_STARTER_URL: https://github.com/orochford/invisible-college-data/releases/download/starter-2026-11-29/invisible-college-starter-2026-11-29-public.zip
+  SMOKE_STARTER_SHA256: e461286c5c3e7c0cc624a0367ef25f899372e822843ecfacc0643a7b227a3a2e
   PG_RUN: "46288711105"
   HELPERS_RUN: "46311279369"
   STARTER_URL: ${{ inputs.starter_url }}
@@ -159,6 +162,10 @@ jobs:
           ./dist/InvisibleCollection-Setup-*.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART //CURRENTUSER "//DIR=$(cygpath -w "$DIR")" "//LOG=$(cygpath -w "$RUNNER_TEMP/setup.log")"
           for i in $(seq 1 60); do [ -f "$DIR/unins000.exe" ] && break; sleep 2; done
           ls "$DIR"
+          SD="$RUNNER_TEMP/starter-feed"; command -v cygpath >/dev/null && SD="$(cygpath -u "$RUNNER_TEMP")/starter-feed"; mkdir -p "$SD"
+          if curl -fsSL --retry 3 -o "$SD/$(basename "$SMOKE_STARTER_URL")" "$SMOKE_STARTER_URL" &&
+             [ "$( (sha256sum "$SD"/*.zip 2>/dev/null || shasum -a 256 "$SD"/*.zip) | cut -c1-64)" = "$SMOKE_STARTER_SHA256" ]; then export SMOKE_STARTER_DIR="$SD"
+          else echo "::warning::starter pack not downloaded: the smoke test skips the starter step"; rm -f "$SD"/*.zip; fi
           SMOKE_HOME="$RUNNER_TEMP/ic home" packaging/smoke.sh "$DIR"
       - name: GPU selection (this runner has no GPU, so the CPU builds; a forced GPU start falls back)
         run: |
@@ -258,6 +265,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/Applications"
           cp -R "$MNT/Invisible College.app" "$RUNNER_TEMP/Applications/"
           hdiutil detach "$MNT"
+          SD="$RUNNER_TEMP/starter-feed"; command -v cygpath >/dev/null && SD="$(cygpath -u "$RUNNER_TEMP")/starter-feed"; mkdir -p "$SD"
+          if curl -fsSL --retry 3 -o "$SD/$(basename "$SMOKE_STARTER_URL")" "$SMOKE_STARTER_URL" &&
+             [ "$( (sha256sum "$SD"/*.zip 2>/dev/null || shasum -a 256 "$SD"/*.zip) | cut -c1-64)" = "$SMOKE_STARTER_SHA256" ]; then export SMOKE_STARTER_DIR="$SD"
+          else echo "::warning::starter pack not downloaded: the smoke test skips the starter step"; rm -f "$SD"/*.zip; fi
           SMOKE_HOME="$RUNNER_TEMP/ic home" packaging/smoke.sh "$RUNNER_TEMP/Applications/Invisible College.app/Contents/MacOS"
       - name: Tray starts the server (menu-bar app, then dixie stop)
         continue-on-error: true

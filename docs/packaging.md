@@ -181,8 +181,24 @@ the web token, and every POST needs the `X-Setup: 1` header (a same-origin fetch
    - Silero VAD: 0.9 MB, optional
 
    Each download is checked against its sha256 pin. The whisper pins are the files' LFS oids on Hugging Face.
-4. **Starter pack.** The step appears when `Resources/starter/*.zip` or `config/starter/*.zip` exists, and
-   installs the pack into its area.
+4. **Run models on this computer?** (optional) One chat model from the catalog is recommended for the
+   detected GPU and memory (`localmodels.Recommend`), with its download size and licence; "Download and use
+   for chat" fetches it and makes it the default model. Model servers already running here (Ollama, LM Studio,
+   llama.cpp, vLLM, Jan) and LM Studio's and Ollama's GGUF files are listed with "Use for chat". Nothing is
+   added without a click.
+5. **Starter collection** (optional, skippable). A pack bundled in `Resources/starter/*.zip` or
+   `config/starter/*.zip` is installed as before. Otherwise the wizard reads the signed index `starter.json`
+   (`starter.FeedURL`: `DIXIE_STARTER_FEED`, else `config/starter.json` `{"feed": URL | "off"}`, else
+   `https://github.com/orochford/invisible-college-data/releases/latest/download/starter.json`). The index is
+   the update feed's Ed25519 envelope, signed with the same keys (`internal/update/keys.go`); its payload names
+   the zip's URL, size and sha256, the collections, the document count and a licence summary. The download goes
+   to `cache/starter/`, resumes after an interruption (Range), is checked against the size and hash, and is
+   then installed with `starter.Install` into the area the pack names. Without a published index the step says
+   "not available yet". Make the index with
+   `dixie starter index --zip PACK.zip --url URL --key KEYFILE --out starter.json`.
+
+   Starter manifests never name the collections left out: `excluded` stays empty, with `excluded_count` and
+   `excluded_note` instead (their names can be private).
 
 The app has one web token, in `config/web_token`, for every area. That way the tray's link keeps working when
 the set of areas changes. The System menu links back to the wizard (**Setup wizard**, app only) and to
@@ -326,3 +342,46 @@ The tests run on throwaway databases (`internal/starter/starter_test.go`):
 - a planted quote leak is refused;
 - nothing flagged means no export;
 - the source session refuses writes.
+
+## Local models and GPUs (`internal/localmodels`, `internal/gpuinfo`, `internal/localdetect`)
+
+The app runs every local model in llama.cpp's `llama-server`, one process per model, started on demand on a
+free port of 127.0.0.1 and stopped after 10 idle minutes: bge-m3 for embeddings (the app's default embedding
+model is `fastembed/BAAI/bge-m3`, local; the hosted `huggingface/BAAI/bge-m3` is the default only outside the
+app), the MiniLM reranker, and the chat models of the library (`config/local_models.json`): catalog downloads
+(pinned files and SHA-256, Apache-2.0 or MIT), GGUF files added by path, and LM Studio's and Ollama's files used
+in place. A chat model is `local/<id>` to `internal/llm`; it runs with `--jinja` (tool calls where the model's
+template has them, else tools through constrained JSON), a 16k context, and `-ngl` from `localmodels.PlanGPU`.
+
+**GPU placement.** `localmodels.Devices` asks the binary (`llama-server --list-devices`). A CPU build lists
+none, and everything runs on the CPU. With a device, each start of a chat model plans its layers against the
+device's free memory: the whole model and bge-m3 (about 1.5 GB) when both fit; the whole model with bge-m3
+moved to the CPU when only the model fits; otherwise as many layers as fit. On a 6 GB card a 4B Q4 model fits
+beside bge-m3 and an 8B one does not. The decision shows on System > Models. `gpuinfo` (nvidia-smi on Windows
+and Linux, sysctl on Apple Silicon) is for display and for the wizard's recommendation; it does not need a GPU
+build.
+
+**GPU builds of the helpers (not built yet).** What CI needs for them:
+
+- **Vulkan (Windows, Linux; NVIDIA, AMD and Intel).** One build runs on any vendor's driver. Build with
+  `-DGGML_VULKAN=ON`; it needs the Vulkan SDK at build time (`glslc` for the shaders, the loader headers):
+  on `windows-latest`, install the LunarG SDK (e.g. `humbletim/install-vulkan-sdk` or the SDK installer with
+  `--accept-licenses --default-answer --confirm-command install`) before cmake; on Ubuntu, `libvulkan-dev` and
+  `glslc` (or the LunarG apt repo). At run time the app ships only `llama-server.exe` plus the ggml DLLs
+  (`ggml-vulkan.dll` when built with `GGML_BACKEND_DL=ON`); `vulkan-1.dll` comes with the GPU driver. Ship
+  the CPU and Vulkan backends together (`-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON`) so one binary
+  falls back to the CPU on machines without a usable GPU. Size: about +30 MB. whisper.cpp has the same switch
+  (`-DGGML_VULKAN=ON`) and needs the same SDK.
+- **CUDA (NVIDIA only).** Faster than Vulkan on NVIDIA, but the build needs the CUDA toolkit on the runner
+  (`Jimver/cuda-toolkit`, 3-4 GB, 20+ minutes) and the app would ship cudart and cuBLAS (about 400-600 MB,
+  redistributable under NVIDIA's EULA). Build with `-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="61;75;86;89"`.
+  Not worth it for the installer; Vulkan first.
+- **Metal (macOS arm64).** Already on: cmake enables Metal and embeds the shaders on Apple Silicon. Intel Macs
+  run on the CPU.
+- **Checks in CI.** Runners have no GPU, so a GPU build can only be checked to start and to list no device:
+  `llama-server --list-devices` must exit 0, and the smoke test runs the CPU path. `-ngl` with no device is
+  ignored by llama-server.
+
+Model servers already running on this computer are found by `internal/localdetect` on their default ports
+(Ollama 11434, LM Studio 1234, llama.cpp 8080, vLLM 8000, Jan 1337), with 0.7 s timeouts, and offered as
+aliases (System > Models, "Found on this machine") with the tool mode each server reports.

@@ -107,12 +107,45 @@ func Detect() Probe {
 	return *cached
 }
 
-// Reset forgets the probe and the failures (tests; a later Detect probes again).
+// Reset forgets the probe, the device list and the failures (tests; a later Detect probes again).
 func Reset() {
 	mu.Lock()
 	defer mu.Unlock()
 	cached = nil
 	failures = map[string]string{}
+	listMu.Lock()
+	listed, listedAt = nil, time.Time{}
+	listMu.Unlock()
+}
+
+var (
+	listMu   sync.Mutex
+	listed   []Device
+	listedAt time.Time
+)
+
+// Devices is the GPU build's devices with their free memory now: re-listed at most every 30 s (free memory
+// moves as other programs take and release it), the probe's list when a re-listing fails. Nil when the GPU
+// build is not used (Detect says why); the forced device alone under DIXIE_GPU=force.
+func Devices(ctx context.Context) []Device {
+	p := Detect()
+	if !p.GPU() {
+		return nil
+	}
+	if p.Device.Forced {
+		return []Device{*p.Device}
+	}
+	listMu.Lock()
+	defer listMu.Unlock()
+	if listed != nil && time.Since(listedAt) < 30*time.Second {
+		return append([]Device(nil), listed...)
+	}
+	devs, _, err := ListDevices(ctx, p.Binary)
+	if err != nil || len(devs) == 0 {
+		devs = p.Devices
+	}
+	listed, listedAt = devs, time.Now()
+	return append([]Device(nil), devs...)
 }
 
 func detect(ctx context.Context, bin string) Probe {
@@ -166,7 +199,7 @@ func ListDevices(ctx context.Context, bin string) ([]Device, string, error) {
 	return ParseDevices(out.String()), out.String(), nil
 }
 
-var deviceRE = regexp.MustCompile(`^\s+([A-Za-z]+\d+): (.*) \((\d+) MiB, (\d+) MiB free\)\s*$`)
+var deviceRE = regexp.MustCompile(`^\s+([A-Za-z]+\d*): (.*) \((\d+) MiB, (\d+) MiB free\)\s*$`)
 
 // software rasterisers that answer as Vulkan devices: slower than the CPU build
 var softwareRE = regexp.MustCompile(`(?i)llvmpipe|lavapipe|swiftshader|software|microsoft basic render`)

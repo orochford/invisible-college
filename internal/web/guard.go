@@ -36,13 +36,17 @@ func nwNetloc(u string) string {
 	return u
 }
 
-// nwSameOrigin is web_chat.same_origin: Origin (or Referer) host equals Host; a missing or "null" origin fails.
+// nwSameOrigin is web_chat.same_origin: Origin (or Referer) host equals Host; a missing or "null" origin with no
+// Referer fails, unless the browser's Sec-Fetch-Site says same-origin (fetchedSameOrigin).
 // (frame.go's SameOrigin is the form-post guard: it also takes the token from the form and lets an empty Host
 // through.)
 func nwSameOrigin(r *http.Request) bool {
+	if fetchedSameOrigin(r) && r.Host != "" {
+		return true
+	}
 	host := r.Host
 	origin := r.Header.Get("Origin")
-	if origin == "" {
+	if origin == "" || origin == "null" {
 		origin = r.Header.Get("Referer")
 	}
 	if host == "" || origin == "" || origin == "null" {

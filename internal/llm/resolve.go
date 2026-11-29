@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -57,6 +58,19 @@ func ExpandAPIBase(v string) string {
 	return v
 }
 
+// LocalChat starts (if needed) the llama-server for library model id and returns its OpenAI base URL (…/v1):
+// "local/<id>" model strings (internal/localmodels; set by cmd/dixie). LocalToolMode is that model's tool mode.
+var (
+	LocalChat     func(ctx context.Context, id string) (string, error)
+	LocalToolMode func(id string) string
+)
+
+// IsLocalModel reports whether a model string is a local library model ("local/<id>").
+func IsLocalModel(model string) bool { return strings.HasPrefix(model, "local/") }
+
+// IsLocal reports whether ref runs on this machine or the user's own server (an api_base, or a local/ model).
+func (r ModelRef) IsLocal() bool { return r.APIBase != "" || IsLocalModel(r.Model) }
+
 // Querier is what Resolve needs from a pool (*pgxpool.Pool, *pgx.Conn, pgx.Tx).
 type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -69,6 +83,15 @@ type Querier interface {
 func Resolve(ctx context.Context, q Querier, name, defaultModel string) (ModelRef, error) {
 	if name == "" {
 		name = defaultModel
+	}
+	if IsLocalModel(name) {
+		ref := Ref(name)
+		if LocalToolMode != nil {
+			if m := LocalToolMode(strings.TrimPrefix(name, "local/")); m != "" {
+				ref.ToolMode = m
+			}
+		}
+		return ref, nil
 	}
 	if q == nil || strings.Contains(name, "/") {
 		return Ref(name), nil
@@ -196,6 +219,17 @@ func (c *Client) endpoint(ref ModelRef) (endpoint, error) {
 		base := firstNonEmpty(firstEnv("OPENAI_BASE_URL", "OPENAI_API_BASE"), c.OpenAIBase, DefaultOpenAIBase)
 		return endpoint{provider: ProviderOpenAI, name: "openai", base: trim(base), model: rest,
 			key: os.Getenv("OPENAI_API_KEY"), keyVar: "OPENAI_API_KEY"}, nil
+	case "local":
+		if LocalChat == nil {
+			return endpoint{}, fmt.Errorf("%s: local models are not available in this program", m)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		defer cancel()
+		base, err := LocalChat(ctx, rest)
+		if err != nil {
+			return endpoint{}, err
+		}
+		return endpoint{provider: ProviderOpenAI, name: "local", base: trim(base), model: rest, key: "none"}, nil
 	case "ollama", "ollama_chat":
 		base := firstNonEmpty(ref.APIBase, os.Getenv("OLLAMA_API_BASE"), "http://localhost:11434")
 		return endpoint{provider: ProviderOpenAI, name: "ollama", base: trim(base) + "/v1", model: rest}, nil

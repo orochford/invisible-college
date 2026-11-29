@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,7 +27,7 @@ const (
 	DefaultTopK           = 5
 	DefaultCandidates     = 20
 	DefaultRerankModel    = "Xenova/ms-marco-MiniLM-L-12-v2"
-	DefaultEmbeddingModel = "huggingface/BAAI/bge-m3"
+	DefaultEmbeddingModel = "huggingface/BAAI/bge-m3" // without config.Load (tests); config.EmbeddingDefault otherwise
 )
 
 // EnvCfg is the configuration from the environment alone (DIXIE_RAG_TOP_K, DIXIE_RAG_CANDIDATES,
@@ -149,4 +150,16 @@ func ForgetConfig() {
 	cfgMu.Lock()
 	cfgCache = map[*pgxpool.Pool]cachedCfg{}
 	cfgMu.Unlock()
+}
+
+// EmbeddingTagKey is the settings key naming the model the area's stored vectors were made with: written with
+// the first chunks (TagEmbeddingModel), read by System > Retrieval and cmd/dixie to keep queries on that model.
+const EmbeddingTagKey = "embedding_model"
+
+// TagEmbeddingModel records model as the library's embedding model unless one is recorded already.
+func TagEmbeddingModel(ctx context.Context, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, model string) error {
+	_, err := q.Exec(ctx, "INSERT INTO settings(key, value) VALUES($1, $2) ON CONFLICT (key) DO NOTHING", EmbeddingTagKey, model)
+	return err
 }

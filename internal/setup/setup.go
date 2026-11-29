@@ -4,7 +4,10 @@
 //     as Cryptozoology, appears without a new wizard);
 //  2. API keys, written to the app's settings file (paths.EnvFile, mode 600) and into the running process;
 //  3. the local models, with their sizes and a progress bar each (sha256-checked downloads);
-//  4. the starter pack (the disclosure records the app may redistribute), when the install has one.
+//  4. "run models on this computer?": a chat model recommended for its GPU and memory, or one LM Studio,
+//     Ollama or another local server already has (nothing is added without a click);
+//  5. the starter collection (the disclosure records the app may redistribute): bundled, or downloaded from the
+//     signed index at starter.FeedURL, resumable, checked against its size and sha256; skippable.
 //
 // Its state is paths.Config()/setup.json. Until it is done, the app's front page sends the browser here. Every
 // request needs the web token, as every page does.
@@ -85,6 +88,12 @@ type Deps struct {
 	// StarterPack is the bundled pack's path ("" = none); InstallStarter loads it into an area.
 	StarterPack    func() string
 	InstallStarter func(ctx context.Context, path string, say func(string)) error
+	// StarterFeed is the signed starter.json to download the pack from when none is bundled (starter.FeedURL).
+	StarterFeed func() string
+	// UseModel makes model (with alias, when not "") the default chat model of every area; apiBase "" = none.
+	UseModel func(ctx context.Context, alias, model, apiBase, toolMode string) error
+	// DefaultModel is the first area's default chat model.
+	DefaultModel func() string
 }
 
 // Key is an API key the wizard asks for.
@@ -116,6 +125,28 @@ type Model struct {
 	fetch   func(ctx context.Context) error
 }
 
+// Models is the search, speech and OCR model downloads (System > Models offers the same).
+func Models() []*Model { return models() }
+
+// QueueModels queues the downloads of these models (by file name) that are missing, one at a time
+// (localmodels.Downloads keeps the progress); it returns how many were queued.
+func QueueModels(names []string) int {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	n := 0
+	for _, m := range models() {
+		if !want[m.Name] || m.Present {
+			continue
+		}
+		if localmodels.Downloads.Start(m.Name, m.Label, m.Size, m.fetch) {
+			n++
+		}
+	}
+	return n
+}
+
 func models() []*Model {
 	var out []*Model
 	for _, m := range localmodels.All() {
@@ -129,14 +160,14 @@ func models() []*Model {
 			want = m.PatchedSHA256
 		}
 		out = append(out, &Model{Name: m.File, Label: label, Size: m.Size, Needed: true,
-			Present: localmodels.FileHas(m.Path(), want),
+			Present: localmodels.FileLooksOK(m.Path(), want, map[bool]int64{true: 0, false: m.Size}[m.Patch != nil]),
 			fetch:   func(ctx context.Context) error { return localmodels.Fetch(ctx, m, nil) }})
 	}
 	for _, w := range whisperFiles {
 		w := w
 		dst := filepath.Join(asr.ModelDir(), w.file)
 		out = append(out, &Model{Name: w.file, Label: w.label, Size: w.size, Needed: w.needed,
-			Present: localmodels.FileHas(dst, w.sha),
+			Present: localmodels.FileLooksOK(dst, w.sha, w.size),
 			fetch: func(ctx context.Context) error {
 				return localmodels.DownloadFile(ctx, "https://huggingface.co/"+w.repo+"/resolve/main/"+w.file, dst, w.sha, w.size)
 			}})
@@ -165,14 +196,13 @@ type progress struct {
 type wizard struct {
 	d        Deps
 	mu       sync.Mutex
-	prog     map[string]*progress
 	starter  []string // the starter pack's install lines
 	starting bool
 }
 
 // Handler serves /setup and /setup/api/....
 func Handler(d Deps) http.Handler {
-	w := &wizard{d: d, prog: map[string]*progress{}}
+	w := &wizard{d: d}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/setup", w.page)
 	mux.HandleFunc("/setup/", w.page)
@@ -181,6 +211,9 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("/setup/api/keys", w.keys)
 	mux.HandleFunc("/setup/api/models", w.fetchModels)
 	mux.HandleFunc("/setup/api/starter", w.installStarter)
+	mux.HandleFunc("/setup/api/starter/skip", w.skipStarter)
+	mux.HandleFunc("/setup/api/chatmodel", w.chatModel)
+	mux.HandleFunc("/setup/api/usemodel", w.useModel)
 	mux.HandleFunc("/setup/api/finish", w.finish)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !d.Authorized(r) {
@@ -218,25 +251,20 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 		keys[i].Set = os.Getenv(keys[i].Env) != ""
 	}
 	ms := models()
-	w.mu.Lock()
 	prog := map[string]progress{}
-	for k, v := range w.prog {
-		prog[k] = *v
+	for _, j := range localmodels.Downloads.List() {
+		prog[j.Name] = progress{Done: j.Done, Total: j.Total, Status: j.Status}
 	}
-	starterLines := append([]string(nil), w.starter...)
-	w.mu.Unlock()
-	var starter map[string]any
+	starterSt := w.starterState(r.Context(), st)
 	if p := w.d.StarterPack(); p != "" {
-		st2, _ := os.Stat(p)
-		var size int64
-		if st2 != nil {
-			size = st2.Size()
+		if st2, err := os.Stat(p); err == nil {
+			starterSt["size"] = st2.Size()
 		}
-		starter = map[string]any{"file": filepath.Base(p), "size": size, "installed": st.Starter, "lines": starterLines}
+		starterSt["file"] = filepath.Base(p)
 	}
 	free, _ := localmodels.FreeBytes(paths.Cache())
 	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog,
-		"starter": starter, "free": free, "data": paths.Root(), "env_file": paths.EnvFile()})
+		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile()})
 }
 
 func (w *wizard) areas(rw http.ResponseWriter, r *http.Request) {
@@ -374,47 +402,7 @@ func (w *wizard) fetchModels(rw http.ResponseWriter, r *http.Request) {
 		Names []string `json:"names"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
-	want := map[string]bool{}
-	for _, n := range req.Names {
-		want[n] = true
-	}
-	var todo []*Model
-	w.mu.Lock()
-	for _, m := range models() {
-		if !want[m.Name] || m.Present {
-			continue
-		}
-		if p := w.prog[m.Name]; p != nil && (p.Status == "queued" || p.Status == "downloading") {
-			continue
-		}
-		w.prog[m.Name] = &progress{Total: m.Size, Status: "queued"}
-		todo = append(todo, m)
-	}
-	w.mu.Unlock()
-	go func() { // one download at a time: the disk and the line are shared
-		for _, m := range todo {
-			name := m.Name
-			ctx := localmodels.WithProgress(context.Background(), func(file string, done, total int64) {
-				w.mu.Lock()
-				if p := w.prog[name]; p != nil {
-					p.Status, p.Done = "downloading", done
-					if total > 0 {
-						p.Total = total
-					}
-				}
-				w.mu.Unlock()
-			})
-			err := m.fetch(ctx)
-			w.mu.Lock()
-			if err != nil {
-				w.prog[name].Status = "failed: " + err.Error()
-			} else {
-				w.prog[name].Status, w.prog[name].Done = "done", w.prog[name].Total
-			}
-			w.mu.Unlock()
-		}
-	}()
-	writeJSON(rw, map[string]any{"ok": true, "queued": len(todo)})
+	writeJSON(rw, map[string]any{"ok": true, "queued": QueueModels(req.Names)})
 }
 
 func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {
@@ -424,7 +412,7 @@ func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {
 	}
 	p := w.d.StarterPack()
 	if p == "" {
-		http.Error(rw, "this install has no starter pack", http.StatusNotFound)
+		w.installFromFeed(rw, r)
 		return
 	}
 	w.mu.Lock()

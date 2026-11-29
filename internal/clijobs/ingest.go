@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/config"
 	"dixie/internal/extract"
 	"dixie/internal/llm"
 	"dixie/internal/rag"
@@ -136,7 +137,7 @@ func embeddingModel() string {
 	if m := os.Getenv("DIXIE_EMBEDDING_MODEL"); m != "" {
 		return m
 	}
-	return "huggingface/BAAI/bge-m3"
+	return config.EmbeddingDefault()
 }
 
 // LocalOCR reads an image's text without the worker (internal/localocr: Tesseract), set by cmd/dixie unless
@@ -274,9 +275,15 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 	if len(vectors) != len(pieces) {
 		return 0, 0, fmt.Errorf("embedding: %d vectors for %d chunks", len(vectors), len(pieces))
 	}
+	// one transaction: a failure part way leaves neither a half-stored document nor the earlier one deleted
+	tx, err := e.Pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback(ctx)
 	var priorTags []string
 	var priorColl *int64
-	err = e.Pool.QueryRow(ctx, "SELECT tags, collection_id FROM documents WHERE source=$1 ORDER BY id DESC LIMIT 1", key).
+	err = tx.QueryRow(ctx, "SELECT tags, collection_id FROM documents WHERE source=$1 ORDER BY id DESC LIMIT 1", key).
 		Scan(&priorTags, &priorColl)
 	prior := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -286,7 +293,7 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 	if collectionID == nil && prior {
 		collectionID = priorColl
 	}
-	if _, err := e.Pool.Exec(ctx, "DELETE FROM documents WHERE source=$1", key); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM documents WHERE source=$1", key); err != nil {
 		return 0, 0, err
 	}
 	meta := src.Meta
@@ -298,7 +305,7 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 		return 0, 0, err
 	}
 	var id int64
-	if err := e.Pool.QueryRow(ctx, "INSERT INTO documents(title,source,tags,created_by,kind,author,published,url,meta,collection_id) "+
+	if err := tx.QueryRow(ctx, "INSERT INTO documents(title,source,tags,created_by,kind,author,published,url,meta,collection_id) "+
 		"VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) RETURNING id", src.Title, key, normalizeTags(merged), nullStr(createdBy),
 		src.Kind, nullStr(src.Author), nullStr(src.Published), nullStr(src.URL), string(mj), collectionID).Scan(&id); err != nil {
 		return 0, 0, err
@@ -307,7 +314,7 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 	for i, p := range src.Pages {
 		batch.Queue("INSERT INTO doc_pages(document_id,idx,label,text) VALUES($1,$2,$3,$4)", id, i, p.Label, p.Text)
 	}
-	if err := e.Pool.SendBatch(ctx, batch).Close(); err != nil {
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return 0, 0, err
 	}
 	batch = &pgx.Batch{}
@@ -315,7 +322,13 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 		batch.Queue("INSERT INTO chunks(document_id,idx,content,embedding,page_idx) VALUES($1,$2,$3,$4::text::vector,$5)",
 			id, i, pieces[i], rag.VectorLiteral(vectors[i]), pageIdx[i])
 	}
-	if err := e.Pool.SendBatch(ctx, batch).Close(); err != nil {
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return 0, 0, err
+	}
+	if err := rag.TagEmbeddingModel(ctx, tx, embeddingModel()); err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return 0, 0, err
 	}
 	return id, len(pieces), nil

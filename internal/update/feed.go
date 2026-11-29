@@ -60,15 +60,11 @@ func Sign(payload []byte, keyID string, priv ed25519.PrivateKey) Envelope {
 // Verify checks the envelope against keys (key id -> public key) and decodes its payload.
 func Verify(e Envelope, keys map[string]ed25519.PublicKey) (Payload, error) {
 	var p Payload
-	pub, ok := keys[e.KeyID]
-	if !ok {
-		return p, fmt.Errorf("%w (unknown key %q)", ErrBadSignature, e.KeyID)
+	raw, err := VerifyRaw(e, keys)
+	if err != nil {
+		return p, err
 	}
-	sig, err := base64.StdEncoding.DecodeString(e.Signature)
-	if err != nil || !ed25519.Verify(pub, []byte(e.Payload), sig) {
-		return p, ErrBadSignature
-	}
-	if err := json.Unmarshal([]byte(e.Payload), &p); err != nil {
+	if err := json.Unmarshal(raw, &p); err != nil {
 		return p, fmt.Errorf("update feed: %w", err)
 	}
 	if p.Product != Product {
@@ -79,6 +75,23 @@ func Verify(e Envelope, keys map[string]ed25519.PublicKey) (Payload, error) {
 	}
 	return p, nil
 }
+
+// VerifyRaw checks the envelope's signature against keys and returns the signed payload's bytes (any signed
+// index of the app: latest.json, the starter pack's starter.json).
+func VerifyRaw(e Envelope, keys map[string]ed25519.PublicKey) ([]byte, error) {
+	pub, ok := keys[e.KeyID]
+	if !ok {
+		return nil, fmt.Errorf("%w (unknown key %q)", ErrBadSignature, e.KeyID)
+	}
+	sig, err := base64.StdEncoding.DecodeString(e.Signature)
+	if err != nil || !ed25519.Verify(pub, []byte(e.Payload), sig) {
+		return nil, ErrBadSignature
+	}
+	return []byte(e.Payload), nil
+}
+
+// AllowedURL accepts https, and http only to this machine (tests, local feeds).
+func AllowedURL(raw string) error { return allowedURL(raw) }
 
 // version is a semantic version: major.minor.patch, then the pre-release identifiers (build metadata after "+"
 // is ignored, as semver says).

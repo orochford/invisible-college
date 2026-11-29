@@ -20,6 +20,27 @@ type Config struct {
 	EmbeddingModel string
 	EmbeddingDim   int
 	WorkspacePath  string
+	// EmbeddingDefaulted: DIXIE_EMBEDDING_MODEL was not set by the user (environment or settings file), so
+	// EmbeddingModel is EmbeddingDefault() (cmd/dixie may still keep an install on the model its library uses).
+	EmbeddingDefaulted bool
+}
+
+// The embedding models: bge-m3 through the Hugging Face API, or the same model run here by llama-server
+// (internal/localmodels; the vectors agree to a cosine of 0.9998, so a library made with one searches with the
+// other).
+const (
+	HostedEmbeddingModel = "huggingface/BAAI/bge-m3"
+	LocalEmbeddingModel  = "fastembed/BAAI/bge-m3"
+)
+
+// EmbeddingDefault is the embedding model when DIXIE_EMBEDDING_MODEL is unset: the local one in the packaged
+// app (it must work without an account), the hosted one elsewhere (as the Python app; the development box
+// sets its own in .env).
+func EmbeddingDefault() string {
+	if paths.AppLayout() {
+		return LocalEmbeddingModel
+	}
+	return HostedEmbeddingModel
 }
 
 // FindRepo returns DIXIE_REPO, or the first directory holding profiles/ and pyproject.toml going up from the
@@ -117,9 +138,19 @@ func Load() Config {
 	c := Config{
 		Repo:           repo,
 		DatabaseURL:    env("DATABASE_URL", "postgresql://dixie:dixie@127.0.0.1:5433/dixie"),
-		EmbeddingModel: env("DIXIE_EMBEDDING_MODEL", "huggingface/BAAI/bge-m3"),
+		EmbeddingModel: os.Getenv("DIXIE_EMBEDDING_MODEL"),
 		EmbeddingDim:   1024,
 		WorkspacePath:  paths.Workspace(),
+	}
+	if c.EmbeddingModel == "" || os.Getenv("DIXIE_EMBEDDING_DEFAULTED") == "1" {
+		// one default for every reader of DIXIE_EMBEDDING_MODEL in this process and its children (the marker
+		// tells a child that the value is the default, not the user's choice)
+		if c.EmbeddingModel == "" {
+			c.EmbeddingModel = EmbeddingDefault()
+		}
+		c.EmbeddingDefaulted = true
+		os.Setenv("DIXIE_EMBEDDING_MODEL", c.EmbeddingModel)
+		os.Setenv("DIXIE_EMBEDDING_DEFAULTED", "1")
 	}
 	if n, err := strconv.Atoi(os.Getenv("DIXIE_EMBEDDING_DIM")); err == nil && n > 0 {
 		c.EmbeddingDim = n
