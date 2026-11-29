@@ -109,7 +109,7 @@ func BinaryDevices(ctx context.Context) []Device {
 		return devs
 	}
 	devBin, devAt, devs = bin, time.Now(), nil
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--list-devices")
 	setChildAttrs(cmd)
@@ -137,21 +137,27 @@ func ParseDevices(out string) []Device {
 
 // Version is llama-server --version's first line ("version: 6871 (a1b2c3d)"), "" when it does not run.
 func Version(ctx context.Context) string {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, Binary(), "--version")
-	setChildAttrs(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil && len(out) == 0 {
-		return ""
+	bin := Binary()
+	if v, ok := versions.Load(bin); ok {
+		return v.(string)
 	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "--version")
+	setChildAttrs(cmd)
+	out, _ := cmd.CombinedOutput()
+	v := ""
 	for _, l := range strings.Split(string(out), "\n") {
 		if strings.HasPrefix(strings.TrimSpace(l), "version:") {
-			return strings.TrimSpace(l)
+			v = strings.TrimSpace(l)
+			break
 		}
 	}
-	return ""
+	versions.Store(bin, v)
+	return v
 }
+
+var versions sync.Map // binary -> its version line
 
 var infoCache sync.Map // path -> GGUFInfo
 

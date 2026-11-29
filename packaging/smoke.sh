@@ -110,13 +110,15 @@ step "starter collection from a local feed"
 if [ -n "${SMOKE_STARTER_DIR:-}" ] && ls "$SMOKE_STARTER_DIR"/*.zip >/dev/null 2>&1; then
   HERE=$(cd "$(dirname "$0")" && pwd)
   cp "$HERE/smoke-starter.json" "$SMOKE_STARTER_DIR/starter.json"
-  PY=$(command -v python3 || command -v python)
+  if [ "$WIN" = 1 ]; then PY=python; else PY=$(command -v python3 || command -v python); fi
   "$PY" -m http.server 18799 --bind 127.0.0.1 --directory "$SMOKE_STARTER_DIR" >/dev/null 2>&1 &
   FEED_PID=$!
-  sleep 2
+  for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:18799/starter.json && break; sleep 1; done
   # the server reads the feed from config/starter.json (as a user would set it)
   printf '{"feed":"http://127.0.0.1:18799/starter.json"}' > "$HOME_DIR/config/starter.json"
-  curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"summary":"[^"]*"' | head -1
+  sleep 11 # an earlier "not available" answer is kept for 10 s
+  curl -sf "$B/setup/api/state?t=$TOKEN" > "$HOME_DIR/state.json"
+  grep -o '"summary":"[^"]*"' "$HOME_DIR/state.json" || { echo "the wizard does not offer the starter collection:" >&2; grep -o '"starter":{[^}]*}' "$HOME_DIR/state.json" >&2; exit 1; }
   curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/starter?t=$TOKEN"; echo
   for i in $(seq 1 600); do
     st=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"installed":"[^"]*"' | head -1 || true)

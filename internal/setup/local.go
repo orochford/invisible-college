@@ -170,7 +170,11 @@ var (
 func starterIndex(ctx context.Context, feed string) (starter.Index, error) {
 	ixMu.Lock()
 	defer ixMu.Unlock()
-	if feed == ixURL && !ixAt.IsZero() && time.Since(ixAt) < 2*time.Minute {
+	keep := 2 * time.Minute
+	if ixErr != nil {
+		keep = 10 * time.Second // a feed that did not answer may be up a moment later
+	}
+	if feed == ixURL && !ixAt.IsZero() && time.Since(ixAt) < keep {
 		return ixVal, ixErr
 	}
 	ixVal, ixErr = starter.FetchIndex(ctx, feed, nil)
