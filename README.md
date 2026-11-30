@@ -127,6 +127,7 @@ once, and updates come through the menu from then on.
 
 ## Help
 
+- [What changed in each release](CHANGELOG.md)
 - [User guide](docs/guide/README.md)
 - [Troubleshooting](docs/guide/troubleshooting.md)
 - Something wrong? Open an issue on this repository, with what you did and what you saw.
