@@ -66,10 +66,15 @@ which walks you through:
 
 Everything can be changed later.
 
+<img width="1621" height="750" alt="image" src="https://github.com/user-attachments/assets/8d456245-fecb-4024-a705-a26fdbf49d37" />
+
+
 ### 4. Next steps
 
 The **Get started** box on the dashboard lists what's left to do. The [user guide](docs/guide/README.md)
 covers each part of the app in a few minutes' reading.
+<img width="893" height="688" alt="image" src="https://github.com/user-attachments/assets/73f9dc10-7151-4fcc-8496-257de2bdb992" />
+
 
 ## Your data
 
@@ -80,6 +85,8 @@ covers each part of the app in a few minutes' reading.
 
 The app makes a backup every day (**System → Backups**). Uninstalling keeps your data unless you ask for it to
 be deleted.
+
+<img width="910" height="670" alt="image" src="https://github.com/user-attachments/assets/0a237d25-359b-4890-9e8a-7974fc79fe11" />
 
 ## Updating
 
