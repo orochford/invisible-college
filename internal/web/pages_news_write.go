@@ -177,11 +177,7 @@ func (s *Server) newsQueueProcess(ctx context.Context, ids []int64, feeds int) (
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	pics := ids
-	if len(pics) > news.NewItemsPerRun {
-		pics = pics[:news.NewItemsPerRun]
-	}
-	if _, err := s.queue().Enqueue(ctx, "news.images", map[string]any{"ids": pics}, "web", false); err != nil {
+	if err := news.QueueImages(ctx, s.queue(), ids, "web"); err != nil { // pictures first: a tile until then
 		return 0, err
 	}
 	return s.queue().Enqueue(ctx, "news.process", map[string]any{"new_ids": ids, "auto": []any{},

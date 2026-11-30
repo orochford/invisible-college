@@ -105,7 +105,7 @@ func TestNewsPage(t *testing.T) {
 	}
 	wantAll(t, "page", r.Body, "<title>News · Test College</title>", `const CFG = {"token": "tok", "per": 40}`,
 		`href="/news/opml?t=tok"`, `id="p-feeds"`, `id="p-read"`)
-	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' data: https: http:;") ||
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' data:;") ||
 		!strings.HasPrefix(csp, "default-src 'none'") {
 		t.Errorf("CSP %q", csp)
 	}
