@@ -26,6 +26,9 @@ within minutes. **Fetch missing pictures** (on the **Feeds** tab) checks older i
 - **Feeds** lists your subscriptions. Add one by pasting its address (a site's RSS or Atom feed). The app
   starts with a ready-made UAP list.
 - **Sources** watches official sites, such as AARO and the PURSUE releases, for new files.
+- **A source the app doesn't support yet** (a site with no feed, an archive, an API, a dataset): paste its
+  address under **Ask the Source builder**. The Source builder checks whether the site allows automated
+  access, proposes a way in, sets it up once you agree, tests it and records it in the note "Sources added".
 
 The ready-made list updates itself. The app checks it once a day, adds new feeds and official pages, and never
 brings back one you removed. **Sources** shows which version you have, and **Check now** looks for a newer one.

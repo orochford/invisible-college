@@ -385,6 +385,7 @@ func (s *Server) chatSettings(ctx context.Context) (*chatCfg, error) {
 	if err != nil {
 		return nil, err
 	}
+	agents = s.chShownAgents(agents)
 	cfg := &chatCfg{}
 	var pick *chAgentRow
 	for i := range agents {
@@ -590,6 +591,7 @@ func (s *Server) chatOptions(ctx context.Context) (grObj, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows = s.chShownAgents(rows)
 	agents := []any{}
 	for _, a := range rows {
 		agents = append(agents, grObj{{"id", a.ID}, {"name", a.Name},

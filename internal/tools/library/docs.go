@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/agent"
+	"dixie/internal/profile"
 )
 
 type querier interface {
@@ -497,6 +498,9 @@ func listAgentsTool(ctx context.Context, t *tc, a *Args) (string, error) {
 		var tools []string
 		if err := rows.Scan(&name, &model, &prompt, &tools); err != nil {
 			return "", err
+		}
+		if t.env.Has != nil && !t.env.Has(profile.AgentModule(name)) {
+			continue // a stock agent of a module that is off here (the osint agent): hidden like an archived one
 		}
 		if model == "" {
 			model = "default"

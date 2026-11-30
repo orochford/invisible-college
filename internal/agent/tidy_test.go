@@ -39,7 +39,7 @@ func TestSeedAppFromProfile(t *testing.T) {
 		names = append(names, n)
 	}
 	rows.Close()
-	want := []string{"curator", "archivist", "statistician", "skeptic", "copyist", "drop-desk"}
+	want := []string{"curator", "archivist", "statistician", "skeptic", "copyist", "drop-desk", "source-builder"}
 	if !slices.Equal(names, want) {
 		t.Errorf("agents %v, want %v", names, want)
 	}
@@ -60,7 +60,7 @@ func TestSeedAppFromProfile(t *testing.T) {
 	// the shipped agents have none of the dangerous tools
 	for _, a := range ProfileAgents(p.Agents) {
 		for _, bad := range []string{"run_shell", "run_python", "write_file", "delete_document", "graph_merge", "graph_delete", "call_api", "import_folder"} {
-			if slices.Contains(a.Tools, bad) && !(bad == "call_api" && a.Name == "archivist") {
+			if slices.Contains(a.Tools, bad) && !(bad == "call_api" && (a.Name == "archivist" || a.Name == "source-builder")) {
 				t.Errorf("%s has %s", a.Name, bad)
 			}
 		}

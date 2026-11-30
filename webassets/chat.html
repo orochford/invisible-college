@@ -1400,6 +1400,15 @@ setBusy(MV, false); setBusy(SV, false);
   }
   if (id != null) await open(id);
   else blank();
+  // ?c=new&agent=<name>&ask=<text>&url=<address>: a new chat with that agent and the message prefilled (the
+  // "Ask the Source builder" forms on News → Sources and Add documents)
+  const QS = new URLSearchParams(location.search), askAgent = AGENTS.find(a => a.name === QS.get("agent"));
+  if (want === "new" && (askAgent || QS.get("ask") || QS.get("url"))) {
+    if (askAgent) { pendingAgent = askAgent.id; header(); }
+    const url = (QS.get("url") || "").trim().slice(0, 2000);
+    const ask = [(QS.get("ask") || "").slice(0, 2000), url].filter(Boolean).join(" ");
+    if (ask) { text.value = ask + (url ? "\nWhat I want from it: " : ""); grow(text); }
+  }
   const wantM = new URLSearchParams(location.search).get("m");       // &m=<message id>: show that answer
   const at = wantM && [...MV.log.querySelectorAll(".turn.bot")].find(b => (b.dataset.mids || "").split(",").includes(wantM));
   if (at) { at.scrollIntoView({block: "center"}); at.classList.add("hl"); setTimeout(() => at.classList.remove("hl"), 2400); }

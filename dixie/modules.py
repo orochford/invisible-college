@@ -57,6 +57,11 @@ def preset_module(name: str) -> str:
     return _of("presets", name)
 
 
+def agent_module(name: str) -> str:
+    """The module a stock agent belongs to (hidden where it is off), core for the others."""
+    return _map().get("agents", {}).get(name, CORE)
+
+
 def has(profile, module: str) -> bool:
     feats = getattr(profile, "features", None)
     return module == CORE or feats is None or module in feats

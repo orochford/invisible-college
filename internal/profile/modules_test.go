@@ -32,7 +32,7 @@ func TestModulesJSONIsCurrent(t *testing.T) {
 
 func TestEveryMapNamesAKnownModule(t *testing.T) {
 	for what, m := range map[string]map[string]string{"routes": Routes, "nav": NavSlugs, "commands": Commands,
-		"job kinds": JobKinds, "schedules": Schedules, "presets": Presets, "tools": Tools} {
+		"job kinds": JobKinds, "schedules": Schedules, "presets": Presets, "tools": Tools, "agents": Agents} {
 		for k, v := range m {
 			if ModuleLabel(v) == "" {
 				t.Errorf("%s: %s -> unknown module %q", what, k, v)

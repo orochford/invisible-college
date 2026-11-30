@@ -88,8 +88,14 @@ The local model containers expect their GGUF files in `./models/`:
 `dixie serve` serves every profile (research area) of the install at once: switch between them in the menu
 header, or with `?profile=NAME`. `-p NAME` picks the one a browser sees first, whose web token opens them all.
 Each profile lists its feature modules in profile.toml (`features = ["core", "sightings", "sky"]`; core is always
-on, the others are sightings, sky, texts and creatures); pages, commands and jobs of a module a profile doesn't
-have are hidden or refused there. The job containers run every profile in `DIXIE_PROFILES` (default
+on, the others are sightings, uap-stats, sky, texts, creatures and osint); pages, commands, jobs and tools of a
+module a profile doesn't have are hidden or refused there, and System → Research areas switches modules per
+install (`config/areas.json`). The `osint` module (off in every shipped profile) holds the reconnaissance tools
+`subdomains`, `ip_info`, `reverse_ip`, `web_fingerprint`, `js_secrets`, `leak_check`, `email_headers`,
+`username_search`, `dns_lookup` and `rdap_lookup`, the `osint` preset and the stock `osint` agent; `web_search`,
+`http_get`, the archive, Reddit and social lookups and the source checks stay in core. Where it is off those tools
+are not offered to any agent, the agent editor shows an agent's grants of them as "needs the OSINT module" and
+keeps them, and the `osint` agent is hidden like an archived one; switching it on gives them back. The job containers run every profile in `DIXIE_PROFILES` (default
 `invisible-college,esoteric,flatline`); `DIXIE_PROFILE` is the worker's default profile.
 
 ## The screen

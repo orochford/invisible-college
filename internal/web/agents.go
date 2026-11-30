@@ -21,6 +21,7 @@ import (
 
 	"dixie/internal/mcp"
 	"dixie/internal/paths"
+	"dixie/internal/profile"
 )
 
 const agentCSS = `
@@ -285,10 +286,18 @@ func postButton(t, action, label, cls, confirm string) string {
 
 func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 	ctx, t := r.Context(), r.URL.Query().Get("t")
-	agents, err := s.loadAgents(ctx)
+	all, err := s.loadAgents(ctx)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
+	}
+	var agents, offModule []agentRow // agents of a module that is off here are hidden with it (agent_modules.go)
+	for _, a := range all {
+		if s.agentOn(a.Name) {
+			agents = append(agents, a)
+		} else {
+			offModule = append(offModule, a)
+		}
 	}
 	defs, order, defErr := s.agentDefaults(ctx, t)
 	cur := s.getSetting(ctx, s.settingKey("current_agent"), s.Profile.DefaultAgent)
@@ -356,12 +365,21 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		b.WriteString(`<p class="note missing">Hidden: the generic agents of the development harness (kept with their conversations): ` + strings.Join(hs, " · ") + `</p>`)
 	}
+	if len(offModule) > 0 {
+		var hs []string
+		for _, h := range offModule {
+			have[h.Name] = true
+			hs = append(hs, H(h.Name)+` <span class="note">(needs the `+H(profile.ModuleLabel(profile.AgentModule(h.Name)))+` module)</span>`)
+		}
+		b.WriteString(`<p class="note missing">Hidden with a module that is off here (kept with their tools and conversations; switch the module on under <a href="` +
+			H(Q(t, "/system/areas")) + `">Research areas</a>): ` + strings.Join(hs, " · ") + `</p>`)
+	}
 	var missing []string
 	for _, n := range order {
 		if d, ok := defs[n]; ok && d.Source == "stock" && paths.AppLayout() && len(s.Profile.Agents) > 0 {
 			continue // an installed app offers its research area's agents only
 		}
-		if !have[n] {
+		if !have[n] && s.agentOn(n) {
 			missing = append(missing, `<a href="`+H(Q(t, "/system/agents/new", "from", n))+`">`+H(n)+`</a>`)
 		}
 	}
@@ -643,12 +661,31 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 			b.WriteString(`</div></details>`)
 		}
 		var rest []string
-		for x := range have { // grants for tools not registered here (single MCP tools, plugins): keep them
-			rest = append(rest, x)
+		needs := map[string][]string{} // module label -> granted tools of that module, which is off here
+		for x := range have {          // grants for tools not registered here (single MCP tools, plugins): keep them
+			if m := s.toolNeedsModule(x); m != "" {
+				needs[m] = append(needs[m], x)
+			} else {
+				rest = append(rest, x)
+			}
 		}
 		sort.Strings(rest)
 		for _, x := range rest {
 			b.WriteString(`<input type="hidden" name="tool" value="` + H(x) + `">`)
+		}
+		mods := make([]string, 0, len(needs))
+		for m := range needs {
+			mods = append(mods, m)
+		}
+		sort.Strings(mods)
+		for _, m := range mods {
+			sort.Strings(needs[m])
+			for _, x := range needs[m] {
+				b.WriteString(`<input type="hidden" name="tool" value="` + H(x) + `">`)
+			}
+			b.WriteString(`<p class="note needs-module">Granted, but needs the ` + H(m) + ` module, which is off in this research area: <span class="mono">` +
+				H(strings.Join(needs[m], ", ")) + `</span>. Kept: switching the module on under <a href="` + H(Q(t, "/system/areas")) +
+				`">Research areas</a> gives them back.</p>`)
 		}
 		if len(rest) > 0 {
 			b.WriteString(`<p class="note">Also granted, not registered in the web process: <span class="mono">` + H(strings.Join(rest, ", ")) + `</span> (kept).</p>`)

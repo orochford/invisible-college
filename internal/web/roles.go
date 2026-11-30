@@ -210,6 +210,8 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 		Roles.Forget()
 		ApplyRoles(ctx, s.allServers())
 		redirect(w, r, page, p.Label+" key removed; the jobs that used it moved to what still works")
+	case "ikey_add", "ikey_remove": // System → Models → Keys for integrations (integration_keys.go)
+		s.integrationKeyPost(w, r, page, f)
 	case "key_add":
 		p, ok := modelroles.ProviderByID(f.Get("provider"))
 		if !ok {

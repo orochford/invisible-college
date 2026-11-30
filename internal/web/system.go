@@ -184,7 +184,7 @@ func groupTools(ts []toolInfo) ([]string, map[string][]toolInfo) {
 	for _, t := range ts {
 		by[t.Group] = append(by[t.Group], t)
 	}
-	order := []string{"library", "library edit", "analysis", "graph", "verify", "osint", "recon", "jobs", "models",
+	order := []string{"library", "library edit", "sources", "analysis", "graph", "verify", "osint", "recon", "jobs", "models",
 		"integrations", "board", "other"}
 	var groups []string
 	seen := map[string]bool{}
@@ -309,6 +309,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(s.localSection(ctx, t, snap))
 	}
 	b.WriteString(s.keysSection(t, snap))
+	b.WriteString(s.integrationKeysSection(ctx, t))
 	b.WriteString(`<details class="card mx-adv" id="advanced"><summary><b>Advanced</b> <span class="mx-note">every model, the hardware, the search models and the model aliases</span></summary>`)
 	b.WriteString(s.availableCard(ctx, t, snap))
 	if !s.workerMode() {
@@ -421,6 +422,7 @@ func (s *Server) toolsPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fmt.Fprintf(&b, `<div class="statgrid"><div class="stat g3"><span class="lab">Tools</span><span class="val">%d</span></div><div class="stat g2"><span class="lab">Switched on</span><span class="val">%d</span></div><div class="stat g1"><span class="lab">Ask before running</span><span class="val">%d</span></div></div>`, len(cat.Tools), on, asks)
+	b.WriteString(s.offModuleToolsNote(t))
 	groups, by := groupTools(cat.Tools)
 	b.WriteString(`<div class="tblwrap"><table class="tbl"><thead><tr><th>Tool</th><th>Group</th><th>On</th><th>Asks first</th><th>Source</th></tr></thead><tbody>`)
 	for _, g := range groups {

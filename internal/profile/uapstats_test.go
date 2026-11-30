@@ -39,7 +39,8 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 	v := visible(ic.Features)
 	// added since, to every area (core): System → Analyses, the Add page's other sources, the nightly analyses
 	added := map[string]bool{"route /system/analyses": true, "route /system/analyses/download": true, "route /add/source": true,
-		"kind analyses.nightly": true, "schedule analyses.nightly": true}
+		"kind analyses.nightly": true, "schedule analyses.nightly": true,
+		"preset sources": true} // the Source builder's tools
 	var kept []string
 	for _, l := range strings.Split(v, "\n") {
 		if added[l] {
@@ -51,6 +52,15 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 	if len(added) > 0 {
 		t.Errorf("not visible in the UAP area: %v", added)
 	}
+	// taken out since: the OSINT module (off by default) holds the recon tools and the osint preset
+	for _, l := range []string{"preset osint", "tool dns_lookup", "tool email_headers", "tool ip_info", "tool js_secrets",
+		"tool leak_check", "tool rdap_lookup", "tool reverse_ip", "tool subdomains", "tool username_search", "tool web_fingerprint"} {
+		if strings.Contains("\n"+v+"\n", "\n"+l+"\n") {
+			t.Errorf("still visible in the UAP area with the OSINT module off: %s", l)
+		}
+	}
+	kept = append(kept, "preset osint") // was core; the tools were core too, so not in the Tools map before
+	sort.Strings(kept)
 	v = strings.Join(kept, "\n")
 	sum := sha256.Sum256([]byte(v))
 	if got := hex.EncodeToString(sum[:]); got != uapVisibleSHA {

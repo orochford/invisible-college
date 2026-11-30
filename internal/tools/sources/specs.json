@@ -1,0 +1,97 @@
+[
+ {
+  "name": "source_probe",
+  "group": "sources",
+  "description": "Look at a web address to see how the app could take it in, without saving anything: asks robots.txt first (and stops if the site asks programs to stay out), then reads the address once with the app's honest User-Agent. Reports an RSS/Atom feed (title, item count, first items), a page (the feeds it advertises, the documents it links to by type, links to an API, data downloads or terms of use), a downloadable file or dataset (type, size, first lines), or an API answer. With 'types' it also lists the documents a page watch would import (a dry run).",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {"type": "string", "description": "the address: a site, page, feed, file or API endpoint"},
+    "types": {"type": "array", "items": {"type": "string"}, "description": "for a page: the file types a page watch would pick (pdf, zip, docx, image, video, audio, office, text); lists the matching links"}
+   },
+   "required": ["url"]
+  },
+  "summary_keys": ["url"],
+  "self_approves": false
+ },
+ {
+  "name": "source_subscribe",
+  "group": "sources",
+  "description": "Subscribe the news reader to an RSS/Atom feed (or a page that advertises one), after checking robots.txt. Stores the current items and reports the first ones. Asks the researcher first.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {"type": "string", "description": "the feed's address, or a page that advertises its feed"},
+    "folder": {"type": "string", "description": "the News folder to file it under"},
+    "every_minutes": {"type": "integer", "description": "minutes between checks (default 60)"}
+   },
+   "required": ["url"]
+  },
+  "summary_keys": ["url", "folder"],
+  "self_approves": false
+ },
+ {
+  "name": "source_watch",
+  "group": "sources",
+  "description": "Add a page watch (News → Sources): a page checked on a schedule for new document links of the chosen types, which are downloaded into a collection, imported and processed. Checks robots.txt and refuses a page the site asks programs not to read. By default the files the page has now are recorded as a baseline and only files published from then on are imported. Asks the researcher first.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {"type": "string", "description": "the page that links to the documents"},
+    "name": {"type": "string", "description": "a short lower-case name (default: from the address)"},
+    "collection": {"type": "string", "description": "the collection its files go into (default 'Watched: <name>')"},
+    "types": {"type": "array", "items": {"type": "string"}, "description": "file types to pick: pdf, zip, docx, image, video, audio, office, text (default pdf, zip, docx, image, video)"},
+    "every_hours": {"type": "number", "description": "hours between checks, 1 to 720 (default 24)"},
+    "import_existing": {"type": "boolean", "description": "also import the files the page has now (default false)"}
+   },
+   "required": ["url"]
+  },
+  "summary_keys": ["url", "name", "collection"],
+  "self_approves": false
+ },
+ {
+  "name": "integration_add",
+  "group": "sources",
+  "description": "Add an online API as an integration that call_api can use: writes a checked definition (<name>.toml, with optional Markdown docs) into the app's integrations folder and registers it. The definition never holds a key: 'secret_name' names the environment variable the researcher fills in (System → Models → Keys for integrations). Refuses keys or tokens in the definition or docs, unknown fields and bad names. Asks the researcher first.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "name": {"type": "string", "description": "short lower-case name: letters, digits, - and _ (the file is <name>.toml)"},
+    "toml": {"type": "string", "description": "the definition in TOML: name, description, base_url, auth_header, auth_template (with {secret}), secret_name (an UPPER_CASE variable name), key_optional, approval (always | writes | never)"},
+    "docs": {"type": "string", "description": "Markdown docs for call_api: endpoints, parameters, limits, the source page and date checked"},
+    "replace": {"type": "boolean", "description": "replace an integration of this name the Source builder wrote before"}
+   },
+   "required": ["name", "toml"]
+  },
+  "summary_keys": ["name"],
+  "self_approves": false
+ },
+ {
+  "name": "source_record",
+  "group": "sources",
+  "description": "Record a source that was set up in the library note 'Sources added': today's date, the address, the method (feed, page_watch, dataset, integration, other), its name and the first result. Use it after a source is set up and tested.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "url": {"type": "string"},
+    "method": {"type": "string", "description": "feed | page_watch | dataset | integration | other"},
+    "name": {"type": "string", "description": "the feed, watch, collection or integration name"},
+    "result": {"type": "string", "description": "the first result: items stored, files found, rows, the test call's answer"},
+    "note": {"type": "string", "description": "anything the researcher should know (limits, terms, keys to fill in)"}
+   },
+   "required": ["url", "method", "result"]
+  },
+  "summary_keys": ["url", "method"],
+  "self_approves": false
+ }
+]

@@ -7,6 +7,7 @@ import (
 
 	"dixie/internal/agent"
 	"dixie/internal/llm"
+	"dixie/internal/profile"
 	"dixie/internal/rag"
 )
 
@@ -26,7 +27,7 @@ func delegate(ctx context.Context, env *agent.NativeEnv, call agent.Call, a agen
 	if err != nil {
 		return "", err
 	}
-	if sub == nil {
+	if sub == nil || (env.Has != nil && !env.Has(profile.AgentModule(sub.Name))) { // hidden with its module
 		return "", agent.Errorf("no agent named '%s'", name)
 	}
 	built := agent.BuildMessages(ctx, env.DB, env.Models, *sub, prompt, agent.BuildOptions{UseRAG: true,

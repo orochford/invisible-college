@@ -1,5 +1,8 @@
 {
   "_comment": "Generated from internal/profile/modules.go by `dixie debug modules`; do not edit by hand.",
+  "agents": {
+    "osint": "osint"
+  },
   "commands": {
     "backup": "core",
     "books": "core",
@@ -78,6 +81,11 @@
       "about": "cryptozoology: the creature register and its pages, creature reports in the sighting extraction and news, the known-animal check and habitat context, the creature tools",
       "label": "Creatures",
       "name": "creatures"
+    },
+    {
+      "about": "reconnaissance tools for agents: subdomains, IP and reverse-IP lookups, web fingerprint, JavaScript secrets, leak check, email headers, username search, DNS and RDAP lookups, and the osint agent (web search, archives, Reddit and source checks stay in core)",
+      "label": "OSINT",
+      "name": "osint"
     }
   ],
   "nav": {
@@ -106,9 +114,10 @@
     "jobs": "core",
     "kb_write": "core",
     "models": "core",
-    "osint": "core",
+    "osint": "osint",
     "read_only": "core",
     "recon": "core",
+    "sources": "core",
     "verify": "core"
   },
   "requires": {
@@ -214,17 +223,27 @@
     "creature_link": "creatures",
     "creature_search": "creatures",
     "disputes": "sightings",
+    "dns_lookup": "osint",
+    "email_headers": "osint",
     "event_get": "sightings",
     "event_search": "sightings",
     "evidence_add": "creatures",
     "evidence_get": "creatures",
     "evidence_search": "creatures",
     "gematria": "texts",
+    "ip_info": "osint",
+    "js_secrets": "osint",
+    "leak_check": "osint",
+    "rdap_lookup": "osint",
+    "reverse_ip": "osint",
     "sighting_reprocess": "sightings",
     "sighting_search": "sightings",
     "sighting_stats": "sightings",
     "sky_check": "sky",
+    "subdomains": "osint",
     "tradition_add": "creatures",
-    "tradition_search": "creatures"
+    "tradition_search": "creatures",
+    "username_search": "osint",
+    "web_fingerprint": "osint"
   }
 }

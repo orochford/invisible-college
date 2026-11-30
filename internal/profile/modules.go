@@ -21,6 +21,9 @@ const (
 	// UAPStats is the statistics tuned on UAP reports (report families, resemblance, flaps): they mean little on
 	// other reports, so an area other than UAP leaves the module out.
 	UAPStats = "uap-stats"
+	// OSINT is the reconnaissance tools (subdomains, IP and DNS lookups, leak checks, username search) and the
+	// stock "osint" agent: off in every area unless switched on (System → Research areas).
+	OSINT = "osint"
 )
 
 // Module is one feature module, with the label and description the app shows.
@@ -35,6 +38,7 @@ var Modules = []Module{
 	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
 	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
 	{Creatures, "Creatures", "cryptozoology: the creature register and its pages, creature reports in the sighting extraction and news, the known-animal check and habitat context, the creature tools"},
+	{OSINT, "OSINT", "reconnaissance tools for agents: subdomains, IP and reverse-IP lookups, web fingerprint, JavaScript secrets, leak check, email headers, username search, DNS and RDAP lookups, and the osint agent (web search, archives, Reddit and source checks stay in core)"},
 }
 
 // ModuleLabel is the module's display name ("" for an unknown module).
@@ -119,9 +123,10 @@ var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "back
 // Presets maps the agent tool presets (dixie/tools.py PRESETS) to modules.
 var Presets = map[string]string{
 	"read_only": Core, "kb_write": Core, "recon": Core, "models": Core, "integrations": Core, "verify": Core,
-	"graph": Core, "graph_admin": Core, "osint": Core, "archives": Core, "jobs": Core, "board": Core,
+	"graph": Core, "graph_admin": Core, "osint": OSINT, "archives": Core, "jobs": Core, "board": Core,
 	"analysis":  Sightings,
 	"creatures": Creatures, "evidence": Creatures, "folklore": Creatures,
+	"sources": Core,
 }
 
 // Tools maps the tools that are not core; every other tool (and every MCP tool) is core. A profile's plugin tools
@@ -136,6 +141,15 @@ var Tools = map[string]string{
 	"creature_candidates": Creatures,
 	"evidence_search":     Creatures, "evidence_get": Creatures, "evidence_add": Creatures,
 	"tradition_search": Creatures, "tradition_add": Creatures,
+	// reconnaissance: web_search, http_get, the archives, Reddit, social_lookup and the source checks stay core
+	"subdomains": OSINT, "ip_info": OSINT, "reverse_ip": OSINT, "web_fingerprint": OSINT, "js_secrets": OSINT,
+	"leak_check": OSINT, "email_headers": OSINT, "username_search": OSINT, "dns_lookup": OSINT, "rdap_lookup": OSINT,
+}
+
+// Agents maps the stock agents that belong to a module: where the module is off they are hidden like archived
+// agents (not listed, not offered in Chat, not reachable with delegate), and come back when it is switched on.
+var Agents = map[string]string{
+	"osint": OSINT,
 }
 
 // Features is the set of modules a profile has; core is always in it.
@@ -197,6 +211,7 @@ func CommandModule(cmd string) string  { return lookup(Commands, cmd) }
 func JobKindModule(kind string) string { return lookup(JobKinds, kind) }
 func ToolModule(name string) string    { return lookup(Tools, name) }
 func PresetModule(name string) string  { return lookup(Presets, name) }
+func AgentModule(name string) string   { return lookup(Agents, name) }
 
 // RefuseCommand is the message for a command whose module is off in this profile, or nil.
 func (p Profile) RefuseCommand(cmd string) error {
@@ -223,6 +238,7 @@ func ModulesJSON() []byte {
 		"schedules": Schedules,
 		"presets":   Presets,
 		"tools":     Tools,
+		"agents":    Agents,
 		"requires":  Requires,
 	}
 	b, _ := json.MarshalIndent(out, "", "  ") // map keys come out sorted

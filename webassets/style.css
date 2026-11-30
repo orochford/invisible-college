@@ -59,3 +59,8 @@ table.tbl tr:last-child td { border-bottom: 0 } table.tbl tbody tr:hover td { ba
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 8px; font-weight: 600;
   text-decoration: none; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); cursor: pointer }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--rule) }
+/* the "Ask the Source builder" form on News → Sources and Add documents (internal/web/sourcebuilder.go) */
+.srcbuilder { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); display: grid; gap: 8px }
+.srcbuilder .srcbuilder-row { display: flex; gap: 8px; flex-wrap: wrap }
+.srcbuilder input[type=url] { flex: 1 1 240px; min-width: 0; height: 34px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink); font: inherit }

@@ -24,12 +24,18 @@ reports and news, and answers questions from that library with citations.
   - **Statistician**: counts, trends and figures;
   - **Skeptic**: tests claims and looks for ordinary explanations;
   - **Copyist**: transcripts and careful quotes;
-  - **Drop desk**: imports.
+  - **Drop desk**: imports;
+  - **Source builder**: adds a source the app doesn't support yet (a site with no feed, an archive, an API or a
+    dataset). It checks robots.txt and the terms, proposes a way in (a feed, a page watch, an import or an API
+    integration), sets it up once you agree, tests it, and records it in the note "Sources added". Ask it from
+    News → Sources or Add documents.
 
   Edit them or add your own.
 - **Over 100 tools** the agents can use: library search, the research graph, sighting statistics, sky checks,
-  web search, source checking, archive lookups, open-source investigation (usernames, domains, web archives,
-  Reddit, Bluesky and Mastodon), and more.
+  web search, source checking, web archives, Reddit, Bluesky and Mastodon lookups, and more.
+- **OSINT tools, optional:** reconnaissance tools (subdomains, IP and DNS lookups, web fingerprints, leak checks,
+  username search, email headers) are a module of their own, off in every area. Switch it on in
+  **System → Research areas** to give them back to the agents that had them.
 - **Your approval first:** tools that act outside the library, such as fetching a web page, ask before they
   run.
 - **Deep research:** an agent works through a question over many steps and writes a report.

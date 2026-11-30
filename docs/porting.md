@@ -249,6 +249,29 @@ creature-report variant of the sighting extraction (`Env.Creatures`; the UAP pro
 0009. The `uap-stats` module (report families, resemblance, flaps) is split from `sightings`: only Invisible
 College has it.
 
+The `osint` module (off in every shipped profile) holds the reconnaissance tools (`profile.Tools`: subdomains,
+ip_info, reverse_ip, web_fingerprint, js_secrets, leak_check, email_headers, username_search, dns_lookup,
+rdap_lookup), the `osint` preset and, through `profile.Agents` (stock agents that belong to a module), the stock
+`osint` agent. Where it is off, `Registry.Keep` drops the tools from the catalog and from the presets that remain
+(`recon` keeps web_search and http_get), so the loop never offers them; agents' saved tool lists are not touched,
+the agent editor keeps such grants as hidden inputs under "needs the OSINT module" (`internal/web/agent_modules.go`),
+and the `osint` agent is left out of System → Agents, the chat's agent list, `list_agents` and `delegate`.
+Switching the module on gives everything back. `run_shell`, `run_python` and `write_file` are core and ask before
+running (approval_default), and an installed app's shipped agents don't have them (`agent.Tidy`).
+
+The Source builder (`source-builder` in `profiles/invisible-college/profile.toml`) helps add a source the app
+doesn't support. Its tools are Go-only, in `internal/tools/sources` (preset `sources` in `agent.GoPresets`, core):
+`source_probe` (`clijobs.ProbeSource`: robots.txt first with fetch's honest User-Agent, then one read; feed, page
+with its feeds and document links, file, API answer; a dry run of a page watch with `types`), the approval-gated
+`source_subscribe` (news subscribe after a robots check), `source_watch` (a `feeds` row as News → Sources adds
+it, baseline unless `import_existing`) and `integration_add` (a checked TOML written to
+`<config>/integrations/<name>.toml` with `<name>.md` docs, registered in `integrations`; refuses keys and tokens,
+unknown fields, bad names and reserved variables; keys are set on System → Models → Keys for integrations,
+`internal/web/integration_keys.go`), and `source_record` (the library note "Sources added"). News → Sources and
+Add documents offer "Ask the Source builder" (`internal/web/sourcebuilder.go`), which opens
+`/chat?c=new&agent=source-builder&ask=…&url=…`. Tests: `internal/tools/sources` (an end-to-end run with a scripted
+model and local sites: RSS, PDF links, a CSV, a robots-disallowed site).
+
 ## Agents and model roles in an install
 
 One source of truth: an install's agents are its profiles' `[[agents]]` (`profile.toml`), and its models are the

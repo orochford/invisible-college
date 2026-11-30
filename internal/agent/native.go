@@ -384,6 +384,8 @@ var GoPresets = map[string][]string{
 	"creatures": {"creature_search", "creature_get", "creature_link", "creature_candidates"},
 	"evidence":  {"evidence_search", "evidence_get", "evidence_add"},
 	"folklore":  {"tradition_search", "tradition_add"},
+	// the Source builder's tools (internal/tools/sources): look at an address, set a source up, record it
+	"sources": {"source_probe", "source_subscribe", "source_watch", "integration_add", "source_record"},
 }
 
 func allPresets() map[string][]string {
