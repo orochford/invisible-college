@@ -3,12 +3,12 @@
 // clicks "Subscribe" (the setup wizard's news step, the dashboard's "Get started"). Feeds are never added to an
 // area that already exists without that click.
 //
-// The format is meant to travel on its own later, as a "feed pack" published in the public data repository
-// (invisible-college-data) and downloaded by the app. It is one-way: a pack only names public sources, the app
-// never sends anything back, and applying it only adds what the area lacks (a feed or watch the person already
-// has, edited or not, is left alone). A downloaded pack will come in the same Ed25519 envelope as starter.json
-// and the update feed (internal/update.Sign, the same keys), whose payload is exactly this JSON; Parse is what
-// checks the payload once the signature is verified. The download is not built yet.
+// The same files are published in the public data repository (invisible-college-data, feeds/<area>.json, each
+// with a detached Ed25519 signature in <area>.json.sig made with the update feed's keys) and downloaded by the
+// app once a day (remote.go): the "recommended list". A newer signed list replaces the compiled-in one, and the
+// areas that took the pack get its new entries (sync.go). It is one-way: a pack only names public sources and
+// the app never sends anything back. Applying a pack only adds what the area lacks, never re-adds what the
+// person removed, and only changes an entry the person has not edited.
 package feedpack
 
 import (
@@ -40,9 +40,11 @@ var packs embed.FS
 type Pack struct {
 	Format        string  `json:"format"`
 	FormatVersion int     `json:"format_version"`
-	ID            string  `json:"id"`       // stable name of the pack ("uap-news"); a later revision keeps it
-	Revision      string  `json:"revision"` // date of this revision (YYYY-MM-DD)
-	Area          string  `json:"area"`     // the research area (profile name) it is for
+	ID            string  `json:"id"`                // stable name of the pack ("uap-news"); a later revision keeps it
+	Version       int     `json:"version,omitempty"` // raised by one for every published change (the recommended list)
+	Updated       string  `json:"updated,omitempty"` // date of that version (YYYY-MM-DD)
+	Revision      string  `json:"revision"`          // date of this revision (YYYY-MM-DD)
+	Area          string  `json:"area"`              // the research area (profile name) it is for
 	Title         string  `json:"title"`
 	Description   string  `json:"description,omitempty"`
 	Reviewed      string  `json:"reviewed,omitempty"` // when a person last checked every source
@@ -116,6 +118,12 @@ func (p *Pack) Validate() error {
 	if _, err := time.Parse("2006-01-02", p.Revision); err != nil {
 		return fmt.Errorf("feed pack %s: revision %q is not a date", p.ID, p.Revision)
 	}
+	if p.Version < 0 {
+		return fmt.Errorf("feed pack %s: version %d", p.ID, p.Version)
+	}
+	if _, err := time.Parse("2006-01-02", p.Updated); p.Updated != "" && err != nil {
+		return fmt.Errorf("feed pack %s: updated %q is not a date", p.ID, p.Updated)
+	}
 	seen := map[string]bool{}
 	for i, f := range p.Feeds {
 		if strings.TrimSpace(f.Title) == "" || len(f.Title) > 300 {
@@ -127,10 +135,10 @@ func (p *Pack) Validate() error {
 		if f.EveryMinutes < 15 || f.EveryMinutes > 7*24*60 {
 			return fmt.Errorf("feed pack %s: %s: every_minutes must be 15 to 10080", p.ID, f.Title)
 		}
-		if seen[f.URL] {
-			return fmt.Errorf("feed pack %s: %s is listed twice", p.ID, f.URL)
+		if seen[f.URL] || seen["title:"+f.Title] { // the title names the entry across versions (sync.go)
+			return fmt.Errorf("feed pack %s: %s (%s) is listed twice", p.ID, f.Title, f.URL)
 		}
-		seen[f.URL] = true
+		seen[f.URL], seen["title:"+f.Title] = true, true
 	}
 	for _, w := range p.Watches {
 		if !nameRx.MatchString(w.Name) || seen["watch:"+w.Name] {
@@ -234,71 +242,42 @@ const BaselineKey = "watch_baseline_pending"
 
 // Apply adds the pack's feeds and watches the database lacks, in one transaction. What is there already (the
 // same feed address or watch name) is kept as the person has it. It records the pack in settings
-// (feedpack:<id> = revision).
+// (feedpack:<id> = revision) and that the area took it (StateKey: later versions of the list are applied, sync.go).
 func Apply(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }, p *Pack) (Result, error) {
-	return apply(ctx, db, p, true)
+	return apply(ctx, db, p, true, true, true)
 }
 
 func apply(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
-}, p *Pack, recordPack bool) (Result, error) {
-	var res Result
+}, p *Pack, feeds, watches, recordPack bool) (Result, error) {
 	if p == nil {
-		return res, nil
+		return Result{}, nil
 	}
 	tx, err := db.Begin(ctx)
 	if err != nil {
-		return res, err
+		return Result{}, err
 	}
 	defer tx.Rollback(ctx)
-	for _, f := range p.Feeds {
-		tag, err := tx.Exec(ctx, `INSERT INTO rss_feeds(url, title, folder, every_minutes) VALUES($1,$2,$3,$4)
-			ON CONFLICT (url) DO NOTHING`, f.URL, f.Title, f.Folder, f.EveryMinutes)
-		if err != nil {
-			return res, err
-		}
-		if tag.RowsAffected() == 1 {
-			res.Feeds++
-		} else {
-			res.Kept++
+	q := *p
+	if !feeds {
+		q.Feeds = nil
+	}
+	if !watches {
+		q.Watches = nil
+	}
+	res, err := takeTx(ctx, tx, &q, feeds, watches)
+	if err != nil {
+		return res.Result, err
+	}
+	if recordPack {
+		if _, err := tx.Exec(ctx, `INSERT INTO settings(key, value) VALUES($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`,
+			"feedpack:"+p.ID, p.Revision); err != nil {
+			return res.Result, err
 		}
 	}
-	pending := BaselinePending(ctx, tx)
-	for _, w := range p.Watches {
-		var match, follow any
-		if w.Match != "" {
-			match = w.Match
-		}
-		if w.Follow != "" {
-			follow = w.Follow
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO feeds(name, url, collection, match, follow, every_hours) VALUES($1,$2,$3,$4,$5,$6)
-			ON CONFLICT (name) DO NOTHING`, w.Name, w.URL, w.Collection, match, follow, w.EveryHours)
-		if err != nil {
-			return res, err
-		}
-		if tag.RowsAffected() == 1 {
-			res.Watches++
-			if w.FirstCheck != "download" {
-				pending[w.Name] = true
-			}
-		} else {
-			res.Kept++
-		}
-	}
-	if err := saveBaseline(ctx, tx, pending); err != nil {
-		return res, err
-	}
-	if !recordPack {
-		return res, tx.Commit(ctx)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO settings(key, value) VALUES($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`,
-		"feedpack:"+p.ID, p.Revision); err != nil {
-		return res, err
-	}
-	return res, tx.Commit(ctx)
+	return res.Result, tx.Commit(ctx)
 }
 
 // BaselinePending is the set of watch names whose next check only records links.

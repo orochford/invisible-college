@@ -254,6 +254,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 	}
 	if !*readOnly {
 		go watchRoles(ctx, func() []*web.Server { return servedServers(cur.Load()) }, 2*time.Minute)
+		// the recommended feed lists from GitHub: on start (after a delay) and once a day
+		go watchFeedList(ctx, func() []*web.Server { return servedServers(cur.Load()) }, 90*time.Second, 24*time.Hour)
 	}
 
 	host := "127.0.0.1"
@@ -407,7 +409,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 		Feeds: func(fctx context.Context) []setup.AreaFeeds {
 			var out []setup.AreaFeeds
 			for _, a := range cur.Load().site.Areas {
-				p := feedpack.Builtin(a.Name)
+				p := feedpack.For(a.Name)
 				if a.Server == nil || p.Empty() {
 					continue
 				}
@@ -426,7 +428,7 @@ func runServe(cfg config.Config, name string, args []string) error {
 		},
 		AddFeeds: func(fctx context.Context, name string) (string, error) {
 			a := cur.Load().site.Area(name)
-			p := feedpack.Builtin(name)
+			p := feedpack.For(name)
 			if a == nil || a.Server == nil || p.Empty() {
 				return "", fmt.Errorf("no default feeds for %q", name)
 			}
@@ -577,7 +579,7 @@ func stepSatisfied(ctx context.Context, g *generation, step string) bool {
 		return n > 0
 	case "feeds": // every area with a default list has feeds
 		for _, a := range g.site.Areas {
-			if a.Server == nil || feedpack.Builtin(a.Name).Empty() {
+			if a.Server == nil || feedpack.For(a.Name).Empty() {
 				continue
 			}
 			if n, _, err := feedpack.Count(ctx, a.Server.Pool); err != nil || n == 0 {

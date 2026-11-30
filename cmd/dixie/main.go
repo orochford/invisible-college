@@ -51,6 +51,7 @@ usage:
   dixie models [status | fetch [NAME...]]   the local embedding and reranking models (llama.cpp GGUF files)
   dixie stop | status                 stop the running server (as the tray's Quit does) / say whether one runs
   dixie update check | download | install FILE | keygen | sign   the packaged app's updates (signed latest.json)
+  dixie feedpack sign FILE.json --key KEYFILE | check [AREA...]   sign / check the recommended feed lists (data repo feeds/)
   dixie backups [list | create [--with-files] | restore NAME [--yes] | prune | settings [--daily on|off] ...]
                                      whole-install backups: pg_dump per research area, config/, workspace metadata
   dixie paths [show | backfill [--from DIR] [--dry-run]]   the data folders; add library-relative file paths
@@ -113,6 +114,8 @@ func main() {
 		err = runStatus()
 	case "update":
 		err = runUpdate(args[1:])
+	case "feedpack":
+		err = runFeedpack(args[1:])
 	case "backups":
 		err = withDB(&cfg, func() error { return runBackups(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] != "list" && args[1] != "settings")
 	case "paths":

@@ -20,6 +20,7 @@ import (
 // release.
 var trustedKeys = map[string]string{
 	"test-2026-11": "oRNI0xaXRenCDVdU1y/xBDB3RlpN1VvqvwIT4RwgUGU=",
+	"release-2026-12": "j6Ypye1S2DUZgXtVRY1nzAoQUn3Ykbzb+jHV74Pysj4=",
 }
 
 // TrustedKeys decodes trustedKeys.

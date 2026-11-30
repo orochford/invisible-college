@@ -85,14 +85,14 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 			// a new area starts with its default news feeds and page watches; an existing one gets them only on
 			// a click (the setup wizard, the dashboard's "Get started")
 			if created[a.p.DSN(cfg)] {
-				if p := feedpack.Builtin(a.p.Name); !p.Empty() {
+				if p := feedpack.For(a.p.Name); !p.Empty() {
 					if res, err := feedpack.Apply(ctx, a.pool, p); err != nil {
 						log.Printf("research area %s: adding its default feeds: %v", n, err)
 					} else {
 						log.Printf("research area %s: new, %s (%s)", n, res, p.ID)
 					}
 				}
-			} else if p := feedpack.Builtin(a.p.Name); !p.Empty() {
+			} else if p := feedpack.For(a.p.Name); !p.Empty() {
 				// an existing area with no feeds and no page watches gets its default pack once, unless the
 				// person dismissed it (feedpack.AutoSubscribe records the outcome so it is never redone)
 				dismissed := "getstarted_dismissed"
