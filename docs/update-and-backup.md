@@ -20,7 +20,7 @@ payload bytes, so no canonical JSON is needed.
 **Where.** The feed URL is configurable:
 1. `DIXIE_UPDATE_FEED`;
 2. otherwise `"feed"` in `config/update.json` (`"off"` turns the check off);
-3. otherwise `https://github.com/orochford/dixie/releases/latest/download/latest.json`.
+3. otherwise `https://github.com/orochford/invisible-college/releases/latest/download/latest.json`.
 
 Nothing has been published there, so today the check finds nothing (HTTP 404) and says so. Feeds and downloads
 must be https. Plain http is allowed only on this machine, for tests.
@@ -78,12 +78,12 @@ To make and sign a feed for a release:
 
 ```sh
 dixie update sign --key ~/.config/dixie/release-keys/release-2027-01.key --version 0.2.0 \
-  --base-url https://github.com/orochford/dixie/releases/download/v0.2.0 \
+  --base-url https://github.com/orochford/invisible-college/releases/download/v0.2.0 \
   --asset windows-amd64=InvisibleCollection-Setup-0.2.0-windows-amd64.exe \
   --asset darwin-arm64=InvisibleCollection-0.2.0-macos-arm64.dmg \
   --asset darwin-amd64=InvisibleCollection-0.2.0-macos-amd64.dmg \
-  --notes https://github.com/orochford/dixie/releases/tag/v0.2.0 \
-  --page https://github.com/orochford/dixie/releases/tag/v0.2.0 --out latest.json
+  --notes https://github.com/orochford/invisible-college/releases/tag/v0.2.0 \
+  --page https://github.com/orochford/invisible-college/releases/tag/v0.2.0 --out latest.json
 ```
 
 Upload `latest.json` and the installers as the release's assets. The version must be newer than the installed

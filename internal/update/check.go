@@ -23,7 +23,7 @@ import (
 
 // DefaultFeed is where the feed is looked for unless DIXIE_UPDATE_FEED or config/update.json say otherwise.
 // Nothing is published there yet: until a release carries a latest.json, the check finds nothing (HTTP 404).
-const DefaultFeed = "https://github.com/orochford/dixie/releases/latest/download/latest.json"
+const DefaultFeed = "https://github.com/orochford/invisible-college/releases/latest/download/latest.json"
 
 // Settings is config/update.json.
 type Settings struct {

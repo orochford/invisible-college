@@ -82,8 +82,11 @@ be deleted.
 
 ## Updating
 
-Install the new build over the old one; your data stays. Once updates are published, the tray menu will offer
-**Update to …** by itself.
+For now, updating is by hand: download the newest build (step 1 above) and run it, just as you installed it.
+It replaces the app and keeps your research; the app updates its database on the next start.
+
+Automatic updates are built in but not switched on yet. Once releases are published on GitHub, the tray menu
+will show **Update to …** when there is a new version, and one click installs it.
 
 ## Help
 

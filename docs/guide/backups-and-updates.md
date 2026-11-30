@@ -23,11 +23,12 @@ using your current data until the restore has fully worked.
 
 ## Updates
 
-For now, install a new test build over the old one (see [Getting started](../../README.md#getting-started)).
-Your data stays, and the app updates its database on the next start.
+For now, updating is by hand: download the newest build (see [Getting started](../../README.md#getting-started))
+and run it, just as you installed it. It replaces the app and keeps your research; the app updates its
+database on the next start.
 
-Once updates are published, the tray menu checks once a day and shows **Update to …** when there is one. It
-never updates without your click.
+Automatic updates are built in but not switched on yet. Once releases are published on GitHub, the tray menu
+checks once a day and shows **Update to …** when there is a new version. It never updates without your click.
 
 ## Your data folder
 
