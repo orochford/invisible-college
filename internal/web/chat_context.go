@@ -722,8 +722,7 @@ func (s *Server) chModelCommand(ctx context.Context, cfg *chatCfg, arg string) (
 	if arg != "" {
 		ref, err := llm.Resolve(ctx, s.Pool, arg, agent.DefaultModel())
 		if err != nil {
-			var mu *llm.ModelUnavailableError
-			if errors.As(err, &mu) {
+			if errors.Is(err, llm.ErrModelUnavailable) {
 				return fmt.Sprintf("Can't use `%s`: %s", arg, err.Error()), nil
 			}
 			return "", err

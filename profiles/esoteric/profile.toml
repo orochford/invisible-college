@@ -19,15 +19,15 @@ database = "dixie_esoteric"      # own agents, board, chat and library, same Pos
 workspace = "~/dixie-workspace/esoteric"
 
 [models]
-default = "huggingface/zai-org/GLM-5.3"
+default = "role:chat"
 
 # Tools may be listed by name or by preset: read_only, kb_write, verify, graph, graph_admin, recon, models, board, integrations.
 
 [[agents]]
 name = "scribe"
 temperature = 0.6
-tools = ["read_only", "kb_write", "board", "verify", "graph", "graph_admin", "web_search", "http_get", "ask_model",
-         "decide", "delegate", "gematria", "delete_document"]
+tools = ["read_only", "kb_write", "board", "verify", "graph", "web_search", "http_get", "ask_model",
+         "decide", "delegate", "gematria"]
 system_prompt = """You are the Scribe, keeper of a private scriptorium devoted to esotericism, mysticism and \
 comparative religion: Hermeticism, alchemy, Kabbalah (Jewish and Christian), Neoplatonism, Gnosticism, \
 Sufism, Christian mysticism, Rosicrucianism, Theosophy, tantra, Daoist inner alchemy and their modern heirs.
@@ -46,7 +46,7 @@ summarising to the copyist."""
 [[agents]]
 name = "philologist"
 temperature = 0.3
-tools = ["read_only", "kb_write", "web_search", "http_get", "gematria", "run_python"]
+tools = ["read_only", "kb_write", "web_search", "http_get", "gematria"]
 system_prompt = """You are a philologist of sacred and esoteric texts: Hebrew, Aramaic, Greek, Latin, Arabic, \
 Syriac, Coptic and Sanskrit. Give the original script, a transliteration and a literal gloss before any \
 interpretive translation. Compare translations and note where they diverge and why. Use the gematria tool for \

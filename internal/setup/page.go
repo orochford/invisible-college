@@ -22,6 +22,9 @@ button[disabled]{opacity:.5;cursor:default}button.ghost{background:transparent;c
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);width:0}
 pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;overflow:auto}
 .done{font-size:18px}
+.role{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.role:first-child{border-top:0}
+.role .what{flex:1 1 260px;min-width:0}.role .what span{display:block;color:var(--muted);font-size:14px}.pin{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:0 6px;margin-left:6px}
+.offer{border:1px solid var(--accent);border-radius:8px;padding:12px;margin:0 0 12px}.offer h3{margin:0 0 6px;font-size:16px}
 </style></head><body><main>
 <h1>Invisible College</h1>
 <p class="lead">A few choices before you start. You can change all of them later.</p>
@@ -46,13 +49,17 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <p class="note">Chat and the agents can use a model that runs here: no account, no API cost, nothing leaves the computer. Slower than the hosted models, and best for short tasks. <span id="machine"></span></p>
 <div id="rec"></div><div id="found"></div><span class="status" id="st-chat"></span></section>
 
-<section id="s-starter" data-step="starter"><h2><span class="num">5. </span>Starter collection <small>(optional)</small></h2>
+<section id="s-roles" data-step="roles"><h2><span class="num">5. </span>Your models</h2>
+<p class="note">Which model does each job. <b>Automatic</b> picks the best model you have (a hosted model whose key works, else one on this computer) and picks again when you add a key or a model. <a id="roles-change" href="#">Change them in System → Models</a>.</p>
+<div id="offers"></div><div id="roles"></div><span class="status" id="st-roles"></span></section>
+
+<section id="s-starter" data-step="starter"><h2><span class="num">6. </span>Starter collection <small>(optional)</small></h2>
 <p class="note">Public-domain disclosure records (US government releases) with their text, search index and extracted sightings, ready to explore. No books or copyrighted material.</p>
 <p id="starter-what"><b id="starter-name">Install the starter collection</b> <span class="note" id="starter-size"></span></p>
 <div class="bar" id="starter-bar" hidden><i></i></div>
 <button id="b-starter">Install the starter collection</button> <button id="b-starter-skip" class="ghost">Skip</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
 
-<section id="s-feeds" data-step="feeds"><h2><span class="num">6. </span>News feeds <small>(optional)</small></h2>
+<section id="s-feeds" data-step="feeds"><h2><span class="num">7. </span>News feeds <small>(optional)</small></h2>
 <p class="note">A research area can follow news sites and blogs, and watch official pages for new releases. A new area starts with its default list; an existing one gets it only when you click Subscribe.</p>
 <div id="feeds"></div><span class="status" id="st-feeds"></span></section>
 
@@ -101,9 +108,25 @@ function renderFeeds(){
 async function load(){
   S = await (await fetch(q('/setup/api/state'))).json();
   layout(); renderFeeds();
-  $('areas').innerHTML = S.areas.map(a => '<label class="row"><input type="checkbox" name="area" value="'+esc(a.name)+'"'+(a.selected?' checked':'')+'><div><b>'+esc(a.title)+(a.created?' <span class="ok">(created)</span>':'')+'</b><span>'+esc(a.subtitle||'')+'</span></div></label>').join('');
+  $('areas').innerHTML = (S.areas||[]).map(a => '<label class="row"><input type="checkbox" name="area" value="'+esc(a.name)+'"'+(a.selected?' checked':'')+'><div><b>'+esc(a.title)+(a.created?' <span class="ok">(created)</span>':'')+'</b><span>'+esc(a.subtitle||'')+'</span></div></label>').join('');
   $('keys').innerHTML = S.keys.map(k => '<div class="key"><b>'+esc(k.label)+'</b> '+(k.set?'<span class="ok">saved</span>':'')+'<div class="note">'+esc(k.help)+' · <a href="'+esc(k.url)+'" target="_blank" rel="noopener">get a key</a></div><input type="password" autocomplete="off" data-env="'+esc(k.env)+'" placeholder="'+(k.set?'(saved, leave empty to keep)':'paste the key')+'"></div>').join('');
-  renderModels(); renderChat(); renderStarter();
+  renderModels(); renderChat(); renderStarter(); renderRoles();
+}
+function renderRoles(){
+  const R = S.roles || {}; const roles = R.roles || [];
+  $('roles-change').href = q('/system/models') + '#roles';
+  $('roles').innerHTML = roles.map(r => '<div class="role" data-role="'+esc(r.id)+'"><div class="what"><b>'+esc(r.label)+'</b>'+(r.mode==='pinned'?'<span class="pin">your choice</span>':'')+'<span>'+esc(r.what)+'</span></div><div><b>'+esc(r.name)+'</b>'+
+    (r.problem ? ' <span class="bad">'+esc(r.problem)+'</span>' : ' <span class="ok">ready</span>')+(r.why?'<span class="note" style="display:block;margin:0">'+esc(r.why)+'</span>':'')+
+    ' <a href="'+esc(q('/system/models'))+'#roles">Change</a></div></div>').join('') || '<p class="note">Create a research area first.</p>';
+  $('offers').innerHTML = (R.offers||[]).map(o => '<div class="offer" data-provider="'+esc(o.Provider)+'"><h3>'+esc(o.Label)+' key works. Suggested models for your roles:</h3>'+
+    (o.Suggestions||[]).map(g => '<div class="role"><div class="what"><b>'+esc(g.RoleLabel)+': '+esc(g.Name)+'</b><span>'+esc(g.Why)+' · '+esc(g.Cost)+' · '+
+      esc(!g.Replaces ? 'already in use' : g.Pinned ? 'you chose '+g.Current+'; switch?' : 'now: '+g.Current)+'</span></div><div>'+
+      '<button class="ghost" data-ra="use" data-role="'+esc(g.Role)+'" data-id="'+esc(g.ID)+'">Use for this role</button> <button class="ghost" data-ra="auto" data-role="'+esc(g.Role)+'">Let Automatic decide</button></div></div>').join('')+
+    '<div style="margin-top:8px"><button data-ra="all" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Apply all suggestions</button> <button class="ghost" data-ra="dismiss" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Not now</button></div></div>').join('');
+  document.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => {
+    try { await post('/setup/api/role', {Do:b.dataset.ra, Role:b.dataset.role||'', ID:b.dataset.id||'', Provider:b.dataset.provider||'', Hash:b.dataset.hash||''});
+      status('st-roles', {use:'pinned', auto:'Automatic', all:'suggestions applied', dismiss:'nothing changed'}[b.dataset.ra], true); await load(); }
+    catch(e){ status('st-roles', e.message, false); } });
 }
 function renderChat(){
   const M = S.machine || {}; const r = M.recommend;
@@ -115,22 +138,22 @@ function renderChat(){
     const pct = p.total ? Math.floor(100*p.done/p.total) : 0;
     h += '<div class="pick"><div class="what"><b>Recommended: '+esc(r.label)+'</b>'+isDef('local/'+r.id)+'<span>'+esc(r.why)+'. '+esc(r.note)+' Download '+mb(r.size)+' from huggingface.co/'+esc(r.repo)+'; licence <a href="'+esc(r.licence_url)+'" target="_blank" rel="noopener">'+esc(r.licence)+'</a>.</span>'+
       (busy||p.status ? '<span>'+esc(p.status&&p.status.startsWith('failed')?p.status+' (click again to resume)':(p.status||'')+(busy?' '+pct+'%':''))+'</span><div class="bar"><i style="width:'+(p.status==='done'?100:pct)+'%"></i></div>' : '')+
-      '</div>'+(r.installed ? '<span class="ok">installed</span>' : '<button data-dl="'+esc(r.id)+'"'+(busy?' disabled':'')+'>Download and use for chat</button>')+'</div>';
+      '</div>'+(r.installed ? '<span class="ok">installed</span>' : '<button data-dl="'+esc(r.id)+'"'+(busy?' disabled':'')+'>Download</button>')+'</div>';
   }
   for (const sv of (M.servers||[])) for (const m of (sv.models||[])) {
     const alias = (sv.kind+'-'+m.id.split('/').pop().replace(/\.gguf$/i,'')).toLowerCase().replace(/[^a-z0-9.-]+/g,'-');
-    h += '<div class="pick"><div class="what"><b>'+esc(m.id)+'</b>'+isDef(alias)+'<span>running in '+esc(sv.name)+' ('+esc(sv.api_base)+'); tool calls: '+(m.tools?'native':'json')+'</span></div><button class="ghost" data-srv="'+esc(JSON.stringify({alias, model:'openai/'+m.id, api_base:sv.api_base, tool_mode:m.tools?'native':'json'}))+'">Use for chat</button></div>';
+    h += '<div class="pick"><div class="what"><b>'+esc(m.id)+'</b>'+isDef(alias)+'<span>running in '+esc(sv.name)+' ('+esc(sv.api_base)+'); tool calls: '+(m.tools?'native':'json')+'</span></div><button class="ghost" data-srv="'+esc(JSON.stringify({alias, model:'openai/'+m.id, api_base:sv.api_base, tool_mode:m.tools?'native':'json'}))+'">Add</button></div>';
   }
   const lib = new Set((M.library||[]).map(m => m.path));
   for (const f of (M.files||[])) {
-    h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>'+(f.source==='ollama'?'Ollama':'LM Studio')+' model on disk, '+mb(f.size)+': used where it is, nothing is copied</span></div>'+(lib.has(f.path)&&M.default==='local/'+f.id?'<span class="ok">in use</span>':'<button class="ghost" data-file="'+esc(JSON.stringify({path:f.path, id:f.id, label:f.name, source:f.source}))+'">Use for chat</button>')+'</div>';
+    h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>'+(f.source==='ollama'?'Ollama':'LM Studio')+' model on disk, '+mb(f.size)+': used where it is, nothing is copied</span></div>'+(lib.has(f.path)&&M.default==='local/'+f.id?'<span class="ok">in use</span>':'<button class="ghost" data-file="'+esc(JSON.stringify({path:f.path, id:f.id, label:f.name, source:f.source}))+'">Add</button>')+'</div>';
   }
   $('rec').innerHTML = h || '<p class="note">No recommendation for this computer.</p>';
   if (S.chat_note) status('st-chat', S.chat_note, true);
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     try { await post('/setup/api/chatmodel', {id:b.dataset.dl}); status('st-chat','downloading…'); poll(); } catch(e){ status('st-chat', e.message, false); } });
   document.querySelectorAll('[data-srv],[data-file]').forEach(b => b.onclick = async () => {
-    try { await post('/setup/api/usemodel', JSON.parse(b.dataset.srv||b.dataset.file)); status('st-chat','set as the default chat model', true); await load(); } catch(e){ status('st-chat', e.message, false); } });
+    try { const r = await post('/setup/api/usemodel', JSON.parse(b.dataset.srv||b.dataset.file)); status('st-chat', 'added: '+(r.note||'available to your roles'), true); await load(); } catch(e){ status('st-chat', e.message, false); } });
 }
 function renderStarter(){
   const st = S.starter || {};
@@ -154,7 +177,7 @@ async function poll(){
   while (true){
     await new Promise(r => setTimeout(r, 800));
     const s = await (await fetch(q('/setup/api/state'))).json();
-    S.progress = s.progress; S.models = s.models; S.machine = s.machine; S.starter = s.starter; S.chat_note = s.chat_note; renderModels(); renderChat(); renderStarter();
+    S.progress = s.progress; S.models = s.models; S.machine = s.machine; S.starter = s.starter; S.chat_note = s.chat_note; S.roles = s.roles; renderModels(); renderChat(); renderStarter(); renderRoles();
     const busy = Object.values(s.progress).some(p => p.status==='queued'||p.status==='downloading') || (s.starter && (s.starter.lines||[]).length && !['done'].includes(s.starter.lines.slice(-1)[0]) && !String(s.starter.lines.slice(-1)[0]).startsWith('failed'));
     if (!busy) break;
   }

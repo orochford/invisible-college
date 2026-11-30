@@ -124,8 +124,7 @@ func excName(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "Timeout"
 	}
-	var mu *llm.ModelUnavailableError
-	if errors.As(err, &mu) {
+	if errors.Is(err, llm.ErrModelUnavailable) {
 		return "ModelUnavailable"
 	}
 	if errors.Is(err, os.ErrNotExist) {

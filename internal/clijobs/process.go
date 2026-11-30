@@ -353,7 +353,7 @@ func (e *Env) processCollection(ctx context.Context, collection, folder string, 
 // processCollectionDocs is processCollection that also returns the ids of the documents imported now.
 func (e *Env) processCollectionDocs(ctx context.Context, collection, folder string, say func(string)) (int, []int64, []string, error) {
 	q := e.quiet(say)
-	opts := importOpts{Collection: collection, FolderTags: false, GraphPages: 40, GraphModel: "small", CreatedBy: "import",
+	opts := importOpts{Collection: collection, FolderTags: false, GraphPages: 40, GraphModel: "role:extraction", CreatedBy: "import",
 		Media: defaultMedia(), Graph: boolPtr(false)}
 	rs, err := q.importDrop(ctx, folder, opts)
 	if err != nil {

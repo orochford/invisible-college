@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"dixie/internal/localmodels"
+	"dixie/internal/modelroles"
 	"dixie/internal/profile"
 	"dixie/internal/rag"
 )
@@ -203,24 +203,6 @@ func groupTools(ts []toolInfo) ([]string, map[string][]toolInfo) {
 	return append(groups, rest...), by
 }
 
-func (s *Server) aliasNames(ctx context.Context) []string {
-	rows, err := s.Pool.Query(ctx, "SELECT alias FROM model_aliases ORDER BY alias")
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var a string
-		rows.Scan(&a)
-		out = append(out, a)
-	}
-	for _, m := range localmodels.Library() { // this computer's chat models (System > Models)
-		out = append(out, m.Ref())
-	}
-	return out
-}
-
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -245,14 +227,27 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 		if !postGuard(s, w, r) {
 			return
 		}
-		if s.localPost(w, r, "/system/models") {
+		if s.rolesPost(w, r) || s.localPost(w, r, "/system/models") {
 			return
 		}
 		f := r.PostForm
 		switch f.Get("do") {
-		case "default":
-			s.setSetting(ctx, "default_model", strings.TrimSpace(f.Get("default_model")))
-			redirect(w, r, "/system/models", "default model set")
+		case "default": // the chat model, typed (an alias or a model string): the chat role pinned to it
+			v := strings.TrimSpace(f.Get("default_model"))
+			if v == "" {
+				redirect(w, r, "/system/models", "!a model name is needed")
+				return
+			}
+			m := modelroles.Model{Model: v, ToolMode: "native"}
+			var base string
+			if s.Pool.QueryRow(ctx, "SELECT model, coalesce(api_base,''), tool_mode FROM model_aliases WHERE alias=$1", v).Scan(&m.Model, &base, &m.ToolMode) == nil {
+				m.APIBase = base
+			}
+			if err := s.forEachPool(func(sv *Server) error { return modelroles.Pin(ctx, sv.Pool, "chat", m) }); err != nil {
+				redirect(w, r, "/system/models", "!"+err.Error())
+				return
+			}
+			redirect(w, r, "/system/models", "the chat role now uses "+v+" (pinned)")
 		case "delete":
 			s.Pool.Exec(ctx, "DELETE FROM model_aliases WHERE alias=$1", f.Get("alias"))
 			redirect(w, r, "/system/models", "alias deleted")
@@ -303,34 +298,17 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	def := s.getSetting(ctx, "default_model", "")
-	ds := s.DefaultModelState(ctx)
-	defLine := `<div class="full note" id="default-state">Chat uses <b class="mono">` + H(ds.Label) + `</b> `
-	if ds.OK() {
-		defLine += `<span class="pill dot ok">ready</span>`
-	} else {
-		defLine += `<span class="pill dot bad">cannot run</span> ` + H(ds.Problem) + `. Add the key in the settings file or the setup wizard, or download a model below and set it as the default.`
-	}
-	if def == "" {
-		defLine += ` (the research area's built-in default)`
-	}
-	defLine += `</div>`
+	snap := Roles.Snap(ctx)
 	var b strings.Builder
-	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r))
+	b.WriteString(`<main class="sys">` + head("Models", "Which model does each job, every model this install can use, the models on this computer, and the aliases the code calls them by.", "") + flashHTML(r))
+	b.WriteString(s.offersCard(ctx, t, snap))
+	b.WriteString(s.rolesCard(ctx, t, snap))
+	b.WriteString(s.availableCard(ctx, t, snap))
 	if !s.workerMode() {
 		b.WriteString(s.localMachineCard(ctx)) // where the local models run, with the GPU plan
 	} else {
 		b.WriteString(localDeviceHTML())
 	}
-	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/models")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="default">` + defLine + `
-		<label>Default chat model (agents without their own)<input type="text" name="default_model" value="` + H(def) + `" list="aliases"></label>
-		<div class="actions"><button class="btn" type="submit">Set default</button><span class="note">An alias below, or a full model name such as anthropic/claude-sonnet-5-5.</span></div></form><datalist id="aliases">`)
-	for _, a := range list {
-		b.WriteString(`<option value="` + H(a.Alias) + `">`)
-	}
-	for _, m := range localmodels.Library() {
-		b.WriteString(`<option value="` + H(m.Ref()) + `">`)
-	}
-	b.WriteString(`</datalist>`)
 	if !s.workerMode() {
 		b.WriteString(s.localChatSections(ctx, r, t))
 	}

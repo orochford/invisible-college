@@ -4,6 +4,11 @@ package agent
 // the stock set) and model aliases, and the versioned upgrades of an older database (seed_version). Also the
 // built-in agents' defaults the System → Agents page compares with (tool_bridge.agent_defaults). The stock
 // prompts, agents, aliases and versions are Python's, in seed_defaults.json (scripts/gen_seed_defaults.py).
+//
+// An install's agents come from its profiles (profile.toml [[agents]]) and its models from the model roles
+// (internal/modelroles, which fill the aliases from what is available). seed_defaults.json only migrates older
+// databases and seeds the development harness: an installed app (paths.AppLayout) gets none of its aliases,
+// and Tidy hides its generic agents there (docs/porting.md).
 
 import (
 	"context"
@@ -17,6 +22,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dixie/internal/paths"
 )
 
 //go:embed seed_defaults.json
@@ -437,6 +444,11 @@ func SeedDefaults(ctx context.Context, pool *pgxpool.Pool, profileAgents, profil
 		return err
 	}
 	for _, al := range Stock.Aliases {
+		if paths.AppLayout() {
+			// an installed app: the model roles fill these aliases from what is available (internal/modelroles),
+			// never the development box's Docker endpoints or Hugging Face-only defaults
+			break
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO model_aliases(alias,model,api_base,description,tool_mode) VALUES($1,$2,$3,$4,$5) "+
 			"ON CONFLICT(alias) DO NOTHING", al.Alias, al.Model, al.APIBase, al.Description, al.ToolMode); err != nil {
 			return err

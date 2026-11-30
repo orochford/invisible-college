@@ -446,8 +446,7 @@ func (e *Env) graphExtractTool(ctx context.Context, docID int64, scope string, s
 	}
 	ref, err := e.resolve(ctx, model)
 	if err != nil {
-		var mu *llm.ModelUnavailableError
-		if errors.As(err, &mu) {
+		if errors.Is(err, llm.ErrModelUnavailable) {
 			return "", &toolError{err.Error()}
 		}
 		return "", err
@@ -1039,7 +1038,7 @@ func runGraph(ctx context.Context, env *Env, a Args) (any, error) {
 	}
 	model := a.Str("model")
 	if model == "" {
-		model = "small"
+		model = "role:extraction"
 	}
 	out, err := env.rebuildGraph(ctx, c, a.Str("scope"), a.Int("max_pages"), a.Int("concurrency"), a.Bool("redo"), model,
 		a.Bool("parallel_pages"))

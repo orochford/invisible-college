@@ -84,6 +84,9 @@ func Resolve(ctx context.Context, q Querier, name, defaultModel string) (ModelRe
 	if name == "" {
 		name = defaultModel
 	}
+	if role, ok := strings.CutPrefix(name, RolePrefix); ok {
+		return resolveRole(ctx, q, role, defaultModel)
+	}
 	if IsLocalModel(name) {
 		ref := Ref(name)
 		if LocalToolMode != nil {
@@ -104,6 +107,9 @@ func Resolve(ctx context.Context, q Querier, name, defaultModel string) (ModelRe
 	err := q.QueryRow(ctx, "SELECT alias, model, api_base, tool_mode, price_in, price_out FROM model_aliases "+
 		"WHERE lower(alias)=lower($1)", name).Scan(&alias, &model, &apiBase, &toolMode, &pin, &pout)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if role := roleOfAlias(name); role != "" {
+			return ModelRef{}, &RoleUnsetError{Alias: name, Role: role}
+		}
 		return Ref(name), nil
 	}
 	if err != nil {
@@ -147,9 +153,10 @@ const (
 
 // Other OpenAI-compatible prefixes LiteLLM routed for Dixie's provider list (llm.PROVIDERS).
 var compatPrefixes = map[string]struct{ base, keyVar string }{
-	"gemini/":  {"https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"},
-	"groq/":    {"https://api.groq.com/openai/v1", "GROQ_API_KEY"},
-	"mistral/": {"https://api.mistral.ai/v1", "MISTRAL_API_KEY"},
+	"gemini/":     {"https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"},
+	"groq/":       {"https://api.groq.com/openai/v1", "GROQ_API_KEY"},
+	"openrouter/": {"https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"},
+	"mistral/":    {"https://api.mistral.ai/v1", "MISTRAL_API_KEY"},
 }
 
 func firstEnv(names ...string) string {

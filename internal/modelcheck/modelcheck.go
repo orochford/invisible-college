@@ -12,6 +12,7 @@ import (
 
 	"dixie/internal/llm"
 	"dixie/internal/localmodels"
+	"dixie/internal/modelroles"
 	"dixie/internal/setup"
 )
 
@@ -59,8 +60,10 @@ func Problem(ref llm.ModelRef) string {
 	return ""
 }
 
-// State resolves name (an alias, a model string, local/<id>; "" = def) and says whether it can run: the
-// resolved label and the problem ("" = usable).
+// State resolves name (an alias, a model string, local/<id>, role:<role>; "" = def) and says whether it can
+// run: the resolved label and the problem ("" = usable). A name that resolves through a model role (role:chat,
+// or an alias that holds a role's model, such as "chat" or "small") is labelled by its role: "the Chat role
+// (anthropic/claude-sonnet-5-5)"; a role with no model yet says so.
 func State(ctx context.Context, q llm.Querier, name, def string) (label, problem string) {
 	label = name
 	if label == "" {
@@ -72,9 +75,19 @@ func State(ctx context.Context, q llm.Querier, name, def string) (label, problem
 		if errors.As(err, &mu) {
 			return label, "it points at a model server that is not set up (" + mu.Var + ")"
 		}
+		var ru *llm.RoleUnsetError
+		if errors.As(err, &ru) {
+			if r, ok := modelroles.RoleByID(ru.Role); ok {
+				return "the " + r.Label + " role", "it has no model yet"
+			}
+		}
 		return label, err.Error()
 	}
-	return ref.Label(), Problem(ref)
+	label = ref.Label()
+	if r, ok := modelroles.RoleByID(modelroles.RoleOfAlias(strings.ToLower(ref.Alias))); ok {
+		label = "the " + r.Label + " role (" + ref.Model + ")"
+	}
+	return label, Problem(ref)
 }
 
 // Usable is State's "can it run".

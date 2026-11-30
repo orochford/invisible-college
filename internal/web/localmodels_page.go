@@ -24,6 +24,7 @@ import (
 	"dixie/internal/localdetect"
 	"dixie/internal/localmodels"
 	"dixie/internal/localocr"
+	"dixie/internal/modelroles"
 	"dixie/internal/paths"
 	"dixie/internal/rag"
 	"dixie/internal/setup"
@@ -31,16 +32,6 @@ import (
 
 // workerMode: the Python worker serves embeddings and reranking (and has a URL to show).
 func (s *Server) workerMode() bool { return localmodels.Backend() == "worker" && s.Worker != "" }
-
-// roleAliases are the stock aliases meant for small local models (seed_defaults.json).
-var roleAliases = []struct{ Alias, What string }{
-	{"offline", "chat fallback when hosted models are down or out of credits"},
-	{"local", "short summaries and extraction without API cost"},
-	{"jev", "decisions: choose, rank or score options"},
-	{"phi", "the admin agent"},
-	{"decider", "decide fallback (option logprobs)"},
-	{"small", "cheap offloading: summarise, extract, classify"},
-}
 
 var (
 	detectMu  sync.Mutex
@@ -352,12 +343,12 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 			if err != nil {
 				return err
 			}
-			// the default chat model and the offline fallback where they don't work yet
+			// available now: the Automatic roles take it where it is the best choice
 			_, err = AdoptLocalModel(ctx, servers, m)
 			return err
 		})
 		redirect(w, r, page, "downloading "+e.Label+" ("+gb(e.Size)+", "+e.Licence+"): it can be resumed if interrupted; "+
-			"it becomes the default chat model if the current one cannot run")
+			"Automatic roles use it where it is the best model available")
 	case "chat_add_file", "chat_import":
 		src := map[string]string{"chat_add_file": "file"}[f.Get("do")]
 		if src == "" {
@@ -371,12 +362,14 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 			redirect(w, r, page, "!"+err.Error())
 			return true
 		}
-		redirect(w, r, page, "added "+m.Label+" as "+m.Ref()+" (tool calls: "+m.ToolMode()+")")
+		note, _ := AdoptLocalModel(ctx, s.allServers(), m)
+		redirect(w, r, page, "added "+m.Label+" as "+m.Ref()+" (tool calls: "+m.ToolMode()+"): "+note)
 	case "chat_remove":
 		if err := localmodels.RemoveChat(f.Get("id")); err != nil {
 			redirect(w, r, page, "!"+err.Error())
 			return true
 		}
+		ApplyRoles(ctx, s.allServers())
 		redirect(w, r, page, "removed local/"+f.Get("id"))
 	case "chat_default":
 		m, ok := localmodels.LibraryModel(f.Get("id"))
@@ -384,8 +377,12 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 			redirect(w, r, page, "!no such local model")
 			return true
 		}
-		s.setSetting(ctx, "default_model", m.Ref())
-		redirect(w, r, page, "default chat model: "+m.Ref()+" (agents without their own model)")
+		mm := modelroles.Model{Model: m.Ref(), ToolMode: m.ToolMode(), Name: m.Label}
+		if err := s.forEachPool(func(sv *Server) error { return modelroles.Pin(ctx, sv.Pool, "chat", mm) }); err != nil {
+			redirect(w, r, page, "!"+err.Error())
+			return true
+		}
+		redirect(w, r, page, "the chat role now uses "+m.Label+" (pinned; set it back to Automatic under Roles)")
 	case "chat_test":
 		id := f.Get("id")
 		testMu.Lock()
@@ -408,22 +405,6 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 			}()
 		}
 		redirect(w, r, page, "testing local/"+id+": the result shows beside it (reload)")
-	case "role":
-		alias, id := f.Get("alias"), f.Get("id")
-		m, ok := localmodels.LibraryModel(id)
-		if !ok {
-			redirect(w, r, page, "!choose a local model")
-			return true
-		}
-		_, err := s.Pool.Exec(ctx, `INSERT INTO model_aliases(alias, model, api_base, tool_mode, description) VALUES($1,$2,NULL,$3,$4)
-			ON CONFLICT (alias) DO UPDATE SET model=EXCLUDED.model, api_base=NULL, tool_mode=EXCLUDED.tool_mode,
-			description=EXCLUDED.description`,
-			alias, m.Ref(), m.ToolMode(), "Local "+m.Label+" on this computer: "+roleWhat(alias))
-		if err != nil {
-			redirect(w, r, page, "!"+err.Error())
-			return true
-		}
-		redirect(w, r, page, alias+" now runs "+m.Ref()+" on this computer")
 	case "redetect":
 		detectServers(ctx, true)
 		redirect(w, r, page, "looked again for model servers on this computer")
@@ -485,7 +466,7 @@ func (s *Server) localChatSections(ctx context.Context, r *http.Request, t strin
 	def := s.getSetting(ctx, "default_model", "")
 
 	// the library
-	b.WriteString(`<section class="card" id="local"><h2>Local models</h2><p class="note">Chat models that run on this computer with llama.cpp: no account, no API cost, nothing leaves the machine. Use one as <span class="mono">local/&lt;id&gt;</span> wherever a model is asked for (an agent's model, the default model, a role below).</p>`)
+	b.WriteString(`<section class="card" id="local"><h2>Local models</h2><p class="note">Chat models that run on this computer with llama.cpp: no account, no API cost, nothing leaves the machine. Automatic roles use them where they are the best choice (Roles, above); you can also choose one for a role or an agent.</p>`)
 	if len(lib) == 0 {
 		b.WriteString(`<p class="note" style="margin-top:8px">None yet: download one below, add a GGUF file, or take one LM Studio or Ollama already has.</p>`)
 	} else {
@@ -518,34 +499,12 @@ func (s *Server) localChatSections(ctx context.Context, r *http.Request, t strin
 			fmt.Fprintf(&b, `<tr><td><b>%s</b>%s<div class="mono">%s</div><div class="note">%s · %s</div></td><td class="num">%s</td><td>%s</td><td class="num">%s</td><td>%s</td><td>%s</td><td>%s</td><td style="white-space:nowrap">%s %s %s</td></tr>`,
 				H(m.Label), mark, H(m.Ref()), H(m.Source), H(clipText(m.Path, 70)), gb(m.Size), H(m.Quant), N(int64(m.Ctx)), H(m.ToolMode()), H(lic), st,
 				lmButton(t, page, "chat_test", "Test", "btn ghost", map[string]string{"id": m.ID}),
-				lmButton(t, page, "chat_default", "Set as default", "btn ghost", map[string]string{"id": m.ID}),
+				lmButton(t, page, "chat_default", "Use for chat", "btn ghost", map[string]string{"id": m.ID}),
 				lmButton(t, page, "chat_remove", "Remove", "link bad", map[string]string{"id": m.ID}, removeNote(m)))
 		}
 		b.WriteString(`</tbody></table></div>`)
 	}
 	b.WriteString(`</section>`)
-
-	// roles
-	if len(lib) > 0 {
-		b.WriteString(`<section class="card"><h2>Roles for small models</h2><p class="note">The app hands cheap jobs to these aliases. Point one at a local model to run it here.</p><div class="tblwrap" style="margin-top:8px"><table class="tbl"><tbody>`)
-		for _, ra := range roleAliases {
-			var model, base string
-			if s.Pool.QueryRow(ctx, "SELECT model, coalesce(api_base,'') FROM model_aliases WHERE alias=$1", ra.Alias).Scan(&model, &base) != nil {
-				continue
-			}
-			now := model
-			if base != "" {
-				now += " at " + base
-			}
-			var opts strings.Builder
-			for _, m := range lib {
-				opts.WriteString(`<option value="` + H(m.ID) + `"` + selected(model, m.Ref()) + `>` + H(m.Ref()) + `</option>`)
-			}
-			fmt.Fprintf(&b, `<tr><td><b>%s</b><div class="note">%s</div></td><td class="mono">%s</td><td><form class="inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="do" value="role"><input type="hidden" name="alias" value="%s"><select name="id">%s</select> <button class="btn ghost" type="submit">Use</button></form></td></tr>`,
-				H(ra.Alias), H(ra.What), H(now), H(Q(t, page)), H(t), H(ra.Alias), opts.String())
-		}
-		b.WriteString(`</tbody></table></div></section>`)
-	}
 
 	// the catalog
 	installed := map[string]bool{}
@@ -584,15 +543,6 @@ func (s *Server) localChatSections(ctx context.Context, r *http.Request, t strin
 	// found on this machine
 	b.WriteString(s.foundSection(ctx, t, installed))
 	return b.String()
-}
-
-func roleWhat(alias string) string {
-	for _, r := range roleAliases {
-		if r.Alias == alias {
-			return r.What
-		}
-	}
-	return alias
 }
 
 func removeNote(m localmodels.ChatModel) string {

@@ -59,9 +59,8 @@ func listModels(ctx context.Context, env *agent.NativeEnv, call agent.Call, a ag
 // resolve is llm.resolve: an unset endpoint variable is the tool's error.
 func resolve(ctx context.Context, env *agent.NativeEnv, name string) (llm.ModelRef, error) {
 	ref, err := llm.Resolve(ctx, env.DB, name, agent.DefaultModel())
-	var mu *llm.ModelUnavailableError
-	if errors.As(err, &mu) {
-		return ref, agent.Errorf("%s", mu.Error())
+	if errors.Is(err, llm.ErrModelUnavailable) {
+		return ref, agent.Errorf("%s", err.Error())
 	}
 	return ref, err
 }

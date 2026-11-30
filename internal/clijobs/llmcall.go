@@ -110,8 +110,7 @@ func pyExc(err error) string {
 	if errors.As(err, &ce) {
 		return "APIConnectionError: " + err.Error()
 	}
-	var mu *llm.ModelUnavailableError
-	if errors.As(err, &mu) {
+	if errors.Is(err, llm.ErrModelUnavailable) {
 		return "ModelUnavailable: " + err.Error()
 	}
 	return "Exception: " + err.Error()

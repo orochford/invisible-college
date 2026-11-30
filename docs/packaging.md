@@ -169,14 +169,15 @@ In the app layout, the front page redirects to `/setup` until the wizard has fin
 the web token, and every POST needs the `X-Setup: 1` header (a same-origin fetch).
 
 **Versioned steps.** Each step has an id and a version (`setup.Steps`: `areas`, `keys`, `models`,
-`chatmodel`, `starter`, `feeds`, all at 1). `setup.json` records the steps done (`steps`) and skipped or put
+`chatmodel`, `roles`, `starter`, `feeds`, all at 1). `setup.json` records the steps done (`steps`) and skipped or put
 off (`skipped`), id to version. Finishing the wizard records the steps not done as skipped.
 - After an upgrade that adds a step, or raises a step's version, the front page redirects to the wizard once
   more. The wizard then shows only those steps under "N new setup steps", with **Do it later**
   (`/setup/api/later`, which records them as skipped) and **Done**.
 - A step whose result is there already is not offered and is recorded as done (`stepSatisfied` in
-  `cmd/dixie/app.go`): every served area's default chat model can run, the UAP area has documents (or is not
-  served), every area with a default feed list has feeds.
+  `cmd/dixie/app.go`): every served area's default chat model can run, the chat role can run and no key's
+  suggestions wait for an answer (`roles`), the UAP area has documents (or is not served), every area with a
+  default feed list has feeds.
 - A `setup.json` from before the versions (`done: true`, no `steps`) counts `areas`, `keys` and `models` as
   done, and `starter` when it was installed or skipped. So an install like Oliver's (no model, no starter, no
   feeds) is sent to the three new steps.
@@ -196,9 +197,19 @@ dismissed (`settings.getstarted_dismissed[:conversation]`; "Hide this" dismisses
 neither can run it answers "No chat model is ready yet", says why (for example "it needs a Hugging Face key
 (HF_TOKEN)") and links System > Models, instead of passing on the provider's error.
 
-**Local model downloads.** "Download and use for chat" in the wizard, and Download on System > Models, call
-`web.AdoptLocalModel` when the file is in: in every area the model becomes the default chat model unless the
-default already works, and the `offline` role unless that already works.
+**Model roles** (`internal/modelroles`, docs/porting.md "Agents and model roles in an install"). Chat, small
+jobs, vision, extraction, the offline fallback and decisions are roles, each Automatic (the best model
+available: a hosted model whose key works, else one on this computer that fits) or Pinned by the person.
+System > Models starts with the Roles card, then every model the install could use by provider (unavailable
+ones shown with the reason), then the local library and the aliases. A key added (wizard, Models page, or found
+in `config/.env` at start) is checked with a free model-list call; when it works, a card suggests that
+provider's models for the roles: "Use for this role" (pinned), "Let Automatic decide", "Apply all", "Not now".
+Nothing is pinned without a click.
+
+**Local model downloads.** Download in the wizard and on System > Models, and Add for a GGUF file, call
+`web.AdoptLocalModel` when the file is in: the model is available, and the Automatic roles are picked again,
+so it takes a role only where it is the best model available (on a machine with a working key: the offline
+fallback). A pinned role, or a hosted model that works, is never replaced.
 
 **Default feeds (`internal/feedpack`).** `internal/feedpack/packs/<area>.json` is a reviewed list per area:
 `invisible-college.json` (11 news feeds and the `pursue` and `aaro-imagery` page watches) and an empty
@@ -222,7 +233,7 @@ fields. The download is not built yet.
    Cryptozoology shows up when its profile is added. The `flatline` stock profile is hidden. When you create
    areas, their databases are made and migrated, and they are served at once with no restart: a new set of
    areas is swapped in and the old pools close 5 seconds later.
-2. **API keys** (Anthropic, Hugging Face, OpenAI). They are merged into `config/.env` with mode 600, written
+2. **API keys** (Anthropic, Hugging Face, OpenAI, OpenRouter, Google Gemini). They are merged into `config/.env` with mode 600, written
    atomically, other lines kept, and read back with the app's own parser. They are also set in the running
    process. The page never sends key values back.
 3. **Local models**, with sizes, free disk space and a progress bar each, downloaded one at a time:
@@ -233,10 +244,10 @@ fields. The download is not built yet.
 
    Each download is checked against its sha256 pin. The whisper pins are the files' LFS oids on Hugging Face.
 4. **Run models on this computer?** (optional) One chat model from the catalog is recommended for the
-   detected GPU and memory (`localmodels.Recommend`), with its download size and licence; "Download and use
-   for chat" fetches it and makes it the default model. Model servers already running here (Ollama, LM Studio,
-   llama.cpp, vLLM, Jan) and LM Studio's and Ollama's GGUF files are listed with "Use for chat". Nothing is
-   added without a click.
+   detected GPU and memory (`localmodels.Recommend`), with its download size and licence; Download fetches it
+   and makes it available to the roles. Model servers already running here (Ollama, LM Studio, llama.cpp,
+   vLLM, Jan) and LM Studio's and Ollama's GGUF files are listed with Add. Nothing is added without a click.
+   Then **Your models**: what each role uses, with Change links, and the suggestions for keys just added.
 5. **Starter collection** (optional, skippable). A pack bundled in `Resources/starter/*.zip` or
    `config/starter/*.zip` is installed as before. Otherwise the wizard reads the signed index `starter.json`
    (`starter.FeedURL`: `DIXIE_STARTER_FEED`, else `config/starter.json` `{"feed": URL | "off"}`, else

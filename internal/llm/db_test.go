@@ -198,3 +198,36 @@ func deref(f *float64) any {
 	}
 	return *f
 }
+
+// role:<name> resolves to the first of the role's aliases that exists; a role alias that is missing says so;
+// with none of them, role:chat is the default model.
+func TestResolveRole(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedPool(t)
+	if ref, err := Resolve(ctx, pool, "role:chat", "huggingface/zai-org/GLM-5.3"); err != nil || ref.Model != "huggingface/zai-org/GLM-5.3" {
+		t.Errorf("no chat alias: %+v %v", ref, err)
+	}
+	pool.Exec(ctx, `INSERT INTO model_aliases(alias, model, tool_mode) VALUES ('big', 'anthropic/claude-opus-5-5', 'native'),
+		('chat', 'anthropic/claude-sonnet-5-5', 'native'), ('decider', 'openai/gpt-4o-mini', 'native')`)
+	ref, err := Resolve(ctx, pool, "role:chat", "")
+	if err != nil || ref.Model != "anthropic/claude-sonnet-5-5" || ref.Alias != "chat" {
+		t.Errorf("role:chat %+v %v", ref, err)
+	}
+	// extraction falls back to the chat role's alias; decision to decider when jev is not there
+	if ref, _ := Resolve(ctx, pool, "role:extraction", ""); ref.Alias != "chat" {
+		t.Errorf("role:extraction %+v", ref)
+	}
+	if ref, _ := Resolve(ctx, pool, "role:decision", ""); ref.Alias != "decider" {
+		t.Errorf("role:decision %+v", ref)
+	}
+	// a role's alias that is not there is a clear error, not a model called "vision"
+	if _, err := Resolve(ctx, pool, "vision", ""); !errors.Is(err, ErrModelUnavailable) {
+		t.Errorf("missing vision alias: %v", err)
+	}
+	if _, err := Resolve(ctx, pool, "role:vision", ""); err == nil {
+		t.Errorf("role:vision with nothing")
+	}
+	if _, err := Resolve(ctx, pool, "role:nope", ""); err == nil {
+		t.Errorf("unknown role")
+	}
+}

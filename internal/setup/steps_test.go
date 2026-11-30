@@ -34,7 +34,7 @@ func TestVersionedStepsAfterUpgrade(t *testing.T) {
 	defer paths.SetRoot("")
 	writeState(t, `{"done": true, "areas": ["invisible-college"], "done_at": "2026-10-01T10:00:00Z"}`)
 	st := Load()
-	if got := ids(st.Pending(nil)); got != "chatmodel,starter,feeds" {
+	if got := ids(st.Pending(nil)); got != "chatmodel,roles,starter,feeds" {
 		t.Fatalf("pending after the upgrade %q", got)
 	}
 	if !NeedsWizard(nil) {
@@ -42,7 +42,7 @@ func TestVersionedStepsAfterUpgrade(t *testing.T) {
 	}
 	// the feeds are there already: not offered, and recorded
 	sat := func(id string) bool { return id == "feeds" }
-	if _, p := Refresh(sat); ids(p) != "chatmodel,starter" {
+	if _, p := Refresh(sat); ids(p) != "chatmodel,roles,starter" {
 		t.Fatalf("pending with feeds present %q", ids(p))
 	}
 	if st := Load(); st.Steps["feeds"] != 1 || st.Steps["areas"] != 1 || st.Steps["chatmodel"] != 0 {
@@ -51,7 +51,7 @@ func TestVersionedStepsAfterUpgrade(t *testing.T) {
 	// the wizard's state says which steps to show
 	ts, post := wizardServer(t, Deps{})
 	v := state(t, ts)
-	if v["upgrade"] != true || strings.Join(toStrings(v["pending"]), ",") != "chatmodel,starter" {
+	if v["upgrade"] != true || strings.Join(toStrings(v["pending"]), ",") != "chatmodel,roles,starter" {
 		t.Fatalf("state: upgrade %v pending %v", v["upgrade"], v["pending"])
 	}
 	if code, body := post("/setup/api/later", nil); code != 200 {
@@ -80,7 +80,7 @@ func TestLegacyStarterState(t *testing.T) {
 	paths.SetRoot(t.TempDir())
 	defer paths.SetRoot("")
 	writeState(t, `{"done": true, "areas": ["invisible-college"], "starter_pack": "skipped 2026-10-01T10:00:00Z"}`)
-	if got := ids(Load().Pending(nil)); got != "chatmodel,feeds" {
+	if got := ids(Load().Pending(nil)); got != "chatmodel,roles,feeds" {
 		t.Errorf("pending %q", got)
 	}
 }

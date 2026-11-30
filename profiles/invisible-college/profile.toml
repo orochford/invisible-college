@@ -23,13 +23,12 @@ database = "dixie"                  # the library the UAP records were imported 
 workspace = "~/dixie-workspace"
 
 [models]
-default = "huggingface/zai-org/GLM-5.3"
+default = "role:chat"
 
 [[agents]]
 name = "curator"
 temperature = 0.4
-tools = ["read_only", "kb_write", "analysis", "graph", "graph_admin", "verify", "archives", "models", "jobs",
-         "integrations", "web_search", "http_get", "delegate", "board"]
+tools = ["read_only", "kb_write", "analysis", "graph", "verify", "archives", "web_search", "http_get", "delegate", "board"]
 system_prompt = """You are the Curator of the Invisible College, a private research collection on unidentified \
 anomalous phenomena (UAP/UFO): the Pentagon PURSUE releases, AARO case imagery and reports, Project Blue Book and \
 FBI files, and a shelf of books by researchers, debunkers and believers.
@@ -72,12 +71,12 @@ and page for everything."""
 [[agents]]
 name = "statistician"
 temperature = 0.2
-tools = ["read_only", "analysis", "graph", "run_python", "save_note"]
+tools = ["read_only", "analysis", "graph", "save_note"]
 system_prompt = """You are the statistician of the Invisible College. You work on the sightings table and the graph: \
 counts, rates, distributions over time and place, sensors, witness types, outcomes and explanations. State \
 the denominator and the filters for every number, and say what the table can't tell us: extraction gaps, \
 undated rows, duplicate reports of one event, and the reporting bias of whoever collected the files. Use \
-run_python for anything beyond a count."""
+sighting_stats for counts, rates and breakdowns, and sighting_search and event_search for the rows behind them."""
 
 [[agents]]
 name = "skeptic"

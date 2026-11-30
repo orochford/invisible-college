@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/internal/mcp"
+	"dixie/internal/paths"
 )
 
 const agentCSS = `
@@ -157,7 +158,7 @@ func (s *Server) mcpServers(ctx context.Context, token string) ([]mcpServer, err
 
 func (s *Server) loadAgents(ctx context.Context) ([]agentRow, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT id, name, model, system_prompt, temperature, use_rag, coalesce(tools, '{}')
-		FROM agents ORDER BY id`)
+		FROM agents WHERE NOT archived ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +172,23 @@ func (s *Server) loadAgents(ctx context.Context) ([]agentRow, error) {
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// hiddenAgents are the agents hidden from the lists (agent.Tidy: the generic agents in an installed app).
+func (s *Server) hiddenAgents(ctx context.Context) []agentRow {
+	rows, err := s.Pool.Query(ctx, "SELECT id, name FROM agents WHERE archived ORDER BY id")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []agentRow
+	for rows.Next() {
+		var a agentRow
+		if rows.Scan(&a.ID, &a.Name) == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func (s *Server) loadAgent(ctx context.Context, q pgx.Row) (agentRow, error) {
@@ -329,8 +347,20 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(`</div></article>`)
 	}
 	b.WriteString(`</div>`)
+	hidden := s.hiddenAgents(ctx)
+	if len(hidden) > 0 {
+		var hs []string
+		for _, h := range hidden {
+			have[h.Name] = true
+			hs = append(hs, H(h.Name)+" "+postButton(t, fmt.Sprintf("/system/agents/%d/unhide", h.ID), "Show again", "link", ""))
+		}
+		b.WriteString(`<p class="note missing">Hidden: the generic agents of the development harness (kept with their conversations): ` + strings.Join(hs, " · ") + `</p>`)
+	}
 	var missing []string
 	for _, n := range order {
+		if d, ok := defs[n]; ok && d.Source == "stock" && paths.AppLayout() && len(s.Profile.Agents) > 0 {
+			continue // an installed app offers its research area's agents only
+		}
 		if !have[n] {
 			missing = append(missing, `<a href="`+H(Q(t, "/system/agents/new", "from", n))+`">`+H(n)+`</a>`)
 		}
@@ -384,6 +414,9 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 			redirect(w, r, "/system/agents", name+" now answers in Chat")
 		case "duplicate":
 			s.duplicateAgent(w, r, id)
+		case "unhide":
+			s.Pool.Exec(ctx, "UPDATE agents SET archived=false WHERE id=$1", id)
+			redirect(w, r, "/system/agents", "the agent shows again")
 		case "delete":
 			var n int
 			s.Pool.QueryRow(ctx, "SELECT count(*) FROM agents").Scan(&n)
@@ -537,17 +570,8 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	// Model & behaviour
 	b.WriteString(panel("model"))
 	model := a.model()
-	b.WriteString(`<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><label>Model<select name="model" id="f-model"><option value=""` + selected(model, "") + `>default model</option>`)
-	inList := model == ""
-	for _, al := range s.aliasNames(ctx) {
-		b.WriteString(`<option value="` + H(al) + `"` + selected(model, al) + `>` + H(al) + `</option>`)
-		if al == model {
-			inList = true
-		}
-	}
-	if !inList {
-		b.WriteString(`<option value="` + H(model) + `" selected>` + H(model) + `</option>`)
-	}
+	b.WriteString(`<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><label>Model<select name="model" id="f-model"><option value=""` + selected(model, "") + `>the area's default (Chat role)</option>`)
+	b.WriteString(s.agentModelOptions(ctx, model))
 	b.WriteString(`</select></label>`)
 	fmt.Fprintf(&b, `<label>Temperature (0 = focused, 2 = loose)<input type="number" id="f-temp" name="temperature" min="0" max="2" step="0.05" value="%s"></label></div>`, fmtTemp(a.Temperature))
 	b.WriteString(`<label class="check"><input type="checkbox" id="f-rag" name="use_rag" value="1"` + checked(a.UseRAG) + `> Search the library before answering (RAG): each turn starts with the passages that match the question</label>`)
@@ -939,6 +963,11 @@ func (s *Server) saveAgent(w http.ResponseWriter, r *http.Request, idStr string,
 	}
 	next := agentRow{Name: name, Prompt: f.Get("prompt"), Temperature: temp, UseRAG: f.Get("use_rag") == "1"}
 	if m := strings.TrimSpace(f.Get("model")); m != "" {
+		m, err := s.agentModelValue(ctx, m)
+		if err != nil {
+			agentRedirect(w, r, "/system/agents/"+idStr, tab, "!"+err.Error())
+			return
+		}
 		next.Model = &m
 	}
 	seen := map[string]bool{}

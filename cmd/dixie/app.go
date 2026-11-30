@@ -247,6 +247,9 @@ func runServe(cfg config.Config, name string, args []string) error {
 	if token == "" {
 		token = g.areas[0].srv.Token(ctx)
 	}
+	if !*readOnly {
+		go watchRoles(ctx, func() []*web.Server { return servedServers(cur.Load()) }, 2*time.Minute)
+	}
 
 	host := "127.0.0.1"
 	if *lan {
@@ -365,6 +368,25 @@ func runServe(cfg config.Config, name string, args []string) error {
 		},
 		AdoptModel: func(actx context.Context, m localmodels.ChatModel) (string, error) {
 			return web.AdoptLocalModel(actx, servedServers(cur.Load()), m)
+		},
+		Roles: func(rctx context.Context) map[string]any {
+			if s := servedServers(cur.Load()); len(s) > 0 {
+				return s[0].RolesSummary(rctx)
+			}
+			return map[string]any{}
+		},
+		RoleAction: func(rctx context.Context, do, role, id, provider, hash string) error {
+			s := servedServers(cur.Load())
+			if len(s) == 0 {
+				return fmt.Errorf("create a research area first")
+			}
+			return s[0].RoleAction(rctx, do, role, id, provider, hash)
+		},
+		KeysChanged: func(kctx context.Context) {
+			web.Roles.Forget()
+			if _, err := web.ApplyRoles(kctx, servedServers(cur.Load())); err != nil {
+				log.Printf("model roles: %v", err)
+			}
 		},
 		Satisfied: func(sctx context.Context, step string) bool { return stepSatisfied(sctx, cur.Load(), step) },
 		Feeds: func(fctx context.Context) []setup.AreaFeeds {
@@ -509,6 +531,16 @@ func stepSatisfied(ctx context.Context, g *generation, step string) bool {
 	case "models":
 		for _, m := range setup.Models() {
 			if m.Needed && !m.Present {
+				return false
+			}
+		}
+		return true
+	case "roles": // the chat role can run in every area, and no key's suggestions wait for an answer
+		for _, s := range servedServers(g) {
+			if !s.DefaultModelState(ctx).OK() {
+				return false
+			}
+			if n, _ := s.RolesSummary(ctx)["pending"].(int); n > 0 {
 				return false
 			}
 		}

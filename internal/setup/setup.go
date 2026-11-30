@@ -61,6 +61,7 @@ var Steps = []Step{
 	{"keys", 1, "API keys"},
 	{"models", 1, "Search models"},
 	{"chatmodel", 1, "Run models on this computer"},
+	{"roles", 1, "Your models"},
 	{"starter", 1, "Starter collection"},
 	{"feeds", 1, "News feeds"},
 }
@@ -231,9 +232,15 @@ type Deps struct {
 	UseModel func(ctx context.Context, alias, model, apiBase, toolMode string) error
 	// DefaultModel is the first area's default chat model.
 	DefaultModel func() string
-	// AdoptModel follows a local chat model's download: it becomes the default chat model where the default
-	// cannot run, and the offline fallback (web.AdoptLocalModel). It returns what it did. nil = UseModel.
+	// AdoptModel follows a local chat model's download or addition: it is available, and the Automatic model
+	// roles are picked again (web.AdoptLocalModel). It returns what it did. nil = UseModel.
 	AdoptModel func(ctx context.Context, m localmodels.ChatModel) (string, error)
+	// Roles is the "Your models" step: the model roles and the suggestions for keys just added
+	// (web.Server.RolesSummary); RoleAction answers its buttons (use, auto, all, dismiss).
+	Roles      func(ctx context.Context) map[string]any
+	RoleAction func(ctx context.Context, do, role, id, provider, hash string) error
+	// KeysChanged follows a key's saving: the keys are checked again and the Automatic roles picked again.
+	KeysChanged func(ctx context.Context)
 	// Satisfied reports that what a step sets up is there already (a chat model that works, feeds, the starter
 	// collection), so an upgrade does not send the person to it. nil = never.
 	Satisfied func(ctx context.Context, step string) bool
@@ -267,9 +274,11 @@ type Key struct {
 var Keys = []Key{
 	{Env: "ANTHROPIC_API_KEY", Label: "Anthropic (Claude)", Help: "chat, research and extraction with Claude models",
 		URL: "https://console.anthropic.com/settings/keys"},
-	{Env: "HF_TOKEN", Label: "Hugging Face", Help: "the default chat model (GLM through Hugging Face Inference Providers)",
+	{Env: "HF_TOKEN", Label: "Hugging Face", Help: "open models (GLM, Qwen) through Hugging Face Inference Providers",
 		URL: "https://huggingface.co/settings/tokens"},
-	{Env: "OPENAI_API_KEY", Label: "OpenAI (optional)", Help: "only if you choose OpenAI models", URL: "https://platform.openai.com/api-keys"},
+	{Env: "OPENAI_API_KEY", Label: "OpenAI (optional)", Help: "GPT models for chat, small jobs and images", URL: "https://platform.openai.com/api-keys"},
+	{Env: "OPENROUTER_API_KEY", Label: "OpenRouter (optional)", Help: "many providers' models with one key", URL: "https://openrouter.ai/settings/keys"},
+	{Env: "GEMINI_API_KEY", Label: "Google Gemini (optional)", Help: "Gemini models", URL: "https://aistudio.google.com/apikey"},
 }
 
 // Model is a download the wizard offers.
@@ -372,6 +381,7 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("/setup/api/starter/skip", w.skipStarter)
 	mux.HandleFunc("/setup/api/chatmodel", w.chatModel)
 	mux.HandleFunc("/setup/api/usemodel", w.useModel)
+	mux.HandleFunc("/setup/api/role", w.role)
 	mux.HandleFunc("/setup/api/finish", w.finish)
 	mux.HandleFunc("/setup/api/later", w.later)
 	mux.HandleFunc("/setup/api/feeds", w.addFeeds)
@@ -443,7 +453,11 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 	w.mu.Lock()
 	note := w.chatNote
 	w.mu.Unlock()
-	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog,
+	roles := map[string]any{}
+	if w.d.Roles != nil {
+		roles = w.d.Roles(r.Context())
+	}
+	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog, "roles": roles,
 		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile(),
 		"steps": Steps, "pending": pending, "upgrade": st.Done && len(pending) > 0, "feeds": feeds, "chat_note": note})
 }
@@ -572,6 +586,9 @@ func (w *wizard) keys(rw http.ResponseWriter, r *http.Request) {
 	}
 	if len(set) > 0 {
 		Update(func(s *State) { s.Mark("keys") })
+		if w.d.KeysChanged != nil {
+			w.d.KeysChanged(r.Context())
+		}
 	}
 	var names []string
 	for k := range set {
@@ -708,4 +725,27 @@ func (w *wizard) page(rw http.ResponseWriter, r *http.Request) {
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
 	rw.Write([]byte(pageHTML))
+}
+
+// role answers the "Your models" step's buttons: {do: use|auto|all|dismiss, role, id, provider, hash}.
+func (w *wizard) role(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct{ Do, Role, ID, Provider, Hash string }
+	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 16<<10)).Decode(&req); err != nil {
+		http.Error(rw, "bad request", http.StatusBadRequest)
+		return
+	}
+	if w.d.RoleAction == nil {
+		http.Error(rw, "not available", http.StatusNotImplemented)
+		return
+	}
+	if err := w.d.RoleAction(r.Context(), req.Do, req.Role, req.ID, req.Provider, req.Hash); err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	Update(func(s *State) { s.Mark("roles") })
+	writeJSON(rw, map[string]any{"ok": true})
 }

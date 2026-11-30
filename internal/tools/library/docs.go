@@ -486,7 +486,7 @@ func deleteDocumentTool(ctx context.Context, t *tc, a *Args) (string, error) {
 }
 
 func listAgentsTool(ctx context.Context, t *tc, a *Args) (string, error) {
-	rows, err := t.db().Query(ctx, "SELECT name, coalesce(model, ''), system_prompt, coalesce(tools, '{}') FROM agents ORDER BY id")
+	rows, err := t.db().Query(ctx, "SELECT name, coalesce(model, ''), system_prompt, coalesce(tools, '{}') FROM agents WHERE NOT archived ORDER BY id")
 	if err != nil {
 		return "", err
 	}

@@ -33,9 +33,8 @@ func delegate(ctx context.Context, env *agent.NativeEnv, call agent.Call, a agen
 		Workspace: env.Workspace, Scope: call.Turn.Scope,
 		Search: rag.Options{Collections: call.Turn.Collections, Documents: call.Turn.Documents}})
 	ref, err := agent.ResolveModel(ctx, env.DB, *sub, call.Turn.DefaultModel)
-	var mu *llm.ModelUnavailableError
-	if errors.As(err, &mu) {
-		return "", agent.Errorf("%s", mu.Error())
+	if errors.Is(err, llm.ErrModelUnavailable) {
+		return "", agent.Errorf("%s", err.Error())
 	}
 	if err != nil {
 		return "", err
