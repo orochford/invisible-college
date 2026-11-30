@@ -6,8 +6,8 @@ package web
 //
 // Also here: whether a model can run at all (a key for its hosted provider, or a local model that is installed),
 // which the chat checks before a turn so that a missing key reads as a clear message with a link to System >
-// Models rather than a provider error; and AdoptLocalModel, which makes a newly downloaded local model the
-// default and the offline fallback where nothing better works.
+// Models rather than a provider error; and AdoptLocalModel, which makes a newly downloaded local model available
+// to the Automatic model roles.
 
 import (
 	"context"
@@ -22,6 +22,7 @@ import (
 	"dixie/internal/feedpack"
 	"dixie/internal/llm"
 	"dixie/internal/localmodels"
+	"dixie/internal/modelroles"
 	"dixie/internal/paths"
 	"dixie/internal/setup"
 )
@@ -101,6 +102,9 @@ func (s *Server) modelState(ctx context.Context, name string) ModelState {
 		return st
 	}
 	st.Label = ref.Label()
+	if r, ok := modelroles.RoleByID(modelroles.RoleOfAlias(ref.Alias)); ok {
+		st.Label = "the " + r.Label + " role (" + ref.Model + ")"
+	}
 	st.Problem = ModelProblem(ref)
 	return st
 }
@@ -129,52 +133,36 @@ func (s *Server) fallbackState(ctx context.Context) ModelState {
 
 // noModelText is the chat's answer when neither the model nor the offline fallback can run.
 func noModelText(token string, m ModelState) string {
-	return "**No chat model is ready yet.** The model this chat uses, `" + m.Label + "`, cannot run: " + m.Problem +
+	return "**No chat model is ready yet.** This chat uses " + m.Label + ", which cannot run: " + m.Problem +
 		".\n\nAdd a key, or download a model that runs on this computer, in [System → Models](" + Q(token, "/system/models") +
 		"). Then send your question again."
 }
 
-// AdoptLocalModel is what follows the download of a local chat model (the setup wizard's "Download and use for
-// chat", System > Models' Download): in every area, the model becomes the default chat model unless the default
-// already works, and the offline fallback ("offline" alias) unless that already works. It returns what it did.
+// AdoptLocalModel follows the install of a local chat model (the setup wizard's download, System > Models'
+// Download or Add): the model is available now, and the Automatic roles of every area are picked again, so it
+// takes a role only where it is the best model available. A pinned role, or an alias someone configured that
+// works (a hosted model with its key), is never changed. It returns what it did.
 func AdoptLocalModel(ctx context.Context, servers []*Server, m localmodels.ChatModel) (string, error) {
-	var setDef, setOff, kept []string
-	for _, s := range servers {
-		if s == nil {
+	changes, err := ApplyRoles(ctx, servers)
+	if err != nil {
+		return "", err
+	}
+	var roles []string
+	seen := map[string]bool{}
+	for _, c := range changes {
+		alias, name, _ := strings.Cut(c, " → ")
+		if name != m.Label {
 			continue
 		}
-		title := s.Title
-		if def := s.DefaultModelState(ctx); !def.OK() || def.Name == m.Ref() {
-			if err := s.setSetting(ctx, "default_model", m.Ref()); err != nil {
-				return "", err
-			}
-			setDef = append(setDef, title)
-		} else {
-			kept = append(kept, title+" ("+def.Label+")")
-		}
-		if off := s.fallbackState(ctx); !off.OK() {
-			if _, err := s.Pool.Exec(ctx, `INSERT INTO model_aliases(alias, model, api_base, tool_mode, description) VALUES('offline',$1,NULL,$2,$3)
-				ON CONFLICT (alias) DO UPDATE SET model=EXCLUDED.model, api_base=NULL, tool_mode=EXCLUDED.tool_mode,
-				description=EXCLUDED.description`, m.Ref(), m.ToolMode(), "Local "+m.Label+" on this computer: "+roleWhat("offline")); err != nil {
-				return "", err
-			}
-			setOff = append(setOff, title)
+		if r, ok := modelroles.RoleByID(modelroles.RoleOfAlias(alias)); ok && !seen[r.ID] {
+			seen[r.ID] = true
+			roles = append(roles, r.Label)
 		}
 	}
-	var out []string
-	if len(setDef) > 0 {
-		out = append(out, m.Label+" is now the default chat model")
+	if len(roles) == 0 {
+		return m.Label + " is installed; the roles keep their models (System → Models to choose it for one)", nil
 	}
-	if len(kept) > 0 {
-		out = append(out, "kept the working default in "+strings.Join(kept, ", "))
-	}
-	if len(setOff) > 0 {
-		out = append(out, "it answers offline when the hosted model is down")
-	}
-	if len(out) == 0 {
-		return m.Label + " is installed", nil
-	}
-	return strings.Join(out, "; "), nil
+	return m.Label + " is installed and now used for: " + strings.Join(roles, ", "), nil
 }
 
 // ── the dashboard's "Get started" ───────────────────────────────────────────────────────────────────────────

@@ -101,9 +101,9 @@ func (w *wizard) chatModel(rw http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		note := m.Label + " is the default chat model"
+		note := m.Label + " is installed"
 		switch {
-		case w.d.AdoptModel != nil: // the default unless one works already, and the offline fallback
+		case w.d.AdoptModel != nil: // available: the Automatic roles take it where it is the best choice
 			note, err = w.d.AdoptModel(ctx, m)
 		case w.d.UseModel != nil:
 			err = w.d.UseModel(ctx, "", m.Ref(), "", m.ToolMode())
@@ -123,8 +123,9 @@ func (w *wizard) chatModel(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, map[string]any{"ok": true, "started": started, "job": "chat:" + e.ID})
 }
 
-// useModel makes a model found on this computer the default chat model: a running server's model (an alias
-// pointing at it) or a GGUF file of LM Studio or Ollama (added to the library by reference).
+// useModel makes a model found on this computer available to the roles: a GGUF file of LM Studio or Ollama is
+// added to the library by reference, a running server's model is found as it is. The Automatic roles are picked
+// again (AdoptModel); nothing is pinned. Without AdoptModel (older callers) it becomes the default chat model.
 func (w *wizard) useModel(rw http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(rw, "POST", http.StatusMethodNotAllowed)
@@ -144,17 +145,28 @@ func (w *wizard) useModel(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "bad request", http.StatusBadRequest)
 		return
 	}
-	if w.d.UseModel == nil {
+	if w.d.UseModel == nil && w.d.AdoptModel == nil {
 		http.Error(rw, "not available", http.StatusNotImplemented)
 		return
 	}
 	var err error
+	note := ""
 	switch {
 	case req.Path != "":
 		var m localmodels.ChatModel
 		if m, err = localmodels.AddChatFile(req.Path, req.ID, req.Label, req.Source); err == nil {
-			err = w.d.UseModel(r.Context(), "", m.Ref(), "", m.ToolMode())
+			if w.d.AdoptModel != nil {
+				note, err = w.d.AdoptModel(r.Context(), m)
+			} else {
+				err = w.d.UseModel(r.Context(), "", m.Ref(), "", m.ToolMode())
+			}
 		}
+	case req.Alias != "" && req.Model != "" && strings.HasPrefix(req.APIBase, "http://127.0.0.1:") && w.d.AdoptModel != nil:
+		// a running server's model is discovered as long as it runs: the roles are picked again
+		if w.d.KeysChanged != nil {
+			w.d.KeysChanged(r.Context())
+		}
+		note = req.Model + " is available to the roles while " + req.APIBase + " runs"
 	case req.Alias != "" && req.Model != "" && strings.HasPrefix(req.APIBase, "http://127.0.0.1:"):
 		mode := req.ToolMode
 		if mode != "native" {
@@ -169,7 +181,7 @@ func (w *wizard) useModel(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	Update(func(s *State) { s.Mark("chatmodel") })
-	writeJSON(rw, map[string]any{"ok": true})
+	writeJSON(rw, map[string]any{"ok": true, "note": note})
 }
 
 // ── the starter collection ───────────────────────────────────────────────────────────────────────────────

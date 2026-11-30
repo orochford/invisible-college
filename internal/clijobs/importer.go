@@ -290,7 +290,7 @@ func boolPtr(b bool) *bool { return &b }
 func importOptsFrom(a Args, sourceURL string) importOpts {
 	o := importOpts{Tags: a.Strs("tag"), Collection: a.Str("collection"), CollectionKind: a.Str("kind"),
 		SourceURL: sourceURL, FolderTags: !a.Bool("no_folder_tags"), GraphPages: a.Int("graph_pages"),
-		GraphModel: "small", Reverse: a.Bool("reverse"), CreatedBy: a.Str("created_by"),
+		GraphModel: "role:extraction", Reverse: a.Bool("reverse"), CreatedBy: a.Str("created_by"),
 		Media: mediaOpts{OCR: a.Str("ocr"), Vision: !a.Bool("no_vision"), Transcribe: !a.Bool("no_transcribe"),
 			MaxFrames: a.Int("max_frames")}}
 	if a.Bool("graph") {

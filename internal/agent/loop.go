@@ -352,8 +352,7 @@ func (r *run) offline(ctx context.Context, reason string, step int, chosen bool)
 	}
 	ref, err := llm.Resolve(ctx, q, r.fb.Alias, "")
 	if err != nil {
-		var mu *llm.ModelUnavailableError
-		if !errors.As(err, &mu) {
+		if !errors.Is(err, llm.ErrModelUnavailable) {
 			return err
 		}
 		text := fmt.Sprintf("_The hosted model is unavailable (%s) and the offline model isn't set up: %v_", reason, err)

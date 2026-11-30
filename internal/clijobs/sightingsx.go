@@ -795,7 +795,7 @@ func runSightings(ctx context.Context, env *Env, a Args) (any, error) {
 	}
 	model := a.Str("model")
 	if model == "" {
-		model = "small"
+		model = "role:extraction"
 	}
 	res, err := env.extractSightings(ctx, c, model, a.Int("concurrency"), a.Bool("redo"), a.Str("fallback"))
 	if err != nil {

@@ -147,3 +147,43 @@ func TestUseFoundModel(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// The "Your models" step: the roles and suggestions come from the server; its buttons reach RoleAction; saving
+// a key asks for the roles to be picked again (KeysChanged) and never echoes the key.
+func TestWizardRolesStep(t *testing.T) {
+	paths.SetRoot(t.TempDir())
+	defer paths.SetRoot("")
+	t.Setenv("OPENROUTER_API_KEY", "")
+	var actions []string
+	changed := 0
+	ts, post := wizardServer(t, Deps{
+		Roles: func(context.Context) map[string]any {
+			return map[string]any{"roles": []map[string]any{{"id": "chat", "label": "Chat", "name": "Claude Sonnet 5.5", "mode": "auto"}}}
+		},
+		RoleAction: func(_ context.Context, do, role, id, provider, hash string) error {
+			actions = append(actions, do+":"+role+":"+id+":"+provider)
+			return nil
+		},
+		KeysChanged: func(context.Context) { changed++ },
+	})
+	v := state(t, ts)
+	if r, _ := v["roles"].(map[string]any); r == nil || r["roles"] == nil {
+		t.Fatalf("state roles %v", v["roles"])
+	}
+	if code, body := post("/setup/api/role", map[string]string{"Do": "use", "Role": "small", "ID": "anthropic/claude-haiku-5-5"}); code != 200 {
+		t.Fatalf("role: %d %s", code, body)
+	}
+	if code, _ := post("/setup/api/role", map[string]string{"Do": "dismiss", "Provider": "huggingface", "Hash": "abc"}); code != 200 {
+		t.Fatal("dismiss")
+	}
+	if strings.Join(actions, ",") != "use:small:anthropic/claude-haiku-5-5:,dismiss:::huggingface" {
+		t.Errorf("actions %v", actions)
+	}
+	code, body := post("/setup/api/keys", map[string]string{"OPENROUTER_API_KEY": "sk-or-secret"})
+	if code != 200 || changed != 1 || strings.Contains(body, "secret") {
+		t.Errorf("keys: %d %q changed %d", code, body, changed)
+	}
+	if !Load().Has("roles") {
+		t.Error("the roles step is not marked done")
+	}
+}

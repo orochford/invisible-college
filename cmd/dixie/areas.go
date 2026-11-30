@@ -21,6 +21,7 @@ import (
 	"dixie/internal/creatures"
 	"dixie/internal/feedpack"
 	"dixie/internal/jobs"
+	"dixie/internal/paths"
 	"dixie/internal/profile"
 	"dixie/internal/web"
 )
@@ -110,6 +111,10 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 				} else if k > 0 {
 					log.Printf("research area %s: %d agent(s) given the evidence and folklore tools", n, k)
 				}
+			}
+			// an installed app's agents are its area's own; the shipped agents' trimmed tools; the current agent
+			if err := agent.Tidy(ctx, a.pool, a.p.Agents, a.p.Name, a.p.DefaultAgent, a.p.Conversation, paths.AppLayout()); err != nil {
+				log.Printf("research area %s: tidying its agents: %v", n, err)
 			}
 		}
 		if a.err != nil {

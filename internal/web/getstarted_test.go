@@ -2,13 +2,10 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,8 +13,6 @@ import (
 
 	"dixie/internal/agent"
 	"dixie/internal/db"
-	"dixie/internal/llm"
-	"dixie/internal/localmodels"
 	"dixie/internal/paths"
 	"dixie/internal/testdb"
 	"dixie/migrations"
@@ -151,55 +146,6 @@ func TestGetStartedChecklist(t *testing.T) {
 	}
 	if v := s.getSetting(ctx, "getstarted_dismissed:college", ""); v != "model" {
 		t.Errorf("dismissed setting %q", v)
-	}
-}
-
-// A downloaded local model becomes the default and the offline fallback where they don't work; a working
-// default is kept.
-func TestAdoptLocalModel(t *testing.T) {
-	s, pool, ts := startFixture(t)
-	ctx := context.Background()
-	if p := ModelProblem(llm.Ref("local/qwen-test")); !strings.Contains(p, "not installed") {
-		t.Errorf("problem of a missing local model %q", p)
-	}
-	if st := s.fallbackState(ctx); st.OK() {
-		t.Errorf("the stock offline alias (env:OFFLINE_API_BASE) counted as working: %+v", st)
-	}
-	// the library has the model (its file is there)
-	gguf := filepath.Join(t.TempDir(), "qwen.gguf")
-	os.WriteFile(gguf, []byte("GGUF"), 0o644)
-	os.MkdirAll(paths.Config(), 0o700)
-	lib, _ := json.Marshal([]localmodels.ChatModel{{ID: "qwen-test", Label: "Qwen Test 4B", Path: gguf, Source: "catalog", Tools: true}})
-	os.WriteFile(filepath.Join(paths.Config(), "local_models.json"), lib, 0o600)
-	m, _ := localmodels.LibraryModel("qwen-test")
-	// with a working hosted default (a key), the default is kept and the model becomes the offline fallback
-	t.Setenv("HF_TOKEN", "hf_test")
-	note, err := AdoptLocalModel(ctx, []*Server{s}, m)
-	if err != nil || !strings.Contains(note, "kept the working default") || strings.Contains(note, "is now the default") {
-		t.Fatalf("with a key: %q %v", note, err)
-	}
-	var off string
-	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='offline'").Scan(&off)
-	if off != "local/qwen-test" || !s.fallbackState(ctx).OK() {
-		t.Errorf("offline alias %q", off)
-	}
-	if v := s.getSetting(ctx, "default_model", ""); v != "" {
-		t.Errorf("the working default was replaced by %q", v)
-	}
-	// without a key the default cannot run: the model becomes the default
-	t.Setenv("HF_TOKEN", "")
-	note, err = AdoptLocalModel(ctx, []*Server{s}, m)
-	if err != nil || !strings.Contains(note, "Qwen Test 4B is now the default chat model") {
-		t.Fatalf("without a key: %q %v", note, err)
-	}
-	if st := s.DefaultModelState(ctx); st.Name != "local/qwen-test" || !st.OK() {
-		t.Errorf("default %+v", st)
-	}
-	// System > Models says which model is the default, and that it works
-	page := startGet(t, ts, "/system/models?t=tok")
-	if !strings.Contains(page, `Chat uses <b class="mono">local/qwen-test</b> <span class="pill dot ok">ready</span>`) {
-		i := strings.Index(page, "default-state")
-		t.Errorf("Models page: %s", page[max(0, i-20):min(len(page), i+300)])
 	}
 }
 

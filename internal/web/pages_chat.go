@@ -359,7 +359,7 @@ type chAgentRow struct {
 }
 
 func chListAgents(ctx context.Context, q agent.Querier) ([]chAgentRow, error) {
-	rows, err := q.Query(ctx, "SELECT id, name, model, system_prompt FROM agents ORDER BY id")
+	rows, err := q.Query(ctx, "SELECT id, name, model, system_prompt FROM agents WHERE NOT archived ORDER BY id")
 	if err != nil {
 		return nil, err
 	}

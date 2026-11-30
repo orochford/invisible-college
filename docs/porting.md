@@ -206,6 +206,28 @@ creature-report variant of the sighting extraction (`Env.Creatures`; the UAP pro
 0009. The `uap-stats` module (report families, resemblance, flaps) is split from `sightings`: only Invisible
 College has it.
 
+## Agents and model roles in an install
+
+One source of truth: an install's agents are its profiles' `[[agents]]` (`profile.toml`), and its models are the
+model roles (`internal/modelroles`, a small Go table: chat, small, vision, extraction, offline, decision) filled
+from what the install can use. `internal/agent/seed_defaults.json` (Python's `DEFAULT_AGENTS`/`DEFAULT_ALIASES`,
+`scripts/gen_seed_defaults.py`) only migrates older databases and seeds the development harness:
+
+- In an installed app (`paths.AppLayout`), `agent.SeedDefaults` writes none of its aliases (no `env:*_API_BASE`
+  Docker endpoints, no Hugging Face-only defaults) and `agent.Tidy` hides its generic agents (`dixie`,
+  `researcher`, `coder`, `grunt`, `osint`, `analyst`, `admin`: `agents.archived`, migration 0012; nothing deleted).
+- Roles are stored where the code always looked: `model_aliases` (`llm.RoleAliases`: chat → `chat`, `big`;
+  small → `small`, `phi`; vision → `vision`; extraction → `extraction`; offline → `offline`, `local`; decision →
+  `jev`, `decider`), and `role:<name>` resolves to them (`llm.Resolve`). The profiles' `models.default` and the
+  `default_model` setting are `role:chat` / `chat`; agents without a model of their own use `role:chat`.
+- A role is Automatic (`modelroles.Pick`, documented in `policy.go`) or Pinned (System → Models, the key
+  suggestions). `cmd/dixie` applies the Automatic roles at start, after a key is saved or a local model is
+  installed or removed, and when what is available changes (checked every two minutes). The hosted models it
+  knows are the reviewed list in `internal/modelroles/catalog.go`.
+- The shipped profiles' agents get no `run_shell`, `run_python`, `write_file`, `delete_document` or `graph_admin`
+  tools by default (the curators also lost `integrations`, `jobs`, `models`); `agent.Tidy` removes them from
+  existing agents whose tool list is still the seeded one. They can be granted under System → Agents.
+
 ## Porting a tool
 
 A tool moves to Go by registering a Go executor for its name in the agent registry (`internal/agent`), which

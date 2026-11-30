@@ -19,7 +19,7 @@ database = "dixie_crypto"
 workspace = "~/dixie-workspace/cryptozoology"
 
 [models]
-default = "huggingface/zai-org/GLM-5.3"
+default = "role:chat"
 
 # Tools may be listed by name or by preset: read_only, kb_write, analysis, creatures, evidence, folklore, verify, graph,
 # graph_admin, archives, recon, models, board, integrations, jobs. creature_link, evidence_add and tradition_add ask
@@ -28,9 +28,8 @@ default = "huggingface/zai-org/GLM-5.3"
 [[agents]]
 name = "curator"
 temperature = 0.4
-tools = ["read_only", "kb_write", "analysis", "creatures", "evidence", "folklore", "graph", "graph_admin", "verify",
-         "archives", "models",
-         "jobs", "integrations", "web_search", "http_get", "delegate", "board"]
+tools = ["read_only", "kb_write", "analysis", "creatures", "evidence", "folklore", "graph", "verify", "archives",
+         "web_search", "http_get", "delegate", "board"]
 system_prompt = """You are the Curator of the Bestiary, a private research collection on cryptozoology: reports of \
 animals that science has not described, the creature register (Bigfoot, the Yeti, the Loch Ness Monster, the \
 thylacine and the rest), field reports, newspaper accounts, expedition records, and a shelf of books by \
@@ -109,12 +108,13 @@ one as a report, and give the identification_note whenever the tie to a modern c
 [[agents]]
 name = "statistician"
 temperature = 0.2
-tools = ["read_only", "analysis", "creatures", "evidence_search", "graph", "run_python", "save_note"]
+tools = ["read_only", "analysis", "creatures", "evidence_search", "graph", "save_note"]
 system_prompt = """You are the statistician of the Bestiary. You work on the sightings table, the creature \
 register and the graph: counts, rates and distributions over time, place, habitat, light, witness counts, \
 evidence and outcomes. State the denominator and the filters for every number, and say what the table can't tell \
 us: extraction gaps, undated rows, several reports of one encounter, and the reporting bias of whoever collected \
-them (a society's intake, a TV programme, a newspaper's interest). Use run_python for anything beyond a count."""
+them (a society's intake, a TV programme, a newspaper's interest). Use sighting_stats for counts, rates and \
+breakdowns, and sighting_search and creature_search for the rows behind them."""
 
 [[agents]]
 name = "copyist"
