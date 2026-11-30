@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +86,42 @@ type FailureRegistry struct {
 	mu  sync.Mutex
 	m   map[string]Failure
 	Now func() time.Time
+	// File, when set (by serve), keeps the problems across restarts: without it a restart made a provider whose
+	// credit had run out look fine again ("works", "Use it for all jobs") until the next call failed.
+	File string
+}
+
+// Load reads the problems saved in File (a missing or broken file = none).
+func (f *FailureRegistry) Load() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.File == "" {
+		return
+	}
+	b, err := os.ReadFile(f.File)
+	if err != nil {
+		return
+	}
+	var m map[string]Failure
+	if json.Unmarshal(b, &m) == nil {
+		f.m = m
+	}
+}
+
+// save writes the problems to File (caller holds mu).
+func (f *FailureRegistry) save() {
+	if f.File == "" {
+		return
+	}
+	b, err := json.Marshal(f.m)
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(f.File), 0o700)
+	tmp := f.File + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, f.File)
+	}
 }
 
 // Failure is one provider's last account problem.
@@ -120,6 +158,7 @@ func (f *FailureRegistry) Record(provider, hint string) {
 		f.m = map[string]Failure{}
 	}
 	f.m[provider] = Failure{Hint: hint, At: f.now()}
+	f.save()
 }
 
 // Clear forgets a provider's problem (a call worked, or its key changed; "" = every provider).
@@ -128,9 +167,14 @@ func (f *FailureRegistry) Clear(provider string) {
 	defer f.mu.Unlock()
 	if provider == "" {
 		f.m = nil
+		f.save()
+		return
+	}
+	if _, ok := f.m[provider]; !ok {
 		return
 	}
 	delete(f.m, provider)
+	f.save()
 }
 
 // Get is a provider's current problem ("" = none).

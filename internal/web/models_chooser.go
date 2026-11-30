@@ -39,12 +39,12 @@ type chOpt struct {
 // chProv is one entry of the Provider dropdown.
 type chProv struct {
 	ID     string  `json:"id"`
-	Label  string  `json:"label"`            // "OpenAI (needs a key)"
-	Name   string  `json:"name"`             // "OpenAI"
-	Key    bool    `json:"key"`              // its key is there and not rejected (or it needs none)
+	Label  string  `json:"label"`             // "OpenAI (needs a key)"
+	Name   string  `json:"name"`              // "OpenAI"
+	Key    bool    `json:"key"`               // its key is there and not rejected (or it needs none)
 	KeyURL string  `json:"key_url,omitempty"` // where to get a key
-	Note   string  `json:"note,omitempty"`   // under the dropdown: "the app's suggestions: …"
-	Other  string  `json:"other"`            // the free-text entry's label
+	Note   string  `json:"note,omitempty"`    // under the dropdown: "the app's suggestions: …"
+	Other  string  `json:"other"`             // the free-text entry's label
 	Opts   []chOpt `json:"opts"`
 }
 
@@ -405,7 +405,7 @@ func (s *Server) keyOfferLine(ctx context.Context, t string, snap modelroles.Sna
 			fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><span>%s had nothing that worked, so it now uses %s.</span> <button class="mx-btn link" name="do" value="offer_undo">Undo</button></form>`,
 				action, hidden, H(r.ID), H(r.Label), H(f.Name))
 		}
-		if !unused {
+		if !unused || llm.Failures.Get(o.Provider.ID) != "" { // never offer a provider that is out of credit
 			continue
 		}
 		fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s" data-provider="%s">%s<input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><span>Your %s key works.</span> <button class="mx-btn" name="do" value="offer_all">Use %s for all jobs</button> <button class="mx-btn ghost" name="do" value="offer_dismiss">Not now</button></form>`,

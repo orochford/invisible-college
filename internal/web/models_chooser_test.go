@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"dixie/internal/llm"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -238,6 +240,21 @@ func TestChooserInlineKey(t *testing.T) {
 	if !strings.Contains(html, "<span>Your OpenAI key works.</span>") || !strings.Contains(html, "Use OpenAI for all jobs") {
 		t.Error("no line offering the key for the other jobs")
 	}
+	// a provider whose credit ran out is never offered for all jobs, and its key row says so
+	llm.Failures.Record("openai", "OpenAI quota used up")
+	if resp, err := http.Get(ts.URL + "/system/models?t=tok"); err == nil {
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(b), "Use OpenAI for all jobs") {
+			t.Error("offered OpenAI for all jobs while its quota is used up")
+		}
+		if !strings.Contains(string(b), "not working: OpenAI quota used up") {
+			t.Error("the OpenAI key row does not show the problem")
+		}
+	} else {
+		t.Fatal(err)
+	}
+	llm.Failures.Clear("openai")
 	if ok, _, html := postMX(t, ts, url.Values{"do": {"offer_all"}, "provider": {"openai"}, "hash": {modelroles.KeyHash("good-openai")}}); !ok ||
 		strings.Contains(html, "Your OpenAI key works.") {
 		t.Error("Use OpenAI for all jobs")

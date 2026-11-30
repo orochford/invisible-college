@@ -35,6 +35,7 @@ import (
 	"dixie/internal/backup"
 	"dixie/internal/config"
 	"dixie/internal/feedpack"
+	"dixie/internal/llm"
 	"dixie/internal/localmodels"
 	"dixie/internal/mcp"
 	"dixie/internal/paths"
@@ -199,6 +200,10 @@ func runServe(cfg config.Config, name string, args []string) error {
 	readOnly := fs.Bool("read-only", false, "open every database read-only, run no migrations and create no database: for previews on the live databases")
 	open := fs.Bool("open", false, "open the app in the browser once it listens")
 	fs.Parse(args)
+	if !*readOnly { // providers' account problems (credit used up…) survive a restart
+		llm.Failures.File = filepath.Join(paths.Run(), "provider_problems.json")
+		llm.Failures.Load()
+	}
 	portSet := false
 	fs.Visit(func(f *flag.Flag) { portSet = portSet || f.Name == "port" })
 
