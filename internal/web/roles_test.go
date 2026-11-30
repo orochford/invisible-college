@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"dixie/internal/llm"
 	"dixie/internal/localdetect"
 	"dixie/internal/localmodels"
@@ -99,31 +101,70 @@ func postForm(t *testing.T, ts *httptest.Server, path string, form url.Values) s
 
 // roleRow is a job's row of "Which model does what".
 func roleRow(page, role string) string {
-	i := strings.Index(page, `<div class="mx-row" data-role="`+role+`">`)
-	if i < 0 {
-		return ""
-	}
-	rest := page[i+10:]
-	j := len(rest)
-	for _, end := range []string{`<div class="mx-row"`, `<dialog`} {
-		if k := strings.Index(rest, end); k >= 0 && k < j {
-			j = k
+	for at := 0; ; {
+		i := strings.Index(page[at:], `<form class="mx-jrow`)
+		if i < 0 {
+			return ""
 		}
+		i += at
+		end := i + strings.Index(page[i:], "</form>")
+		tag := page[i : i+strings.Index(page[i:], ">")]
+		if strings.Contains(tag, `data-role="`+role+`"`) {
+			return page[i:end]
+		}
+		at = end
 	}
-	return page[i : i+10+j]
 }
 
-// picker is a job's picker dialog.
-func picker(page, id string) string {
-	i := strings.Index(page, `<dialog class="mx-pick" id="pick-`+id+`"`)
+// selectedOpt is the selected option's value in a row's dropdown name.
+func selectedOpt(row, name string) string {
+	i := strings.Index(row, `<select name="`+name+`"`)
 	if i < 0 {
 		return ""
 	}
-	return page[i : i+strings.Index(page[i:], "</dialog>")]
+	sel := row[i : i+strings.Index(row[i:], "</select>")]
+	j := strings.Index(sel, " selected>")
+	if j < 0 {
+		return ""
+	}
+	k := strings.LastIndex(sel[:j], `value="`)
+	return sel[k+7 : j-1]
 }
 
-// System > Models: the Roles card, the available models with the reasons, pinning a role, adding a key and
-// answering its suggestions.
+// postMX posts a chooser form as its script does (X-MX: 1) and returns the JSON answer.
+func postMX(t *testing.T, ts *httptest.Server, form url.Values) (bool, string, string) {
+	t.Helper()
+	form.Set("t", "tok")
+	req, _ := http.NewRequest("POST", ts.URL+"/system/models?t=tok", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", ts.URL)
+	req.Header.Set("X-MX", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		OK   bool   `json:"ok"`
+		Msg  string `json:"msg"`
+		HTML string `json:"html"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("not JSON (%d): %v", resp.StatusCode, err)
+	}
+	return out.OK, out.Msg, out.HTML
+}
+
+func aliasModel(t *testing.T, pool interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, a string) (string, string) {
+	var m, base string
+	pool.QueryRow(context.Background(), "SELECT model, coalesce(api_base,'') FROM model_aliases WHERE alias=$1", a).Scan(&m, &base)
+	return m, base
+}
+
+// System > Models: the table (a Provider and a Model dropdown per job), adding a key and the line under the
+// table, saving rows, and no picker dialog, badges or jargon.
 func TestModelsPageRoles(t *testing.T) {
 	s, pool, ts := startFixture(t)
 	noProviderKeys(t)
@@ -134,9 +175,9 @@ func TestModelsPageRoles(t *testing.T) {
 		!strings.Contains(page, `<h2>Online services</h2>`) || !strings.Contains(page, `<details class="card mx-adv" id="advanced">`) {
 		t.Fatal("not the page's sections")
 	}
-	// no jargon outside Advanced
+	// no jargon, no dialog, no badges outside Advanced
 	main := page[:strings.Index(page, `id="advanced"`)]
-	for _, w := range []string{"alias", "role:", "Pinned", "tool mode", "logprobs"} {
+	for _, w := range []string{"alias", "role:", "Pinned", "tool mode", "logprobs", "<dialog", "chosen by the app", "your choice", "Use its models?"} {
 		if strings.Contains(main, w) {
 			t.Errorf("the main page says %q", w)
 		}
@@ -145,8 +186,31 @@ func TestModelsPageRoles(t *testing.T) {
 	if _, err := ApplyRoles(ctx, []*Server{s}); err != nil {
 		t.Fatal(err)
 	}
-	// a key added on the page is only suggested: the roles that work keep their models; vision, which had
-	// nothing, is filled from it and the card says so (with Undo)
+	page = startGet(t, ts, "/system/models?t=tok")
+	// every row: the four providers (keyless ones say so), Automatic first, Save and Test
+	for _, r := range modelroles.Roles {
+		row := roleRow(page, r.ID)
+		if row == "" {
+			t.Fatalf("no row for %s", r.ID)
+		}
+		for _, want := range []string{`<option value="auto" selected>Automatic (the app picks)</option>`, `<option value="huggingface">Hugging Face (needs a key)</option>`,
+			`<option value="openai">OpenAI (needs a key)</option>`, `<option value="anthropic">Anthropic (needs a key)</option>`,
+			`<option value="local">Local (this computer)</option>`, `value="role_save">Save</button>`, `value="role_test"`, "<b>" + r.Label + "</b>"} {
+			if !strings.Contains(row, want) {
+				t.Errorf("%s row lacks %q", r.ID, want)
+			}
+		}
+		if strings.Contains(row, "OpenRouter") || strings.Contains(row, "Gemini") {
+			t.Errorf("%s row offers a service without a key that no job uses", r.ID)
+		}
+	}
+	if row := roleRow(page, "chat"); !strings.Contains(row, "now: Qwen Test 4B · on this computer") || !strings.Contains(row, "not tested") {
+		t.Errorf("chat row: %s", row)
+	}
+	if row := roleRow(page, "decision"); !strings.Contains(row, "not used: no OpenJEV model yet") {
+		t.Errorf("decision row: %s", row)
+	}
+	// a key added: only suggested; vision, which had nothing, is filled from it, with Undo under the table
 	loc := postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"anthropic"}, "key": {"good-anthropic-test"}})
 	if !strings.Contains(loc, "Anthropic key saved; Reading images had nothing that worked and now use it") {
 		t.Fatalf("key_add: %s", loc)
@@ -156,95 +220,94 @@ func TestModelsPageRoles(t *testing.T) {
 		t.Errorf("the key is not in the settings file")
 	}
 	page = startGet(t, ts, "/system/models?t=tok")
-	for role, want := range map[string]string{"chat": "Qwen Test 4B", "small": "Qwen Test 4B", "offline": "Qwen Test 4B", "vision": "Claude Sonnet 5.5"} {
-		if row := roleRow(page, role); !strings.Contains(row, `<span class="mx-name">`+want+`</span>`) || !strings.Contains(row, "chosen by the app") {
+	for role, want := range map[string]string{"chat": "Qwen Test 4B", "small": "Qwen Test 4B", "offline": "Qwen Test 4B", "vision": "Claude Sonnet 5.5 · Anthropic"} {
+		if row := roleRow(page, role); !strings.Contains(row, "now: "+want) || selectedOpt(row, "provider") != "auto" {
 			t.Errorf("%s row: %s", role, row)
 		}
 	}
-	if !strings.Contains(page, "<b>Reading images</b> had nothing that worked, so it now uses <b>Claude Sonnet 5.5</b>.") {
-		t.Error("the card does not say what was filled")
+	if !strings.Contains(roleRow(page, "chat"), `<option value="anthropic">Anthropic</option>`) {
+		t.Error("Anthropic still needs a key in the dropdown")
 	}
-	// Undo: vision back to nothing, and not filled again
-	postForm(t, ts, "/system/models", url.Values{"do": {"offer_undo"}, "role": {"vision"}})
-	ApplyRoles(ctx, []*Server{s})
-	var vision string
-	pool.QueryRow(ctx, "SELECT coalesce(max(model),'') FROM model_aliases WHERE alias='vision'").Scan(&vision)
-	if vision != "" {
-		t.Errorf("vision after Undo: %q", vision)
-	}
-	// "Let Automatic decide" for chat: now it moves to the key's model
-	hash := modelroles.KeyHash("good-anthropic-test")
-	loc = postForm(t, ts, "/system/models", url.Values{"do": {"offer_auto"}, "role": {"chat"}, "provider": {"anthropic"}, "hash": {hash}})
-	if !strings.Contains(loc, "Chat: the app chooses (now Claude Sonnet 5.5)") {
-		t.Errorf("offer_auto: %s", loc)
-	}
-	if !strings.Contains(roleRow(page, "decision"), "Not set") {
-		t.Errorf("decision row: %s", roleRow(page, "decision"))
-	}
-	// the pickers: the local model (greyed out for images, with the reason), only the services with a key
-	vp := picker(page, "vision")
-	for _, want := range []string{`value="auto"`, `<h4>On this computer</h4>`, `<label class="mx-opt off"><input type="radio" name="choice" value="local/qwen-test"`,
-		`<small class="mx-why">does not read images</small>`, `fits your graphics card`, `<h4>Online services</h4>`, `<h5>Anthropic</h5>`, `Add a key</a>`} {
-		if !strings.Contains(vp, want) {
-			t.Errorf("vision picker lacks %q", want)
+	for _, want := range []string{"Reading images had nothing that worked, so it now uses Claude Sonnet 5.5.", `value="offer_undo">Undo</button>`,
+		"<span>Your Anthropic key works.</span>", `value="offer_all">Use Anthropic for all jobs</button>`, `value="offer_dismiss">Not now</button>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the line under the table lacks %q", want)
 		}
 	}
-	if strings.Contains(vp, "GPT-6.2 Sol") || strings.Contains(vp, "<h5>OpenAI</h5>") {
-		t.Error("a service without a key is in the picker")
+	// Undo (in the background): vision back to nothing, and not filled again
+	if ok, msg, html := postMX(t, ts, url.Values{"do": {"offer_undo"}, "role": {"vision"}}); !ok || !strings.Contains(msg, "undone") ||
+		!strings.Contains(html, `<div class="mx-jobs" id="jobs">`) {
+		t.Errorf("undo: %v %s", ok, msg)
 	}
-	// the suggestions for the new key; nothing pinned until a click
-	if !strings.Contains(page, "Your Anthropic key works. Use its models?") {
-		t.Fatal("no suggestions after the key")
+	ApplyRoles(ctx, []*Server{s})
+	if vision, _ := aliasModel(t, pool, "vision"); vision != "" {
+		t.Errorf("vision after Undo: %q", vision)
 	}
-	// pin small to the local model; then "Not now" for the suggestions changes nothing more
-	loc = postForm(t, ts, "/system/models", url.Values{"do": {"role_set"}, "role": {"small"}, "choice": {"local/qwen-test"}})
-	if !strings.Contains(loc, "Quick jobs now uses Qwen Test 4B") {
-		t.Errorf("pin: %s", loc)
+	// a row saved in the background: Quick jobs on Anthropic's Haiku; the table comes back with it chosen
+	ok, msg, html := postMX(t, ts, url.Values{"do": {"role_save"}, "role": {"small"}, "provider": {"anthropic"}, "model": {"anthropic/claude-haiku-5-5"}})
+	if !ok || msg != "Quick jobs now uses Claude Haiku 5.5" {
+		t.Errorf("save: %v %s", ok, msg)
 	}
-	var small string
-	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='small'").Scan(&small)
-	if small != "local/qwen-test" {
-		t.Errorf("small alias %q", small)
+	if m, _ := aliasModel(t, pool, "small"); m != "anthropic/claude-haiku-5-5" {
+		t.Errorf("small alias %q", m)
 	}
-	postForm(t, ts, "/system/models", url.Values{"do": {"offer_dismiss"}, "provider": {"anthropic"}, "hash": {hash}})
+	row := roleRow(html, "small")
+	if selectedOpt(row, "provider") != "anthropic" || selectedOpt(row, "model") != "anthropic/claude-haiku-5-5" || !strings.Contains(row, `class="mx-now" hidden`) {
+		t.Errorf("small row after saving: %s", row)
+	}
+	// a model that cannot do the job is refused, with the reason
+	if ok, msg, _ := postMX(t, ts, url.Values{"do": {"role_save"}, "role": {"decision"}, "provider": {"anthropic"}, "model": {"anthropic/claude-sonnet-5-5"}}); ok ||
+		!strings.Contains(msg, "cannot do this job") {
+		t.Errorf("decision on Claude: %v %s", ok, msg)
+	}
+	// "Not now": the line goes; nothing else changes
+	hash := modelroles.KeyHash("good-anthropic-test")
+	postMX(t, ts, url.Values{"do": {"offer_dismiss"}, "provider": {"anthropic"}, "hash": {hash}})
 	page = startGet(t, ts, "/system/models?t=tok")
-	if strings.Contains(page, "Use its models?") {
-		t.Error("the suggestions are still there after Not now")
-	}
-	if row := roleRow(page, "small"); !strings.Contains(row, "your choice") || !strings.Contains(row, "Qwen Test 4B") {
-		t.Errorf("small after pin and dismiss: %s", row)
+	if strings.Contains(page, "Your Anthropic key works.") {
+		t.Error("the line is still there after Not now")
 	}
 	// a rejected key is refused with a clear message
 	if loc := postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"openai"}, "key": {"bad-key"}}); !strings.Contains(loc, "OpenAI rejected the key") {
 		t.Errorf("bad key: %s", loc)
 	}
-	// back to Automatic: the key was not allowed for small ("Not now"), so it takes the local model again
-	postForm(t, ts, "/system/models", url.Values{"do": {"role_set"}, "role": {"small"}, "choice": {"auto"}})
-	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='small'").Scan(&small)
-	if small != "local/qwen-test" {
-		t.Errorf("small back on Automatic: %q", small)
+	// back to Automatic (a plain form post, without the script): the app keeps what the job uses while it works
+	loc = postForm(t, ts, "/system/models", url.Values{"do": {"role_save"}, "role": {"small"}, "provider": {"auto"}})
+	if !strings.Contains(loc, "Quick jobs: the app picks (now Claude Haiku 5.5)") {
+		t.Errorf("auto: %s", loc)
 	}
-	// "Apply all suggestions" for a key: the suggested roles take its models
+	if st := modelroles.Load(ctx, pool); st.Mode("small").Pinned() {
+		t.Error("small is still the person's choice")
+	}
+	// Reading images on this computer's model is refused (it does not read images); on Automatic it stays
+	if ok, msg, _ := postMX(t, ts, url.Values{"do": {"role_save"}, "role": {"vision"}, "provider": {"local"}, "model": {"local/qwen-test"}}); ok ||
+		!strings.Contains(msg, "does not read images") {
+		t.Errorf("vision on a text model: %v %s", ok, msg)
+	}
+	// "Use Anthropic for all jobs" for a changed key: the jobs it suits take its models
 	loc = postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"anthropic"}, "key": {"good-anthropic-2"}})
 	if !strings.Contains(loc, "Anthropic key saved") {
 		t.Errorf("a changed key: %s", loc)
 	}
-	postForm(t, ts, "/system/models", url.Values{"do": {"offer_all"}, "provider": {"anthropic"}, "hash": {modelroles.KeyHash("good-anthropic-2")}})
-	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='small'").Scan(&small)
-	if small != "anthropic/claude-haiku-5-5" {
-		t.Errorf("small after Apply all: %q", small)
+	if ok, msg, _ := postMX(t, ts, url.Values{"do": {"offer_all"}, "provider": {"anthropic"}, "hash": {modelroles.KeyHash("good-anthropic-2")}}); !ok ||
+		!strings.Contains(msg, "job(s) now use Anthropic") {
+		t.Errorf("offer_all: %v %s", ok, msg)
+	}
+	for a, want := range map[string]string{"small": "anthropic/claude-haiku-5-5", "chat": "anthropic/claude-sonnet-5-5"} {
+		if m, _ := aliasModel(t, pool, a); m != want {
+			t.Errorf("%s after Use for all jobs: %q", a, m)
+		}
 	}
 }
 
-// The agent editor's model menu: the roles first with what they use now, then every model by provider, those an
-// agent cannot use disabled with the reason; and an agent on role:chat runs on the chat role's model.
+// The agent editor's model field: the same two dropdowns, the jobs' models first, then the providers; an agent
+// on role:chat runs on the chat job's model.
 func TestAgentEditorModelMenu(t *testing.T) {
 	s, pool, ts := startFixture(t)
 	noProviderKeys(t)
 	installLocal(t, localmodels.ChatModel{ID: "qwen-test", Label: "Qwen Test 4B", ParamsB: 4, Size: 2700 << 20, Tools: true, Source: "catalog"})
 	t.Setenv("HF_TOKEN", "good-hf")
 	ctx := context.Background()
-	// the person answered the key's suggestions with "Let Automatic decide"
 	if err := modelroles.Allow(ctx, pool, "huggingface", modelroles.KeyHash("good-hf"), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -258,30 +321,43 @@ func TestAgentEditorModelMenu(t *testing.T) {
 		t.Errorf("a seeded agent's model %q", model)
 	}
 	page := startGet(t, ts, "/system/agents/"+strconv.FormatInt(id, 10)+"?t=tok&tab=model")
-	if !strings.Contains(page, `<input type="hidden" name="model" id="f-model" value="role:chat">`) ||
-		!strings.Contains(page, `<span id="f-model-label" class="mx-name">Use the Chat model (GLM-5.3, Hugging Face)</span>`) {
-		t.Error("the model field does not show the choice")
+	if strings.Contains(page, "<dialog") {
+		t.Error("the agent editor still has a dialog")
 	}
-	menu := picker(page, "agent")
-	order := []string{`<h4>Use a job's model</h4>`, `value="role:chat" data-label="Use the Chat model (GLM-5.3, Hugging Face)" checked`,
-		`value="role:small" data-label="Use the Quick jobs model (GLM-5.3 Flash (Baseten), Hugging Face)"`, `<h4>On this computer</h4>`,
-		`value="local/qwen-test"`, `<h4>Online services</h4>`, `<h5>Hugging Face</h5>`, `value="huggingface/zai-org/GLM-5.3"`,
-		`<label class="mx-opt off"><input type="radio" name="pick_f-model" value="huggingface/Qwen/Qwen3-VL-30B-A3B-Instruct"`,
-		`cannot use the app&#x27;s tools`, `Advanced: a model alias`}
+	i := strings.Index(page, `<div class="mx-field"`)
+	if i < 0 {
+		t.Fatal("no model field")
+	}
+	field := page[i : i+strings.Index(page[i:], `<script type="application/json"`)]
+	order := []string{`<input type="hidden" name="model" id="f-model" value="role:chat">`, `<select name="mx_provider"`,
+		`<option value="role:chat" selected>Chat model (now GLM-5.3 · Hugging Face)</option>`,
+		`<option value="role:small">Quick jobs model (now GLM-5.3 Flash (Baseten) · Hugging Face)</option>`,
+		`<option value="role:extraction">`, `<option value="role:offline">`,
+		`<option value="huggingface">Hugging Face</option>`, `<option value="openai">OpenAI (needs a key)</option>`,
+		`<option value="anthropic">Anthropic (needs a key)</option>`, `<option value="local">Local (this computer)</option>`,
+		`<option value="saved">A saved model name</option>`, `<select name="mx_model">`}
 	at := 0
 	for _, w := range order {
-		j := strings.Index(menu[at:], w)
+		j := strings.Index(field[at:], w)
 		if j < 0 {
-			t.Errorf("menu lacks %q (in order)", w)
+			t.Errorf("field lacks %q (in order)", w)
 			continue
 		}
 		at += j
 	}
-	if strings.Contains(menu, "<h5>Anthropic</h5>") {
-		t.Error("a service without a key is in the agent picker")
+	if !strings.Contains(page, "mxSetField") {
+		t.Error("the restore button does not set the dropdowns")
 	}
 	if t.Failed() {
-		t.Logf("menu: %s", menu)
+		t.Logf("field: %s", field)
+	}
+	// an agent set to a Hugging Face model shows it chosen under Hugging Face
+	pool.Exec(ctx, "UPDATE agents SET model='huggingface/zai-org/GLM-5.3' WHERE id=$1", id)
+	page = startGet(t, ts, "/system/agents/"+strconv.FormatInt(id, 10)+"?t=tok&tab=model")
+	i = strings.Index(page, `<div class="mx-field"`)
+	field = page[i : i+strings.Index(page[i:], `<script type="application/json"`)]
+	if selectedOpt(field, "mx_provider") != "huggingface" || selectedOpt(field, "mx_model") != "huggingface/zai-org/GLM-5.3" {
+		t.Errorf("an agent on GLM-5.3: %s", field)
 	}
 	ms := s.modelState(ctx, "role:chat")
 	if !ms.OK() || ms.Label != "the Chat role (huggingface/zai-org/GLM-5.3)" {
@@ -322,7 +398,7 @@ func TestAdoptLocalModel(t *testing.T) {
 		t.Errorf("default %+v", st)
 	}
 	page := startGet(t, ts, "/system/models?t=tok")
-	if row := roleRow(page, "chat"); !strings.Contains(row, `<span class="mx-name">Qwen Test 4B</span>`) || !strings.Contains(row, "works") {
+	if row := roleRow(page, "chat"); !strings.Contains(row, "now: Qwen Test 4B") || strings.Contains(row, "not working") {
 		t.Errorf("Models page chat row: %s", row)
 	}
 }

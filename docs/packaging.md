@@ -202,20 +202,38 @@ Chat, Quick jobs, Reading images, Extraction, Backup (when the internet or the p
 (OpenJEV), each chosen by the app (Automatic: the best model available, a hosted model whose key works, else one
 on this computer that fits) or by the person.
 
-System > Models is one page, for people who are not technical (`internal/web/models_ui.go`):
-1. **Which model does what**: a row per job with the model and where it runs ("Claude Sonnet 5.5 · Anthropic",
-   "qwen3:14b · on this computer · Ollama"), a status dot (works / not working: why), Change and Test. Change
-   opens the **picker**: "Let the app choose", then **On this computer** (the app's models, LM Studio's and
-   Ollama's, files added, each tagged with whether it fits the graphics card) and **Online services** (only
-   providers with a key, and "Add a key"). A model that cannot do the job is greyed out with one reason.
+System > Models is one page, for people who are not technical (`internal/web/models_ui.go`,
+`internal/web/models_chooser.go`):
+1. **Which model does what**: a table, one row per job (Chat, Quick jobs, Reading images, Extraction, Backup,
+   Decisions) with its one-line description, and in each row:
+   - a **Provider** dropdown: Automatic (the app picks; the row then says in grey what it uses now, "now: GLM-5.3
+     · Hugging Face"), Hugging Face, OpenAI, Anthropic, Local (this computer), and OpenRouter or Gemini once they
+     have a key. A provider without a key is still offered, as "OpenAI (needs a key)": choosing it shows a
+     "paste your OpenAI key" field in the row, saved with the row;
+   - a **Model** dropdown with that provider's models that can do the job: Hugging Face's router list
+     (`GET router.huggingface.co/v1/models`), OpenAI's and Anthropic's `/v1/models`, fetched when their key is
+     there (`modelroles.Discoverer.List`: cached 6 h, 2 min after a failure, 10 s timeout, User-Agent
+     `InvisibleCollege/1 (model list)`), else the built-in catalog with a note; Local lists the library, LM
+     Studio's and Ollama's files and the models of servers running here, with "fits your graphics card" or
+     "slower". Reading images offers only models that read images, Decisions only decision models (OpenJEV,
+     logprobs); a listed model whose ability nobody checked is offered "(not checked)". Each list ends with
+     "Other model id…" (Local: "A .gguf file on this computer…", added to the library where it is);
+   - the **status** (works / not working: why / not tested; a test result counts only for the model it tried),
+     **Save** (highlighted once the row changed) and **Test**. With the script, both are sent in the background
+     (header `X-MX: 1`, JSON answer with the table drawn again); without it, a plain form post.
+   Under the table, one line when a key just added is not used yet: "Your OpenAI key works. [Use OpenAI for all
+   jobs] [Not now]", and a job filled from it because it had nothing, with Undo.
 2. **Models on this computer**: one list of the library, LM Studio's and Ollama's model files found on disk
    and the models of servers running here, with Use for…, Test and Remove; "Download a model" (the catalog,
    with size and fit) and "Add a model file" are folded under it.
 3. **Online services**: each provider's key with its state; add, replace, remove.
 4. **Advanced** (folded): every model by provider, the hardware, the search models and the model aliases.
 
-The agent editor's model field and the wizard's "Which model does what" step use the same picker
-(`RolesPanelHTML`; the wizard's forms come back to `/setup`).
+A choice is stored as before: Automatic (`modelroles.SetAuto`) or the job pinned to the model
+(`modelroles.Pin`: the role's aliases hold it; a model of a local server keeps its `api_base`). The agent
+editor's model field is the same two dropdowns, its provider list starting with the jobs' models ("Chat model
+(now …)", which saves `role:chat`), and the wizard's "Which model does what" step is the same table
+(`RolesPanelHTML`; the wizard runs its script after inserting it, and its forms come back to `/setup`).
 
 **Local models in the roles.** Discovery offers, besides the library and running servers, the GGUF files of
 LM Studio and Ollama found on disk (`localmodels.FindInstalled`): they run in the app's llama-server, so LM
@@ -232,10 +250,10 @@ show as not working, the Automatic jobs on it move to what still works ("Switche
 of credit counts as the provider being down, so a chat turn falls back to the Backup model.
 
 A key added (wizard, Models page, or found
-in `config/.env` at start) is checked with a free model-list call; when it works, a card asks "Use its
-models?": "Use" (the person's choice), "Let the app choose", "Use all", "Not now".
-Nothing is chosen without a click, and Automatic jobs do not move to a key added later until one of the first
-three is clicked (`modelroles.State.Allowed`); the keys already there when an older install is migrated count
+in `config/.env` at start) is checked with a free model-list call; when it works, the line under the table offers "Use <provider> for
+all jobs" or "Not now" (the wizard's fallback list keeps "Use", "Let the app choose", "Use all", "Not now").
+Nothing is chosen without a click, and Automatic jobs do not move to a key added later until the person
+chooses it for a job or for all jobs (`modelroles.State.Allowed`); the keys already there when an older install is migrated count
 as answered. Only a job with nothing that can run (the first key on a fresh install) is filled from the new
 key at once, and the card says so with an Undo. A key removed or rejected moves the jobs that used it to what
 still works, and the row says why.

@@ -304,8 +304,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var b strings.Builder
 	b.WriteString(`<main class="sys mx">` + modelsCSS + head("Models", "Which model does what, and the models you have.", "") + flashHTML(r))
-	b.WriteString(s.offersCard(ctx, t, snap, ""))
-	b.WriteString(`<section class="card" id="roles"><h2>Which model does what</h2>` + s.jobsSection(ctx, t, snap, "") + `</section>`)
+	b.WriteString(`<section class="card" id="roles"><h2>Which model does what</h2><p class="mx-note">Pick who runs each job. Automatic lets the app pick the best model you have.</p>` + s.jobsSection(ctx, t, snap, "") + `</section>`)
 	if !s.workerMode() {
 		b.WriteString(s.localSection(ctx, t, snap))
 	}
