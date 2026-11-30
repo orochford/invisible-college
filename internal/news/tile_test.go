@@ -487,7 +487,13 @@ func TestIconCacheSlowSite(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	t.Cleanup(func() { select { case <-release: default: close(release) } })
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
 	c := testIcons(t, &logoSite{Server: srv, hits: map[string]int{}})
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()

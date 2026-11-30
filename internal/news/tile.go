@@ -84,7 +84,9 @@ func ItemSource(title, link, resolved, feedTitle, feedSite string) (host, name s
 
 var pubSuffixRE = regexp.MustCompile(`^(.*\S)\s+[-–—]\s+([^-–—]{2,80})$`)
 
-func isGNewsHost(h string) bool { return h == "news.google.com" || strings.HasSuffix(h, ".news.google.com") }
+func isGNewsHost(h string) bool {
+	return h == "news.google.com" || strings.HasSuffix(h, ".news.google.com")
+}
 
 // HostOf is a web address's host name, lower case, without "www.".
 func HostOf(raw string) string {
