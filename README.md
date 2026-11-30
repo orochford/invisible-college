@@ -7,6 +7,8 @@ citations.
 It runs on your own computer. Your library stays there, and you choose which AI models it uses: online
 services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run on your computer.
 
+**[See everything it does →](docs/features.md)**
+
 > **Test builds.** The app is in testing. The installers are not signed yet, so Windows and macOS will warn
 > you the first time you open it. The steps below show how to get past that.
 

@@ -1,6 +1,7 @@
 # User guide
 
-Short pages, one per part of the app. New here? Read [Getting started](../../README.md#getting-started) first.
+Short pages, one per part of the app. New here? Read [Getting started](../../README.md#getting-started) first,
+or see the [feature list](../features.md) for everything the app does.
 
 | Page | What it covers |
 |---|---|
