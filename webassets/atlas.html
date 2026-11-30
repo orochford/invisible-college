@@ -107,6 +107,9 @@ input[type="search"] { flex: 1 1 220px; min-width: 0 }
   border-radius: 4px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgb(0 0 0 / .12) }
 .side { display: grid; gap: 14px; min-width: 0 }
 .card { padding: 14px 16px; display: grid; gap: 8px; border-left: 3px solid var(--card-hue, var(--rule)) }
+.card .dacts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center }
+.card .adddos { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer }
+.eyebrow .manual, .list .manual { font-weight: 600; color: var(--accent-2, #c8761b) }
 .card h2 { margin: 0; font-family: var(--display); font-stretch: 85%; font-size: 17px; font-weight: 700; text-wrap: balance }
 .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3) }
 .kv { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 10px; font-size: 13px }
@@ -394,7 +397,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
     const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : "";
     const place = esc(d.place || "") + (d.country && !(d.place || "").includes(d.country) ? `, ${esc(d.country)}` : "");
     el.innerHTML = `
-      <div class="eyebrow">sighting ${d.id}${d.cls ? " · GEIPAN class " + esc(d.cls) : ""}</div>
+      <div class="eyebrow">sighting ${d.id}${d.cls ? " · GEIPAN class " + esc(d.cls) : ""}${d.manual ? ` · <b class="manual" title="entered by hand by the researcher or an agent; not extracted from a document">entered by hand</b>` : ""}</div>
       <h2>${esc(d.date || "undated")}${d.time ? " · " + esc(d.time) : ""}</h2>
       <span class="badge"><i style="background:var(--g-${d.group})"></i>${GLABEL[d.group]}${d.outcome ? " · " + esc(d.outcome) : ""}${d.expl ? " (" + esc(d.expl) + ")" : ""}</span>
       <p style="margin:0">${esc(d.summary)}</p>
@@ -408,9 +411,15 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
         ${d.ev_docs >= 2 ? kv("incident", `<b>${d.ev_docs} documents</b> in ${d.ev_colls} collection(s) · <span class="mono">event=${d.event}</span>`) : ""}
       </dl>
       ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>${d.sky === 1 ? "looking up the sky check…" : esc(d.sky)}</div>` : ""}
-      ${TOKEN ? `<div><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a></div>` : ""}
+      ${TOKEN ? `<div class="dacts"><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
+        <button type="button" class="adddos" data-dossier>Add to dossier…</button></div>` : ""}
       <div class="mono" style="color:var(--ink-3)">In Invisible College: filter <b>event=${d.event ?? "—"}</b> in the Sightings tab, or ask the Curator about sighting ${d.id}.</div>`;
     el.style.setProperty("--card-hue", `var(--g-${d.group})`);
+    const add = el.querySelector("[data-dossier]");
+    if (add && window.dossierPick) add.onclick = () => window.dossierPick({heading: "Add this sighting to a dossier",
+      sub: "A reference to the sighting row, with a copy of its summary as it is now and a link back to its case card.",
+      what: {title: `${d.date || "undated"} · ${d.place || ""}`, meta: (d.manual ? "entered by hand · " : "") + (d.summary || "").slice(0, 200)},
+      body: {kind: "sighting", sighting_id: d.id}, done: () => "Sighting " + d.id + " added"});
     if (d.sky === 1 && TOKEN) {                      // lean page: the sky text comes when the case is opened
       fetch(`/atlas/sky/${d.id}?${new URLSearchParams({t: TOKEN})}`).then(r => r.ok ? r.json() : null).then(j => {
         d.sky = j && j.sky ? j.sky : null;
@@ -471,7 +480,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
     const top = vis.slice().sort((a, b) => (b.ev_docs || 1) - (a.ev_docs || 1) || ((a.year || 9e3) - (b.year || 9e3))).slice(0, 150);
     document.getElementById("list").innerHTML = `<h3>${top.length < vis.length ? "first 150 of " + fmt(vis.length) : fmt(vis.length)} · most-reported first</h3>` +
       top.map(r => `<button data-id="${r.id}" class="${state.sel && state.sel.id === r.id ? "on" : ""}"><span class="d">${esc(r.date || "undated")}</span>` +
-        `<span class="p"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g-${r.group});margin-right:6px"></i>${esc(r.place || r.country || r.doc)}</span>` +
+        `<span class="p"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g-${r.group});margin-right:6px"></i>${esc(r.place || r.country || r.doc)}${r.manual ? ` <b class="manual" title="entered by hand">· by hand</b>` : ""}</span>` +
         `<span class="n">${r.ev_docs >= 2 ? r.ev_docs + " docs" : ""}</span></button>`).join("");
     if (state.sel && !matches(state.sel, false)) select(null);
   }

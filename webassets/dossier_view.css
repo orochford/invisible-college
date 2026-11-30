@@ -35,3 +35,43 @@ dialog.dcconfirm { max-width: min(440px, calc(100vw - 32px)); color: var(--ink) 
 dialog.dcconfirm h3 { margin: 0 0 6px; font-size: 16px } dialog.dcconfirm p { margin: 0 0 14px }
 dialog.dcconfirm .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff }
 @media (max-width: 600px) { article.chat { padding: 12px 14px } }
+/* notes and additions: what was added by hand or by an agent (pages_dossier_items.go, dossier_items.html) */
+.acts .grow { flex: 1 1 auto }
+.addmenu { position: relative }
+.addmenu .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 250px; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.14); padding: 4px; display: grid; gap: 2px }
+.addmenu .menu[hidden] { display: none }
+.addmenu .menu button { display: grid; gap: 1px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px;
+  color: var(--ink); font: inherit; cursor: pointer }
+.addmenu .menu button:hover, .addmenu .menu button:focus-visible { background: var(--accent-soft) }
+.addmenu .menu small { color: var(--ink-3); font-size: 12px }
+section.items { display: grid; gap: 12px; margin-top: 8px } section.items [hidden] { display: none !important }
+article.item .pill.kind { color: var(--ink); font-weight: 600 }
+article.item.manual { border-left: 3px solid var(--accent-2) }
+article.item .src { margin: 0; overflow-wrap: anywhere }
+article.item blockquote.quote { margin: 0; padding: 4px 0 4px 12px; border-left: 3px solid var(--rule); font-style: italic; overflow-wrap: anywhere }
+article.item dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 14px }
+article.item dl.kv dt { color: var(--ink-3); font-size: 12px; padding-top: 2px } article.item dl.kv dd { margin: 0; overflow-wrap: anywhere }
+article.item .tags { margin: 0; display: flex; flex-wrap: wrap; gap: 6px } article.item .tags .tag { font-size: 12px; text-decoration: none }
+article.item .hist { border-top: 1px solid var(--rule); padding-top: 8px; font-size: 13px }
+article.item .hist ol { margin: 0; padding-left: 18px; display: grid; gap: 4px }
+article.item .hist .chg { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere }
+.items-empty { margin: 0 }
+dialog.dxi { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px }
+dialog.dxi::backdrop { background: rgba(0,0,0,.35) }
+dialog.dxi h3 { margin: 0 0 4px; font-size: 16px } dialog.dxi p.sub { margin: 0 0 8px; color: var(--ink-2); font-size: 13px }
+dialog.dxi label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 10px 0 4px }
+dialog.dxi label span { font-weight: 400; color: var(--ink-3) }
+dialog.dxi input:not([type=checkbox]):not([type=radio]), dialog.dxi textarea, dialog.dxi select { width: 100%; box-sizing: border-box;
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px }
+dialog.dxi textarea { resize: vertical; min-height: 64px }
+dialog.dxi .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px }
+dialog.dxi .grid3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0 10px; align-items: end }
+dialog.dxi .grid3 .btn { height: 34px; margin-bottom: 0 }
+dialog.dxi .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap }
+dialog.dxi .seg { display: flex; gap: 6px; margin: 6px 0 2px } dialog.dxi .seg label { margin: 0; display: inline-flex; gap: 6px; align-items: center;
+  font-size: 14px; font-weight: 600; color: var(--ink) }
+dialog.dxi .check { display: flex; gap: 8px; align-items: center; font-weight: 400; color: var(--ink); font-size: 14px }
+dialog.dxi .st { font-size: 13px; color: var(--ink-2); min-height: 1.3em; margin: 8px 0 0 } dialog.dxi .st.bad { color: var(--bad) }
+@media (max-width: 600px) { dialog.dxi .grid2, dialog.dxi .grid3 { grid-template-columns: 1fr } dialog.dxi { padding: 14px } }

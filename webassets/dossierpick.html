@@ -1,0 +1,102 @@
+<style>
+/* "Add to dossier": the shared picker (webassets/dossierpick.html) of the chat, news, reader, Atlas and Review pages */
+dialog.dxdp { width: min(520px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
+  color: var(--ink, #1b1d24); background: var(--surface, #fff); border: 1px solid var(--rule, #e2ddd2); border-radius: 12px; padding: 18px 20px;
+  font: 14px/1.45 var(--sans, system-ui, sans-serif); box-shadow: 0 20px 60px rgba(0,0,0,.25) }
+dialog.dxdp::backdrop { background: rgba(0,0,0,.35) }
+dialog.dxdp h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700 } dialog.dxdp p { margin: 0 0 8px; color: var(--ink-2, #4a4f5c); font-size: 13.5px }
+dialog.dxdp .what { border-left: 3px solid var(--accent-2, #c8761b); padding: 4px 10px; margin: 4px 0 6px; font-size: 13px; color: var(--ink, #1b1d24);
+  max-height: 96px; overflow: hidden; overflow-wrap: anywhere }
+dialog.dxdp .what small { display: block; color: var(--ink-3, #737887) }
+dialog.dxdp label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2, #4a4f5c); margin: 12px 0 4px }
+dialog.dxdp label span { font-weight: 400; color: var(--ink-3, #737887) }
+dialog.dxdp input, dialog.dxdp textarea { width: 100%; box-sizing: border-box; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px;
+  border: 1px solid var(--rule, #e2ddd2); background: var(--surface, #fff); color: var(--ink, #1b1d24) }
+dialog.dxdp textarea { resize: vertical; min-height: 54px }
+dialog.dxdp .dl { display: grid; gap: 4px; max-height: 210px; overflow-y: auto; margin-top: 6px }
+dialog.dxdp .dl button { display: grid; gap: 1px; width: 100%; text-align: left; padding: 6px 10px; border-radius: 8px; background: none;
+  color: var(--ink, #1b1d24); border: 1px solid transparent; font: inherit; cursor: pointer }
+dialog.dxdp .dl button:hover { background: var(--grey, rgba(127,127,127,.12)) }
+dialog.dxdp .dl button[aria-pressed="true"] { background: var(--accent-soft, #e6ecfa); border-color: var(--accent, #2b59c3) }
+dialog.dxdp .dl span, dialog.dxdp .dl small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+dialog.dxdp .dl small { color: var(--ink-2, #4a4f5c); font-size: 12px }
+dialog.dxdp .empty { font-size: 13px; color: var(--ink-3, #737887); padding: 4px 2px }
+dialog.dxdp .st { font-size: 13px; color: var(--ink-2, #4a4f5c); min-height: 1.3em; margin: 10px 0 } dialog.dxdp .st.bad { color: var(--bad, #b3261e) }
+dialog.dxdp .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap }
+dialog.dxdp .row button, dialog.dxdp .row a { border-radius: 8px; padding: 6px 14px; font: inherit; font-weight: 600; border: 1px solid var(--rule, #e2ddd2);
+  background: var(--surface, #fff); color: var(--ink, #1b1d24); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center }
+dialog.dxdp .row .go { background: var(--ink, #1b1d24); color: var(--surface, #fff); border-color: var(--ink, #1b1d24) }
+dialog.dxdp .row .go:disabled { opacity: .45; cursor: default }
+</style>
+<dialog class="dxdp" id="dxdp" aria-labelledby="dxdp-h"><form id="dxdp-f">
+  <h3 id="dxdp-h">Add to a dossier</h3><p id="dxdp-sub"></p><div class="what" id="dxdp-what"></div>
+  <label for="dxdp-q">Dossier</label><input id="dxdp-q" type="search" placeholder="Search by title or slug" autocomplete="off">
+  <div class="dl" id="dxdp-list" role="group" aria-label="Dossiers"></div>
+  <label for="dxdp-new">Or a new dossier <span>(no generated case part: only what you add)</span></label>
+  <input id="dxdp-new" type="text" placeholder="Title" maxlength="200" autocomplete="off">
+  <label for="dxdp-note">Note <span>(optional; #tags become tags)</span></label>
+  <textarea id="dxdp-note" rows="2" maxlength="4000" placeholder="Why it belongs in the dossier"></textarea>
+  <div class="st" id="dxdp-st" aria-live="polite"></div>
+  <div class="row"><button type="button" id="dxdp-cancel">Cancel</button><button type="submit" class="go" id="dxdp-go">Add</button></div></form>
+  <div id="dxdp-done" hidden><h3>Added to the dossier</h3><p id="dxdp-msg"></p><p class="st" id="dxdp-warn"></p>
+  <div class="row"><button type="button" id="dxdp-close">Close</button><a class="go" id="dxdp-link">Open the dossier</a></div></div></dialog>
+<script>
+// dossierPick({heading, sub, what: {title, meta}, body, path?, busy?, done?}): pick a dossier (or start one), add a note,
+// and post body + {slug | new_title, note} to path (default /dossier/items/add); the answer's anchor (or #item-<id>) is
+// where "Open the dossier" goes.
+window.dossierPick = (() => {
+  const $ = s => document.getElementById(s);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const tok = () => new URLSearchParams(location.search).get("t") || (window.DXDP_TOKEN || "");
+  async function call(path, data) {
+    const r = await fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(tok()),
+      data ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)} : {});
+    const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  }
+  return function open(o) {
+    const d = $("dxdp"), list = $("dxdp-list"), q = $("dxdp-q"), nt = $("dxdp-new"), st = $("dxdp-st"), go = $("dxdp-go");
+    let pick = null, timer = null;
+    $("dxdp-h").textContent = o.heading || "Add to a dossier";
+    $("dxdp-sub").textContent = o.sub || "";
+    $("dxdp-what").hidden = !o.what;
+    if (o.what) $("dxdp-what").innerHTML = esc(o.what.title) + (o.what.meta ? `<small>${esc(o.what.meta)}</small>` : "");
+    q.value = nt.value = $("dxdp-note").value = ""; st.textContent = ""; st.className = "st";
+    $("dxdp-f").hidden = false; $("dxdp-done").hidden = true; go.disabled = true;
+    const sync = () => { go.disabled = !(pick || nt.value.trim()); };
+    const mark = () => list.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.slug === pick)));
+    async function search() {
+      let r; try { r = await call("/dossier/chats/find?q=" + encodeURIComponent(q.value.trim())); }
+      catch (e) { st.textContent = "Could not list the dossiers: " + e.message; return; }
+      list.innerHTML = "";
+      if (!r.dossiers.length) { const e = document.createElement("div"); e.className = "empty";
+        e.textContent = q.value.trim() ? "No dossier matches." : "No dossiers yet: start one below."; list.append(e); }
+      for (const x of r.dossiers) {
+        const b = document.createElement("button"); b.type = "button"; b.dataset.slug = x.slug;
+        b.onclick = () => { pick = x.slug; nt.value = ""; mark(); sync(); };
+        b.innerHTML = `<span>${esc(x.label)}</span><small>${esc(x.slug)}${x.chat_only ? " · no case part" : x.reports ? ` · ${x.reports} reports` : ""}${x.chats ? ` · ${x.chats} from chats` : ""}</small>`;
+        list.append(b);
+      }
+      mark();
+    }
+    q.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 180); };
+    nt.oninput = () => { if (nt.value.trim()) { pick = null; mark(); } sync(); };
+    $("dxdp-cancel").onclick = $("dxdp-close").onclick = () => d.close();
+    $("dxdp-f").onsubmit = async e => {
+      e.preventDefault(); if (go.disabled) return;
+      go.disabled = true; st.className = "st"; st.textContent = o.busy || "Adding…";
+      try {
+        const r = await call(o.path || "/dossier/items/add", {...o.body, ...(pick ? {slug: pick} : {new_title: nt.value.trim()}),
+          note: $("dxdp-note").value.trim()});
+        $("dxdp-f").hidden = true; $("dxdp-done").hidden = false;
+        $("dxdp-msg").textContent = (o.done ? o.done(r) : "Added") + ` to ${r.created ? "the new dossier " : ""}“${r.label}”.`;
+        $("dxdp-warn").textContent = r.warning || "";
+        const anchor = r.anchor || (r.ids && r.ids.length ? (o.anchor ? o.anchor(r) : "#item-" + r.ids[0]) : "");
+        $("dxdp-link").href = `/dossier/view/${encodeURIComponent(r.slug)}?t=${encodeURIComponent(tok())}${anchor}`; $("dxdp-link").focus();
+      } catch (err) { st.textContent = "Not added: " + err.message; st.className = "st bad"; go.disabled = false; }
+    };
+    search(); d.showModal(); q.focus();
+  };
+})();
+</script>

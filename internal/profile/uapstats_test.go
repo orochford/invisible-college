@@ -40,7 +40,9 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 	// added since, to every area (core): System → Analyses, the Add page's other sources, the nightly analyses
 	added := map[string]bool{"route /system/analyses": true, "route /system/analyses/download": true, "route /add/source": true,
 		"kind analyses.nightly": true, "schedule analyses.nightly": true,
-		"preset sources": true} // the Source builder's tools
+		"preset sources": true, // the Source builder's tools
+		// research notes: the dossier's own additions, /notes, and entering a sighting by hand (sightings module)
+		"route /dossier/items/": true, "route /notes": true, "route /notes/": true, "tool sighting_add_manual": true}
 	var kept []string
 	for _, l := range strings.Split(v, "\n") {
 		if added[l] {

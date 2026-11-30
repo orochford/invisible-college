@@ -398,8 +398,10 @@ func CreateChatOnly(ws, title string) (string, error) {
 	}
 }
 
+func removeDossierJSON(ws, slug string) { os.Remove(filepath.Join(Dir(ws), slug+".json")) }
+
 // ChatOnlyMarkdown is the generated part of a chat-only dossier's .md.
 func ChatOnlyMarkdown(label, made string) string {
 	return "# Dossier: " + label + "\n\nA dossier made from research chats" + map[bool]string{true: " on " + made, false: ""}[made != ""] +
-		". It has no generated case part: only the answers filed below.\n"
+		". It has no generated case part: only what was added below.\n"
 }

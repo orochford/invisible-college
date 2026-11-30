@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/dossierchat"
 	"dixie/internal/llm"
 )
 
@@ -524,6 +525,11 @@ func sleepScaled(ctx context.Context, secs float64) {
 // document), just those pages are read and just the rows that came from them replaced.
 func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback string, calls chan struct{},
 	onlyPages map[int]bool) (int, int, []string, error) {
+	// the researcher's own records hold sightings entered by hand: nothing to extract, and nothing to replace
+	var manual bool
+	if err := e.Pool.QueryRow(ctx, "SELECT source = $2 FROM documents WHERE id=$1", docID, dossierchat.ManualSource).Scan(&manual); err == nil && manual {
+		return 0, 0, nil, nil
+	}
 	pages, err := e.getPages(ctx, docID)
 	if err != nil {
 		return 0, 0, nil, err
@@ -651,11 +657,11 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 		return 0, 0, nil, err
 	}
 	if onlyPages == nil {
-		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1", docID); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1 AND origin IS DISTINCT FROM 'manual'", docID); err != nil {
 			return 0, 0, nil, err
 		}
 	} else {
-		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1 AND page_idx = ANY($2::int[])", docID, window); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM sightings WHERE document_id=$1 AND page_idx = ANY($2::int[]) AND origin IS DISTINCT FROM 'manual'", docID, window); err != nil {
 			return 0, 0, nil, err
 		}
 		var keep []*sgRow

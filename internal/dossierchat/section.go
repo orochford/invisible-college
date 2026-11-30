@@ -17,13 +17,20 @@ const Heading = "## From research chats"
 
 const marker = "\n" + Heading + "\n"
 
-// Base is a dossier's Markdown without the section.
+// Base is a dossier's Markdown without the sections added after its generated part (the notes and additions, and
+// the answers from research chats).
 func Base(md string) string {
-	if i := strings.Index(md, marker); i >= 0 {
-		return strings.TrimRight(md[:i], "\n") + "\n"
+	cut := -1
+	for _, m := range []string{itemsMarker, marker} {
+		if strings.HasPrefix(md, m[1:]) {
+			return ""
+		}
+		if i := strings.Index(md, m); i >= 0 && (cut < 0 || i < cut) {
+			cut = i
+		}
 	}
-	if strings.HasPrefix(md, Heading+"\n") {
-		return ""
+	if cut >= 0 {
+		return strings.TrimRight(md[:cut], "\n") + "\n"
 	}
 	return md
 }

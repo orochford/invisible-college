@@ -28,7 +28,13 @@ Some tools ask before they act, for example before fetching a web page. Approve 
 
 ## Chats and dossiers
 
-Add a useful chat to a **dossier** to keep it with the case it is about.
+Add a useful chat to a **dossier** to keep it with the case it is about: **Add to dossier** under an answer files
+that answer, with its citations checked; the conversation's menu files every answer in it. The same picker
+files news items, reader passages and sightings; see [Notes and dossiers](notes.md).
+
+Agents can file things too, always after you approve: `add_to_dossier` (a chat answer), `dossier_add_item` (a
+note, a link, a news item, a passage or a sighting) and `sighting_add_manual` (a sighting entered by hand).
+What an agent adds is marked with its name.
 
 ## When chat can't answer
 

@@ -1199,12 +1199,13 @@ func (e *Env) dosBuild(ctx context.Context, query, model, createdBy string) (dos
 	made := dosNow().Format("2006-01-02 15:04")
 	md := dosRenderMarkdown(data, written, checked, made, model)
 	slug := dosSlugify(strings.SplitN(subj.label, ";", 2)[0])
-	// answers filed from the chat outlive a rebuild: their section is appended again (dossier_chats.go)
-	chats, err := dossierchat.List(ctx, e.Pool, slug)
+	// what was added by hand and the answers filed from the chat outlive a rebuild: their sections are appended
+	// again (dossier_chats.go)
+	extra, items, chats, err := dossierchat.Appendix(ctx, e.Pool, slug)
 	if err != nil {
 		return dosResult{}, err
 	}
-	md += dossierchat.Section(chats)
+	md += extra
 	out := filepath.Join(e.Workspace, "dossiers")
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return dosResult{}, err
@@ -1223,7 +1224,7 @@ func (e *Env) dosBuild(ctx context.Context, query, model, createdBy string) (dos
 	meta := jdict{{"query", query}, {"label", subj.label}, {"kind", subj.kind}, {"event_ids", scInt64sAny(subj.events)},
 		{"entity_id", entity}, {"reports", int64(len(data.reports))}, {"made", made}, {"model", model}, {"check", checked.counts},
 		{"dropped", int64(len(checked.dropped))}}
-	meta = dosWithChats(meta, chats)
+	meta = dosWithChats(meta, chats, items...)
 	if err := os.WriteFile(filepath.Join(out, slug+".json"), []byte(dosASCIIJSON(pyDumpIndent(meta, 1))), 0o644); err != nil {
 		return dosResult{}, err
 	}

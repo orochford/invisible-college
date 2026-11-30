@@ -637,7 +637,7 @@ func (s *Server) chatPage(w http.ResponseWriter, r *http.Request) {
 	html = strings.ReplaceAll(html, "__TITLE__", H(s.Title))
 	html = strings.ReplaceAll(html, "__T__", H(tok))
 	html = strings.ReplaceAll(html, "__CFG__", strings.ReplaceAll(chDumps(cfg), "<", `<`))
-	nwHTML(w, pyCSP, html)
+	nwHTML(w, pyCSP, html+webassets.Get("dossierpick.html"))
 }
 
 // ---- GET JSON

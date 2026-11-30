@@ -9,6 +9,7 @@ or see the [feature list](../features.md) for everything the app does.
 | [Your library](library.md) | Adding documents, reading them, and checking what the app pulled out |
 | [News](news.md) | The UAP news reader, feeds and sources |
 | [Chat and agents](chat.md) | Asking questions of your library |
+| [Notes and dossiers](notes.md) | Your notes, adding news, passages and sightings to a dossier, sightings entered by hand |
 | [Exploring](exploring.md) | Maps, timelines, the graph, dossiers and the other analysis pages |
 | [Backups and updates](backups-and-updates.md) | Keeping your research safe and the app up to date |
 | [Troubleshooting](troubleshooting.md) | When something doesn't work |
@@ -17,7 +18,8 @@ or see the [feature list](../features.md) for everything the app does.
 
 The menu on the left has four groups:
 
-- **Research**: the dashboard, **What's new**, **Chat**, **Library**, **News**, **Review**, and **Add documents**.
+- **Research**: the dashboard, **What's new**, **Chat**, **Library**, **Notes**, **News**, **Review**, and **Add
+  documents**.
 - **Explore**: the analysis pages: **Atlas**, **Trends**, **Graph**, **Timelines**, **Report families** and
   **Flaps**.
 - **Evidence**: **Dossiers**, **Claims**, **Disputes**, **Retellings** and **Resembles explained**.

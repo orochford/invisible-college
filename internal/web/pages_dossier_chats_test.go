@@ -309,7 +309,7 @@ func TestDossierChats(t *testing.T) {
 	mustContain(t, "chat-only md", cmd, "### What did Lonnie Zamora see at Socorro?", "### And the sky?",
 		"- [doc 9 p. 1](/doc/9?label=1): unchecked (the library has no doc 9)")
 	_, idx := f.req("GET", "/dossier", nil, nil)
-	mustContain(t, "index", idx, `>Socorro: chats</a></td><td class="n"><span class="k">—</span></td>`, `chats only</span>`, `2 from chats</a>`)
+	mustContain(t, "index", idx, `>Socorro: chats</a></td><td class="n"><span class="k">—</span></td>`, `no case part</span>`, `2 from chats</a>`)
 	_, view = f.req("GET", "/dossier/view/socorro-chats", nil, nil)
 	mustContain(t, "chat-only view", view, "<h1>Dossier: Socorro: chats</h1>", `<span class="pill dot muted" title="the library has no doc 9">unchecked</span>`,
 		`/chat?c=1&amp;m=7&amp;t=tok`)

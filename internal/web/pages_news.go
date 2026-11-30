@@ -180,7 +180,7 @@ func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {
 	html = strings.ReplaceAll(html, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(t, "News", "news", ""))
 	html = strings.ReplaceAll(html, "__CFG__", cfg)
 	html = strings.ReplaceAll(html, "__SOURCEBUILDER__", s.sourceBuilderHTML(r.Context(), t, "sb-news-url"))
-	nwHTML(w, newsCSP, html)
+	nwHTML(w, newsCSP, html+webassets.Get("dossierpick.html"))
 }
 
 func (s *Server) newsFeeds(w http.ResponseWriter, r *http.Request) {

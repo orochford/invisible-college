@@ -138,13 +138,34 @@ func dosChatsJSON(atts []*dossierchat.Attachment) []any {
 	return out
 }
 
-// dosWithChats is the .json meta with the attachments as "chats", last (none: the key is left out).
-func dosWithChats(meta jdict, atts []*dossierchat.Attachment) jdict {
+// dosItemsJSON is dossierchat.ItemsJSON as the dumper takes it.
+func dosItemsJSON(items []*dossierchat.Item) []any {
+	out := []any{}
+	for _, o := range dossierchat.ItemsJSON(items) {
+		d := jdict{}
+		for _, kv := range o {
+			v := kv[1]
+			if l, ok := v.([]any); ok {
+				v = l
+			}
+			d = append(d, jkv{kv[0].(string), v})
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// dosWithChats is the .json meta with the items added by hand as "items" and the attachments as "chats", last
+// (none: the key is left out).
+func dosWithChats(meta jdict, atts []*dossierchat.Attachment, items ...*dossierchat.Item) jdict {
 	out := jdict{}
 	for _, kv := range meta {
-		if kv.K != "chats" {
+		if kv.K != "chats" && kv.K != "items" {
 			out = append(out, kv)
 		}
+	}
+	if len(items) > 0 {
+		out = append(out, jkv{"items", dosItemsJSON(items)})
 	}
 	if len(atts) > 0 {
 		out = append(out, jkv{"chats", dosChatsJSON(atts)})
@@ -194,18 +215,18 @@ func (e *Env) dosRefresh(ctx context.Context, slug, createdBy string) error {
 	if strings.TrimSpace(base) == "" && chatOnly == true {
 		base = dossierchat.ChatOnlyMarkdown(label, str("made"))
 	}
-	atts, err := dossierchat.List(ctx, e.Pool, slug)
+	extra, items, atts, err := dossierchat.Appendix(ctx, e.Pool, slug)
 	if err != nil {
 		return err
 	}
-	md := base + dossierchat.Section(atts)
+	md := base + extra
 	if err := os.WriteFile(mdPath, []byte(md), 0o644); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, slug+".html"), []byte(dosHTMLFile(label, md)), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(jpath, []byte(dosASCIIJSON(pyDumpIndent(dosWithChats(meta, atts), 1))), 0o644); err != nil {
+	if err := os.WriteFile(jpath, []byte(dosASCIIJSON(pyDumpIndent(dosWithChats(meta, atts, items...), 1))), 0o644); err != nil {
 		return err
 	}
 	// the library document, as the build ingests it
@@ -223,6 +244,9 @@ func (e *Env) dosRefresh(ctx context.Context, slug, createdBy string) error {
 		srcMeta["chat_only"] = true
 	}
 	srcMeta["chats"] = int64(len(atts))
+	if len(items) > 0 {
+		srcMeta["items"] = int64(len(items))
+	}
 	published := dosNow().Format(time.DateOnly)
 	if m := str("made"); len(m) >= 10 {
 		published = m[:10]

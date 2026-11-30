@@ -20,9 +20,11 @@ running.
 ## Reading
 
 Open a document from the **Library**. The reader shows the text beside the original page. You can:
-- highlight text and add notes;
+- highlight text and add notes (write **#tags** in a note to tag it);
 - see the sightings found on each page;
-- add the document, or a passage, to a **dossier**;
+- add a passage to a **dossier**: select the text and click **Add to dossier**, or click **Dossier** under a
+  highlight in the Notes tab. The quote is copied in with the document, the page and a link back to it (see
+  [Notes and dossiers](notes.md));
 - **Build graph** (in the Document menu) if its people and places weren't extracted yet, for example because
   no model was set up when you imported it.
 
@@ -30,7 +32,7 @@ Open a document from the **Library**. The reader shows the text beside the origi
 
 Extraction is done by a model, and models make mistakes. **Review** shows doubtful sightings one at a time,
 beside their page. For each one, **keep** it, **fix** it (correct the date or place), or **drop** it. Dropped
-sightings stay in the table but are left out of results.
+sightings stay in the table but are left out of results. **Add to dossier** files the sighting in a case dossier.
 
 ## Collections
 
