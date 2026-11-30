@@ -472,7 +472,7 @@ func (f *ImageFetcher) cachePicture(ctx context.Context, img string) (string, er
 	if f.Cache.Has(name) { // another item (or another research area) has it already
 		return name, nil
 	}
-	resp, err := f.get(ctx, img, PictureAccept)
+	resp, err := f.get(ctx, FullSizeURL(img), PictureAccept)
 	if err != nil {
 		return "", err
 	}
