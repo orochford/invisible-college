@@ -221,7 +221,11 @@ func (s *Server) anRebuildBar(ctx context.Context, t, id, back string) string {
 	if st, _ := a.Stale(ctx, s.Pool); st != "" && st != "never run" {
 		stale = ` <span class="pill dot muted">` + H(st) + `</span>`
 	}
-	return `<div class="anbar k" data-analysis="` + H(a.ID) + `" style="margin:6px 0 12px">Last run: ` + s.anRunStatus(ctx, t, a) + stale +
+	status := s.anRunStatus(ctx, t, a)
+	if a.Last(ctx, s.Pool) == nil { // built, but not from the app (the command line, or before runs were recorded)
+		status = `<span class="note">built outside the app; no run recorded here.</span>`
+	}
+	return `<div class="anbar k" data-analysis="` + H(a.ID) + `" style="margin:6px 0 12px">Last run: ` + status + stale +
 		` ` + s.anButton(ctx, t, a, back, "") + `</div>`
 }
 

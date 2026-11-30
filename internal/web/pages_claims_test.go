@@ -63,7 +63,10 @@ func TestClaimsPages(t *testing.T) {
 		t.Fatalf("/claims: %d", code)
 	}
 	mustContain(t, "index", body, "<title>Claims · Test</title>", `<a href="/claims/7?t=tok">Saucers are interplanetary</a>`,
-		`<span class="pill bad dot">1</span>`, `<span class="val">1953</span>`)
+		`<span class="pill bad dot">1</span>`, `<span class="val">1953</span>`,
+		`<details class="about" data-help="claims">`, "A <b>claim thread</b> groups those wordings", "It does not say whether the claim is true.",
+		"Earliest year seen", `data-tip="Documents that assert, dispute or mention the claim."`, "How to read this")
+	noJargon(t, "claims intro", body)
 	_, body = get("/claims?q=saucers")
 	mustContain(t, "search", body, "Threads matching “saucers”", `<a href="/claims/7?t=tok">the saucers are interplanetary</a>`)
 	_, body = get("/claims?q=unthreaded")
@@ -76,7 +79,10 @@ func TestClaimsPages(t *testing.T) {
 		"The Later Book → Flying Saucers from Outer Space · a reference on the page (high)",
 		`1 <small class="k">of 2</small>`, `<span class="pill ok">asserts</span>`, `<span class="pill bad">disputes</span>`,
 		"date: publication year", `<div class="k">cites: Flying Saucers from Outer Space</div>`,
-		`href="/doc/3?t=tok&p=4&q=the+saucers+are+real">page 5</a>`, "const N = [", `"first":true`)
+		`href="/doc/3?t=tok&p=4&q=the+saucers+are+real">page 5</a>`, "const N = [", `"first":true`,
+		`data-help="claim"`, "Independent sources", "If ten books say it but nine cite the tenth", "An arrow from A to B means A cites B",
+		"Similar wording alone never counts as citing")
+	noJargon(t, "claim intro", body)
 	if strings.Index(body, `<span class="yr">1953</span>`) > strings.Index(body, `<span class="yr">1960</span>`) {
 		t.Error("sources oldest first")
 	}

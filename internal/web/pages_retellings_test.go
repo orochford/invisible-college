@@ -33,13 +33,16 @@ func TestRetellingsPages(t *testing.T) {
 		t.Fatalf("/retellings: %d", code)
 	}
 	mustContain(t, "index", body, `<a href="/retellings/5?t=tok">1952-07-02 · the farm</a>`, `<span class="pill h1">1 shared</span>`,
-		`<span class="pill h3">1 cites</span>`, `style="width:67%"`, `<span class="val">3</span>`)
+		`<span class="pill h3">1 cites</span>`, `style="width:67%"`, `<span class="val">3</span>`,
+		`data-help="retellings"`, "five documents can be one account\ntold five times", "No language model is used.",
+		"They are not proof that the witnesses were independent.", `data-tip="Documents that tell this incident."`)
+	noJargon(t, "retellings intro", body)
 	code, body = get("/retellings/5")
 	if code != 200 {
 		t.Fatalf("/retellings/5: %d", code)
 	}
 	mustContain(t, "incident", body, "<title>1952-07-02 · the farm · Test</title>", "Account 2", `earliest 1953</span>`,
-		"1953 (publication year)", "undated (publication year)", "The glowing oval &lt;b&gt;", `<path class="e shared"`,
+		"1953 (publication year)", "undated · ", `data-help="retelling"`, "arrows run from the earlier document to the later one", "The glowing oval &lt;b&gt;", `<path class="e shared"`,
 		`<path class="e cites"`, `href="/doc/2?t=tok&p=0">open the page</a>`, `href="/doc/3?t=tok">open the page</a>`,
 		`href="/doc/1?t=tok&p=3"`, "<b>Flying Saucers from Outer Space</b> (1953) → <b>UFO Encyclopedia</b> (1998)")
 	if code, body := get("/retellings/6"); code != 404 || !strings.HasPrefix(body, "incident 6 isn't told") {

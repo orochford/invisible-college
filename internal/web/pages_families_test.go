@@ -88,12 +88,15 @@ func TestFamiliesPages(t *testing.T) {
 			VALUES (1, 0, 'Orange lights', 'Lights in formation', 'model', 2, '["orange", "shape_light_ball", "part_night"]',
 			'{"sources": {"Documents and books": 2}, "verdicts": {"unexplained": 1, "explained": 1}, "adjudicated": 2,
 			  "explained_share": 0.5, "n_outliers": 0, "n_resembles": 1, "years": {"1952": 1, "1954": 1}, "months": {"7": 1},
+			  "countries": {"United States": 1, "France": 1, "not stated": 0}, "examples": [1, 2],
 			  "signatures": [{"label": "on 4 July", "notable": true, "share": 0.5, "baseline": 0.01, "ratio": 50}],
 			  "decades": {"1950s": 2}}', 0.1, 0.2, 0, 0.7),
 			(1, 1, 'Odd things', 'Odd', 'top terms', 1, '["odd"]', '{"n_outliers": 1}', 0.5, 0.9, 1, 0.2)`,
 		`INSERT INTO sighting_family(sighting_id, family_id, distance, typicality, outlier, resembles_explained, assigned_later)
 			VALUES (1, 1, 0.1, 0.9, false, true, false), (2, 1, 0.2, 0.8, false, false, false), (3, 2, 0.9, 0.0, true, false, true)`,
 		`INSERT INTO sighting_family_neighbors(sighting_id, neighbor_id, rank, sim) VALUES (1, 2, 0, 0.83)`,
+		`UPDATE sightings SET lat = 38.9, lon = -77.0, geo_precision = 'place' WHERE id = 1`,
+		`UPDATE sightings SET lat = 48.9, lon = 2.3, geo_precision = 'country' WHERE id = 2`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(q, err)
@@ -103,24 +106,52 @@ func TestFamiliesPages(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("/families: %d", code)
 	}
-	mustContain(t, "index", body, "<title>Report families · Test</title>", "2 report families, grouped under 2 broad kinds of report",
+	mustContain(t, "index", body, "<title>Report families · Test</title>", "2 families in 2 broad kinds",
 		"Lights in the sky (2)", `id="kind-0"`, "built 27 Nov 2026", "(silhouette k=8: 0.200, k=64: 0.110)", "seed 42.",
-		"refitting (1 so far", "dates point to a known cause", "<code>shape: light ball</code>", "robust 70%", "unstable 20%",
-		`<svg class="map"`, `width:50.00%;background:#1baf7a`)
+		"regrouping (1 so far", "dates hint at a known cause", "shape: light ball", "loose grouping 20%",
+		`width:50.00%;background:#1baf7a`,
+		// the plain intro, the summary numbers with their help, the map and the cards
+		`<details class="about" data-help="families">`, "What this page shows", "A <b>report family</b> is a group of reports",
+		"How it is built.", "How to use it.", "fewer than 4 describing words", `class="q"`, "Reports in a family",
+		"of 10; 7 say too little", "Look like explained ones", "Fit no family well",
+		`id="fam-map-data"`, `id="map-fam"`, "this family's reports", "all other families", `"bg":[[39,-77,1]]`,
+		`<article class="fcard" id="fam-1"`, "mostly 1952–1954", "(all: 1952–1954)", "France 50% · United States 50%",
+		"50% explained, of 2 with a verdict", "Most typical report", "Orange lights in formation over the capital &lt;b&gt;",
+		"1952-07-19 · Washington, United States", `data-map="1"`, "How to read this", "1 look explained",
+		`<option value="kind-0">`, `id="f-sort"`, `id="fam-world"`, "ic-help:")
+	if strings.Contains(body, "robust") || strings.Contains(body, `<svg class="map"`) {
+		t.Error("the old scatter map and stability words are gone")
+	}
+	noJargon(t, "families intro", body)
+	code, body = get("/families/map/1")
+	if code != 200 || body != `{"cells":[[38.5,-76.5,1]],"placed":1}`+"\n" {
+		t.Errorf("/families/map/1: %d %q", code, body)
+	}
+	if code, _ := get("/families/map/x"); code != 404 {
+		t.Errorf("/families/map/x: %d", code)
+	}
 	code, body = get("/families/1")
 	if code != 200 {
 		t.Fatalf("/families/1: %d", code)
 	}
 	mustContain(t, "family", body, "<title>Orange lights · Test</title>", "Orange lights in formation over the capital &lt;b&gt;",
 		"Most like these explained reports:", "83% alike · explained as <b>balloon / lantern</b>", "explained (weather balloon)",
-		"By year", "By month", "Prosaic signatures", "1950s 2 (100%)", "1–2 of\n2.")
+		"By year", "By month", "Dates that hint at an ordinary cause", "1950s 2 (100%)", "1–2 of\n2.", "firm grouping 70%",
+		"How to read this", "falls to 0 for the one furthest away")
 	if strings.Contains(body, "Less typical") {
 		t.Error("one page only: no pager")
 	}
 	_, body = get("/families/list/outliers")
-	mustContain(t, "outliers", body, "1 reports</span>", "Something odd", "undated", `>Odd things</a>`)
+	mustContain(t, "outliers", body, "1 reports</span>", "Something odd", "undated", `>Odd things</a>`,
+		`data-help="families-outliers"`, "An unusual description is not evidence of anything by itself", "Its family")
+	if strings.Contains(body, ">fits no family</span>") || strings.Contains(body, "Typical") {
+		t.Error("outliers list: its own flag and the typicality column go without saying")
+	}
+	noJargon(t, "outliers intro", body)
 	_, body = get("/families/list/resembles")
-	mustContain(t, "resembles", body, "Washington, United States", "Most like these explained reports:")
+	mustContain(t, "resembles", body, "Washington, United States", "Most like these explained reports:",
+		`data-help="families-resembles"`, "It does not explain it.", "Look explained")
+	noJargon(t, "resembles intro", body)
 	for path, want := range map[string]string{"/families/9": "no such family", "/families/x": "no such family",
 		"/families/list/x": "no such list"} {
 		if code, body := get(path); code != 404 || body != want {
@@ -129,5 +160,36 @@ func TestFamiliesPages(t *testing.T) {
 	}
 	if code, _ := get("/families/1/more"); code != 404 {
 		t.Errorf("unrouted shapes are 404: %d", code)
+	}
+}
+
+// jargonWords are words a plain intro should not need.
+var jargonWords = []string{"k-means", "tf-idf", "svd", "silhouette", "centroid", "cosine", "auc", "p ≥", "out-of-fold",
+	"union-find", "jaccard", "embedding", "dag", "attestation", "adjudicated", "macro f1", "brier", "principal"}
+
+// noJargon checks the "What this page shows" panels of a page for statistics and programming words.
+func noJargon(t *testing.T, what, body string) {
+	t.Helper()
+	n := 0
+	for rest := body; ; {
+		i := strings.Index(rest, `<details class="about"`)
+		if i < 0 {
+			break
+		}
+		j := strings.Index(rest[i:], "</details>")
+		if j < 0 {
+			t.Fatalf("%s: unclosed about panel", what)
+		}
+		panel := strings.ToLower(rest[i : i+j])
+		for _, w := range jargonWords {
+			if strings.Contains(panel, w) {
+				t.Errorf("%s: jargon %q in the intro", what, w)
+			}
+		}
+		n++
+		rest = rest[i+j:]
+	}
+	if n == 0 {
+		t.Errorf("%s: no intro panel", what)
 	}
 }
