@@ -34,12 +34,13 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 	}
 	t := r.URL.Query().Get("t")
 	var b strings.Builder
-	b.WriteString(`<main class="sys">` + head("MCP servers", `Configured in <span class="mono">~/.config/dixie/mcp.json</span>; `+
+	b.WriteString(`<main class="sys">` + head("MCP servers", `Configured in <span class="mono">`+H(mcp.ConfigPath())+`</span>; `+
 		`their tools are offered in chat to agents granted them (each call asks first unless the server's approval is `+
-		`<span class="mono">never</span>, or the tool says it is read-only and approval is <span class="mono">auto</span>).`, ""))
+		`<span class="mono">never</span>, or the tool says it is read-only and approval is <span class="mono">auto</span>).`,
+		`<a class="btn" href="`+H(Q(t, "/system/mcp/edit"))+`">Add MCP server</a>`))
 	b.WriteString(flashHTML(r))
 	if len(st) == 0 {
-		b.WriteString(`<p class="note">No MCP servers configured.</p>`)
+		b.WriteString(`<p class="note">No MCP servers configured. Add one with the button above.</p>`)
 	}
 	for _, sv := range st {
 		b.WriteString(`<section class="card"><h2><span class="mono">` + H(sv.Name) + `</span> · ` + H(sv.Transport) + ` · ` + H(sv.Status))
@@ -64,6 +65,7 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 			act("login", "Log in")
 		}
 		act("reconnect", "Reconnect")
+		b.WriteString(`<a style="font-size:13px;text-decoration:none" href="` + H(Q(t, "/system/mcp/edit", "server", sv.Name)) + `">Edit</a>`)
 		b.WriteString(`</div></section>`)
 	}
 	b.WriteString(`</main>`)
@@ -84,8 +86,28 @@ func mcpRedirect(r *http.Request) string {
 }
 
 func (s *Server) mcpAction(w http.ResponseWriter, r *http.Request) {
+	action := strings.TrimPrefix(r.URL.Path, "/system/mcp/")
+	if action == "edit" && newsIsGet(r) {
+		s.mcpEditPage(w, r)
+		return
+	}
 	if r.Method != http.MethodPost {
 		s.notServed(w, r)
+		return
+	}
+	switch action {
+	case "save", "test", "remove": // they write mcp.json, .env or run a program: the site's own pages only
+		if !postGuard(s, w, r) {
+			return
+		}
+		switch action {
+		case "save":
+			s.mcpSave(w, r)
+		case "test":
+			s.mcpTest(w, r)
+		default:
+			s.mcpRemove(w, r)
+		}
 		return
 	}
 	name := r.URL.Query().Get("server")
@@ -94,7 +116,7 @@ func (s *Server) mcpAction(w http.ResponseWriter, r *http.Request) {
 		name = r.PostForm.Get("server")
 	}
 	ctx := r.Context()
-	switch strings.TrimPrefix(r.URL.Path, "/system/mcp/") {
+	switch action {
 	case "login":
 		u, err := mcp.Default.StartLogin(ctx, name, mcpRedirect(r))
 		if err != nil {

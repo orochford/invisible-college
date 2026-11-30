@@ -14,6 +14,7 @@ Every path goes through `internal/paths`. There are two layouts:
 | root | Windows `%LOCALAPPDATA%\Invisible College`, macOS `~/Library/Application Support/Invisible College`, or `$DIXIE_HOME` anywhere | — |
 | settings, keys | `config/.env` (mode 600), `config/setup.json`, `config/postgres.json`, `config/web_token` | `~/.config/dixie/.env` |
 | research areas | `config/profiles/` plus the bundled `profiles/` | `~/.config/dixie/profiles/`, `<repo>/profiles/` |
+| module choices | `config/areas.json` (System → Research areas) | `~/.config/dixie/areas.json` |
 | MCP | `config/mcp.json`, `config/mcp_auth/` | `~/.config/dixie/mcp.json` |
 | workspace = library root | `workspace/` (`collections/<slug>/…`, `<area>/`) | `~/dixie-workspace` (`DIXIE_WORKSPACE`) |
 | caches | `cache/` (gguf, whisper/ggml, tessdata, sky, pages, run, families) | `~/.cache/dixie` |

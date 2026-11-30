@@ -287,6 +287,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 		go func() { time.Sleep(5 * time.Second); old.close() }() // let requests in flight finish
 		return nil
 	}
+	// System → Research areas: module switches applied by reopening the served areas, and "Create"
+	web.AreaCtl = &areaControl{cfg: cfg, app: app, apply: applyAreas, served: func() []string { return servedNames(cur.Load()) }}
 	// backups: the System page's runner, and the daily backup when its setting is on (on in the app, off on a
 	// dev box by default)
 	if !*readOnly {
@@ -621,3 +623,19 @@ func openBrowser(u string) {
 }
 
 var _ = pgx.Identifier{}
+
+// servedNames are the research areas a generation serves, its default first.
+func servedNames(g *generation) []string {
+	var names []string
+	for _, a := range g.site.Areas {
+		if a.Server == nil {
+			continue
+		}
+		if a.Name == g.site.Default {
+			names = append([]string{a.Name}, names...)
+		} else {
+			names = append(names, a.Name)
+		}
+	}
+	return names
+}

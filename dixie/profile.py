@@ -122,8 +122,24 @@ def load_profile(name: str | None) -> Profile:
     return p
 
 
+AREAS_FILE = Path.home() / ".config" / "dixie" / "areas.json"
+
+
+def _area_override(name: str):
+    """The install's module choice for the area (System -> Research areas, internal/profile/overrides.go): it wins
+    over the profile's `features`; None when the file says nothing (or can't be read)."""
+    try:
+        import json
+        return json.loads(AREAS_FILE.read_text())["areas"][name]["features"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _features(name: str, values) -> frozenset:
     from .modules import parse_features
+    over = _area_override(name)
+    if over is not None:
+        values = over
     try:
         return parse_features(values)
     except ValueError as exc:

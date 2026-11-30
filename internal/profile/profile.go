@@ -69,8 +69,8 @@ func FindDir(repo, name string) string {
 	return ""
 }
 
-// Load returns the named profile; "" or "flatline" without a profile dir is the stock profile.
-func Load(cfg config.Config, name string) (Profile, error) {
+// load reads the named profile as its files say (Load adds the install's module choices).
+func load(cfg config.Config, name string) (Profile, error) {
 	home, _ := os.UserHomeDir()
 	if name == "" || (name == "flatline" && FindDir(cfg.Repo, name) == "") {
 		// the stock profile has core alone, unless DIXIE_FEATURES lists more (e.g. "sightings,sky")

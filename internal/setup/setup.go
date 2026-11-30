@@ -521,15 +521,20 @@ func (w *wizard) areas(rw http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 	defer cancel()
-	if err := w.d.Apply(ctx, req.Areas); err != nil {
-		http.Error(rw, "could not create the research areas: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := Update(func(st *State) { st.Areas = req.Areas; st.Mark("areas") }); err != nil {
+	if err := CreateAreas(ctx, w.d.Apply, req.Areas); err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	writeJSON(rw, map[string]any{"ok": true, "areas": req.Areas})
+}
+
+// CreateAreas is the step "Create these areas" (the wizard, System → Research areas): serve exactly names from
+// now on (apply creates and migrates the databases that are missing) and remember them as the install's areas.
+func CreateAreas(ctx context.Context, apply func(context.Context, []string) error, names []string) error {
+	if err := apply(ctx, names); err != nil {
+		return fmt.Errorf("could not create the research areas: %w", err)
+	}
+	return Update(func(st *State) { st.Areas = names; st.Mark("areas") })
 }
 
 func (w *wizard) keys(rw http.ResponseWriter, r *http.Request) {
