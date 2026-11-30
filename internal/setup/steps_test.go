@@ -192,3 +192,18 @@ func TestWizardHiddenAreas(t *testing.T) {
 		t.Errorf("unknown area: %d", code)
 	}
 }
+
+// The roles step shows System → Models' chooser (RolesHTML): the page runs its script after inserting it, does
+// not redraw it while a row is being changed, and has no picker dialog left.
+func TestRolesStepRunsTheChooser(t *testing.T) {
+	for _, want := range []string{"box.querySelectorAll('script:not([type])')", "document.createElement('script')", "box.querySelector('[data-dirty]')"} {
+		if !strings.Contains(pageHTML, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	for _, no := range []string{"showModal", "data-pick", "dialog"} {
+		if strings.Contains(pageHTML, no) {
+			t.Errorf("the page still has %q", no)
+		}
+	}
+}

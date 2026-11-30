@@ -120,14 +120,26 @@ func TestModelsLocalOptionsWithoutKeys(t *testing.T) {
 		t.Errorf("OpenJEV in the library: %+v %v", m, ok)
 	}
 	page := startGet(t, ts, "/system/models?t=tok")
-	cp := picker(page, "chat")
-	for _, want := range []string{`<h4>On this computer</h4>`, `qwen3:14b`, `Qwen3-8B-Q4_K_M`, `Qwen3.5 4B`, `llama3.2:3b`,
-		`fits your graphics card`, `<small class="mx-why">only for decisions</small>`, `No online service yet: they need a key.`} {
-		if !strings.Contains(cp, want) {
-			t.Errorf("chat picker lacks %q", want)
+	// the Local list of each job: what can do it, with whether it fits the graphics card
+	d := s.chooserData(ctx, Roles.Snap(ctx))
+	lp, _ := d.prov("local")
+	chat := modelOptions(lp, "chat", "", "")
+	for _, want := range []string{`qwen3:14b · Ollama`, `Qwen3-8B-Q4_K_M · LM Studio · fits your graphics card`, `Qwen3.5 4B · fits your graphics card`, `llama3.2:3b · Ollama`} {
+		if !strings.Contains(chat, want) {
+			t.Errorf("chat's local models lack %q", want)
 		}
 	}
-	if row := roleRow(page, "decision"); !strings.Contains(row, "OpenJEV") || !strings.Contains(row, "works") {
+	if strings.Contains(chat, "OpenJEV") {
+		t.Error("OpenJEV is offered for chat")
+	}
+	dec := modelOptions(lp, "decision", "", "")
+	if !strings.Contains(dec, "OpenJEV-9B-Q4_K_M · LM Studio") || strings.Contains(dec, "qwen3:14b") || strings.Contains(dec, "Qwen3.5 4B") {
+		t.Errorf("decision's local models: %s", dec)
+	}
+	if vis := modelOptions(lp, "vision", "", ""); !strings.Contains(vis, "llava:7b") || strings.Contains(vis, "qwen3:14b") {
+		t.Errorf("vision's local models: %s", vis)
+	}
+	if row := roleRow(page, "decision"); !strings.Contains(row, "now: OpenJEV") || strings.Contains(row, "not working") {
 		t.Errorf("decision row: %s", row)
 	}
 	// "Models on this computer" lists them all, with what to do
@@ -162,21 +174,25 @@ func TestModelsKeyGoesHostedLocalStillListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := startGet(t, ts, "/system/models?t=tok")
-	if row := roleRow(page, "chat"); !strings.Contains(row, `<span class="mx-name">Claude Sonnet 5.5</span> <span class="mx-src">· Anthropic</span>`) {
+	if row := roleRow(page, "chat"); !strings.Contains(row, `now: Claude Sonnet 5.5 · Anthropic`) {
 		t.Errorf("chat row: %s", row)
 	}
-	cp := picker(page, "chat")
-	for _, want := range []string{`<h4>On this computer</h4>`, `qwen3:14b`, `Qwen3-8B-Q4_K_M`, `<h5>Anthropic</h5>`, `Claude Sonnet 5.5`} {
-		if !strings.Contains(cp, want) {
-			t.Errorf("chat picker lacks %q", want)
-		}
+	// choosing Local for chat offers this computer's models; Anthropic's list has Claude
+	d := s.chooserData(ctx, Roles.Snap(ctx))
+	lp, _ := d.prov("local")
+	ap, _ := d.prov("anthropic")
+	if o := modelOptions(lp, "chat", "", ""); !strings.Contains(o, "qwen3:14b") || !strings.Contains(o, "Qwen3-8B-Q4_K_M") {
+		t.Errorf("local for chat: %s", o)
+	}
+	if o := modelOptions(ap, "chat", "", ""); !strings.Contains(o, "Claude Sonnet 5.5") || !ap.Key {
+		t.Errorf("anthropic for chat: %s", o)
 	}
 	// Anthropic out of credit (a call said so): the Automatic jobs move to this computer, with the reason
 	llmFailure(t, "anthropic", "Anthropic credit balance is too low: top up at console.anthropic.com → Plans & Billing")
 	page = startGet(t, ts, "/system/models?t=tok")
 	row := roleRow(page, "chat")
-	if !strings.Contains(row, `<span class="mx-name">qwen3:14b</span>`) ||
-		!strings.Contains(row, "Switched from Claude Sonnet 5.5: Anthropic credit balance is too low: top up at console.anthropic.com") {
+	if !strings.Contains(row, `now: qwen3:14b`) ||
+		!strings.Contains(row, "Switched from Claude Sonnet 5.5: Anthropic credit balance is too low<") {
 		t.Errorf("chat row after the credit ran out: %s", row)
 	}
 	if !strings.Contains(page, `not working: Anthropic credit balance is too low`) {
@@ -197,14 +213,33 @@ func TestRolesPanelForTheWizard(t *testing.T) {
 	ctx := context.Background()
 	ApplyRoles(ctx, []*Server{s})
 	h := s.RolesPanelHTML(ctx, "tok")
-	for _, want := range []string{`<div class="mx-row" data-role="chat">`, `data-pick="chat"`, `<dialog class="mx-pick" id="pick-chat"`,
-		`<input type="hidden" name="back" value="/setup">`, `<h4>On this computer</h4>`} {
+	for _, want := range []string{`<form class="mx-jrow mx-f"`, `data-role="chat"`, `<select name="provider"`, `<option value="local">Local (this computer)</option>`,
+		`<input type="hidden" name="back" value="/setup">`, `<script type="application/json" class="mx-data">`, `window.__mx`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("panel lacks %q", want)
 		}
 	}
-	loc := postForm(t, ts, "/system/models", map[string][]string{"do": {"role_set"}, "role": {"small"}, "choice": {"auto"}, "back": {"/setup"}})
-	if !strings.HasPrefix(loc, "/setup?t=tok&flash=Quick jobs: the app chooses") {
+	if strings.Contains(h, "<dialog") {
+		t.Error("the wizard's panel has a dialog")
+	}
+	loc := postForm(t, ts, "/system/models", map[string][]string{"do": {"role_save"}, "role": {"small"}, "provider": {"auto"}, "back": {"/setup"}})
+	if !strings.HasPrefix(loc, "/setup?t=tok&flash=Quick jobs: the app picks") {
 		t.Errorf("back to the wizard: %s", loc)
 	}
+	// saved from the wizard in the background: the table comes back for the wizard (its forms go back to /setup)
+	ok, msg, html := postMX(t, ts, map[string][]string{"do": {"role_save"}, "role": {"chat"}, "provider": {"local"}, "model": {"openai/qwen3:14b@" + ollamaBase(t)}, "back": {"/setup"}})
+	if !ok || msg != "Chat now uses qwen3:14b" || !strings.Contains(html, `name="back" value="/setup"`) {
+		t.Errorf("wizard save: %v %s", ok, msg)
+	}
+}
+
+// ollamaBase is the api_base of the fake Ollama of localMachine.
+func ollamaBase(t *testing.T) string {
+	for _, m := range Roles.Snap(context.Background()).Models {
+		if m.Provider == "server" && m.Source == "ollama" {
+			return m.APIBase
+		}
+	}
+	t.Fatal("no Ollama")
+	return ""
 }

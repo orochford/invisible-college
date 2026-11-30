@@ -239,8 +239,9 @@ type Deps struct {
 	// (web.Server.RolesSummary); RoleAction answers its buttons (use, auto, all, dismiss).
 	Roles      func(ctx context.Context) map[string]any
 	RoleAction func(ctx context.Context, do, role, id, provider, hash string) error
-	// RolesHTML is the same step as System → Models shows it ("Which model does what", its pickers and the key
-	// suggestions: web.Server.RolesPanelHTML), for the access token t; its forms come back to /setup. nil = the
+	// RolesHTML is the same step as System → Models shows it ("Which model does what": a Provider and a Model
+	// dropdown per job, and the line about a key not used yet
+	// (web.Server.RolesPanelHTML), for the access token t; its forms come back to /setup. nil = the
 	// step is drawn from Roles.
 	RolesHTML func(ctx context.Context, t string) string
 	// KeysChanged follows a key's saving: the keys are checked again and the Automatic roles picked again.

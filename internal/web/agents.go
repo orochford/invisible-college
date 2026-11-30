@@ -570,8 +570,8 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	// Model & behaviour
 	b.WriteString(panel("model"))
 	model := a.model()
-	b.WriteString(modelsCSS + `<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><div><span class="note" style="display:block">Model</span>`)
-	b.WriteString(s.agentPicker(ctx, t, model))
+	b.WriteString(modelsCSS + `<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start"><div>`)
+	b.WriteString(`<div class="mx">` + s.agentField(ctx, model) + `</div>`)
 	b.WriteString(`</div>`)
 	fmt.Fprintf(&b, `<label>Temperature (0 = focused, 2 = loose)<input type="number" id="f-temp" name="temperature" min="0" max="2" step="0.05" value="%s"></label></div>`, fmtTemp(a.Temperature))
 	b.WriteString(`<label class="check"><input type="checkbox" id="f-rag" name="use_rag" value="1"` + checked(a.UseRAG) + `> Search the library before answering (RAG): each turn starts with the passages that match the question</label>`)
@@ -760,7 +760,7 @@ s.forEach(function(n){all.forEach(function(c){if(c.value===n){c.checked=true;c.c
 var r=document.querySelector("[data-restore=prompt]");if(r){r.addEventListener("click",function(){document.getElementById("prompt").value=document.getElementById("defprompt").textContent;
 var n=document.querySelector("[data-restored]");if(n)n.hidden=false})}
 var m=document.querySelector("[data-restore-model]");if(m){m.addEventListener("click",function(){var d=JSON.parse(m.getAttribute("data-restore-model"));
-document.getElementById("f-model").value=d.model||"role:chat";var ml=document.getElementById("f-model-label");if(ml)ml.textContent=d.model||"the Chat model";
+var fm=document.getElementById("f-model");if(window.mxSetField)mxSetField(fm,d.model||"role:chat");else fm.value=d.model||"role:chat";
 document.getElementById("f-temp").value=d.temperature;document.getElementById("f-rag").checked=d.use_rag})}
 })()</script>` + modelsJS + `</main>`)
 	pageTitle := title

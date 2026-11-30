@@ -2,15 +2,13 @@ package web
 
 // System → Models, for people who are not technical: one page, top to bottom.
 //
-//  1. Which model does what: one row per role in plain words, the model in use and where it runs, a status
-//     dot (works / not working: why) and one Change button that opens the picker.
-//  2. The picker (a <dialog>): "Let the app choose", then "On this computer" (the app's models, LM Studio's
-//     and Ollama's, files added, each with whether it fits the graphics card), then "Online services" (only
-//     providers with a key, and "Add a key"). A model that cannot do the job is greyed out with one reason.
-//     The agent editor and the setup wizard use the same picker.
-//  3. Models on this computer: one list (installed, found in LM Studio and Ollama, running servers) with Use
+//  1. Which model does what (models_chooser.go): a table, one row per job, each with a Provider dropdown
+//     (Automatic, Hugging Face, OpenAI, Anthropic, Local (this computer), and other services that have a key),
+//     a Model dropdown of that provider's models that can do the job, a status (works / not working: why /
+//     not tested) and Save and Test. The agent editor and the setup wizard use the same dropdowns.
+//  2. Models on this computer: one list (installed, found in LM Studio and Ollama, running servers) with Use
 //     for…, Test and Remove; downloading from the catalog and adding a file are folded away under it.
-//  4. Keys: each provider with its status; add, replace, remove.
+//  3. Keys: each provider with its status; add, replace, remove.
 //
 // The jargon (aliases, every model by provider, the search models, the hardware) is in "Advanced", folded.
 
@@ -46,28 +44,7 @@ const modelsCSS = `<style>
 .mx select,.mx input[type=text],.mx input[type=password]{font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--mx-line);border-radius:6px;background:var(--mx-card);color:inherit;max-width:100%}
 .mx .mx-note{color:var(--mx-muted);font-size:13px;margin:4px 0 8px}
 .mx details.mx-more{margin-top:10px;border-top:1px solid var(--mx-line);padding-top:8px}.mx details.mx-more>summary{cursor:pointer;color:var(--mx-acc);font-size:14px}
-.mx dialog.mx-pick{width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 32px);padding:0;border:1px solid var(--mx-line);border-radius:12px;background:var(--mx-card);color:inherit}
-.mx dialog.mx-pick::backdrop{background:rgba(0,0,0,.35)}
-.mx .mx-pickin{padding:18px 18px 0}.mx .mx-pick h3{margin:0 0 2px;font-size:18px}.mx .mx-pick h4{margin:16px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mx-muted)}
-.mx .mx-pick h5{margin:10px 0 2px;font-size:14px}
-.mx label.mx-opt{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:8px;cursor:pointer}
-.mx label.mx-opt:hover{background:rgba(127,127,127,.08)}.mx label.mx-opt input{margin-top:4px;flex:none}
-.mx label.mx-opt>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.mx label.mx-opt small{color:var(--mx-muted);font-size:13px}
-.mx label.mx-opt.off{opacity:.5;cursor:default}.mx label.mx-opt.off:hover{background:none}
-.mx .mx-why{color:var(--mx-bad);font-size:13px}
-.mx .mx-pickbar{position:sticky;bottom:0;display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;margin-top:12px;border-top:1px solid var(--mx-line);background:var(--mx-card)}
-.mx .mx-offer{border:1px solid var(--mx-acc);border-radius:10px;padding:12px 14px;margin:0 0 14px}
-.mx .mx-offer h3{margin:0 0 4px;font-size:16px}
-</style>`
-
-// modelsJS opens and closes the pickers; a picker in an editor (data-target) fills a field instead of posting.
-const modelsJS = `<script>(function(){
-document.addEventListener('click',function(e){var b=e.target.closest('[data-pick]');if(b){var d=document.getElementById('pick-'+b.getAttribute('data-pick'));if(d&&d.showModal){e.preventDefault();d.showModal();}}
-var c=e.target.closest('[data-close]');if(c){var dl=c.closest('dialog');if(dl)dl.close();}
-var a=e.target.closest('[data-apply]');if(a){var f=a.closest('[data-target]');var r=f&&f.querySelector('input[type=radio]:checked');if(r){
-var t=document.getElementById(f.getAttribute('data-target'));if(t)t.value=r.value;var l=document.getElementById(f.getAttribute('data-target')+'-label');if(l)l.textContent=r.getAttribute('data-label')||r.value;}
-var d2=a.closest('dialog');if(d2)d2.close();}});
-})();</script>`
+` + chooserCSS + `</style>`
 
 // costWords: "$" → "low cost".
 func costWords(c string) string {
@@ -95,133 +72,6 @@ func fitTag(m modelroles.Model) string {
 		cls = ""
 	}
 	return ` <span class="mx-tag ` + cls + `">` + H(m.FitNote) + `</span>`
-}
-
-// pickMode: how a picker answers.
-type pickMode struct {
-	role   string // the job whose model it picks ("" = an agent's model)
-	cur    string // the value selected now ("auto" for a role on Automatic)
-	t      string
-	back   string // where a role picker returns after saving ("" = System → Models)
-	target string // an agent picker: the id of the hidden field it fills
-}
-
-func (pm pickMode) radio() string {
-	if pm.target != "" {
-		return "pick_" + pm.target // inside the editor's form: not a field it saves
-	}
-	return "choice"
-}
-
-// pickerOptions are a picker's two sections: the models on this computer, then the online services with a key.
-func pickerOptions(snap modelroles.Snapshot, pm pickMode) string {
-	role := pm.role
-	if role == "" {
-		role = "chat"
-	}
-	value := func(m modelroles.Model) string {
-		if pm.target == "" {
-			return m.ID()
-		}
-		if m.APIBase != "" {
-			return m.ID() // an agent's model on a server gets an alias of its own when saved (agentModelValue)
-		}
-		return m.Model
-	}
-	opt := func(m modelroles.Model, sub string) string {
-		why := ""
-		if ok, cant := m.Can(role); !m.Available {
-			why = m.Status
-		} else if !ok {
-			why = cant
-		}
-		v := value(m)
-		cls, dis := "mx-opt", ""
-		if why != "" {
-			cls, dis = "mx-opt off", " disabled"
-		}
-		chk := ""
-		if v == pm.cur || (pm.target == "" && m.ID() == pm.cur) {
-			chk = " checked"
-		}
-		w := ""
-		if why != "" {
-			w = `<small class="mx-why">` + H(why) + `</small>`
-		}
-		return `<label class="` + cls + `"><input type="radio" name="` + pm.radio() + `" value="` + H(v) + `" data-label="` + H(m.Name+" · "+m.Where()) + `"` +
-			chk + dis + `><span><b>` + H(m.Name) + `</b><small>` + sub + `</small>` + w + `</span></label>`
-	}
-	var local, usable, other []modelroles.Model
-	for _, m := range snap.Models {
-		if m.Local() {
-			local = append(local, m)
-		}
-	}
-	for _, m := range local {
-		if ok, _ := m.Can(role); ok && m.Available {
-			usable = append(usable, m)
-		} else {
-			other = append(other, m)
-		}
-	}
-	sort.SliceStable(usable, func(i, j int) bool {
-		if usable[i].Fits != usable[j].Fits {
-			return usable[i].Fits
-		}
-		return usable[i].ParamsB > usable[j].ParamsB
-	})
-	var b strings.Builder
-	b.WriteString(`<h4>On this computer</h4>`)
-	if len(local) == 0 {
-		b.WriteString(`<p class="mx-note">None yet. Download one, or add LM Studio's and Ollama's under <a href="` + H(Q(pm.t, "/system/models")) + `#local">Models on this computer</a>.</p>`)
-	}
-	for _, m := range append(usable, other...) {
-		b.WriteString(opt(m, H(m.Where())+fitTag(m)))
-	}
-	b.WriteString(`<h4>Online services</h4>`)
-	any := false
-	for _, p := range modelroles.Providers {
-		if !snap.Keys[p.ID].Set {
-			continue
-		}
-		any = true
-		b.WriteString(`<h5>` + H(p.Label) + `</h5>`)
-		for _, m := range snap.Models {
-			if m.Provider == p.ID {
-				b.WriteString(opt(m, H(costWords(m.Cost))))
-			}
-		}
-	}
-	if !any {
-		b.WriteString(`<p class="mx-note">No online service yet: they need a key.</p>`)
-	}
-	b.WriteString(`<p class="mx-note"><a href="` + H(Q(pm.t, "/system/models")) + `#keys">Add a key</a> for another online service.</p>`)
-	return b.String()
-}
-
-// rolePicker is the dialog that changes a job's model.
-func rolePicker(snap modelroles.Snapshot, v modelroles.View, pm pickMode) string {
-	var b strings.Builder
-	auto := " checked"
-	if v.Mode.Pinned() {
-		auto = ""
-	}
-	now := ""
-	if !v.Mode.Pinned() && v.Model != "" {
-		now = "now: " + viewWhat(snap, v)
-	}
-	back := ""
-	if pm.back != "" {
-		back = `<input type="hidden" name="back" value="` + H(pm.back) + `">`
-	}
-	fmt.Fprintf(&b, `<dialog class="mx-pick" id="pick-%s" aria-label="Model for %s"><form method="post" action="%s"><div class="mx-pickin"><h3>Model for %s</h3><p class="mx-note">%s</p>
-<input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s">%s
-<label class="mx-opt"><input type="radio" name="choice" value="auto"%s><span><b>Let the app choose (Automatic)</b><small>%s</small></span></label>`,
-		H(v.Role.ID), H(v.Role.Label), H(Q(pm.t, "/system/models")), H(v.Role.Label), H(capFirst(v.Role.What)), H(pm.t), H(v.Role.ID), back, auto,
-		H(orStr(now, "the best model you have; it changes when you add one")))
-	b.WriteString(pickerOptions(snap, pm))
-	b.WriteString(`</div><div class="mx-pickbar"><button type="button" class="mx-btn ghost" data-close>Cancel</button><button class="mx-btn" name="do" value="role_set">Use this model</button></div></form></dialog>`)
-	return b.String()
 }
 
 func capFirst(s string) string {
@@ -253,58 +103,6 @@ func viewWhat(snap modelroles.Snapshot, v modelroles.View) string {
 	return v.Label()
 }
 
-// jobsSection is "Which model does what" with its pickers; back = where its forms return ("" = this page).
-func (s *Server) jobsSection(ctx context.Context, t string, snap modelroles.Snapshot, back string) string {
-	views := modelroles.Views(ctx, s.Pool, snap)
-	var b, dl strings.Builder
-	b.WriteString(`<div class="mx-rows" id="jobs">`)
-	for _, v := range views {
-		what := viewWhat(snap, v)
-		name, src, _ := strings.Cut(what, " · ")
-		state := `<span class="mx-state ok"><span class="mx-dot"></span>works</span>`
-		switch {
-		case v.Model == "" && (v.Role.ID == "vision" || v.Role.ID == "decision"):
-			name, src = "Not set", ""
-			state = `<span class="mx-state off"><span class="mx-dot off"></span>` + H(plainProblem(v)) + `</span>`
-		case v.Model == "":
-			name, src = "Nothing yet", ""
-			state = `<span class="mx-state bad"><span class="mx-dot bad"></span>not working: ` + H(plainProblem(v)) + `</span>`
-		case v.Problem != "":
-			state = `<span class="mx-state bad"><span class="mx-dot bad"></span>not working: ` + H(v.Problem) + `</span>`
-		}
-		if strings.HasPrefix(v.Why, modelroles.SwitchedPrefix) && !v.Mode.Pinned() {
-			state += `<span class="mx-state warn">` + H(capFirst(v.Why)) + `</span>`
-		}
-		roleTestMu.Lock()
-		tr := roleTestRes[v.Role.ID]
-		roleTestMu.Unlock()
-		if tr != "" {
-			state += `<span class="mx-state">Test: ` + H(tr) + `</span>`
-		}
-		who := `<span class="mx-tag">chosen by the app</span>`
-		if v.Mode.Pinned() {
-			who = `<span class="mx-tag">your choice</span>`
-		}
-		if src != "" {
-			src = ` <span class="mx-src">· ` + H(src) + `</span>`
-		}
-		backIn := ""
-		if back != "" {
-			backIn = `<input type="hidden" name="back" value="` + H(back) + `">`
-		}
-		test := ""
-		if v.Model != "" {
-			test = fmt.Sprintf(`<form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s">%s<button class="mx-btn link" name="do" value="role_test">Test</button></form>`,
-				H(Q(t, "/system/models")), H(t), H(v.Role.ID), backIn)
-		}
-		fmt.Fprintf(&b, `<div class="mx-row" data-role="%s"><div class="mx-job"><b>%s</b><span>%s</span></div><div class="mx-use"><span class="mx-name">%s</span>%s %s%s</div><div class="mx-act"><button type="button" class="mx-btn ghost" data-pick="%s">Change</button>%s</div></div>`,
-			H(v.Role.ID), H(v.Role.Label), H(capFirst(v.Role.What)), H(name), src, who, state, H(v.Role.ID), test)
-		dl.WriteString(rolePicker(snap, v, pickMode{role: v.Role.ID, t: t, back: back, cur: map[bool]string{true: v.Mode.Model + atBase(v.Mode.APIBase), false: "auto"}[v.Mode.Pinned()]}))
-	}
-	b.WriteString(`</div>`)
-	return b.String() + dl.String()
-}
-
 func atBase(base string) string {
 	if base == "" {
 		return ""
@@ -328,11 +126,11 @@ func plainProblem(v modelroles.View) string {
 	return "add a key or a model on this computer"
 }
 
-// RolesPanelHTML is "Which model does what" with its pickers and the key suggestions, for the setup wizard
-// (its forms come back to /setup).
+// RolesPanelHTML is "Which model does what", for the setup wizard (its forms come back to /setup). The wizard
+// runs the component's script after inserting it.
 func (s *Server) RolesPanelHTML(ctx context.Context, t string) string {
 	snap := Roles.Snap(ctx)
-	return modelsCSS + `<div class="mx">` + s.offersCard(ctx, t, snap, "/setup") + s.jobsSection(ctx, t, snap, "/setup") + `</div>`
+	return modelsCSS + `<div class="mx">` + s.jobsSection(ctx, t, snap, "/setup") + `</div>` + modelsJS
 }
 
 // localSection is "Models on this computer": one list, with downloading and adding a file folded under it.
@@ -483,68 +281,4 @@ func (s *Server) keysSection(t string, snap modelroles.Snapshot) string {
 	}
 	b.WriteString(`</div></section>`)
 	return b.String()
-}
-
-// agentPicker is the agent editor's model field: a button showing the choice, and the same picker, with the
-// jobs' models first ("Use the Chat model (Claude Sonnet 5.5)"). It fills the hidden field "model".
-func (s *Server) agentPicker(ctx context.Context, t, model string) string {
-	snap := Roles.Snap(ctx)
-	views := modelroles.Views(ctx, s.Pool, snap)
-	if model == "" {
-		model = modelroles.Ref("chat")
-	}
-	label := model
-	var b strings.Builder
-	b.WriteString(`<h4>Use a job's model</h4>`)
-	in := false
-	for _, id := range []string{"chat", "small", "extraction", "offline"} {
-		v := modelroles.ViewOf(views, id)
-		val := modelroles.Ref(id)
-		what := v.Label()
-		if v.Model != "" {
-			what = viewWhat(snap, v)
-		}
-		l := "Use the " + v.Role.Label + " model (" + strings.Replace(what, " · ", ", ", 1) + ")"
-		chk := ""
-		if model == val {
-			chk, label, in = " checked", l, true
-		}
-		sub := capFirst(v.Role.What) + "; follows your choice for that job"
-		if v.Problem != "" {
-			sub = "not working: " + v.Problem
-		}
-		fmt.Fprintf(&b, `<label class="mx-opt"><input type="radio" name="pick_f-model" value="%s" data-label="%s"%s><span><b>%s</b><small>%s</small></span></label>`,
-			H(val), H(l), chk, H(l), H(sub))
-	}
-	b.WriteString(pickerOptions(snap, pickMode{target: "f-model", cur: model, t: t}))
-	for _, m := range snap.Models {
-		if v := m.Model; (m.APIBase == "" && v == model) || m.ID() == model {
-			label, in = m.Name+" · "+m.Where(), true
-		}
-	}
-	// the aliases (made by hand, or by older versions)
-	var aliases []string
-	if rows, err := s.Pool.Query(ctx, "SELECT alias FROM model_aliases ORDER BY alias"); err == nil {
-		for rows.Next() {
-			var a string
-			rows.Scan(&a)
-			aliases = append(aliases, a)
-		}
-		rows.Close()
-	}
-	b.WriteString(`<details class="mx-more"><summary>Advanced: a model alias</summary>`)
-	for _, a := range aliases {
-		chk := ""
-		if a == model {
-			chk, label, in = " checked", a, true
-		}
-		fmt.Fprintf(&b, `<label class="mx-opt"><input type="radio" name="pick_f-model" value="%s" data-label="%s"%s><span><b class="mono">%s</b></span></label>`, H(a), H(a), chk, H(a))
-	}
-	if !in {
-		fmt.Fprintf(&b, `<label class="mx-opt"><input type="radio" name="pick_f-model" value="%s" data-label="%s" checked><span><b class="mono">%s</b><small>set before</small></span></label>`, H(model), H(model), H(model))
-	}
-	b.WriteString(`</details>`)
-	return fmt.Sprintf(`<div class="mx"><input type="hidden" name="model" id="f-model" value="%s"><div class="mx-act"><span id="f-model-label" class="mx-name">%s</span> <button type="button" class="mx-btn ghost" data-pick="agent">Change</button></div>
-<dialog class="mx-pick" id="pick-agent" aria-label="Model for this agent"><div data-target="f-model"><div class="mx-pickin"><h3>Model for this agent</h3>%s</div><div class="mx-pickbar"><button type="button" class="mx-btn ghost" data-close>Cancel</button><button type="button" class="mx-btn" data-apply>Use this model</button></div></div></dialog></div>`,
-		H(model), H(label), b.String())
 }

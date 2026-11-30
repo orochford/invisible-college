@@ -146,6 +146,7 @@ type Discoverer struct {
 	srvList []localdetect.Server
 	fndAt   time.Time
 	fndList []localmodels.Found
+	lists   map[string]listCache
 }
 
 // Default is the app's discoverer.
@@ -231,6 +232,7 @@ func (d *Discoverer) Keys(ctx context.Context) map[string]KeyState {
 func (d *Discoverer) Forget() {
 	d.mu.Lock()
 	d.keys = nil
+	d.lists = nil
 	d.srvAt = time.Time{}
 	d.fndAt = time.Time{}
 	d.mu.Unlock()
