@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (30 November 2026)
+
+- **Claims:** an entity's claims link always opens that entity. It could open an unrelated thread when the
+  two shared a number.
+- **Builds:** the bundled Postgres and helper programs come from a permanent "build ingredients" release, so
+  installers can always be rebuilt.
+
 ## 0.3.0 (30 November 2026)
 
 The first public release. Download it from the
@@ -108,5 +115,4 @@ The first public release. Download it from the
   continue).
 - Test builds from before 0.3.0 don't know the new release key: install 0.3.0 by hand once; later updates
   then arrive through the tray.
-- On Claims, an entity link could open an unrelated thread when the two shared a number. Fixed after 0.3.0;
-  in the next release.
+- On Claims, an entity link could open an unrelated thread when the two shared a number (fixed in 0.3.1).
