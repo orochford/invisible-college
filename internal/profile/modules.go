@@ -61,6 +61,7 @@ var Routes = map[string]string{
 	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core, "/dossier/chats/": Core,
 	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
+	"/news/img/": Core, "/news/images": Core,
 	"/news/sources": Core, "/news/source": Core, "/news/source/": Core, "/news/pack": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
 	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
@@ -106,6 +107,7 @@ var Commands = map[string]string{
 // where sightings is off (as with the news_sightings switch).
 var JobKinds = map[string]string{
 	"news.fetch": Core, "news.process": Core, "news.sightings": Core, "news.save": Core, "news.refresh": Core,
+	"news.images": Core,
 	"feeds.check": Core, "agent.run": Core, "backup.graph": Core, "dossier.build": Core, "cli": Core,
 	"analyses.nightly": Core,
 }

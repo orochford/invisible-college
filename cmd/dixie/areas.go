@@ -265,6 +265,9 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 		execute(map[string]jobs.Handler{"news.process": clijobs.NewsProcessJob(cs), "news.sightings": clijobs.NewsSightingsJob(cs)})
 		// news.save: the news page's "Save to library" (one article fetched and embedded), never behind the above
 		execute(map[string]jobs.Handler{"news.save": clijobs.NewsSaveJob(cs)})
+		// news.images: card pictures from the article pages of items whose feed gives none (a few seconds per
+		// item at a polite pace), in a lane of its own so it never holds up scoring or saves
+		execute(map[string]jobs.Handler{"news.images": clijobs.NewsImagesJob(cs)})
 		// feeds.check: the due feeds' new files downloaded, imported and processed (scheduled every 10 minutes)
 		execute(map[string]jobs.Handler{"feeds.check": clijobs.FeedsCheckJob(cs)})
 		// the ported shell commands (kind cli queued for Go) and the graph backup: long jobs, in their own lane so

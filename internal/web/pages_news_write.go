@@ -177,6 +177,13 @@ func (s *Server) newsQueueProcess(ctx context.Context, ids []int64, feeds int) (
 	if len(ids) == 0 {
 		return 0, nil
 	}
+	pics := ids
+	if len(pics) > news.NewItemsPerRun {
+		pics = pics[:news.NewItemsPerRun]
+	}
+	if _, err := s.queue().Enqueue(ctx, "news.images", map[string]any{"ids": pics}, "web", false); err != nil {
+		return 0, err
+	}
 	return s.queue().Enqueue(ctx, "news.process", map[string]any{"new_ids": ids, "auto": []any{},
 		"by_feed": map[string]int{}, "errors": []any{}, "feeds": feeds}, "web", false)
 }
@@ -655,7 +662,7 @@ func (s *Server) newsSave(w http.ResponseWriter, r *http.Request, id int64) {
 }
 
 // newsJobKinds are the jobs the news page follows.
-var newsJobKinds = []string{"news.fetch", "news.process", "news.save"}
+var newsJobKinds = []string{"news.fetch", "news.process", "news.save", "news.images"}
 
 // GET /news/job/<id> -> {id, kind, status, summary, error, result}
 func (s *Server) newsJob(w http.ResponseWriter, r *http.Request) {

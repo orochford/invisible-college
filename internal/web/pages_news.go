@@ -24,6 +24,8 @@ func (s *Server) registerNews() {
 	s.Handle("/news/items", http.HandlerFunc(s.newsItems))
 	s.Handle("/news/item/", http.HandlerFunc(s.newsItem))
 	s.Handle("/news/read-all", http.HandlerFunc(s.newsReadAll))
+	s.Handle("/news/img/", http.HandlerFunc(s.newsImg))
+	s.Handle("/news/images", http.HandlerFunc(s.newsImages))
 	s.registerNewsWrite()
 	s.registerSources()
 }
@@ -132,7 +134,7 @@ func (s *Server) newsList(ctx context.Context, view string, feed *int64, offset,
 		if int64(i) >= limit {
 			break
 		}
-		items = append(items, newsPick(o, newsItemKeys, map[string]string{"summary": "summary_head"}))
+		items = append(items, newsWithThumb(newsPick(o, newsItemKeys, map[string]string{"summary": "summary_head"}), o))
 	}
 	return grObj{{"view", view}, {"items", items}, {"offset", offset}, {"more", int64(len(objs)) > limit},
 		{"counts", counts[0]}}, nil
@@ -148,7 +150,16 @@ func (s *Server) newsGet(ctx context.Context, id int64) (grObj, error) {
 	if err != nil || len(objs) == 0 {
 		return nil, err
 	}
-	return newsPick(objs[0], newsDetailKeys, nil), nil
+	return newsWithThumb(newsPick(objs[0], newsDetailKeys, nil), objs[0]), nil
+}
+
+// newsWithThumb adds "thumb": the item's cached card picture (/news/img/<id>), or null when there is none yet.
+func newsWithThumb(it, row grObj) grObj {
+	var thumb any
+	if name, ok := row.get("image_thumb").(string); ok && name != "" {
+		thumb = fmt.Sprintf("/news/img/%v", row.get("id"))
+	}
+	return append(it, grKV{"thumb", thumb})
 }
 
 func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {

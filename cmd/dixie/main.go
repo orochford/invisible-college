@@ -451,6 +451,14 @@ func newsFetch(q jobs.Queue, pool *pgxpool.Pool) jobs.Handler {
 		id, err := q.Enqueue(ctx, "news.process", map[string]any{"new_ids": newIDs, "auto": auto,
 			"by_feed": res.ByFeed, "errors": res.Errors, "feeds": res.Feeds}, "news.fetch", false)
 		summary := fmt.Sprintf("news: %d feed(s) checked, %d new item(s); scoring queued as job %d", res.Feeds, res.New, id)
+		if err == nil && len(newIDs) > 0 { // card pictures for the new items, in their own lane
+			if len(newIDs) > news.NewItemsPerRun {
+				newIDs = newIDs[:news.NewItemsPerRun]
+			}
+			if _, ierr := q.Enqueue(ctx, "news.images", map[string]any{"ids": newIDs}, "news.fetch", false); ierr != nil {
+				log.Printf("news.fetch: queueing news.images: %v", ierr)
+			}
+		}
 		if len(res.Errors) > 0 {
 			summary += fmt.Sprintf("; %d failed", len(res.Errors))
 		}

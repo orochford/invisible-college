@@ -284,6 +284,7 @@ __TOPBAR__
       <div class="card">
         <div class="fhead"><h2>Subscriptions</h2>
           <div class="bar"><button id="r-all" class="btn ghost" title="fetch every enabled feed now; new items are scored by the model">Refresh all</button>
+            <button id="r-pics" class="btn ghost" title="look for pictures on the article pages of the newest items without one, and keep a copy on this machine">Fetch missing pictures</button>
             <a class="btn ghost" href="/news/opml?t=__T__" download>Export OPML</a>
             <label class="imp">Import OPML <input id="opml" type="file" accept=".opml,.xml,text/xml"></label></div></div>
         <div id="feeds"></div>
@@ -368,13 +369,16 @@ const fav = (host, sz = 64) => host ? `https://www.google.com/s2/favicons?domain
 const HUES = ["var(--hue-1)", "var(--hue-2)", "var(--hue-3)", "var(--hue-4)"];
 const hueOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % 4]; };
 const IMG = 'referrerpolicy="no-referrer" loading="lazy" decoding="async"';
+// the card picture: our cached thumbnail (job news.images), else the feed's picture until that run has had a go
+const picOf = i => i.thumb ? q(i.thumb) : i.image || "";
 function picture(i, src) {
   const initial = esc((src.name || "?").replace(/^(the|a)\s+/i, "").trim().charAt(0).toUpperCase() || "?");
   // Google's stand-in for an unknown site is a 16px globe: show the initial instead
   const back = `this.replaceWith(document.createTextNode('${initial}'))`;
   const mono = src.host ? `<img src="${esc(fav(src.host))}" alt="" ${IMG} onerror="${back}" onload="if (this.naturalWidth < 32) ${back}">` : initial;
-  return `<div class="ph${i.image ? "" : " noimg"}" style="--h:${hueOf(src.name)}"><div class="ph0" aria-hidden="true"><span class="mono">${mono}</span><span class="pub">${esc(src.name)}</span></div>`
-    + (i.image ? `<img class="pic" src="${esc(i.image)}" alt="" ${IMG} onerror="this.remove()">` : "") + `</div>`;
+  const pic = picOf(i);
+  return `<div class="ph${pic ? "" : " noimg"}" style="--h:${hueOf(src.name)}"><div class="ph0" aria-hidden="true"><span class="mono">${mono}</span><span class="pub">${esc(src.name)}</span></div>`
+    + (pic ? `<img class="pic" src="${esc(pic)}" alt="" ${IMG} onerror="this.remove()">` : "") + `</div>`;
 }
 const REL = {3: ["ok dot", "High relevance"], 2: ["info", "Relevant"], 1: ["warn", "Low relevance"], 0: ["muted", "Off-topic"]};
 function pills(i) {
@@ -531,7 +535,7 @@ function renderReader(i, full) {
       <button class="ic" data-act="close" title="Close (Esc)" aria-label="Close">${IC.close}</button>
     </div>
     <div class="dscroll"><article class="rd">
-      ${i.image ? `<img class="hero" src="${esc(i.image)}" alt="" ${IMG} onerror="this.remove()">` : ""}
+      ${picOf(i) ? `<img class="hero" src="${esc(picOf(i))}" alt="" ${IMG} onerror="this.remove()">` : ""}
       <div class="src">${src.host ? `<img class="fav" src="${esc(fav(src.host, 32))}" alt="" ${IMG} onerror="this.remove()">` : ""}<span class="nm">${esc(src.name)}</span>
         <span class="tm">· ${esc(when(at))}</span>${full && full.author ? `<span class="tm">· ${esc(full.author)}</span>` : ""}</div>
       <h2>${esc(src.title)}</h2>
@@ -739,6 +743,17 @@ $("r-all").onclick = async () => {
   try { await refreshed(await post("/news/refresh", {})); }
   catch (err) { say(err.message, true); }
   $("r-all").disabled = false;
+};
+$("r-pics").onclick = async () => {
+  $("r-pics").disabled = true;
+  try {
+    const r = await post("/news/images", {}); say(r.text + "…");
+    const j = r.job ? await follow(r.job, 3000, 400) : null;
+    if (!j) say(`the picture run hasn't finished yet; see System → Jobs`);
+    else if (j.status !== "done") say(j.error || `the picture run ${j.status}`, true);
+    else { say(j.summary); await loadItems(false); }
+  } catch (err) { say(err.message, true); }
+  $("r-pics").disabled = false;
 };
 $("opml").onchange = async () => {
   const f = $("opml").files[0]; if (!f) return;
