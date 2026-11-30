@@ -26,6 +26,9 @@ func (s *Server) registerNews() {
 	s.Handle("/news/read-all", http.HandlerFunc(s.newsReadAll))
 	s.Handle("/news/img/", http.HandlerFunc(s.newsImg))
 	s.Handle("/news/images", http.HandlerFunc(s.newsImages))
+	s.Handle("/news/tile/", http.HandlerFunc(s.newsTile))
+	s.Handle("/news/icon/", http.HandlerFunc(s.newsIcon))
+	s.Handle("/news/feedicon/", http.HandlerFunc(s.newsFeedIcon))
 	s.registerNewsWrite()
 	s.registerSources()
 }
@@ -50,8 +53,8 @@ var newsItemKeys = []string{"id", "title", "link", "resolved_link", "published",
 	"sightings_rows", "sightings_doc", "image", "author", "summary"}
 var newsDetailKeys = append(append([]string{}, newsItemKeys...), "content", "guid")
 
-// newsCSP is the page's policy: pyCSP with pictures hot-linked from the publishers.
-var newsCSP = strings.Replace(pyCSP, "img-src 'self' data:", "img-src 'self' data: https: http:", 1)
+// newsCSP is the page's policy: pyCSP (pictures only from this server: thumbnails, tiles, logos).
+var newsCSP = pyCSP
 
 func newsIsGet(r *http.Request) bool {
 	return r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -153,13 +156,14 @@ func (s *Server) newsGet(ctx context.Context, id int64) (grObj, error) {
 	return newsWithThumb(newsPick(objs[0], newsDetailKeys, nil), objs[0]), nil
 }
 
-// newsWithThumb adds "thumb": the item's cached card picture (/news/img/<id>), or null when there is none yet.
+// newsWithThumb adds "thumb", always a picture on this server: the item's cached card picture (/news/img/<id>),
+// else its source tile (/news/tile/<id>); and "icon", its source's small logo (/news/icon/<id>).
 func newsWithThumb(it, row grObj) grObj {
-	var thumb any
+	thumb := fmt.Sprintf("/news/tile/%v", row.get("id"))
 	if name, ok := row.get("image_thumb").(string); ok && name != "" {
 		thumb = fmt.Sprintf("/news/img/%v", row.get("id"))
 	}
-	return append(it, grKV{"thumb", thumb})
+	return append(it, grKV{"thumb", thumb}, grKV{"icon", fmt.Sprintf("/news/icon/%v", row.get("id"))})
 }
 
 func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {

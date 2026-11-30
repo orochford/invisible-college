@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -39,12 +40,45 @@ const (
 // ErrSmallImage is a picture too small to be worth a card.
 var ErrSmallImage = errors.New("picture too small for a card")
 
+// ErrUnsupportedImage is a picture in a format we don't decode (AVIF, HEIC, SVG) or not a picture at all (a web
+// page sent in its place). The card shows its source's tile instead.
+var ErrUnsupportedImage = errors.New("not a picture we can read")
+
+// sniffUnsupported names what data is when it is something Thumbnail can't read, or "".
+func sniffUnsupported(data []byte) string {
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		switch brand := string(data[8:12]); brand {
+		case "avif", "avis":
+			return "an AVIF picture"
+		case "heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1":
+			return "a HEIC/HEIF picture"
+		default:
+			return "an ISO media file (" + strings.TrimSpace(brand) + ")"
+		}
+	}
+	head := strings.ToLower(strings.TrimLeft(string(data[:min(len(data), 512)]), " \t\r\n\ufeff"))
+	switch {
+	case strings.HasPrefix(head, "<svg") || (strings.HasPrefix(head, "<?xml") && strings.Contains(head, "<svg")):
+		return "an SVG drawing"
+	case strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html") || strings.HasPrefix(head, "<head") ||
+		(strings.HasPrefix(head, "<") && strings.Contains(head, "<body")):
+		return "a web page"
+	case len(data) == 0:
+		return "an empty answer"
+	}
+	return ""
+}
+
 // Thumbnail decodes a JPEG, PNG, GIF (first frame) or WebP picture and returns it as a card-sized JPEG.
-// Transparent parts go white.
+// Transparent parts go white. AVIF is not decoded (the fetcher asks for JPEG, PNG or WebP first, and CDNs
+// that negotiate send one of those); it, HEIC, SVG and web pages give ErrUnsupportedImage.
 func Thumbnail(data []byte) ([]byte, error) {
+	if what := sniffUnsupported(data); what != "" {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedImage, what)
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("not a picture we can read: %w", err)
+		return nil, fmt.Errorf("%w: unknown format (starts %q)", ErrUnsupportedImage, data[:min(len(data), 8)])
 	}
 	if int64(cfg.Width)*int64(cfg.Height) > MaxSourcePixels {
 		return nil, fmt.Errorf("picture too large (%dx%d %s)", cfg.Width, cfg.Height, format)

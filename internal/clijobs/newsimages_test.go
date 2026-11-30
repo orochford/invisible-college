@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"dixie/internal/jobs"
 	"dixie/internal/news"
 )
 
@@ -63,7 +64,7 @@ func TestNewsImagesGoogleNews(t *testing.T) {
 		(1, 1, 'g1', 'Lights over the lake - The Outlet', $1 || '/news.google.com/rss/articles/CBMiabc'),
 		(2, 1, 'g2', 'Unresolvable - Somewhere', $1 || '/news.google.com/rss/articles/nothere')`, srv.URL)
 	dir := t.TempDir()
-	f := &news.ImageFetcher{Cache: news.ImageCache{Dir: dir}, HostGap: time.Millisecond}
+	f := &news.ImageFetcher{Cache: news.ImageCache{Dir: dir}, Icons: news.NewIconCache(t.TempDir()), HostGap: time.Millisecond}
 	run, err := NewsImages(context.Background(), Setup{Pool: d.Pool}, json.RawMessage(`{"ids": [1, 2]}`), f)
 	if err != nil {
 		t.Fatal(err)
@@ -101,23 +102,78 @@ func TestNewsImagesBounded(t *testing.T) {
 	d.exec(t, `INSERT INTO rss_feeds(id, url, title) VALUES (1, 'http://f/rss', 'F')`)
 	d.exec(t, `INSERT INTO rss_items(id, feed_id, guid, title, link, published)
 		SELECT n, 1, 'g' || n, 't', $1 || '/p' || n, timestamptz '2026-01-01' + n * interval '1 hour' FROM generate_series(1, 130) n`, srv.URL)
-	f := &news.ImageFetcher{Cache: news.ImageCache{Dir: t.TempDir()}, HostGap: time.Microsecond}
-	run, err := NewsImages(context.Background(), Setup{Pool: d.Pool}, json.RawMessage(`{"limit": 5000, "backfill": true}`), f)
+	ctx := context.Background()
+	f := &news.ImageFetcher{Cache: news.ImageCache{Dir: t.TempDir()}, Icons: news.NewIconCache(t.TempDir()), HostGap: time.Microsecond}
+	run, err := NewsImages(ctx, Setup{Pool: d.Pool}, json.RawMessage(`{"limit": 5000, "backfill": true}`), f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.Checked != news.BackfillPerRun || hits.Load() != int64(news.BackfillPerRun) {
+	if run.Checked != news.BackfillPerRun || hits.Load() != int64(news.BackfillPerRun) || !run.More {
 		t.Fatalf("run %+v, %d requests", run, hits.Load())
 	}
 	var oldest int64
-	d.Pool.QueryRow(context.Background(), "SELECT min(id) FROM rss_items WHERE image_checked IS NOT NULL").Scan(&oldest)
+	d.Pool.QueryRow(ctx, "SELECT min(id) FROM rss_items WHERE image_checked IS NOT NULL").Scan(&oldest)
 	if oldest != 31 {
 		t.Fatalf("oldest checked item %d, want 31 (newest first)", oldest)
 	}
-	// no args: a small default run
-	run, _ = NewsImages(context.Background(), Setup{Pool: d.Pool}, json.RawMessage(`{}`), f)
-	if run.Checked != min(30, news.NewItemsPerRun) {
+	// the catch-up goes on: the next page is a job of its own, behind other picture work
+	var args string
+	var prio int
+	if err := d.Pool.QueryRow(ctx, "SELECT args::text, priority FROM jobs WHERE kind='news.images' AND status='queued'").Scan(&args, &prio); err != nil ||
+		args != `{"all": true}` || prio != news.ImagesBackfillPriority || !strings.Contains(run.Summary, "continue in job") {
+		t.Fatalf("next page: %s %d %v (%s)", args, prio, err, run.Summary)
+	}
+	run, err = NewsImages(ctx, Setup{Pool: d.Pool}, json.RawMessage(args), f)
+	if err != nil || run.Checked != 30 || run.More {
+		t.Fatalf("second page %+v %v", run, err)
+	}
+	var queued int
+	d.Pool.QueryRow(ctx, "SELECT count(*) FROM jobs WHERE kind='news.images'").Scan(&queued)
+	if queued != 1 {
+		t.Fatalf("%d jobs after the last page, want 1 (no endless chain)", queued)
+	}
+	// no args: a small default run (nothing left here)
+	d.exec(t, "UPDATE rss_items SET image_checked = NULL")
+	run, _ = NewsImages(ctx, Setup{Pool: d.Pool}, json.RawMessage(`{}`), f)
+	if run.Checked != news.NewItemsPerRun {
 		t.Fatalf("default run %+v", run)
+	}
+}
+
+// new items' pictures are queued at once, all of them (in jobs of news.NewItemsPerRun), and run before a
+// catch-up page queued earlier.
+func TestNewsImagesQueueNewItems(t *testing.T) {
+	d := newDB(t)
+	ctx := context.Background()
+	q := jobs.Queue{Pool: d.Pool}
+	if _, err := q.EnqueueOpts(ctx, "news.images", map[string]any{"all": true}, "web", jobs.Opts{Priority: news.ImagesBackfillPriority}); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for i := int64(1); i <= 65; i++ {
+		ids = append(ids, i)
+	}
+	if err := news.QueueImages(ctx, q, ids, "news.fetch"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for {
+		j, ok, err := q.Claim(ctx, "test", []string{"news.images"}, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		var a struct {
+			IDs []int64 `json:"ids"`
+			All bool    `json:"all"`
+		}
+		json.Unmarshal(j.Args, &a)
+		got = append(got, fmt.Sprintf("%d:%v", len(a.IDs), a.All))
+	}
+	if strings.Join(got, " ") != "30:false 30:false 5:false 0:true" {
+		t.Fatalf("claimed %v", got)
 	}
 }
 

@@ -32,10 +32,54 @@ const (
 	DefaultHostGap  = 1500 * time.Millisecond
 	DefaultRetryDay = 7
 	NoteNone        = "none"
+	// NoteBlocked starts the note of a picture or page the publisher refused us (HTTP 401/403/451, a bot check
+	// that sends a web page instead of the picture, a cookie wall). It is asked again only after RetryDays, with
+	// the same honest User-Agent: never with tricks. The card shows its source's tile meanwhile.
+	NoteBlocked = "blocked: "
+	// PictureAccept is what a picture request accepts: JPEG, PNG or WebP (which we decode) before anything else,
+	// so CDNs that negotiate (imgix, Cloudinary, Akamai...) don't send AVIF.
+	PictureAccept = "image/jpeg,image/png,image/webp;q=0.9,image/*;q=0.5"
 	// NewItemsPerRun bounds the pictures looked for after one news fetch; BackfillPerRun one backfill run.
 	NewItemsPerRun = 30
 	BackfillPerRun = 100
 )
+
+// PictureHTTPError is an HTTP error answer to a page or picture request.
+type PictureHTTPError struct {
+	Code int
+	Host string
+}
+
+func (e *PictureHTTPError) Error() string { return fmt.Sprintf("HTTP %d from %s", e.Code, e.Host) }
+
+// Blocked says whether the publisher refused us (rather than the page being gone or the server failing).
+func (e *PictureHTTPError) Blocked() bool { return e.Code == 401 || e.Code == 403 || e.Code == 451 }
+
+// IsBlocked says whether err is the publisher refusing us.
+func IsBlocked(err error) bool {
+	var he *PictureHTTPError
+	return errors.Is(err, errBlockedPage) || (errors.As(err, &he) && he.Blocked())
+}
+
+// errBlockedPage: a web page where the picture should be (a bot check or hotlink guard), or a cookie wall.
+var errBlockedPage = errors.New("blocked")
+
+// noteFor is the image_note for an error: blocked ones start with NoteBlocked (retried after RetryDays).
+func noteFor(err error) string {
+	if IsBlocked(err) {
+		return NoteBlocked + strings.TrimPrefix(err.Error(), "blocked: ")
+	}
+	return err.Error()
+}
+
+// retrySQL is when an item's picture is looked for again: pages without one and publishers that refused us
+// after $days days, other errors after a day.
+const retrySQL = `(image_checked IS NULL OR image_checked < now() -
+		CASE WHEN image_note = 'none' OR image_note LIKE 'blocked:%' THEN make_interval(days => $2) ELSE interval '1 day' END)`
+
+// PendingSQL is the condition (with $1 = retry days) for an item still waiting for its picture.
+const PendingSQL = `image_thumb IS NULL AND (link IS NOT NULL OR image IS NOT NULL) AND (image_checked IS NULL OR image_checked < now() -
+		CASE WHEN image_note = 'none' OR image_note LIKE 'blocked:%' THEN make_interval(days => $1) ELSE interval '1 day' END)`
 
 // ImageFetchPublicOnly: article pages and pictures are fetched only from public addresses (a feed's link can't
 // reach this machine or the local network). Tests turn it off for their httptest servers.
@@ -110,9 +154,11 @@ type ImageFetcher struct {
 	HostGap   time.Duration                                          // the least time between two requests to one host
 	RetryDays int                                                    // a page without a picture is asked again after this
 	Deadline  time.Duration                                          // a run stops starting new items after this (0: 5 min)
+	Icons     *IconCache                                             // when set, each item's site logo is fetched too (for its tile)
 
-	mu   sync.Mutex
-	next map[string]time.Time
+	mu      sync.Mutex
+	next    map[string]time.Time
+	blocked map[string]bool // hosts that refused us in this fetcher's life: not asked again (a run, or a while)
 }
 
 // ImageRun is what one run did.
@@ -124,6 +170,7 @@ type ImageRun struct {
 	Failed   int    `json:"failed"`
 	Resolved int    `json:"resolved"` // Google News links resolved
 	Left     bool   `json:"left"`     // stopped by the deadline with items left
+	More     bool   `json:"more"`     // there may be more items waiting (a full page, or the deadline)
 	Summary  string `json:"summary"`
 }
 
@@ -136,6 +183,7 @@ type ImageOpts struct {
 type imageItem struct {
 	id                  int64
 	link, resolved, img *string
+	title, feedSite     *string
 }
 
 // IsGoogleNews says whether a link is a Google News redirect wrapper.
@@ -143,9 +191,6 @@ func IsGoogleNews(link string) bool { return strings.Contains(link, "news.google
 
 // Run looks for pictures for the chosen items, one item at a time.
 func (f *ImageFetcher) Run(ctx context.Context, pool *pgxpool.Pool, o ImageOpts) (ImageRun, error) {
-	if f.Client == nil {
-		f.Client = imageClient()
-	}
 	if f.HostGap == 0 {
 		f.HostGap = DefaultHostGap
 	}
@@ -165,19 +210,19 @@ func (f *ImageFetcher) Run(ctx context.Context, pool *pgxpool.Pool, o ImageOpts)
 	if ids == nil {
 		ids = []int64{}
 	}
-	rows, err := pool.Query(ctx, `SELECT id, link, resolved_link, image FROM rss_items
-		WHERE (cardinality($1::bigint[]) = 0 OR id = ANY($1::bigint[]))
-		  AND image_thumb IS NULL AND (link IS NOT NULL OR image IS NOT NULL)
-		  AND (image_checked IS NULL OR image_checked < now() -
-		       CASE WHEN image_note = 'none' THEN make_interval(days => $2) ELSE interval '1 day' END)
-		ORDER BY coalesce(published, created_at) DESC, id DESC LIMIT $3`, ids, f.RetryDays, o.Limit)
+	rows, err := pool.Query(ctx, `SELECT i.id, i.link, i.resolved_link, i.image, i.title, f.site FROM rss_items i
+		LEFT JOIN rss_feeds f ON f.id = i.feed_id
+		WHERE (cardinality($1::bigint[]) = 0 OR i.id = ANY($1::bigint[]))
+		  AND i.image_thumb IS NULL AND (i.link IS NOT NULL OR i.image IS NOT NULL)
+		  AND `+strings.ReplaceAll(strings.ReplaceAll(retrySQL, "image_checked", "i.image_checked"), "image_note", "i.image_note")+`
+		ORDER BY coalesce(i.published, i.created_at) DESC, i.id DESC LIMIT $3`, ids, f.RetryDays, o.Limit)
 	if err != nil {
 		return ImageRun{}, err
 	}
 	var items []imageItem
 	for rows.Next() {
 		var it imageItem
-		if err := rows.Scan(&it.id, &it.link, &it.resolved, &it.img); err != nil {
+		if err := rows.Scan(&it.id, &it.link, &it.resolved, &it.img, &it.title, &it.feedSite); err != nil {
 			rows.Close()
 			return ImageRun{}, err
 		}
@@ -198,7 +243,13 @@ func (f *ImageFetcher) Run(ctx context.Context, pool *pgxpool.Pool, o ImageOpts)
 			break
 		}
 		f.one(ctx, pool, it, &run)
+		if f.Icons != nil { // the site's logo for its tile, while we're at it (once per site)
+			if host, _ := ItemSource(deref(it.title), deref(it.link), deref(it.resolved), "", deref(it.feedSite)); host != "" {
+				f.Icons.Get(ctx, host)
+			}
+		}
 	}
+	run.More = run.Left || len(items) == o.Limit
 	run.Summary = fmt.Sprintf("news pictures: %d item(s) checked, %d picture(s) cached (%d found on article pages), "+
 		"%d page(s) without a picture, %d failed", run.Checked, run.Cached, run.Found, run.None, run.Failed)
 	if run.Left {
@@ -241,7 +292,7 @@ func (f *ImageFetcher) one(ctx context.Context, pool *pgxpool.Pool, it imageItem
 				f.pace(ctx, "news.google.com")
 				r, err := f.Resolve(ctx, page)
 				if err != nil {
-					note = "resolving the Google News link: " + err.Error()
+					note = "resolving the Google News link: " + noteFor(err)
 					run.Failed++
 					return
 				}
@@ -259,7 +310,7 @@ func (f *ImageFetcher) one(ctx context.Context, pool *pgxpool.Pool, it imageItem
 		}
 		found, isPicture, err := f.pagePicture(ctx, page)
 		if err != nil {
-			note = err.Error()
+			note = noteFor(err)
 			run.Failed++
 			return
 		}
@@ -282,7 +333,7 @@ func (f *ImageFetcher) one(ctx context.Context, pool *pgxpool.Pool, it imageItem
 		return
 	}
 	if err != nil {
-		note = err.Error()
+		note = noteFor(err)
 		run.Failed++
 		return
 	}
@@ -327,7 +378,21 @@ func (f *ImageFetcher) get(ctx context.Context, raw, accept string) (*http.Respo
 			return nil, fmt.Errorf("%w (%s)", ErrPrivateAddress, h)
 		}
 	}
-	f.pace(ctx, u.Hostname())
+	host, site := strings.ToLower(u.Hostname()), strings.ToLower(u.Host)
+	f.mu.Lock()
+	refused := f.blocked[site]
+	f.mu.Unlock()
+	if refused {
+		return nil, fmt.Errorf("%w: %s refused an earlier request just now", errBlockedPage, host)
+	}
+	if f.Client == nil {
+		f.mu.Lock()
+		if f.Client == nil {
+			f.Client = imageClient()
+		}
+		f.mu.Unlock()
+	}
+	f.pace(ctx, host)
 	rctx, cancel := context.WithTimeout(ctx, ImageFetchTime)
 	req, err := http.NewRequestWithContext(rctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -347,7 +412,16 @@ func (f *ImageFetcher) get(ctx context.Context, raw, accept string) (*http.Respo
 	resp.Body = cancelBody{resp.Body, cancel}
 	if resp.StatusCode >= 400 {
 		resp.Body.Close()
-		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, u.Hostname())
+		he := &PictureHTTPError{Code: resp.StatusCode, Host: u.Hostname()}
+		if he.Blocked() { // respected: this host is not asked again by this fetcher
+			f.mu.Lock()
+			if f.blocked == nil {
+				f.blocked = map[string]bool{}
+			}
+			f.blocked[site] = true
+			f.mu.Unlock()
+		}
+		return nil, he
 	}
 	return resp, nil
 }
@@ -375,6 +449,9 @@ func (f *ImageFetcher) pagePicture(ctx context.Context, page string) (pic string
 		return "", false, err
 	}
 	defer resp.Body.Close()
+	if h := strings.ToLower(resp.Request.URL.Hostname()); strings.HasPrefix(h, "consent.") || strings.HasPrefix(h, "guce.") {
+		return "", false, fmt.Errorf("%w: %s asks for cookie consent before the article", errBlockedPage, h)
+	}
 	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if strings.HasPrefix(ct, "image/") {
 		return resp.Request.URL.String(), true, nil
@@ -395,24 +472,40 @@ func (f *ImageFetcher) cachePicture(ctx context.Context, img string) (string, er
 	if f.Cache.Has(name) { // another item (or another research area) has it already
 		return name, nil
 	}
-	resp, err := f.get(ctx, img, "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.1")
+	resp, err := f.get(ctx, img, PictureAccept)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
-	if resp.ContentLength > MaxImageBytes {
-		return "", fmt.Errorf("picture too large (%d MB)", resp.ContentLength>>20)
+	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); strings.Contains(ct, "html") {
+		// a bot check or hotlink guard answering for the picture
+		return "", fmt.Errorf("%w: %s sent a web page instead of the picture", errBlockedPage, resp.Request.URL.Hostname())
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxImageBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("downloading the picture: %w", err)
-	}
-	if len(data) > MaxImageBytes {
-		return "", fmt.Errorf("picture larger than %d MB", MaxImageBytes>>20)
-	}
-	th, err := Thumbnail(data)
+	data, err := readPicture(resp)
 	if err != nil {
 		return "", err
 	}
+	th, err := Thumbnail(data)
+	if err != nil {
+		if errors.Is(err, ErrUnsupportedImage) && sniffUnsupported(data) == "a web page" {
+			return "", fmt.Errorf("%w: %s sent a web page instead of the picture", errBlockedPage, resp.Request.URL.Hostname())
+		}
+		return "", err
+	}
 	return f.Cache.Put(img, th)
+}
+
+// readPicture reads a picture answer, at most MaxImageBytes.
+func readPicture(resp *http.Response) ([]byte, error) {
+	if resp.ContentLength > MaxImageBytes {
+		return nil, fmt.Errorf("picture too large (%d MB)", resp.ContentLength>>20)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxImageBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("downloading the picture: %w", err)
+	}
+	if len(data) > MaxImageBytes {
+		return nil, fmt.Errorf("picture larger than %d MB", MaxImageBytes>>20)
+	}
+	return data, nil
 }

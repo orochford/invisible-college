@@ -37,15 +37,9 @@ h3.day:first-child { margin-top: 0 }
 .nc:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); box-shadow: 0 4px 14px rgba(0, 0, 0, .07) }
 .nc.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent) }
 .nc:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px }
-.ph { position: relative; aspect-ratio: 16 / 9; overflow: hidden; flex: none; background: var(--paper) }
+.ph { position: relative; aspect-ratio: 16 / 9; overflow: hidden; flex: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--h) 24%, var(--surface)), color-mix(in srgb, var(--h) 7%, var(--surface))) }
 .ph img.pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block }
-.ph .ph0 { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 8px; padding: 10px;
-  text-align: center; background: linear-gradient(135deg, color-mix(in srgb, var(--h) 24%, var(--surface)),
-  color-mix(in srgb, var(--h) 7%, var(--surface))); color: color-mix(in srgb, var(--h) 70%, var(--ink)) }
-.ph .ph0 .mono { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: var(--surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font: 700 22px/1 "Helvetica Neue", Arial, sans-serif; overflow: hidden }
-.ph .ph0 .mono img { width: 32px; height: 32px }
-.ph .ph0 .pub { font-size: 13px; font-weight: 600; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .nc .bd { display: flex; flex-direction: column; gap: 7px; padding: 12px 14px 10px; flex: 1; min-width: 0 }
 .src { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); min-width: 0 }
 .src .fav { width: 16px; height: 16px; border-radius: 4px; flex: none }
@@ -90,9 +84,6 @@ h3.day:first-child { margin-top: 0 }
 #list.v-list .nc:hover { background: color-mix(in srgb, var(--paper) 55%, var(--surface)) }
 #list.v-list .nc.sel { box-shadow: inset 3px 0 0 var(--accent) }
 #list.v-list .ph { width: 112px; aspect-ratio: 4 / 3; margin: 10px 0 10px 12px; border-radius: 8px }
-#list.v-list .ph .ph0 .mono { width: 34px; height: 34px; font-size: 16px; border-radius: 9px }
-#list.v-list .ph .ph0 .mono img { width: 22px; height: 22px }
-#list.v-list .ph .ph0 .pub { display: none }
 #list.v-list .bd { padding: 10px 12px; gap: 4px }
 #list.v-list .nc h3 { font-size: 15px; -webkit-line-clamp: 2 }
 #list.v-list .sum { -webkit-line-clamp: 1 }
@@ -216,8 +207,6 @@ table.tbl.srcs tr.hist td { background: var(--paper); padding: 10px 14px }
   .ctl .views { width: 100% } .ctl .views button { flex: 1 0 auto; padding: 5px 7px }
   .ctl .views button:not([aria-pressed="true"]) b { display: none }
   .ctl #readall .lbl { display: none } .ctl #readall .short { display: inline }
-  .nc .ph.noimg { aspect-ratio: 3 / 1 }
-  .nc .ph.noimg .ph0 { display: flex; justify-content: center; gap: 12px }
   .ctl .views .long { display: none } .ctl .views .short { display: inline }
   .ctl .filters { width: 100% }
   .ctl .search { flex: 1 1 100% }
@@ -284,7 +273,7 @@ __TOPBAR__
       <div class="card">
         <div class="fhead"><h2>Subscriptions</h2>
           <div class="bar"><button id="r-all" class="btn ghost" title="fetch every enabled feed now; new items are scored by the model">Refresh all</button>
-            <button id="r-pics" class="btn ghost" title="look for pictures on the article pages of the newest items without one, and keep a copy on this machine">Fetch missing pictures</button>
+            <button id="r-pics" class="btn ghost" title="look for pictures on the article pages of every item without one (newest first, a hundred at a time), and keep a copy on this machine">Fetch missing pictures</button>
             <a class="btn ghost" href="/news/opml?t=__T__" download>Export OPML</a>
             <label class="imp">Import OPML <input id="opml" type="file" accept=".opml,.xml,text/xml"></label></div></div>
         <div id="feeds"></div>
@@ -365,20 +354,15 @@ function source(i) {
   const host = hostOf(i.resolved_link || "") || (gnews ? "" : hostOf(i.link || "") || hostOf(i.feed_site || ""));
   return {title, pub, host, name: pub || i.feed_title || host, via: gnews ? i.feed_title : ""};
 }
-const fav = (host, sz = 64) => host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=${sz}` : "";
 const HUES = ["var(--hue-1)", "var(--hue-2)", "var(--hue-3)", "var(--hue-4)"];
 const hueOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % 4]; };
 const IMG = 'referrerpolicy="no-referrer" loading="lazy" decoding="async"';
-// the card picture: our cached thumbnail (job news.images), else the feed's picture until that run has had a go
-const picOf = i => i.thumb ? q(i.thumb) : i.image || "";
+// every picture comes from this server: the card's cached thumbnail (job news.images), else its source's tile
+// (the site's logo or initial on its colour); "thumb" is always one of the two, "icon" the source's small logo
+const picOf = i => q(i.thumb || `/news/tile/${i.id}`);
+const iconOf = i => q(i.icon || `/news/icon/${i.id}`);
 function picture(i, src) {
-  const initial = esc((src.name || "?").replace(/^(the|a)\s+/i, "").trim().charAt(0).toUpperCase() || "?");
-  // Google's stand-in for an unknown site is a 16px globe: show the initial instead
-  const back = `this.replaceWith(document.createTextNode('${initial}'))`;
-  const mono = src.host ? `<img src="${esc(fav(src.host))}" alt="" ${IMG} onerror="${back}" onload="if (this.naturalWidth < 32) ${back}">` : initial;
-  const pic = picOf(i);
-  return `<div class="ph${pic ? "" : " noimg"}" style="--h:${hueOf(src.name)}"><div class="ph0" aria-hidden="true"><span class="mono">${mono}</span><span class="pub">${esc(src.name)}</span></div>`
-    + (pic ? `<img class="pic" src="${esc(pic)}" alt="" ${IMG} onerror="this.remove()">` : "") + `</div>`;
+  return `<div class="ph" style="--h:${hueOf(src.name)}"><img class="pic" src="${esc(picOf(i))}" alt="" ${IMG}></div>`;
 }
 const REL = {3: ["ok dot", "High relevance"], 2: ["info", "Relevant"], 1: ["warn", "Low relevance"], 0: ["muted", "Off-topic"]};
 function pills(i) {
@@ -402,7 +386,7 @@ function cardHtml(i) {
   return `<article class="nc${i.read ? " read" : ""}" data-id="${i.id}" tabindex="-1">
     ${picture(i, src)}
     <div class="bd">
-      <div class="src">${src.host ? `<img class="fav" src="${esc(fav(src.host, 32))}" alt="" ${IMG} onerror="this.remove()">` : ""}<span class="nm">${esc(src.name)}</span>
+      <div class="src"><img class="fav" src="${esc(iconOf(i))}" alt="" ${IMG}><span class="nm">${esc(src.name)}</span>
         <span class="tm" title="${esc(when(at))}">· ${esc(ago(at))}</span>${i.read ? "" : `<span class="ud" title="unread"></span>`}</div>
       <h3><a href="${esc(href(i))}" rel="noreferrer" target="_blank" data-act="open">${esc(src.title)}</a></h3>
       ${sum ? `<p class="sum">${esc(sum)}</p>` : ""}
@@ -535,8 +519,8 @@ function renderReader(i, full) {
       <button class="ic" data-act="close" title="Close (Esc)" aria-label="Close">${IC.close}</button>
     </div>
     <div class="dscroll"><article class="rd">
-      ${picOf(i) ? `<img class="hero" src="${esc(picOf(i))}" alt="" ${IMG} onerror="this.remove()">` : ""}
-      <div class="src">${src.host ? `<img class="fav" src="${esc(fav(src.host, 32))}" alt="" ${IMG} onerror="this.remove()">` : ""}<span class="nm">${esc(src.name)}</span>
+      <img class="hero" src="${esc(picOf(i))}" alt="" ${IMG}>
+      <div class="src"><img class="fav" src="${esc(iconOf(i))}" alt="" ${IMG}><span class="nm">${esc(src.name)}</span>
         <span class="tm">· ${esc(when(at))}</span>${full && full.author ? `<span class="tm">· ${esc(full.author)}</span>` : ""}</div>
       <h2>${esc(src.title)}</h2>
       <div class="pills">${pills(i)}${src.via ? `<span class="pill muted">via ${esc(src.via)}</span>` : ""}</div>
@@ -687,9 +671,8 @@ async function loadFeeds() {
   $("nfeeds").textContent = FEEDS.length;
   $("feeds").innerHTML = FEEDS.length ? `<table class="tbl feeds"><thead><tr><th>Feed</th><th>Folder</th><th>Every (min)</th>
       <th>Saves into</th><th>On</th><th>Items</th><th></th></tr></thead><tbody>` + FEEDS.map(f => {
-    const host = hostOf(f.site || f.url);
     return `<tr class="feed${f.enabled ? "" : " off"}" data-id="${f.id}">
-      <td><a class="name" href="${esc(f.site || f.url)}" rel="noreferrer" target="_blank">${host ? `<img src="${esc(fav(host, 32))}" alt="" ${IMG} onerror="this.remove()">` : ""}${esc(f.title)}</a>
+      <td><a class="name" href="${esc(f.site || f.url)}" rel="noreferrer" target="_blank"><img src="${esc(q(`/news/feedicon/${f.id}`))}" alt="" ${IMG}>${esc(f.title)}</a>
         <div class="url" title="${esc(f.url)}">${esc(f.url)}</div>
         ${f.last_error ? `<div class="k err">last error: ${esc(f.last_error)}</div>` : ""}</td>
       <td data-l="Folder"><input class="folder" data-k="folder" value="${esc(f.folder)}" aria-label="folder of ${esc(f.title)}"></td>
