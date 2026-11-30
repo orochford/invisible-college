@@ -26,6 +26,20 @@ label.check input { margin-top: 3px }
 progress { width: 120px; max-width: 100%; accent-color: var(--accent) }
 td.name { overflow-wrap: anywhere; font-weight: 600 } td.det { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere }
 #summary:empty { display: none }
+.urlcard { display: grid; gap: 10px } .urlcard h2 { margin: 0; font-size: 15px } .urlcard p { margin: 0 }
+form.urlrow { display: flex; gap: 8px; flex-wrap: wrap } form.urlrow input { flex: 1 1 320px; height: 36px; border-radius: 8px; padding: 0 10px; min-width: 0 }
+#urlres:empty { display: none }
+#urlres { display: grid; gap: 10px; border-top: 1px solid var(--rule); padding-top: 10px }
+#urlres .what { font-size: 14px } #urlres .what b { overflow-wrap: anywhere }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px }
+.tchips button { cursor: pointer } .tchips button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft) }
+.links { max-height: 340px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; display: grid; gap: 2px }
+.links label { display: flex; gap: 8px; align-items: baseline; font-size: 13px; overflow-wrap: anywhere }
+.links label .ty { flex: none; font-size: 11.5px; color: var(--ink-2); width: 46px }
+.watchrow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; color: var(--ink-2) }
+.watchrow input[type=number], .watchrow input[type=text] { height: 30px; border-radius: 7px; padding: 0 8px }
+.watchrow input[type=number] { width: 70px } .watchrow input[type=text] { width: 180px }
+.urlacts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
 @media (max-width: 900px) { main { padding: 16px 16px 40px } }
 @media (max-width: 480px) { .statgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px } .stat { padding: 10px 12px }
   .stat .sub { display: none } .stat .val { font-size: 19px }
@@ -59,6 +73,15 @@ __TOPBAR__
     Files already in the library are recognised by their content and not imported twice. Imports run one at a time on the
     server; you can leave this page and they carry on.</div></div>
   <input id="pick" type="file" multiple hidden>
+  <div class="card urlcard">
+    <h2>Import from a link</h2>
+    <p class="k">Paste the address of a file (PDF, zip, …) or of a page that links to documents, such as a release page. A page's
+      files are listed first so you can choose. They go into the collection above (or one named after the site), are imported,
+      then processed (graph, sightings, places) as with “Process after import”.</p>
+    <form id="urlf" class="urlrow"><input id="url" type="url" placeholder="https://www.example.gov/releases/" aria-label="Link to import" required>
+      <button class="btn" id="url-go" type="submit">Look</button></form>
+    <div id="urlres" aria-live="polite"></div>
+  </div>
   <div class="listcard">
     <div class="listhead"><h2>Files</h2><div class="k" id="summary" aria-live="polite"></div></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>File</th><th class="stc">Status</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -145,6 +168,80 @@ drop.addEventListener("drop", e => sendAll(e.dataTransfer.files));
 document.querySelectorAll(".ccs .cc").forEach(b => b.onclick = () => { $("coll").value = b.textContent; syncChips(); });
 function syncChips() { const v = $("coll").value.trim(); document.querySelectorAll(".ccs .cc").forEach(b => b.classList.toggle("on", b.textContent === v)); }
 $("coll").addEventListener("input", syncChips);
+// import from a link: look first (a file, or a page's links to choose from), then queue the import
+const TL = {pdf: "PDF", zip: "zip", docx: "Word", image: "images", video: "video", audio: "audio", office: "Office, EPUB", text: "text", other: "other"};
+let LIST = null;
+async function postJSON(path, data) {
+  const r = await fetch(`${path}?${new URLSearchParams({t: T})}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  const j = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+const mb = n => n ? ` (${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB)` : "";
+function ticked() { return [...$("urlres").querySelectorAll(".links input:checked")].map(x => x.value); }
+function count() {
+  const n = ticked().length, b = $("u-imp"); if (!b) return;
+  b.textContent = `Import ${n} file${n === 1 ? "" : "s"}`; b.disabled = !n;
+  $("urlres").querySelectorAll(".tchips button[data-ty]").forEach(c => {
+    const all = [...$("urlres").querySelectorAll(`.links input[data-ty="${c.dataset.ty}"]`)];
+    c.setAttribute("aria-pressed", all.length > 0 && all.every(x => x.checked));
+  });
+}
+function showListing(l) {
+  LIST = l;
+  if (l.kind === "file") {
+    $("urlres").innerHTML = `<div class="what">A single file: <b>${esc(l.name)}</b>${mb(l.size)} <span class="k">${esc(l.content_type)}</span></div>
+      <div class="urlacts"><button class="btn" id="u-imp">Import this file</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
+    return;
+  }
+  if (!l.links.length) { $("urlres").innerHTML = `<div class="what">The page${l.title ? ` “${esc(l.title)}”` : ""} links to no documents this can import.</div>`; return; }
+  const by = {}; l.links.forEach(x => { by[x.type] = (by[x.type] || 0) + 1; });
+  $("urlres").innerHTML = `<div class="what">${l.title ? `<b>${esc(l.title)}</b>: ` : "This page: "}${l.links.length} linked file${l.links.length === 1 ? "" : "s"}.
+      Tick the ones to import (PDF, zip, Word, images and video are ticked).</div>
+    <div class="tchips"><span class="k">Types:</span>${Object.keys(by).map(t => `<button type="button" class="pill" data-ty="${t}">${esc(TL[t] || t)} ${by[t]}</button>`).join("")}
+      <button type="button" class="pill" data-all="1">all</button><button type="button" class="pill" data-all="0">none</button></div>
+    <div class="links">${l.links.map(x => `<label><input type="checkbox" value="${esc(x.url)}" data-ty="${x.type}" ${x.checked ? "checked" : ""}><span class="ty">${esc(x.ext || x.type)}</span><span>${esc(x.name)}</span></label>`).join("")}</div>
+    <div class="watchrow"><label><input type="checkbox" id="u-watch"> Also watch this page for new files</label>
+      <label>every <input type="number" id="u-every" min="1" max="720" value="24"> hours</label>
+      <label>as <input type="text" id="u-wname" value="${esc(l.watch_name)}" aria-label="name of the watch"></label></div>
+    <div class="urlacts"><button class="btn" id="u-imp">Import</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
+  count();
+}
+$("urlf").onsubmit = async e => {
+  e.preventDefault(); $("url-go").disabled = true;
+  $("urlres").innerHTML = `<div class="k">Looking at the link…</div>`;
+  try { showListing(await postJSON("/add/url/list", {url: $("url").value.trim()})); }
+  catch (err) { $("urlres").innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  $("url-go").disabled = false;
+};
+$("urlres").addEventListener("change", e => { if (e.target.closest(".links")) count(); });
+$("urlres").addEventListener("click", async e => {
+  const c = e.target.closest(".tchips button");
+  if (c) {
+    const boxes = [...$("urlres").querySelectorAll(c.dataset.ty ? `.links input[data-ty="${c.dataset.ty}"]` : ".links input")];
+    const on = c.dataset.ty ? c.getAttribute("aria-pressed") !== "true" : c.dataset.all === "1";
+    boxes.forEach(x => { x.checked = on; }); count(); return;
+  }
+  if (e.target.id !== "u-imp" || !LIST) return;
+  const l = LIST, b = e.target; b.disabled = true;
+  const body = {url: l.url, kind: l.kind, title: l.kind === "page" ? (l.title || l.url) : l.name,
+                collection: $("coll").value.trim(), tags: $("tags").value.trim()};
+  if (l.kind === "page") {
+    body.links = ticked();
+    if ($("u-watch").checked) {
+      body.watch = {on: true, url: l.url, name: $("u-wname").value.trim(), every_hours: +$("u-every").value};
+      const tys = [...new Set([...$("urlres").querySelectorAll(".links input:checked")].map(x => x.dataset.ty))].filter(t => t !== "other");
+      if (tys.length) body.watch.types = tys;
+    }
+  }
+  const key = "u" + (++n);
+  try {
+    const j = await postJSON("/add/url/import", body);
+    draw(key, j.name, j.status, j.watch ? `watching the page as “${esc(j.watch.name)}” (News → Sources)` : ""); rows.get(key).job = j.id;
+    $("urlres").innerHTML = `<div class="k">Queued: see the Files list below.${j.watch ? ` The page is watched as “${esc(j.watch.name)}”, every ${j.watch.every_hours} h: <a href="/news?t=${encodeURIComponent(T)}&amp;tab=sources">News → Sources</a>.` : ""}</div>`;
+    $("url").value = ""; LIST = null; poll();
+  } catch (err) { b.disabled = false; $("urlres").insertAdjacentHTML("beforeend", `<div class="err">${esc(err.message)}</div>`); }
+});
 // imports started earlier (this page reloaded, or left and come back): show them and keep following
 fetch(`/add/status?${new URLSearchParams({t: T})}`).then(r => r.ok ? r.json() : {jobs: []}).then(d => {
   for (const j of d.jobs) { const key = "j" + j.id; draw(key, j.name, j.status, detail(j)); rows.get(key).job = j.id; }

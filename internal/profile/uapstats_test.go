@@ -58,8 +58,10 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 	}
 }
 
-// the sha256 of visible(invisible-college) before the uap-stats module existed (core, sightings, sky)
-const uapVisibleSHA = "9adba33708612d87ac34024c0546b6f27aa7bde50dd69ed453320dcffcb44c5e"
+// the sha256 of visible(invisible-college) before the uap-stats module existed (core, sightings, sky), plus the
+// core routes and command added since: /news/sources, /news/source, /news/source/, /news/pack, /add/url/list,
+// /add/url/import and urlimport (was 9adba337…4c5e)
+const uapVisibleSHA = "3691d89e6588d32cbde18e9335b4a369a57c563c61f08ecea98954bda215cb33"
 
 // The Bestiary has none of the UAP-tuned statistics: no families, resemblance or flaps pages, menu entries or
 // commands.

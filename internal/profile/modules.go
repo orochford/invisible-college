@@ -52,7 +52,7 @@ func ModuleLabel(name string) string {
 var Routes = map[string]string{
 	"/": Core, "/search": Core, "/getstarted": Core, "/whatsnew": Core,
 	"/library": Core, "/doc/": Core,
-	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/source": Core,
+	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/source": Core, "/add/url/list": Core, "/add/url/import": Core,
 	"/chat": Core, "/chat/": Core,
 	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core,
 	"/timelines": Core,
@@ -61,6 +61,7 @@ var Routes = map[string]string{
 	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core, "/dossier/chats/": Core,
 	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
+	"/news/sources": Core, "/news/source": Core, "/news/source/": Core, "/news/pack": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
 	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
 	"/system/analyses": Core, "/system/analyses/download": Core,
@@ -88,7 +89,7 @@ var NavSlugs = map[string]string{
 
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
 var Commands = map[string]string{
-	"import": Core, "fetch": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
+	"import": Core, "fetch": Core, "urlimport": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
 	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core,
 	"timeline": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
 	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": UAPStats, "families": UAPStats,

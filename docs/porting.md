@@ -138,6 +138,36 @@ read-only; `scripts/localmodels_reference.py` runs the worker's fastembed code f
   the worker container was at 3.03 GiB with its models loaded, 105 MiB idle. Tesseract ~50-250 MB per page, only
   while it reads.
 
+## Sources, import from a link, the drop desk (Go-only)
+
+- **Default feeds on start.** `serve` gives an existing area whose profile has a default pack (`internal/feedpack`,
+  today only invisible-college) the pack once, when it has no news feeds and no page watches and the person has
+  not dismissed it (the dashboard's "Get started" feeds item or the whole card, the wizard's news step put off):
+  `feedpack.AutoSubscribe`, logged as "added the default UAP feeds: 11 feeds, 2 watches". The outcome is kept in
+  `settings.feedpack_auto:<pack id>` (added / dismissed / had its own feeds / applied before), so it never runs
+  twice: an area that had feeds when first looked at, or deleted them later, is left alone.
+- **Sources tab** (News → Sources, `internal/web/pages_sources.go`): the page watches of `dixie watch` (table
+  `feeds`), with add/edit/enable/remove, "Check now" (queues the cli job `watch check NAME`) and each source's
+  history from `feed_checks` (migration 0011), which `checkFeed` (clijobs/process.go) fills on every check:
+  links, new, downloaded, failed, imported and the new document ids. File types are stored as the watch's `match`
+  pattern (`linkimport.TypesMatch`). A new source's first check is a baseline unless "also import the files the
+  page has now". The area's default pack is offered on both tabs (`POST /news/pack {part}`).
+- **Import from a link** (Add page, `pages_add_url.go`): `POST /add/url/list` says whether a link is a file or a
+  page and lists a page's document links (`clijobs.ListURL`: fetch's User-Agent, public addresses only on every
+  connection, robots.txt read before a page is listed; a single file is fetched as a browser would). The import
+  is the cli job `urlimport URL [--pick LINK ...] -c COLL [-t TAG ...]` (clijobs/urlimport.go: download with a
+  size cap, unzip with `safeUnzip`, `importDrop`) with `process -c COLL` behind it, followed in /add/status like
+  an upload. "Also watch this page" adds a source whose first check is a baseline. `internal/linkimport` holds what
+  web and clijobs share (web can't import clijobs: clijobs' tests import web); clijobs installs `linkimport.List`.
+- **Event `drop` and the drop desk.** A check that imported files is the trigger event `drop` (triggers.go; the
+  job gets `check_ids`). The UAP profile's agent `drop-desk` (profile.toml) has a trigger seeded once and switched
+  on (`web.SeedDropTrigger`, by `serve`; `settings.drop_trigger_seeded`). Its run (`AgentRunJob`, dropdesk.go)
+  creates the chat-only dossier "Drop: <source>, <date>", tells the agent what arrived, lets its
+  `add_to_dossier` through without approval (only that tool), and files the agent's answer itself when the agent
+  did not. With no chat model ready (the chat's rule: neither the model nor the offline fallback can run) no
+  model is called: the dossier gets the plain file list and the run and the trigger record "drop report skipped:
+  no chat model ready".
+
 ## Report families
 
 `families` is Go (`internal/clijobs/stats_families.go` for the fit, marks and placing, `stats_families_cmd.go` for

@@ -47,18 +47,33 @@ func (s *Server) AgentRunJob(ctx context.Context, raw json.RawMessage) (any, err
 	}
 	var (
 		name, mode, message, agentName string
+		event, agentModel              string
 		agentID                        int64
 		convID                         *int64
 		allow                          bool
 	)
 	err := s.Pool.QueryRow(ctx, `SELECT t.name, t.conversation_mode, t.message, t.agent_id, t.conversation_id,
-		t.allow_approval_tools, a.name AS agent_name FROM agent_triggers t JOIN agents a ON a.id = t.agent_id WHERE t.id=$1`, tid).
-		Scan(&name, &mode, &message, &agentID, &convID, &allow, &agentName)
+		t.allow_approval_tools, a.name AS agent_name, coalesce(t.event, ''), coalesce(a.model, '')
+		FROM agent_triggers t JOIN agents a ON a.id = t.agent_id WHERE t.id=$1`, tid).
+		Scan(&name, &mode, &message, &agentID, &convID, &allow, &agentName, &event, &agentModel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("trigger %d no longer exists", tid)
 	}
 	if err != nil {
 		return nil, err
+	}
+	// new files from a watched page (dropdesk.go): the dossier and the file list first; no model, no turn
+	var drop *dropRun
+	if event == "drop" {
+		if drop, err = s.dropPrepare(ctx, dropCheckIDs(raw)); err != nil {
+			return nil, err
+		}
+		if drop != nil && s.chat().checkModels() {
+			ms := s.modelState(ctx, agent.ModelName(agent.Agent{Model: agentModel}, s.defaultModelName(ctx)))
+			if !ms.OK() && !s.fallbackState(ctx).OK() {
+				return s.dropNoModel(ctx, drop, tid, agentName, ms)
+			}
+		}
 	}
 	var cid int64
 	have := false
@@ -112,10 +127,16 @@ func (s *Server) AgentRunJob(ctx context.Context, raw json.RawMessage) (any, err
 	if !strings.Contains(template, "{events}") && len(events) > 0 && chStrip(message) != "" {
 		text += "\n\nNew items:\n" + listing
 	}
+	if drop != nil {
+		text += drop.prompt()
+	}
 	text = "[Automatic run · trigger “" + name + "”]\n\n" + text
 
 	refusedSet := map[string]bool{}
 	approve := func(_ context.Context, _ agent.Agent, tool string, _ map[string]any) bool {
+		if drop != nil && tool == "add_to_dossier" { // filing the drop report is the run's job
+			return true
+		}
 		if !allow {
 			refusedSet[tool] = true
 		}
@@ -160,6 +181,22 @@ func (s *Server) AgentRunJob(ctx context.Context, raw json.RawMessage) (any, err
 	if errs == nil {
 		errs = []string{}
 	}
-	return map[string]any{"summary": agentName + ": " + summary, "conversation_id": cid, "tool_calls": calls,
-		"refused": refused, "errors": errs, "events": len(events)}, nil
+	out := map[string]any{"summary": agentName + ": " + summary, "conversation_id": cid, "tool_calls": calls,
+		"refused": refused, "errors": errs, "events": len(events)}
+	if drop != nil { // the report is in the dossier, whether the agent filed it or not
+		out["dossier"] = drop.slug
+		if s.dropFiled(ctx, drop, cid) == 0 {
+			answer, note := chStrip(final.String()), "filed by the trigger: the agent did not file its report itself"
+			if answer == "" {
+				answer, note = "The drop desk wrote no report.\n\n"+drop.fileList(true), "the file list only: the agent wrote no report"
+			}
+			if warn, err := s.dropFile(ctx, drop, cid, agentName, "", answer, note); err != nil {
+				out["errors"] = append(errs, "filing the drop report: "+err.Error())
+				out["summary"] = agentName + ": " + summary + " — the drop report could not be filed: " + err.Error()
+			} else if warn != "" {
+				out["errors"] = append(errs, warn)
+			}
+		}
+	}
+	return out, nil
 }

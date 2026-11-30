@@ -238,6 +238,12 @@ const BaselineKey = "watch_baseline_pending"
 func Apply(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }, p *Pack) (Result, error) {
+	return apply(ctx, db, p, true)
+}
+
+func apply(ctx context.Context, db interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}, p *Pack, recordPack bool) (Result, error) {
 	var res Result
 	if p == nil {
 		return res, nil
@@ -284,6 +290,9 @@ func Apply(ctx context.Context, db interface {
 	}
 	if err := saveBaseline(ctx, tx, pending); err != nil {
 		return res, err
+	}
+	if !recordPack {
+		return res, tx.Commit(ctx)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO settings(key, value) VALUES($1, $2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`,
 		"feedpack:"+p.ID, p.Revision); err != nil {

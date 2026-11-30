@@ -53,6 +53,13 @@ var eventSources = map[string]eventSource{
 			FROM news_watch_hits h JOIN news_watch w ON w.id = h.watch_id JOIN rss_items i ON i.id = h.item_id
 			WHERE h.created_at > to_timestamp($1::bigint / 1000000.0) AND $2::text IS NOT NULL AND $3::int >= 0 ORDER BY h.created_at LIMIT 50`,
 		Max: `SELECT coalesce((extract(epoch FROM max(created_at)) * 1000000)::bigint, 0) FROM news_watch_hits`},
+	"drop": {Label: "New files found by a watched source",
+		SQL: `SELECT c.id::bigint, c.feed_name || ': ' || c.imported || ' new file(s) imported into ' || c.collection ||
+				' (docs ' || array_to_string(c.document_ids, ', ') || '; ' || c.new_links || ' new link(s), ' || c.downloaded ||
+				' downloaded, ' || c.failed || ' failed; check ' || c.id || ')'
+			FROM feed_checks c WHERE c.id > $1 AND c.imported > 0 AND ($2 = '' OR c.collection = $2) AND $3::int >= 0
+			ORDER BY c.id LIMIT 50`,
+		Max: `SELECT coalesce(max(id), 0)::bigint FROM feed_checks`, Help: "Optional: only for one collection."},
 	"job_done": {Label: "A job finishes",
 		SQL: `SELECT (extract(epoch FROM finished_at) * 1000000)::bigint, kind || ' #' || id || ': ' || coalesce(result->>'summary', 'done')
 			FROM jobs WHERE status = 'done' AND kind <> 'agent.run' AND finished_at > to_timestamp($1::bigint / 1000000.0)
@@ -65,7 +72,7 @@ var eventSources = map[string]eventSource{
 		Max: `SELECT coalesce((extract(epoch FROM max(finished_at)) * 1000000)::bigint, 0) FROM jobs`, Help: "Optional: one job kind."},
 }
 
-var eventOrder = []string{"document", "sighting", "news_relevant", "news_sighting", "watch_hit", "job_done", "job_failed"}
+var eventOrder = []string{"document", "sighting", "drop", "news_relevant", "news_sighting", "watch_hit", "job_done", "job_failed"}
 
 type trigger struct {
 	ID, AgentID            int64
@@ -237,6 +244,7 @@ func evaluateOne(ctx context.Context, pool *pgxpool.Pool, t trigger, now time.Ti
 	}
 	var lines []string
 	var top int64
+	var cursors []int64
 	for rows.Next() {
 		var c int64
 		var line string
@@ -244,7 +252,7 @@ func evaluateOne(ctx context.Context, pool *pgxpool.Pool, t trigger, now time.Ti
 			rows.Close()
 			return err
 		}
-		lines, top = append(lines, line), c
+		lines, top, cursors = append(lines, line), c, append(cursors, c)
 	}
 	rows.Close()
 	if len(lines) == 0 {
@@ -263,7 +271,11 @@ func evaluateOne(ctx context.Context, pool *pgxpool.Pool, t trigger, now time.Ti
 	if now.Sub(*t.PendingSince) < time.Duration(t.Merge)*time.Second {
 		return nil // still collecting: one run for the whole burst
 	}
-	fired, err := fire(ctx, pool, t, lines, eventSources[*t.Event].Label, now, &top)
+	var extra []map[string]any
+	if *t.Event == "drop" { // the checks themselves: the drop desk reads their documents (dropdesk.go)
+		extra = append(extra, map[string]any{"check_ids": cursors})
+	}
+	fired, err := fire(ctx, pool, t, lines, eventSources[*t.Event].Label, now, &top, extra...)
 	if err != nil || !fired {
 		return err
 	}
@@ -289,7 +301,7 @@ var errCapped = errors.New("capped")
 
 // fire queues an agent.run job for t, unless the daily cap is reached or (serial) a run is already waiting.
 // For events, newTop advances the watermark only when the job is queued, so nothing is lost while capped.
-func fire(ctx context.Context, pool *pgxpool.Pool, t trigger, events []string, reason string, now time.Time, newTop *int64) (bool, error) {
+func fire(ctx context.Context, pool *pgxpool.Pool, t trigger, events []string, reason string, now time.Time, newTop *int64, extra ...map[string]any) (bool, error) {
 	var today, waiting int
 	pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
 		count(*) FILTER (WHERE status IN ('queued', 'running'))
@@ -302,7 +314,13 @@ func fire(ctx context.Context, pool *pgxpool.Pool, t trigger, events []string, r
 	if t.RunMode == "serial" && waiting > 0 {
 		return false, nil // the next check queues it once the current run is done
 	}
-	args, _ := json.Marshal(map[string]any{"trigger_id": t.ID, "agent_id": t.AgentID, "events": events, "reason": reason})
+	jargs := map[string]any{"trigger_id": t.ID, "agent_id": t.AgentID, "events": events, "reason": reason}
+	for _, x := range extra {
+		for k, v := range x {
+			jargs[k] = v
+		}
+	}
+	args, _ := json.Marshal(jargs)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -495,7 +513,7 @@ func (s *Server) triggersPage(w http.ResponseWriter, r *http.Request, agentID in
 	for _, k := range eventOrder {
 		b.WriteString(`<option value="` + k + `"` + selected(val(cur.Event), k) + `>` + H(eventSources[k].Label) + `</option>`)
 	}
-	b.WriteString(`</select></label><label>Collection (documents, sightings)<input type="text" name="collection" list="colls" value="` + H(cur.filterText("collection")) + `" placeholder="any"></label>`)
+	b.WriteString(`</select></label><label>Collection (documents, sightings, drops)<input type="text" name="collection" list="colls" value="` + H(cur.filterText("collection")) + `" placeholder="any"></label>`)
 	b.WriteString(`<label>Job kind (job events)<input type="text" name="job_kind" value="` + H(cur.filterText("job_kind")) + `" placeholder="any, e.g. news.process"></label>`)
 	minRel := cur.filterNum("min_relevance")
 	if minRel == 0 {

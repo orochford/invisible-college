@@ -156,6 +156,42 @@ table.tbl.feeds .acts2 button, table.tbl.feeds .acts2 a { font-size: 12.5px; hei
   display: inline-flex; align-items: center; text-decoration: none; border: 1px solid var(--rule); background: var(--surface); color: var(--ink) }
 label.sw { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); white-space: nowrap }
 label.sw input { margin: 0 }
+/* sources tab */
+#smsg { margin: 0 0 12px } #smsg:empty { display: none }
+form.srcf { display: grid; grid-template-columns: 2fr 1fr 110px 1fr; gap: 10px; align-items: end; margin: 0 0 14px;
+  padding: 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper) }
+form.srcf h3 { grid-column: 1 / -1; margin: 0; font-size: 14px }
+form.srcf input[type=url], form.srcf input[type=text], form.srcf input[type=number] { height: 34px; border-radius: 8px; width: 100%; min-width: 0 }
+form.srcf .types { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px }
+form.srcf .types b { font-weight: 500; color: var(--ink-2); margin-right: 4px }
+form.srcf .types label, form.srcf label.chk { display: inline-flex; gap: 6px; align-items: center; color: var(--ink) }
+form.srcf .acts3 { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+table.tbl.srcs td { vertical-align: top } table.tbl.srcs th, table.tbl.srcs td { padding-left: 8px; padding-right: 8px }
+table.tbl.srcs .name { font-weight: 600 } table.tbl.srcs tr.off .name { color: var(--ink-2); text-decoration: line-through }
+table.tbl.srcs .url { font-size: 12px; color: var(--ink-2); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+table.tbl.srcs .url a { color: inherit }
+table.tbl.srcs .tys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px }
+table.tbl.srcs .res { font-size: 13px; color: var(--ink-2); max-width: 320px }
+table.tbl.srcs .nums { white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums }
+table.tbl.srcs .acts2 { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap }
+table.tbl.srcs .acts2 button { font-size: 12.5px; height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink) }
+table.tbl.srcs tr.hist td { background: var(--paper); padding: 10px 14px }
+.hlist { display: grid; gap: 6px; font-size: 13px } .hlist .when { font-weight: 600; font-variant-numeric: tabular-nums }
+.hlist .docs { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px }
+.pack { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between }
+.pack h2 { margin: 0 0 4px } .pack ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-2) }
+.pack .have { color: var(--ok, #2e7d32) }
+@media (max-width: 1100px) {
+  table.tbl.srcs thead { display: none }
+  table.tbl.srcs, table.tbl.srcs tbody, table.tbl.srcs tr, table.tbl.srcs td { display: block; width: 100% }
+  table.tbl.srcs tr { border-bottom: 1px solid var(--rule); padding: 8px 0 }
+  table.tbl.srcs td { border: 0; padding: 4px 12px }
+  table.tbl.srcs td[data-l] { display: flex; flex-wrap: wrap; gap: 4px 8px }
+  table.tbl.srcs td[data-l]::before { content: attr(data-l); flex: none; width: 90px; font-size: 12px; color: var(--ink-2) }
+  table.tbl.srcs .acts2 { justify-content: flex-start }
+  form.srcf { grid-template-columns: 1fr 1fr }
+}
 /* narrower screens */
 @media (max-width: 1100px) {
   table.tbl.feeds thead { display: none }
@@ -200,6 +236,7 @@ __TOPBAR__
     <div class="seg" role="tablist" aria-label="News sections">
       <button role="tab" id="t-read" data-tab="read" aria-controls="p-read">Latest news</button>
       <button role="tab" id="t-feeds" data-tab="feeds" aria-controls="p-feeds">Feeds<span class="n" id="nfeeds"></span></button>
+      <button role="tab" id="t-sources" data-tab="sources" aria-controls="p-sources">Sources<span class="n" id="nsources"></span></button>
     </div>
   </div>
   <section id="p-read" role="tabpanel" aria-labelledby="t-read">
@@ -235,6 +272,7 @@ __TOPBAR__
   <section id="p-feeds" role="tabpanel" aria-labelledby="t-feeds" hidden>
     <div id="msg" class="k" role="status" aria-live="polite"></div>
     <div class="panels">
+      <div class="card pack" id="fpack" hidden></div>
       <form class="add card" id="addf">
         <h2>Subscribe</h2>
         <label class="wide">Feed or website address<input id="a-url" type="url" required placeholder="https://example.org/feed or a site's home page"></label>
@@ -249,6 +287,28 @@ __TOPBAR__
             <a class="btn ghost" href="/news/opml?t=__T__" download>Export OPML</a>
             <label class="imp">Import OPML <input id="opml" type="file" accept=".opml,.xml,text/xml"></label></div></div>
         <div id="feeds"></div>
+      </div>
+    </div>
+  </section>
+  <section id="p-sources" role="tabpanel" aria-labelledby="t-sources" hidden>
+    <div id="smsg" class="k" role="status" aria-live="polite"></div>
+    <div class="panels">
+      <div class="card pack" id="spack" hidden></div>
+      <div class="card">
+        <div class="fhead"><div><h2>Watched pages</h2><p class="k" style="margin:0">Pages checked on a schedule for new files
+          (release pages, case files): new files are downloaded into their collection, imported and processed.</p></div>
+          <div class="bar"><button id="s-new" class="btn">Watch a page…</button></div></div>
+        <form class="srcf" id="srcf" hidden>
+          <h3 id="sf-title">Watch a page</h3>
+          <label>Page address<input id="sf-url" type="url" required placeholder="https://www.aaro.mil/UAP-Cases/…"></label>
+          <label>Name<input id="sf-name" type="text" placeholder="from the address" pattern="[a-z0-9][a-z0-9._\-]*" title="lower-case letters, digits, dots and dashes"></label>
+          <label>Every (hours)<input id="sf-every" type="number" min="1" max="720" step="any" value="24"></label>
+          <label>Into collection<input id="sf-coll" type="text" placeholder="Watched: name"></label>
+          <div class="types" id="sf-types"></div>
+          <div class="acts3"><label class="chk" id="sf-exist-l"><input type="checkbox" id="sf-exist"> Also import the files the page has now (otherwise only files published from now on)</label></div>
+          <div class="acts3"><button class="btn" id="sf-go" type="submit">Watch this page</button><button class="btn ghost" type="button" id="sf-cancel">Cancel</button></div>
+        </form>
+        <div id="sources"></div>
       </div>
     </div>
   </section>
@@ -356,7 +416,7 @@ function cardHtml(i) {
 // state: tab, filter, feed and search in the URL; the layout in localStorage
 const P = new URLSearchParams(location.search);
 const VIEWS = ["sightings", "relevant", "all", "starred", "unread"];
-const S = {tab: P.get("tab") === "feeds" ? "feeds" : "read",
+const S = {tab: ["feeds", "sources"].includes(P.get("tab")) ? P.get("tab") : "read",
            view: VIEWS.includes(P.get("view")) ? P.get("view") : "relevant",
            feed: /^\d+$/.test(P.get("feed") || "") ? P.get("feed") : "",
            q: (P.get("q") || "").slice(0, 300),
@@ -372,7 +432,8 @@ function syncUrl() {
 function showTab(tab) {
   S.tab = tab;
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  $("p-read").hidden = tab !== "read"; $("p-feeds").hidden = tab !== "feeds";
+  $("p-read").hidden = tab !== "read"; $("p-feeds").hidden = tab !== "feeds"; $("p-sources").hidden = tab !== "sources";
+  if (tab === "sources") loadSources();
   if (tab !== "read") closeReader();
   syncUrl();
 }
@@ -690,9 +751,139 @@ $("opml").onchange = async () => {
   } catch (err) { say(err.message, true); }
   $("opml").value = "";
 };
+// sources: watched pages (the feeds table of `dixie watch`), their history, and the area's default pack
+let SOURCES = [], PACK = null, TYPES = [], DEFTYPES = [], EDIT = null;
+const sayS = (t, err) => { $("smsg").textContent = t; $("smsg").className = "k" + (err ? " err" : ""); };
+const TYPELABEL = {pdf: "PDF", zip: "zip", docx: "Word", image: "images", video: "video", audio: "audio", office: "Excel, PowerPoint, EPUB", text: "text, CSV"};
+const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+function packCard(el, part) {
+  if (!PACK) { el.hidden = true; return; }
+  const list = part === "watches" ? PACK.watches : PACK.feeds, have = part === "watches" ? PACK.have_watches : PACK.have_feeds;
+  if (!list.length) { el.hidden = true; return; }
+  const missing = list.length - have;
+  el.hidden = false;
+  el.innerHTML = `<div><h2>Default ${part === "watches" ? "sources" : "feeds"} for this research area</h2>
+    <div class="k">${esc(PACK.title)}: ${have} of ${list.length} ${part === "watches" ? "page watches" : "feeds"} added.</div>
+    <ul ${missing ? "" : "hidden"}>${list.map(x => `<li>${x.have ? `<span class="have">✓</span> ` : ""}${esc(x.title || x.name)}` +
+      (part === "watches" ? ` <span class="k">→ ${esc(x.collection)}, every ${x.every_hours} h · ${esc(x.url)}</span>` : "") + `</li>`).join("")}</ul></div>
+    ${missing ? `<button class="btn" data-pack="${part}">Add the ${missing} missing</button>` : `<span class="pill ok dot">all added</span>`}`;
+}
+async function loadPack() {
+  try { PACK = (await (await fetch(q("/news/pack"))).json()).pack; } catch (e) { PACK = null; }
+  packCard($("fpack"), "feeds"); packCard($("spack"), "watches");
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-pack]"); if (!b) return;
+  b.disabled = true;
+  const part = b.dataset.pack, sayer = part === "watches" ? sayS : say;
+  try { const r = await post("/news/pack", {part}); sayer(r.text); await loadPack();
+        if (part === "watches") await loadSources(); else { await loadFeeds(); await loadItems(false); } }
+  catch (err) { sayer(err.message, true); b.disabled = false; }
+});
+function typeBoxes(sel) {
+  $("sf-types").innerHTML = `<b>File types</b>` + TYPES.map(t => `<label><input type="checkbox" value="${t}" ${sel.includes(t) ? "checked" : ""}> ${esc(TYPELABEL[t] || t)}</label>`).join("");
+}
+function openForm(src) {
+  EDIT = src || null;
+  $("srcf").hidden = false;
+  $("sf-title").textContent = src ? `Edit “${src.name}”` : "Watch a page";
+  $("sf-go").textContent = src ? "Save changes" : "Watch this page";
+  $("sf-url").value = src ? src.url : ""; $("sf-name").value = src ? src.name : "";
+  $("sf-every").value = src ? src.every_hours : 24; $("sf-coll").value = src ? src.collection : "";
+  $("sf-exist-l").hidden = !!src; $("sf-exist").checked = false;
+  typeBoxes(src ? src.types : DEFTYPES);
+  $("sf-url").focus();
+}
+$("s-new").onclick = () => openForm(null);
+$("sf-cancel").onclick = () => { $("srcf").hidden = true; EDIT = null; };
+$("srcf").onsubmit = async e => {
+  e.preventDefault();
+  const types = [...$("sf-types").querySelectorAll("input:checked")].map(x => x.value);
+  const body = {url: $("sf-url").value.trim(), name: $("sf-name").value.trim(), every_hours: +$("sf-every").value,
+                collection: $("sf-coll").value.trim(), types};
+  $("sf-go").disabled = true;
+  try {
+    if (EDIT) { const r = await post(`/news/source/${EDIT.id}`, body); sayS(`saved ${r.source.name}`); }
+    else { body.import_existing = $("sf-exist").checked; const r = await post("/news/source", body);
+           sayS(`watching ${r.source.name}: ${r.source.first_check_baseline ? "its first check records the files it has now; new ones are imported from then on" : "its first check imports the files it has now"}. “Check now” runs it at once.`); }
+    $("srcf").hidden = true; EDIT = null; await loadSources(); await loadPack();
+  } catch (err) { sayS(err.message, true); }
+  $("sf-go").disabled = false;
+};
+function srcRow(f) {
+  const last = f.last_checked ? `<span title="${esc(when(f.last_checked))}">${esc(ago(f.last_checked))}</span>` : "never";
+  const next = !f.enabled ? "off" : f.next_check && new Date(f.next_check) > new Date() ? `next ${esc(when(f.next_check))}` : "due now";
+  const res = f.last_error ? `<div class="k err">${esc(f.last_error)}</div>` : "";
+  return `<tr class="srow${f.enabled ? "" : " off"}" data-id="${f.id}">
+    <td><div class="name">${esc(f.name)}</div><div class="url" title="${esc(f.url)}"><a href="${esc(f.url)}" rel="noreferrer" target="_blank">${esc(f.url)}</a></div>
+      <div class="tys">${(f.types.length === TYPES.length ? ["every file"] : f.types.map(t => TYPELABEL[t] || t)).map(t => `<span class="pill muted">${esc(t)}</span>`).join("")}</div></td>
+    <td data-l="Collection">${esc(f.collection)}</td>
+    <td data-l="Every" class="nums">${f.every_hours} h</td>
+    <td data-l="Last check" class="res"><div><span>${last}</span> · <span>${next}</span><div>${esc(f.last_report || (f.first_check_baseline ? "first check: records the files the page has now" : ""))}</div></div>${res}</td>
+    <td data-l="Files" class="nums">${plural(f.found, "found", "found")}<div class="k">${plural(f.imported, "imported", "imported")} · ${plural(f.checks, "check", "checks")}</div></td>
+    <td data-l="On"><label class="sw"><input type="checkbox" data-act="enabled" ${f.enabled ? "checked" : ""} aria-label="${esc(f.name)} enabled">${f.enabled ? "on" : "off"}</label></td>
+    <td><div class="acts2"><button data-act="check">Check now</button><button data-act="hist">History</button><button data-act="edit">Edit</button><button data-act="remove">Remove</button></div></td></tr>`;
+}
+async function loadSources() {
+  const j = await (await fetch(q("/news/sources"))).json();
+  SOURCES = j.sources; TYPES = j.types; DEFTYPES = j.default_types; PACK = j.pack;
+  $("nsources").textContent = SOURCES.length;
+  packCard($("spack"), "watches"); packCard($("fpack"), "feeds");
+  $("sources").innerHTML = SOURCES.length ? `<table class="tbl srcs"><thead><tr><th>Source</th><th>Collection</th><th>Every</th>
+      <th>Last check</th><th>Files</th><th>On</th><th></th></tr></thead><tbody>${SOURCES.map(srcRow).join("")}</tbody></table>`
+    : `<p class="k">No watched pages yet: “Watch a page…” adds one${PACK && PACK.watches.length ? ", or add the default sources above" : ""}.</p>`;
+}
+async function showHistory(row, f) {
+  const open = row.nextElementSibling && row.nextElementSibling.classList.contains("hist");
+  if (open) { row.nextElementSibling.remove(); return; }
+  const j = await (await fetch(q(`/news/source/${f.id}/history`))).json();
+  const items = j.checks.map(c => {
+    const what = c.error ? `<span class="k err">${esc(c.error)}</span>` : c.baseline ? `baseline: ${plural(c.links, "link", "links")} recorded as seen`
+      : c.new_links ? `${plural(c.new_links, "new file", "new files")}: ${c.downloaded} downloaded, ${c.imported} imported${c.failed ? `, ${c.failed} failed` : ""}`
+      : `nothing new (${plural(c.links, "link", "links")})`;
+    const docs = c.docs.map(d => `<a href="${q(`/doc/${d.id}`)}">doc ${d.id}: ${esc(d.title)}</a>`).join("") +
+      (c.docs_gone ? `<span class="k">${c.docs_gone} no longer in the library</span>` : "");
+    return `<div><span class="when">${esc(when(c.at))}</span> · ${what}${docs ? `<div class="docs">${docs}</div>` : ""}</div>`;
+  }).join("");
+  row.insertAdjacentHTML("afterend", `<tr class="hist"><td colspan="7"><div class="hlist">${items || `<span class="k">Not checked yet.</span>`}</div></td></tr>`);
+}
+async function followCheck(f, r) {
+  sayS(r.text + "…");
+  for (let n = 0; n < 900; n++) {
+    await new Promise(x => setTimeout(x, 2000));
+    let j = null; try { const x = await fetch(q(`/news/source/job/${r.job}`)); if (x.ok) j = await x.json(); } catch (e) {}
+    if (!j) continue;
+    if (j.status === "running" && j.progress) sayS(`${f.name}: ${j.progress}`);
+    if (["done", "failed", "cancelled"].includes(j.status)) { sayS(j.status === "done" ? `${f.name}: ${j.summary}` : `${f.name}: ${j.error || j.status}`, j.status !== "done"); break; }
+  }
+  await loadSources();
+}
+$("sources").addEventListener("change", async e => {
+  if (e.target.dataset.act !== "enabled") return;
+  const row = e.target.closest(".srow"), f = SOURCES.find(x => x.id === +row.dataset.id);
+  try { await post(`/news/source/${f.id}`, {enabled: e.target.checked}); sayS(`${f.name} ${e.target.checked ? "on" : "off"}`); await loadSources(); }
+  catch (err) { sayS(err.message, true); }
+});
+$("sources").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const row = b.closest(".srow"), f = SOURCES.find(x => x.id === +row.dataset.id); if (!f) return;
+  const a = b.dataset.act;
+  if (a === "hist") showHistory(row, f);
+  else if (a === "edit") openForm(f);
+  else if (a === "remove") {
+    if (!confirm(`Stop watching “${f.name}”? Its history goes; the documents it imported stay in the library.`)) return;
+    try { await post(`/news/source/${f.id}/remove`); sayS(`removed ${f.name}`); await loadSources(); await loadPack(); } catch (err) { sayS(err.message, true); }
+  } else if (a === "check") {
+    b.disabled = true;
+    try { await followCheck(f, await post(`/news/source/${f.id}/check`)); } catch (err) { sayS(err.message, true); }
+    b.disabled = false;
+  }
+});
 showTab(S.tab);
 setLayout(S.layout);
 document.querySelectorAll("#views [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === S.view));
 loadFeeds().then(() => loadItems(false));
+loadPack();
+fetch(q("/news/sources")).then(r => r.json()).then(j => { $("nsources").textContent = j.sources.length; }).catch(() => {});
 })();
 </script>
