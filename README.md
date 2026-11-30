@@ -14,10 +14,11 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
 
 ### 1. Download
 
-1. Sign in to GitHub. This repository is private, so you need access to it.
-2. Open the **Actions** tab, then **Package** in the list on the left.
-3. Click the newest run with a green tick.
-4. Scroll down to **Artifacts** and download the one for your computer:
+**[⬇ Download the latest test build](https://github.com/orochford/invisible-college/actions/workflows/package.yml?query=is%3Asuccess)**
+
+1. Sign in to GitHub (downloads from test builds need a GitHub account).
+2. Open the link above and click the newest run (the top one).
+3. Scroll down to **Artifacts** and download the one for your computer:
 
    | Your computer | Download |
    |---|---|
@@ -26,7 +27,7 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
    | Mac with an Intel processor | `InvisibleCollection-macos-amd64` |
 
    Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple silicon.
-5. Unzip the download.
+4. Unzip the download.
 
 Test builds stay on GitHub for 90 days.
 
