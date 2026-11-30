@@ -27,6 +27,11 @@ within minutes. **Fetch missing pictures** (on the **Feeds** tab) checks older i
   starts with a ready-made UAP list.
 - **Sources** watches official sites, such as AARO and the PURSUE releases, for new files.
 
+The ready-made list updates itself. The app checks it once a day, adds new feeds and official pages, and never
+brings back one you removed. **Sources** shows which version you have, and **Check now** looks for a newer one.
+To suggest a feed, open a pull request on
+[invisible-college-data](https://github.com/orochford/invisible-college-data/tree/main/feeds).
+
 ## Relevance
 
 The **Quick jobs** model scores items (see [Models](models.md)). If scoring stops, check that model's status

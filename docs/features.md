@@ -67,6 +67,8 @@ reports and news, and answers questions from that library with citations.
 ## News
 
 - **A UAP news reader** with a ready-made list of sources. Add any RSS or Atom feed.
+- **The recommended list updates itself:** new feeds and government release pages arrive from GitHub, signed,
+  without an app update. Feeds you removed stay removed.
 - **Scoring:** every item is scored for relevance, and items that report a sighting are flagged and added to
   your sightings.
 - **Pictures** for every card: the article's photo, or the publication's logo. All stored on your computer.

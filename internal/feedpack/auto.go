@@ -117,33 +117,18 @@ func MarkBaseline(ctx context.Context, db DB, name string) error {
 	return saveBaseline(ctx, db, set)
 }
 
-// ApplyWatches adds only the pack's page watches the area lacks (the News page's Sources tab).
+// ApplyWatches adds only the pack's page watches the area lacks (the News page's Sources tab); the area follows
+// the list's watches from then on.
 func ApplyWatches(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }, p *Pack) (Result, error) {
-	if p == nil {
-		return Result{}, nil
-	}
-	q := *p
-	q.Feeds = nil
-	return applyPart(ctx, db, &q)
+	return apply(ctx, db, p, false, true, false)
 }
 
-// ApplyFeeds adds only the pack's news feeds the area lacks (the News page's Feeds tab).
+// ApplyFeeds adds only the pack's news feeds the area lacks (the News page's Feeds tab); the area follows the
+// list's feeds from then on.
 func ApplyFeeds(ctx context.Context, db interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }, p *Pack) (Result, error) {
-	if p == nil {
-		return Result{}, nil
-	}
-	q := *p
-	q.Watches = nil
-	return applyPart(ctx, db, &q)
-}
-
-// applyPart is Apply without recording the pack as applied (only part of it was asked for).
-func applyPart(ctx context.Context, db interface {
-	Begin(ctx context.Context) (pgx.Tx, error)
-}, p *Pack) (Result, error) {
-	return apply(ctx, db, p, false)
+	return apply(ctx, db, p, true, false, false)
 }

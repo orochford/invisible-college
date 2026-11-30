@@ -13,7 +13,7 @@ package web
 //   POST /news/source/<id>/check       -> {job}
 //   GET  /news/source/<id>/history     -> {checks: [...]}
 //   GET  /news/source/job/<job id>     -> the check job, as /news/job/<id> reports news jobs
-//   POST /news/pack                    {part: "watches"|"feeds"} -> {text}
+//   POST /news/pack                    {part: "watches"|"feeds"} -> {text}; {part: "check"} -> {ok, text, list, error?}
 //
 // Writes go through the JSON-POST guard (token, this page's origin, application/json), as the Feeds tab's.
 
@@ -160,7 +160,7 @@ func (s *Server) sourceRows(ctx context.Context, where string, args ...any) ([]g
 
 // packInfo is the area's default pack: its watches and feeds, and which the area has.
 func (s *Server) packInfo(ctx context.Context) (grObj, error) {
-	p := feedpack.Builtin(s.Profile.Name)
+	p, st := feedpack.Current(s.Profile.Name)
 	if p.Empty() {
 		return nil, nil
 	}
@@ -203,8 +203,47 @@ func (s *Server) packInfo(ctx context.Context) (grObj, error) {
 		}
 		feeds = append(feeds, grObj{{"title", f.Title}, {"url", f.URL}, {"folder", f.Folder}, {"have", feedURLs[f.URL]}})
 	}
+	dropped := []any{}
+	for _, d := range feedpack.Dropped(ctx, s.Pool, p) {
+		dropped = append(dropped, grObj{{"kind", d.Kind}, {"name", d.Name}, {"url", d.URL}})
+	}
 	return grObj{{"id", p.ID}, {"title", p.Title}, {"description", p.Description}, {"summary", p.Summary()},
-		{"watches", watches}, {"feeds", feeds}, {"have_watches", int64(haveW)}, {"have_feeds", int64(haveF)}}, nil
+		{"watches", watches}, {"feeds", feeds}, {"have_watches", int64(haveW)}, {"have_feeds", int64(haveF)},
+		{"dropped", dropped}, {"list", listStatus(st)}}, nil
+}
+
+// listStatus is where the recommended list comes from, for the Sources tab's line.
+func listStatus(st feedpack.Status) grObj {
+	var checked any
+	if !st.Checked.IsZero() {
+		checked = st.Checked.UTC().Format(time.RFC3339)
+	}
+	return grObj{{"line", st.Line()}, {"remote", st.Remote}, {"version", int64(st.Version)}, {"updated", st.Updated},
+		{"checked", checked}, {"off", st.Off}, {"problem", st.Problem}, {"bad_signature", st.BadSignature}}
+}
+
+// checkList is the Sources tab's "Check now": fetch the area's recommended list, then bring the area up to it
+// when it took the pack.
+func (s *Server) checkList(ctx context.Context) (string, feedpack.Status, error) {
+	area := s.Profile.Name
+	st, _, err := feedpack.Fetch(ctx, area, feedpack.SourceURL(), nil)
+	if err != nil && !errors.Is(err, feedpack.ErrOff) {
+		return "", st, err
+	}
+	p, st := feedpack.Current(area)
+	text := st.Line()
+	if p.Empty() {
+		return text, st, nil
+	}
+	res, taken, serr := feedpack.Sync(ctx, s.Pool, p)
+	if serr != nil {
+		return "", st, serr
+	}
+	if taken && len(res.Changes) > 0 {
+		text += " Applied: " + res.String() + "."
+		homeCache.Delete(s)
+	}
+	return text, st, nil
 }
 
 func (s *Server) sourcesList(w http.ResponseWriter, r *http.Request) {
@@ -575,7 +614,16 @@ func (s *Server) newsPack(w http.ResponseWriter, r *http.Request) {
 		nwBad(w, r, http.StatusForbidden, newsGuardMsg)
 		return
 	}
-	p := feedpack.Builtin(s.Profile.Name)
+	if nwStrOf(data.Get("part")) == "check" {
+		text, st, err := s.checkList(ctx)
+		if err != nil { // a failed check (a bad signature included) is shown, and the list in use stays
+			nwWriteJSON(w, r, http.StatusOK, grObj{{"ok", false}, {"error", err.Error()}, {"text", st.Line()}, {"list", listStatus(st)}})
+			return
+		}
+		nwWriteJSON(w, r, http.StatusOK, grObj{{"ok", true}, {"text", text}, {"list", listStatus(st)}})
+		return
+	}
+	p := feedpack.For(s.Profile.Name)
 	if p.Empty() {
 		nwBad(w, r, http.StatusNotFound, "no default sources for this research area")
 		return

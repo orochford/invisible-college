@@ -275,11 +275,10 @@ baseline (`first_check`, default `baseline`, listed in `settings.watch_baseline_
 page links to without downloading, so only later releases are fetched. The starter collection holds the
 earlier ones.
 
-The format (`"format": "invisible-college/feed-pack"`, `format_version` 1, `id`, `revision`, `area`,
-`title`, `feeds[]`, `watches[]`) is meant for later "feed packs" in the public data repository. Such a pack
-would be one-way (public sources only, nothing sent back) and come in the same Ed25519 envelope as
-`starter.json`. `feedpack.Parse` checks the payload: public http(s) addresses, sane intervals, no unknown
-fields. The download is not built yet.
+The format (`"format": "invisible-college/feed-pack"`, `format_version` 1, `id`, `version`, `updated`,
+`revision`, `area`, `title`, `feeds[]`, `watches[]`) is also what the public data repository publishes: see
+"Recommended feeds" below. `feedpack.Parse` checks it: public http(s) addresses, sane intervals, unique feed
+titles, addresses and watch names, no unknown fields.
 
 1. **Research areas.** The list is read from the install's profiles at run time, so an area such as
    Cryptozoology shows up when its profile is added. The `flatline` stock profile is hidden. When you create
@@ -464,6 +463,77 @@ The tests run on throwaway databases (`internal/starter/starter_test.go`):
 - a planted quote leak is refused;
 - nothing flagged means no export;
 - the source session refuses writes.
+
+## Recommended feeds (`internal/feedpack`, `dixie feedpack …`)
+
+The default feeds and page watches come from the public data repository, so a new feed or government page
+reaches every install without an app release. The compiled-in lists stay as the fallback.
+
+**Published files.** `orochford/invisible-college-data`, folder `feeds/`:
+- `<area>.json`: the list, in the compiled-in format, with an integer `version` (raised by one for every
+  change) and an `updated` date. There is one file per area, named after the profile (`invisible-college.json`,
+  `cryptozoology.json`).
+- `<area>.json.sig`: `{"key_id": …, "signature": …}`, the base64 Ed25519 signature of the `.json` file's exact
+  bytes, made with a release key from `internal/update/keys.go` (`update.VerifyRaw`, as for `latest.json` and
+  `starter.json`). The list stays a plain JSON file so that contributors can edit it in a pull request. A
+  maintainer re-signs it after merging:
+  `dixie feedpack sign feeds/invisible-college.json --key ~/.config/dixie/release-keys/release-2026-12.key`.
+  The command checks that the list parses and has a version, and that the signature verifies. It prints nothing
+  from the key.
+- `feeds/README.md`: how to propose a feed.
+
+**Fetching.** The list is fetched from `https://raw.githubusercontent.com/orochford/invisible-college-data/main/feeds/<area>.json`
+and its `.sig`:
+- `serve` checks every area 90 seconds after it starts, then once a day (`watchFeedList`);
+- **Check now** on News → Sources checks the current area;
+- `dixie feedpack check [AREA…]` checks from the command line, with no database.
+
+Each request sends the User-Agent `InvisibleCollege/1 (recommended feed list; …)` and `If-None-Match` with the
+last ETag (a 304 downloads nothing), and has a 20-second timeout. The source folder is `DIXIE_FEEDPACK_URL`,
+else `config/feedpack.json` `{"url": "…"}`, else the default. `off` turns updates off. Plain http is accepted
+only for this machine (tests).
+
+**Cache.** A list whose signature verifies is kept in `cache/feedpack/<area>.json` with its `.sig`.
+`<area>.meta.json` records the ETag, the last check, the last download and the last problem. The cached copy is
+verified again each time it is read.
+
+**Which list is used** (`feedpack.Current`; `feedpack.For` everywhere the app used `Builtin`):
+- the cached list, unless one of these applies;
+- the compiled-in list when updates are off, nothing has been fetched (no network, a 404), or the cached list
+  has a lower version than the compiled-in one.
+
+A list that fails its signature check is never cached or used. The failure is logged and shown on the Sources
+tab until a later check succeeds, and a good list fetched earlier stays in use. A list with a lower version
+than the cached one is refused, so an old signed file served again cannot roll the list back.
+
+**Applying a new version** (`feedpack.Sync`, after each check). An area "took" the pack's feeds or watches when
+the pack was applied to it: a new area, auto-subscribe, the wizard, the dashboard, or **Add the missing ones**
+(per part). Areas that applied it before this existed (`feedpack:<id>` in settings) count as having taken
+both parts. `settings.feedpack_state:<id>` records each entry the app added or adopted, with the values it
+set. A feed is identified by its title and a watch by its name. Then:
+- a new entry in the list is added (a new watch's first check is a baseline);
+- an entry the app added that is no longer in the area was removed by the person. It goes on the area's
+  removed list and is never re-added by an update. Only an explicit **Add the missing ones** brings it back;
+- an entry dropped from the list stays subscribed, and the Sources and Feeds cards name it as "no longer in the
+  recommended list";
+- an entry whose address or settings changed is updated only if the area's row still has the values the app
+  set. If the person edited it, their version stays. A moved watch's next check is a baseline.
+
+An area that never took the pack is not touched.
+
+**Status line** on News → Sources (`Status.Line`): "Recommended list: version N, updated DATE, from GitHub
+(checked …)." Or "…, built into the app (REASON)." when the fallback is in use, with the reason: turned off, not
+checked yet, could not reach GitHub, failed its signature check, no list for this area, or older than the
+compiled-in one.
+
+**Release key.** `release-2026-12` (`internal/update/keys.go`) signs the published lists. Tests never depend on
+the compiled-in keys: they set `feedpack.Keys`.
+
+Tests: `internal/feedpack/remote_test.go` covers a good list, a 304, a bad signature, a tampered cache, an
+older list, offline, a 404, the off switch and the status line, all against httptest servers. `sync_test.go`
+covers new entries, removed ones that stay removed, dropped ones that stay, the address-change rule, an area
+that never took the pack and a legacy area, on throwaway databases. `internal/web/pages_feedlist_test.go`
+covers Check now and the line.
 
 ## Local models and GPUs (`internal/localmodels`, `internal/gpuinfo`, `internal/localdetect`)
 

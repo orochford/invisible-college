@@ -757,19 +757,31 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 function packCard(el, part) {
   if (!PACK) { el.hidden = true; return; }
   const list = part === "watches" ? PACK.watches : PACK.feeds, have = part === "watches" ? PACK.have_watches : PACK.have_feeds;
-  if (!list.length) { el.hidden = true; return; }
+  const L = PACK.list || {}, dropped = (PACK.dropped || []).filter(d => d.kind === (part === "watches" ? "watch" : "feed"));
+  if (!list.length && part !== "watches") { el.hidden = true; return; }
   const missing = list.length - have;
   el.hidden = false;
+  // where the recommended list comes from, and Check now (the Sources tab)
+  const status = part !== "watches" ? "" : `<p class="k${L.bad_signature ? " err" : ""}" id="listline">${esc(L.line || "")}
+      <button class="btn ghost" data-listcheck>Check now</button></p>`;
   el.innerHTML = `<div><h2>Default ${part === "watches" ? "sources" : "feeds"} for this research area</h2>
     <div class="k">${esc(PACK.title)}: ${have} of ${list.length} ${part === "watches" ? "page watches" : "feeds"} added.</div>
     <ul ${missing ? "" : "hidden"}>${list.map(x => `<li>${x.have ? `<span class="have">✓</span> ` : ""}${esc(x.title || x.name)}` +
-      (part === "watches" ? ` <span class="k">→ ${esc(x.collection)}, every ${x.every_hours} h · ${esc(x.url)}</span>` : "") + `</li>`).join("")}</ul></div>
+      (part === "watches" ? ` <span class="k">→ ${esc(x.collection)}, every ${x.every_hours} h · ${esc(x.url)}</span>` : "") + `</li>`).join("")}</ul>
+    ${dropped.length ? `<div class="k">No longer in the recommended list (still ${part === "watches" ? "watched" : "subscribed"}; remove ${dropped.length === 1 ? "it" : "them"} yourself if you like): ${dropped.map(d => esc(d.name)).join(", ")}</div>` : ""}
+    ${status}</div>
     ${missing ? `<button class="btn" data-pack="${part}">Add the ${missing} missing</button>` : `<span class="pill ok dot">all added</span>`}`;
 }
 async function loadPack() {
   try { PACK = (await (await fetch(q("/news/pack"))).json()).pack; } catch (e) { PACK = null; }
   packCard($("fpack"), "feeds"); packCard($("spack"), "watches");
 }
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-listcheck]"); if (!b) return;
+  b.disabled = true; sayS("Checking the recommended list…");
+  try { const r = await post("/news/pack", {part: "check"}); sayS(r.text); await loadPack(); await loadSources(); }
+  catch (err) { sayS("Check failed: " + err.message, true); await loadPack(); }
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-pack]"); if (!b) return;
   b.disabled = true;

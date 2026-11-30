@@ -184,7 +184,7 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 			Text: "Public-domain disclosure records (US government releases) with their text, search index and extracted sightings.",
 			Done: docs > 0, Action: `<a class="btn" href="` + H(Q(t, "/setup", "step", "starter")) + `">Install…</a>`})
 	}
-	if p := feedpack.Builtin(s.Profile.Name); !p.Empty() {
+	if p := feedpack.For(s.Profile.Name); !p.Empty() {
 		n, _, err := feedpack.Count(ctx, s.Pool)
 		items = append(items, gsItem{ID: "feeds", Title: "Subscribe to news feeds",
 			Text: p.Title + ": " + p.Summary() + ". New items show on the News page, scored for relevance.",
@@ -253,7 +253,7 @@ func (s *Server) getStarted(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	switch r.PostForm.Get("do") {
 	case "feeds":
-		p := feedpack.Builtin(s.Profile.Name)
+		p := feedpack.For(s.Profile.Name)
 		if p.Empty() {
 			redirect(w, r, "/", "!no default feeds for this research area")
 			return
