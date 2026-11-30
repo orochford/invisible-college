@@ -209,7 +209,7 @@ func dpKind(kind string) string {
 	return `<span class="pill ` + pill + `">` + clH(label) + `</span>`
 }
 
-const dpLive = `<span class="pill ok dot" title="a side was asserted in the last ten years">live</span>`
+const dpLive = `<span class="pill ok dot" title="some side has a source dated in the last ten years (as of when the list was built)">live</span>`
 
 func dpBalance(positions []anRow) string {
 	var total int64
@@ -282,12 +282,26 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 	seg += "</span>"
 	body := []string{`<div class="phead"><div><h1>Disputes</h1><p>Where the sources disagree, each side with its sources and ` +
 		`quotes. Nothing here says which side is right.</p></div>` + dpViews(t) + `</div>`}
+	body = append(body, helpAbout("disputes", "", `<p>A <b>dispute</b> is a place where the sources disagree. The page
+finds three kinds:</p><ul>
+<li><span class="pill bad">contested claim</span> one claim that some sources state and others contradict or deny,
+for example “the Michigan lights were swamp gas”.</li>
+<li><span class="pill h4">rival claims</span> two claims that contradict each other, each stated by its own sources.</li>
+<li><span class="pill h1">verdicts disagree</span> one incident that two or more collections judged differently, for
+example one says explained, another unexplained.</li></ul>
+<p>Each dispute shows its sides, the documents on each side, and the quotes. For contested and rival claims, a language
+model may write a neutral title and a short summary of each side using only the quotes; every sentence is then
+checked against them, and unsupported ones are left out. Nothing here says which side is right.</p>`))
 	body = append(body, `<div class="statgrid">`+
 		resStat("All disputes", N(counts["all"]), "", "built from claims and verdicts", "/disputes?"+H(dpQ(t)))+
-		resStat("Contested claims", N(counts["contested"]), "bad", "asserted and contradicted", "/disputes?"+H(dpQ(t, "kind", "contested")))+
-		resStat("Rival claims", N(counts["rival"]), "g4", "two claims that clash", "/disputes?"+H(dpQ(t, "kind", "rival")))+
-		resStat("Verdicts disagree", N(counts["verdicts"]), "g1", "collections differ on an incident", "/disputes?"+H(dpQ(t, "kind", "verdicts")))+
-		resStat("Still live", N(counts["live"]), "ok", "a side asserted in the last ten years", "/disputes?"+H(dpQ(t, "live", "1")))+
+		resStat("Contested claims"+helpQ("One claim that some sources state and others contradict or deny."),
+			N(counts["contested"]), "bad", "stated and contradicted", "/disputes?"+H(dpQ(t, "kind", "contested")))+
+		resStat("Rival claims"+helpQ("Two claims that contradict each other, each with its own sources."),
+			N(counts["rival"]), "g4", "two claims that clash", "/disputes?"+H(dpQ(t, "kind", "rival")))+
+		resStat("Verdicts disagree"+helpQ("One incident that different collections judged differently (explained, unexplained, not enough data)."),
+			N(counts["verdicts"]), "g1", "collections differ on an incident", "/disputes?"+H(dpQ(t, "kind", "verdicts")))+
+		resStat("Still live"+helpQ("Some side has a source dated in the last ten years, counted when the list was last built."),
+			N(counts["live"]), "ok", "a side dated in the last ten years", "/disputes?"+H(dpQ(t, "live", "1")))+
 		"</div>")
 	form := `<form class="filters" method="get" action="/disputes"><input type="hidden" name="t" value="` + H(t) + `">`
 	if f.kind != "" {
@@ -304,7 +318,7 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 	}
 	form += `<label class="chk"><input type="checkbox" name="live" value="1"` + checked + `> Still live</label>` +
 		`<select name="order" aria-label="Order">` + optsOrder.String() + `</select><button class="btn">Show</button></form>`
-	body = append(body, anBar("disputes"), form)
+	body = append(body, form)
 	if len(rows) == 0 {
 		body = append(body, `<div class="card"><p class="k" style="margin:0">No disputes match.</p></div>`+anEmpty("disputes"))
 	} else {
@@ -331,7 +345,13 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 		if total != 0 {
 			of = fmt.Sprintf(" of %d", total)
 		}
-		body = append(body, `<div class="tblwrap"><table class="tbl"><thead><tr><th>Dispute</th><th>Kind</th>`+
+		body = append(body, helpHowto(`<p>Each row is one dispute. Under its title are the sides. <b>Sources per
+side:</b> each coloured part of the bar is one side, as wide as the number of documents on that side; “6 vs 1” reads
+the same. The colours only tell the sides apart, except in a contested claim, where green is the side that states it
+and red the side that contradicts it. <b>Years:</b> the oldest and newest dated source on any side. <b>Topic:</b> the
+group of people and organisations in the graph that the dispute's people mostly belong to.</p>`)+
+			`<div class="tblwrap"><table class="tbl"><thead><tr><th>Dispute</th><th>Kind`+
+			helpQ("Contested claim: one claim, stated and contradicted. Rival claims: two claims that clash. Verdicts disagree: collections judged one incident differently. Live: a side has a source from the last ten years.")+`</th>`+
 			`<th class="sm-hide">Sources per side</th><th class="n sm-hide">Years</th><th class="sm-hide">Topic</th>`+
 			`</tr></thead><tbody>`+trs.String()+`</tbody></table></div>`+
 			fmt.Sprintf(`<p class="k" style="margin:-8px 0 0">%d shown%s.</p>`, len(rows), of))
@@ -344,10 +364,10 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 	}
 	how += `</div><p>The bar shows how many ` +
 		`sources take each side. "Independent" counts the sources that cite no other source of the same side ` +
-		`(only citations the evidence shows are counted, so it is an upper bound). <b>Live</b> means some side was ` +
-		`asserted in the last ten years. Summaries are written by the model from the quotes ` +
+		`(only citations the evidence shows are counted, so it is an upper bound). <b>Live</b> means some side has a source dated in the ` +
+		`last ten years (as of the last build). Summaries are written by the model from the quotes ` +
 		`only, and each sentence is checked against them.</p></details>`
-	body = append(body, how)
+	body = append(body, how, anBar("disputes"))
 	return strings.Join(body, "")
 }
 
@@ -401,6 +421,14 @@ func dpOneHTML(t string, d anRow, positions []anRow, ass map[int64][]anRow) stri
 		head += `<a class="btn ghost" href="/atlas?` + dpQ(t, "e", strconv.FormatInt(d.I("event_id"), 10)) + `">Incident on the atlas</a>`
 	}
 	head += `<a class="btn ghost" href="/disputes?` + dpQ(t) + `">All disputes</a></span></div>`
+	head += helpAbout("dispute", "How to read a dispute", `<p>Each <b>side</b> (position) has a card: what it says, how
+many documents take it, and the quotes. <b>Independent</b> counts the documents on that side that cite no other
+document on the same side, as far as the evidence shows; for verdicts it counts collections. The summary, when there
+is one, was written by a language model from the quotes alone, and each sentence was checked against them: “partly
+verified” means the words were found on the cited page but not in the quote itself.</p>
+<p><span class="pill ok dot">live</span> means some side has a source dated in the last ten years (as of the last
+build); <i>quiet since</i> gives the newest year otherwise. The timeline at the bottom lists every statement in date
+order, with a dot in its side's colour. Nothing here says which side is right.</p>`)
 	head += `<div class="statgrid">`
 	for i, p := range positions {
 		st := resStat(fmt.Sprintf("Position %d", i+1), strconv.FormatInt(p.I("n_sources"), 10), "", "source(s) · "+clH(anCut(p.S("label"), 60)), "")
@@ -527,8 +555,8 @@ func dpOneHTML(t string, d anRow, positions []anRow, ass map[int64][]anRow) stri
 			`<span class="k">position %d · %s · %s</span></span></li>`, y, dpSideColours[it.i%5], it.i+1, who, it.i+1, clH(it.a.S("stance")), dpDocLink(t, it.a))
 	}
 	return head + `<div class="cols">` + cols.String() + `</div>` +
-		`<div class="card"><h2>Timeline</h2><p class="k" style="margin-top:0">Every attestation in date order ` +
-		`(publication or record year; approximate). The dot is the position it belongs to.</p>` +
+		`<div class="card"><h2>Timeline</h2><p class="k" style="margin-top:0">Every statement in date order ` +
+		`(publication year, or the record's own date; approximate). The dot's colour is the side it belongs to.</p>` +
 		`<ul class="tl">` + tl.String() + `</ul></div>`
 }
 
@@ -540,7 +568,7 @@ func (s *Server) registerDisputes() {
 }
 
 func (s *Server) dpShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Disputes", "disputes", webassets.Get("disputes.css"), body)
+	s.anPyShell(w, r, title, "Disputes", "disputes", webassets.Get("disputes.css")+helpCSS(), body+helpJS())
 }
 
 func (s *Server) dpIndex(w http.ResponseWriter, r *http.Request) {

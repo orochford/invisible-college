@@ -40,7 +40,10 @@ func TestResemblancePages(t *testing.T) {
 	mustContain(t, "index", body, "<title>Resembles explained · Test</title>", "run 1, 15 Nov 2026", "0.943",
 		"GEIPAN AUC 0.61", "GEIPAN (trained on the other sources)", "<span class='k'>+1.23</span>", "<span class='k'>-0.50</span>",
 		`<text x="172.0" y="214"`, "predicted 0.25, observed 0.50, 16 reports", `joined "other": none.`, "2026-11-15 20:36",
-		"reports in 92 s", "<td>hoax</td><td class='n'>0</td><td class='n'>10</td>")
+		"reports in 92 s", "<td>hoax</td><td class='n'>0</td><td class='n'>10</td>",
+		`data-help="resemblance"`, "No language model is involved.", "not a report family", "How well it tells them apart",
+		"0.5 is a coin toss", "By type of explanation")
+	noJargon(t, "resemblance intro", body)
 	if strings.Index(body, "<td>balloon / lantern</td><td class='n'><a") > strings.Index(body, "<td>hoax</td><td class='n'><a") {
 		t.Error("families with more strong resemblances first")
 	}

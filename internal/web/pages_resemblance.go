@@ -126,6 +126,7 @@ ORDER BY r.p DESC, r.sighting_id LIMIT $4 OFFSET $5`, kind, family, stated, limi
 // resQ is web_resemblance's Pages.q: a link already escaped for an attribute.
 func resQ(t, path string, kv ...string) string { return H(Q(t, path, kv...)) }
 
+// resStat is a stat tile; label is HTML (a constant, perhaps with a helpQ).
 func resStat(label, val, hue, sub, href string) string {
 	tag, attr := "div", ""
 	if href != "" {
@@ -139,7 +140,7 @@ func resStat(label, val, hue, sub, href string) string {
 	if hue != "" {
 		cls += " " + hue
 	}
-	out := "<" + tag + ` class="` + cls + `"` + attr + `><span class="lab">` + H(label) + `</span><span class="val">` + val + `</span>`
+	out := "<" + tag + ` class="` + cls + `"` + attr + `><span class="lab">` + label + `</span><span class="val">` + val + `</span>`
 	if sub != "" {
 		out += `<span class="sub">` + sub + `</span>`
 	}
@@ -261,7 +262,16 @@ func resIndexHTML(t string, run *resRun, counts, mis []resCount) string {
 	if run == nil {
 		return head + caveat + anEmpty("resemblance")
 	}
-	head += anBar("resemblance")
+	head += helpAbout("resemblance", "", `<p>Some reports were <b>explained</b> by their source (a balloon, a planet, a
+satellite, an aircraft…). Others were left <b>unexplained</b>. This page uses a statistical model that learned, from
+the explained reports, what each type of explanation tends to look like in a report: its words, shape, time of day,
+duration, place, decade and source. No language model is involved.</p>
+<p>The model then gives every unexplained report a score for each type of explanation. A high score means “this report
+reads like reports that were explained as balloons”, nothing more. It also flags explained reports that read
+unlike their own explanation.</p>
+<p><b>How to use it.</b> Treat both lists as a reading list, highest score first. Here “family” means a type of
+explanation (such as <i>balloon / lantern</i>), not a report family. The <i>Look explained</i> list on Report families
+does a similar check a different way, by placing reports in families of similar descriptions.</p>`)
 	pr, m := run.Params, run.Metrics
 	allm := anJobj(anJobj(m.Get("grouped_cv")).Get("all"))
 	var nRes, nStrong, nMis int64
@@ -273,11 +283,11 @@ func resIndexHTML(t string, run *resRun, counts, mis []resCount) string {
 		nMis += c.N
 	}
 	stats := "<div class='statgrid'>" +
-		resStat("Unexplained reports scored", N(nRes), "", "unexplained or insufficient data", resQ(t, "/resemblance/list/resembles")) +
-		resStat("Resemble an explained family", N(nStrong), "g2", "p ≥ 0.5 for one family", resQ(t, "/resemblance/list/resembles")) +
-		resStat("Unlike their stated explanation", N(nMis), "g1", "explained reports flagged", resQ(t, "/resemblance/list/mislabel")) +
-		resStat("AUC explained/unexplained", resGetOr(allm, "auc_explained_vs_unexplained", "—"), "g3", "out of fold, all sources; 0.5 is chance", "") +
-		resStat("Training reports", N(run.NTrain), "", fmt.Sprintf("run %d, %s", run.ID, anPyDate(run.CreatedAt, "02 Jan 2006")), "") +
+		resStat("Unexplained reports scored"+helpQ("Reports left unexplained, or marked as not enough data, that the model gave scores to."), N(nRes), "", "unexplained or insufficient data", resQ(t, "/resemblance/list/resembles")) +
+		resStat("Look like one explanation"+helpQ("Unexplained reports that the model scores at 50% or more for a single type of explanation (p ≥ 0.5)."), N(nStrong), "g2", "scored 50% or more for one type", resQ(t, "/resemblance/list/resembles")) +
+		resStat("Unlike their stated explanation"+helpQ("Explained reports that the model, trained without them, finds unlike the explanation their source gave."), N(nMis), "g1", "explained reports flagged", resQ(t, "/resemblance/list/mislabel")) +
+		resStat("How well it tells them apart"+helpQ("AUC: pick one explained and one unexplained report at random; this is how often the model scores the explained one higher. 0.5 is a coin toss, 1 is always right. Tested on reports the model did not learn from."), resGetOr(allm, "auc_explained_vs_unexplained", "—"), "g3", "AUC; 0.5 is chance, 1 is perfect", "") +
+		resStat("Training reports"+helpQ("Explained and unexplained reports with a verdict that the model learned from."), N(run.NTrain), "", fmt.Sprintf("run %d, %s", run.ID, anPyDate(run.CreatedAt, "02 Jan 2006")), "") +
 		"</div>"
 	sizes := anJobj(pr.Get("sizes"))
 	famSet := map[string]bool{}
@@ -398,12 +408,21 @@ func resIndexHTML(t string, run *resRun, counts, mis []resCount) string {
 		mergedTxt = "none"
 	}
 	return head + stats + caveat + warn + `
-<div class="tblwrap"><table class="tbl"><thead><tr><th>Family the reports resemble</th>
-<th class="n" title="unexplained or insufficient-data reports whose closest family is this one">Unexplained scored</th>
+<h2 style="margin:4px 0 0;font-size:16px">By type of explanation</h2>` + helpHowto(`<p>One row per type of explanation.
+<b>Unexplained scored:</b> unexplained reports whose highest score is for this type. <b>p ≥ 0.5:</b> of those, how many
+score 50% or more. <b>Unlike their label:</b> reports explained as this type that the model finds unlike it. Select a
+number to see the reports.</p>`) + `
+<div class="tblwrap"><table class="tbl"><thead><tr><th>Type of explanation</th>
+<th class="n" title="unexplained or insufficient-data reports whose closest type is this one">Unexplained scored</th>
 <th title="of those, how many with p ≥ 0.5">p ≥ 0.5</th>
-<th class="n" title="explained reports of this family that look unlike it (out-of-fold p of the stated family under ` + mr + `)">Unlike their label</th></tr></thead>
+<th class="n" title="explained reports of this type that look unlike it (out-of-fold p of the stated type under ` + mr + `)">Unlike their label</th></tr></thead>
 <tbody>` + famRows.String() + `</tbody></table></div>
-<div class="card"><h2>How well it works</h2>
+<div class="card"><h2>How well it works</h2>` + helpHowto(`<p>Every score here comes from a model that did not see
+the report it scores. <b>Accuracy:</b> how often the top-scored type was right. <b>Macro F1:</b> the same, but rare
+types count as much as common ones. <b>AUC:</b> how often an explained report scores above an unexplained one (0.5 is
+chance). <b>Brier:</b> the average error of the “explained” score; lower is better. The rows “trained on the other
+sources” show what happens when the model meets a source it never learned from: low numbers there mean each source
+writes and explains its reports in its own way.</p>`) + `
 <p class="lead">Out-of-fold: every report is predicted by a model that never saw it, and folds are grouped by incident
 so retellings of one incident don't sit on both sides. "Trained on the other sources" tests whether what was
 learned carries over to a source the model never saw.</p><div class="tblwrap">` + resMetricsTable(m) + `</div>
@@ -418,7 +437,7 @@ country, decade and source.</p><div class="cols">` + impHTML.String() + `</div><
 Evaluation: ` + anHs(pr.Get("cv")) + `. Unexplained reports that were in the training set are scored out of fold. Neighbours
 are the three most similar explained reports of the same family (cosine similarity on the same features). Run
 ` + strconv.FormatInt(run.ID, 10) + `, ` + anPyDate(run.CreatedAt, "2006-01-02 15:04") + `, model ` + H(run.ModelVersion) + `, trained on ` + N(run.NTrain) + `
-reports in ` + anF(run.Seconds, 0) + ` s.</p></details>`
+reports in ` + anF(run.Seconds, 0) + ` s.</p></details>` + anBar("resemblance")
 }
 
 // resOr is `d.get(k) or def` as text.
@@ -526,7 +545,8 @@ func (s *Server) registerResemblance() {
 }
 
 func (s *Server) resShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Resembles explained", "resemblance", webassets.Get("resemblance.css"), body)
+	body += helpJS()
+	s.anPyShell(w, r, title, "Resembles explained", "resemblance", webassets.Get("resemblance.css")+helpCSS(), body)
 }
 
 func (s *Server) resIndex(w http.ResponseWriter, r *http.Request) {

@@ -8,11 +8,6 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid
 .k { font-size: 12.5px; color: var(--ink-2) } .lead { margin: 0; color: var(--ink-2); max-width: 92ch }
 details.how { font-size: 13.5px; color: var(--ink-2) } details.how summary { cursor: pointer; color: var(--ink); font-weight: 600 }
 details.how p { margin: 8px 0 0; max-width: 92ch }
-.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none }
-.kinds a { display: inline-flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; padding: 2px 10px;
-  font-size: 13px; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 12px;
-  border-left: 4px solid var(--hue) }
-.kinds a:hover { border-color: var(--hue) } .kinds a span { color: var(--ink-2); font-size: 12px }
 .filters .seg button { font: inherit; font-size: 13px }
 .filters .push { margin-left: auto }
 table.tbl td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2) }
@@ -31,27 +26,10 @@ table.tbl .sm-only { display: none }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2) }
 .legend span { display: inline-flex; gap: 5px; align-items: center } .legend b { width: 10px; height: 10px; border-radius: 2px; display: inline-block }
 .terms { font-size: 12.5px; color: var(--ink-2) } .terms code { font-size: 11.5px; background: var(--paper); padding: 0 3px; border-radius: 3px }
-svg.map { width: 100%; height: auto; display: block } svg.map a:focus-visible circle { stroke: var(--accent); stroke-width: 3 }
-svg.map text { font: 10.5px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); pointer-events: none }
 .summary { max-width: 70ch; overflow-wrap: anywhere } @media (min-width: 761px) { table.tbl td.summary { min-width: 360px } }
 nav.pager { display: flex; gap: 10px; flex-wrap: wrap }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-table.fams tr.kind td { background: var(--paper); font-weight: 600; border-left: 4px solid var(--hue); padding-top: 12px }
-table.fams tr.kind td .nm { color: var(--hue); font-size: 15px } table.fams tr.kind td .k { font-weight: 400 }
-table.fams tbody.kgrp:first-of-type tr.kind td { border-top: 0 }
-.kgrp.shut tr:not(.kind) { display: none }
-tr.kind .tog { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; flex-wrap: wrap }
-tr.kind .tog::before { content: "▸"; color: var(--hue); font-size: 13px; transition: transform .15s; display: inline-block }
-tr.kind .tog[aria-expanded="true"]::before { transform: rotate(90deg) }
-tr.kind .tog:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px }
-tbody.kgrp { scroll-margin-top: 60px } tr.kind td .ds { display: block; font-weight: 400; font-size: 13px; color: var(--ink-2) }
 tr[id] { scroll-margin-top: 60px }
-@media (max-width: 760px) {
-  table.fams, table.fams tbody { display: block } table.fams thead { display: none }
-  table.fams tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--rule) }
-  table.fams td { border: 0; padding: 0 } table.fams td:first-child { grid-column: 1 / -1 }
-  table.fams tr.kind { padding: 0 } table.fams tr.kind td { padding: 10px 12px } table.fams td.n { text-align: left }
-  table.fams td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink-2) } }
 svg.tl { width: 100%; height: auto; display: block } svg.tl rect { fill: var(--accent) } svg.tl rect.base { fill: var(--rule) }
 svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3) }
 .tls { display: grid; gap: 4px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
@@ -60,3 +38,47 @@ svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3)
 .tls h3 { margin: 8px 0 4px; font-weight: 500 }
 .sig { margin: 4px 0 } .sig b { font-weight: 600 } .sig.notable { color: var(--warn) }
 .nb { margin: 4px 0 0 0; padding-left: 16px; font-size: 12.5px } .nb li { margin: 2px 0 }
+
+/* ---- index: summary, map, family cards */
+.lhead h2 { margin: 6px 0 2px; font-size: 18px } .lhead p { margin: 0 }
+.fmap .mhead { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-end }
+.fmap .mhead p { margin: 0 } .mpick { display: grid; gap: 2px; min-width: 0; flex: 0 1 380px }
+.mpick select { width: 100%; height: 34px; border-radius: 8px; padding: 0 8px }
+.mlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 6px; font-size: 13px; color: var(--ink-2); align-items: center }
+.mlegend span { display: inline-flex; gap: 6px; align-items: center }
+.mlegend .d { width: 11px; height: 11px; border-radius: 50%; display: inline-block }
+.mlegend .d.fam { background: var(--accent-2); border: 1px solid var(--surface) } .mlegend .d.all { background: color-mix(in srgb, var(--ink-3) 40%, transparent) }
+.mbox { position: relative; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--paper) }
+#mapsvg svg { width: 100%; height: auto; display: block; touch-action: none; cursor: grab }
+#mapsvg .sphere { fill: var(--paper) } #mapsvg .land { fill: color-mix(in srgb, var(--ink-3) 16%, var(--surface)); stroke: var(--rule); stroke-width: .6 }
+#mapsvg .bg circle { fill: var(--ink-3); fill-opacity: .3 }
+#mapsvg .fam circle { fill: var(--accent-2); fill-opacity: .8; stroke: var(--surface) }
+.mtools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px }
+.mtools button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; background: var(--surface); font-size: 13px }
+#map-note { margin: 8px 0 0 }
+@media (max-width: 640px) { #mapsvg svg { aspect-ratio: 4 / 3 } }
+.ffilters input[type=search] { flex: 1 1 220px; min-width: 0 } .ffilters select { max-width: 100% }
+.flegend { gap: 6px 10px }
+section.kind { margin: 8px 0 18px; scroll-margin-top: 60px } section.kind[hidden] { display: none }
+.khead { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--rule) }
+.khead h3 { margin: 0; font-size: 16px } .khead p { flex-basis: 100%; margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); max-width: 92ch }
+.fgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)) }
+.fgrid[hidden] { display: none }
+.fcard { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; display: flex;
+  flex-direction: column; gap: 8px; min-width: 0; scroll-margin-top: 60px } .fcard[hidden] { display: none }
+.fcard header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline }
+.fcard h4 { margin: 0; font-size: 15.5px; line-height: 1.3 } .fcard h4 a { color: var(--ink); text-decoration: none }
+.fcard h4 a:hover { color: var(--accent); text-decoration: underline }
+.fsize { font-size: 13px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums }
+.fdesc { margin: 0; font-size: 14px; color: var(--ink-2) }
+.ffacts { margin: 0; display: grid; gap: 4px; font-size: 13px }
+.ffacts > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; align-items: baseline }
+.ffacts dt { color: var(--ink-3) } .ffacts dd { margin: 0; color: var(--ink); min-width: 0 }
+.ffacts .bar { display: inline-flex; vertical-align: middle; width: 110px; margin: 0 8px 0 0 }
+.fex { margin: 0; padding: 8px 10px; background: var(--paper); border-radius: 8px; font-size: 13px }
+.fex p { margin: 2px 0 4px; color: var(--ink); overflow-wrap: anywhere } .fex a { text-decoration: none }
+.fcard footer { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: auto }
+.fcard footer .btn { height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500 }
+.fflags { flex-basis: 100% } .fflags a { text-decoration: none }
+.fdesc { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+.fex p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }

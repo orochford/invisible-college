@@ -1,0 +1,130 @@
+<script>
+// Report families index: the map of one family's reports (d3 + topojson, the Atlas's outlines) and the card filters.
+(function () {
+  var TOKEN = new URLSearchParams(location.search).get("t") || "";
+  var D = JSON.parse(document.getElementById("fam-map-data").textContent);
+  var WORLD = JSON.parse(document.getElementById("fam-world").textContent);
+  var sel = document.getElementById("map-fam"), note = document.getElementById("map-note");
+  var byId = {}; D.families.forEach(function (f) { byId[f.id] = f });
+  var fmt = function (n) { return Number(n).toLocaleString("en-US") };
+
+  // ---- the map
+  var hasD3 = typeof d3 !== "undefined";
+  var W = 960, H = 500, svg, g, bgG, famG, proj, zoom, k = 1, cache = {}, cur = null, curCells = [];
+  if (hasD3) {
+    proj = d3.geoNaturalEarth1().fitExtent([[6, 6], [W - 6, H - 6]], {type: "Sphere"});
+    var path = d3.geoPath(proj);
+    svg = d3.select("#mapsvg").append("svg").attr("viewBox", "0 0 " + W + " " + H).attr("preserveAspectRatio", "xMidYMid slice");
+    g = svg.append("g");
+    g.append("path").attr("class", "sphere").attr("d", path({type: "Sphere"}));
+    if (WORLD && typeof topojson !== "undefined")
+      g.append("path").attr("class", "land").attr("d", path(topojson.feature(WORLD, WORLD.objects.countries)));
+    bgG = g.append("g").attr("class", "bg"); famG = g.append("g").attr("class", "fam");
+    var bgMax = d3.max(D.bg, function (c) { return c[2] }) || 1;
+    bgG.selectAll("circle").data(D.bg).join("circle")
+      .attr("cx", function (c) { return proj([c[1], c[0]])[0] }).attr("cy", function (c) { return proj([c[1], c[0]])[1] })
+      .attr("r", function (c) { return rBg(c[2]) });
+    function rBg(n) { return Math.max(1.2, 7 * Math.sqrt(n / bgMax)) / k }
+    zoom = d3.zoom().scaleExtent([1, 30]).translateExtent([[0, 0], [W, H]]).on("zoom", function (e) {
+      k = e.transform.k; g.attr("transform", e.transform);
+      g.select(".land").attr("stroke-width", .6 / k);
+      bgG.selectAll("circle").attr("r", function (c) { return rBg(c[2]) });
+      famG.selectAll("circle").attr("r", function (c) { return rFam(c[2]) }).attr("stroke-width", .8 / k);
+    });
+    svg.call(zoom);
+    var famMax = 1;
+    function rFam(n) { return Math.max(1.8, 9 * Math.sqrt(n / famMax)) / k }
+    function fit(cells) {
+      if (!cells.length) return world();
+      var tot = d3.sum(cells, function (c) { return c[2] }), sorted, run, q = function (arr, f) {
+        sorted = arr.slice().sort(function (a, b) { return f(a) - f(b) }); run = 0;
+        var lo = null, hi = null;
+        sorted.forEach(function (c) { run += c[2]; if (lo === null && run >= tot * .05) lo = f(c); if (hi === null && run >= tot * .95) hi = f(c) });
+        return [lo, hi];
+      };
+      var la = q(cells, function (c) { return c[0] }), lo = q(cells, function (c) { return c[1] });
+      var a = proj([lo[0] - 3, la[1] + 3]), b = proj([lo[1] + 3, la[0] - 3]);
+      var dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
+      var box = svg.node().getBoundingClientRect(), vw = W, vh = H;   // on a phone the map is cut to 4:3: fit the part shown
+      if (box.width && box.height) { vw = Math.min(W, H * box.width / box.height); vh = Math.min(H, W * box.height / box.width) }
+      var s = Math.max(1, Math.min(30, .9 / Math.max(dx / vw, dy / vh)));
+      var cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+      svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - s * cx, H / 2 - s * cy).scale(s));
+    }
+    function world() { svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) }
+    document.getElementById("m-in").onclick = function () { svg.transition().duration(250).call(zoom.scaleBy, 1.8) };
+    document.getElementById("m-out").onclick = function () { svg.transition().duration(250).call(zoom.scaleBy, 1 / 1.8) };
+    document.getElementById("m-world").onclick = world;
+    document.getElementById("m-fit").onclick = function () { fit(curCells) };
+    function draw(id, cells, placed) {
+      curCells = cells; famMax = d3.max(cells, function (c) { return c[2] }) || 1;
+      famG.selectAll("circle").data(cells).join("circle")
+        .attr("cx", function (c) { return proj([c[1], c[0]])[0] }).attr("cy", function (c) { return proj([c[1], c[0]])[1] })
+        .attr("r", function (c) { return rFam(c[2]) }).attr("stroke-width", .8 / k)
+        .selectAll("title").data(function (c) { return [c] }).join("title").text(function (c) { return fmt(c[2]) + " report" + (c[2] === 1 ? "" : "s") + " here" });
+      var f = byId[id], q = TOKEN ? "?t=" + encodeURIComponent(TOKEN) : "";
+      note.innerHTML = "";
+      var b = document.createElement("b"); b.textContent = f.name; note.appendChild(b);
+      note.appendChild(document.createTextNode(": " + fmt(placed) + " of its " + fmt(f.size) + " reports have a known town or place and are drawn. "));
+      var a1 = document.createElement("a"); a1.href = "/families/" + id + q; a1.textContent = "Read the reports"; note.appendChild(a1);
+      note.appendChild(document.createTextNode(" · "));
+      var a2 = document.createElement("a"); a2.href = "/atlas?" + new URLSearchParams(TOKEN ? {t: TOKEN, fam: id} : {fam: id}); a2.textContent = "Open on the atlas";
+      note.appendChild(a2);
+      fit(cells);
+    }
+    function show(id) {
+      cur = id;
+      if (cache[id]) return draw(id, cache[id].cells, cache[id].placed);
+      note.textContent = "Loading…";
+      fetch("/families/map/" + id + (TOKEN ? "?t=" + encodeURIComponent(TOKEN) : "")).then(function (r) { return r.ok ? r.json() : null })
+        .then(function (j) { if (!j) { note.textContent = "The map data could not be loaded."; return }
+          cache[id] = j; if (cur === id) draw(id, j.cells, j.placed) })
+        .catch(function () { note.textContent = "The map data could not be loaded." });
+    }
+    sel.addEventListener("change", function () { show(+sel.value) });
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-map]"); if (!b) return;
+      sel.value = b.getAttribute("data-map"); show(+sel.value);
+      document.getElementById("map").scrollIntoView({behavior: "smooth", block: "start"});
+    });
+    if (D.first) { sel.value = String(D.first); show(D.first) }
+  } else {
+    note.textContent = "The map needs its drawing library, which could not be loaded (offline?). The families are listed below.";
+    document.querySelectorAll("[data-map]").forEach(function (b) { b.hidden = true });
+  }
+
+  // ---- the cards: filter by words and kind, order
+  var q = document.getElementById("f-q"), kind = document.getElementById("f-kind"), order = document.getElementById("f-sort");
+  var flat = document.getElementById("fflat"), grouped = document.getElementById("fcards"), none = document.getElementById("f-none");
+  var count = document.getElementById("f-count");
+  var cards = Array.prototype.slice.call(document.querySelectorAll("article.fcard"));
+  var home = new Map(cards.map(function (c) { return [c, c.parentNode] }));
+  var keys = {
+    size: function (c) { return -c.dataset.size },
+    expl: function (c) { return c.dataset.expl < 0 ? 2 : -c.dataset.expl },
+    unexpl: function (c) { return c.dataset.expl < 0 ? 2 : +c.dataset.expl },
+    early: function (c) { return +c.dataset.y0 || 9999 },
+    late: function (c) { return -(+c.dataset.y1 || 0) }
+  };
+  function apply() {
+    var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), kv = kind.value, o = order.value, n = 0;
+    cards.forEach(function (c) {
+      var ok = (!kv || c.dataset.kind === kv) && words.every(function (w) { return c.dataset.text.indexOf(w) >= 0 });
+      c.hidden = !ok; if (ok) n++;
+    });
+    if (o === "kind") {
+      cards.forEach(function (c) { home.get(c).appendChild(c) });
+      flat.hidden = true; grouped.hidden = false;
+      document.querySelectorAll("section.kind").forEach(function (s) { s.hidden = !s.querySelector("article.fcard:not([hidden])") });
+    } else {
+      cards.slice().sort(function (a, b) { return keys[o](a) - keys[o](b) }).forEach(function (c) { flat.appendChild(c) });
+      flat.hidden = false; grouped.hidden = true;
+    }
+    none.hidden = n > 0;
+    count.textContent = n === cards.length ? "" : n + " of " + cards.length + " shown";
+  }
+  [q, kind, order].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply) });
+  if (location.hash && location.hash.indexOf("#kind-") === 0) { kind.value = location.hash.slice(1); }
+  apply();
+})();
+</script>

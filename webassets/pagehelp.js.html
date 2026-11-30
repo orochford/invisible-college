@@ -1,0 +1,35 @@
+<script>
+// inline help: the "What this page shows" panels open on the first visit and stay as the reader last left them
+// (per browser); the "?" marks show their text on hover, focus or tap.
+(function () {
+  function get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+  function put(k, v) { try { localStorage.setItem(k, v) } catch (e) {} }
+  document.querySelectorAll("details.about[data-help]").forEach(function (d) {
+    var k = "ic-help:" + d.getAttribute("data-help"), v = get(k);
+    if (v === null) { d.open = true; put(k, "seen") } else { d.open = v === "open" }
+    // remember only what the reader does (setting .open above fires a toggle event too)
+    var sm = d.querySelector("summary");
+    if (sm) sm.addEventListener("click", function () { setTimeout(function () { put(k, d.open ? "open" : "closed") }, 0) });
+  });
+  var tip = document.createElement("div"); tip.id = "qtip"; tip.hidden = true; tip.setAttribute("role", "tooltip");
+  document.body.appendChild(tip);
+  var cur = null;
+  function show(q) {
+    cur = q; tip.textContent = q.getAttribute("data-tip"); tip.hidden = false;
+    var r = q.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    var y = r.bottom + 6; if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 6);
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hide() { cur = null; tip.hidden = true }
+  document.addEventListener("mouseover", function (e) { var q = e.target.closest && e.target.closest(".q"); if (q) show(q); else if (cur) hide() });
+  document.addEventListener("focusin", function (e) { if (e.target.classList && e.target.classList.contains("q")) show(e.target) });
+  document.addEventListener("focusout", function (e) { if (e.target === cur) hide() });
+  document.addEventListener("click", function (e) {
+    var q = e.target.closest && e.target.closest(".q");
+    if (q) { e.preventDefault(); e.stopPropagation(); show(q) } else if (cur) hide();
+  }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide() });
+  window.addEventListener("scroll", function () { if (cur) show(cur) }, {passive: true});  // keep it by its "?"
+})();
+</script>

@@ -34,7 +34,13 @@ func TestDisputesPages(t *testing.T) {
 		t.Fatalf("/disputes: %d", code)
 	}
 	mustContain(t, "index", body, `<a href="/disputes/3?t=tok">Was it Venus?</a>`, `aria-label="sources per side: 2 vs 1"`,
-		`<option value="0">Lights (1)</option>`, "2 shown of 2.", "?–1960", `<br><span class="pill ok dot"`)
+		`<option value="0">Lights (1)</option>`, "2 shown of 2.", "?–1960", `<br><span class="pill ok dot"`,
+		`data-help="disputes"`, "A <b>dispute</b> is a place where the sources disagree", "Nothing here says which side is right.",
+		"<b>Sources per\nside:</b>", "green is the side that states it", `class="anbar`)
+	noJargon(t, "disputes intro", body)
+	if strings.Index(body, `class="anbar`) < strings.Index(body, "<table") {
+		t.Error("the Rebuild bar goes below the list")
+	}
 	_, body = get("/disputes?kind=verdicts&c=0")
 	mustContain(t, "filter", body, "No disputes match.", `<option value="0" selected>`)
 	code, body = get("/disputes/3")
@@ -44,7 +50,9 @@ func TestDisputesPages(t *testing.T) {
 	mustContain(t, "dispute", body, "<title>Was it Venus? · Test</title>", `<a href="/claims/e/77?t=tok">claim lineage</a>`,
 		"Two say Venus. <span class=\"pv\">(partly verified", "<s>Everyone agrees.</s>", "<q>It was the planet Venus low in the west</q>",
 		`href="/doc/1?t=tok&amp;p=3&amp;q=It+was+the+planet+Venus+low+in+the+west">A book, page 4</a>`, ">doc 1</a>",
-		"2 source(s), 1 independent", "1 source(s), ? independent", `<span class="yr">1952</span>`, `<span class="yr">?</span>`)
+		"2 source(s), 1 independent", "1 source(s), ? independent", `<span class="yr">1952</span>`, `<span class="yr">?</span>`,
+		`data-help="dispute"`, "means the words were found on the cited page")
+	noJargon(t, "dispute intro", body)
 	if code, body := get("/disputes/9"); code != 404 || body != "no such dispute" {
 		t.Errorf("unknown dispute: %d %q", code, body)
 	}

@@ -24,7 +24,7 @@ func rtStat(label, val, hue, sub string) string {
 	if hue != "" {
 		cls += " " + hue
 	}
-	out := `<div class="` + cls + `"><span class="lab">` + H(label) + `</span><span class="val">` + val + `</span>`
+	out := `<div class="` + cls + `"><span class="lab">` + label + `</span><span class="val">` + val + `</span>` // label: HTML
 	if sub != "" {
 		out += `<span class="sub">` + sub + `</span>`
 	}
@@ -47,15 +47,23 @@ func rtIndexHTML(t string, rows []anRow, total [4]int64) string {
 	body := `<div class="phead"><div><h1>Retellings</h1><p>Books and files often retell the same incident from one ` +
 		`another, so five documents can be one account told five times. How many accounts are really one.</p></div>` +
 		rtViews(t) + `</div>`
+	body += helpAbout("retellings", "", `<p>An <b>incident</b> is one event (a date and a place) that the app has found
+in several reports. Books and files often retell an incident from one another, so five documents can be one account
+told five times. This page counts how many <b>independent accounts</b> are left.</p>
+<p>For each incident told in two or more documents, the computer compares the text around each report. Two documents
+are linked when they share a long run of the same words (copied, quoted, or both quoting a common source), or when the
+later one cites the earlier (a reference like “Keyhoe, 1953”, or its title). Documents linked this way count as one
+account. No language model is used.</p>
+<p>Separate accounts only mean no link was found. They are not proof that the witnesses were independent.</p>`)
 	method := webassets.Get("retellings_method.html")
 	if len(rows) == 0 {
 		return body + anEmpty("retellings") + method
 	}
-	body += anBar("retellings") + `<div class="statgrid">` +
-		rtStat("Incidents in 2+ documents", N(total[0]), "", "compared for shared wording") +
-		rtStat("With retellings", N(total[1]), "g3", "some documents repeat or cite each other") +
-		rtStat("Documents telling them", N(total[2]), "g1", "in those incidents") +
-		rtStat("Independent accounts", N(total[3]), "g2", "what is left once retellings are joined") +
+	body += `<div class="statgrid">` +
+		rtStat("Incidents in 2+ documents"+helpQ("Incidents told in at least two documents: the ones that can be compared."), N(total[0]), "", "compared for shared wording") +
+		rtStat("With retellings"+helpQ("Incidents where at least two documents share wording or cite each other."), N(total[1]), "g3", "some documents repeat or cite each other") +
+		rtStat("Documents telling them"+helpQ("All the documents telling the incidents that have retellings."), N(total[2]), "g1", "in those incidents") +
+		rtStat("Independent accounts"+helpQ("For those same incidents: how many separate accounts are left once linked documents are joined."), N(total[3]), "g2", "what is left once retellings are joined") +
 		"</div>"
 	var mx int64
 	for _, r := range rows {
@@ -95,8 +103,10 @@ func rtIndexHTML(t string, rows []anRow, total [4]int64) string {
 		`<span><span class="pill h1">shared</span> <span class="pill h3">cites</span> links found between ` +
 		`its documents</span></div>` +
 		`<div class="tblwrap"><table class="tbl"><thead><tr><th>Incident, most repeated first</th>` +
-		`<th class="n">Docs</th><th class="n">Indep.</th><th class="sm-hide"></th><th class="sm-hide">Links</th>` +
-		`<th class="n sm-hide">Earliest</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` + method
+		`<th class="n">Docs` + helpQ("Documents that tell this incident.") + `</th><th class="n">Indep.` +
+		helpQ("Independent accounts: groups of documents with no shared wording or citation between groups.") + `</th>` +
+		`<th class="sm-hide"></th><th class="sm-hide">Links` + helpQ("Shared: pairs of documents with a long run of the same words. Cites: a later document names an earlier one.") + `</th>` +
+		`<th class="n sm-hide">Earliest</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` + method + anBar("retellings")
 }
 
 type rtDoc struct {
@@ -322,10 +332,18 @@ func rtIncidentHTML(t string, data *rtIncident) (string, string) {
 		`<a class="btn ghost" href="/atlas?` + dpQ(t, "e", id) + `">Reports on the atlas</a>` +
 		`<a class="btn ghost" href="/dossier?` + dpQ(t, "q", "e:"+id) + `">Dossier</a>` +
 		`<a class="btn ghost" href="/retellings?` + dpQ(t) + `">All incidents</a></span></div>`,
+		helpAbout("retelling", "How to read an incident", `<p>The documents that tell this incident, sorted into
+<b>accounts</b>. Documents in one account are linked: they share a long run of the same words, or one cites the
+other. Different accounts have no link between them that the computer could find, which is not proof of
+independence. The drawing shows each document by year; amber lines are shared wording, blue dashed lines are
+citations, and arrows run from the earlier document to the later one.</p>`),
 		`<div class="statgrid">` + rtStat("Documents", strconv.FormatInt(ind.I("n_documents"), 10), "g1", "tell this incident") +
-			rtStat("Independent accounts", strconv.FormatInt(ind.I("n_independent"), 10), "g2", "once retellings are joined") +
-			rtStat("Shared wording", strconv.Itoa(nShared), "", "pairs of documents") +
-			rtStat("Citations", strconv.Itoa(len(data.Edges)-nShared), "g3", "later text names the earlier") +
+			rtStat("Independent accounts"+helpQ("Groups of documents with no shared wording or citation between the groups."),
+				strconv.FormatInt(ind.I("n_independent"), 10), "g2", "once retellings are joined") +
+			rtStat("Shared wording"+helpQ("Pairs of documents with at least 12 words in a row in common (or 9 when many short phrases also match)."),
+				strconv.Itoa(nShared), "", "pairs of documents") +
+			rtStat("Citations"+helpQ("Pairs where the later document names the earlier one: a reference with author and year, its title, or a citation link."),
+				strconv.Itoa(len(data.Edges)-nShared), "g3", "later text names the earlier") +
 			"</div>"}
 	if s := ev.S("summary"); s != "" {
 		body = append(body, `<p style="margin:0;max-width:92ch">`+clH(anCut(s, 400))+`</p>`)
@@ -339,8 +357,12 @@ func rtIncidentHTML(t string, data *rtIncident) (string, string) {
 			if doc == nil {
 				continue
 			}
-			fmt.Fprintf(&items, `<li><a href="/doc/%d?%s">%s</a> <span class="k">%s (%s) · %s</span></li>`, d,
-				clQNone(t, "p", rtPage(doc.Page)), clH(doc.Title), rtYear(doc.Year, "undated"), clH(doc.DatedBy), clH(anSp(doc.Collection)))
+			when := "undated"
+			if doc.Year != 0 {
+				when = strconv.Itoa(doc.Year) + " (" + clH(doc.DatedBy) + ")"
+			}
+			fmt.Fprintf(&items, `<li><a href="/doc/%d?%s">%s</a> <span class="k">%s · %s</span></li>`, d,
+				clQNone(t, "p", rtPage(doc.Page)), clH(doc.Title), when, clH(anSp(doc.Collection)))
 		}
 		ey := ""
 		if anJtruthy(g.Earliest) {
@@ -407,7 +429,7 @@ func (s *Server) registerRetellings() {
 }
 
 func (s *Server) rtShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Retellings", "retellings", webassets.Get("retellings.css"), body)
+	s.anPyShell(w, r, title, "Retellings", "retellings", webassets.Get("retellings.css")+helpCSS(), body+helpJS())
 }
 
 func (s *Server) rtIndex(w http.ResponseWriter, r *http.Request) {

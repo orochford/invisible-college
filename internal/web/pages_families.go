@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -660,14 +659,15 @@ func famStab(v *float64) string {
 		return ""
 	}
 	x := *v
-	cls, word := "muted", "fairly stable"
+	cls, word := "muted", "fairly firm"
 	if x >= .6 {
-		cls, word = "ok", "robust"
+		cls, word = "ok", "firm"
 	} else if x < .35 {
-		cls, word = "bad", "unstable"
+		cls, word = "bad", "loose"
 	}
-	return `<span class="pill stab ` + cls + `" title="comes back ` + anF(100*x, 0) + `% the same when refitted with other random ` +
-		`seeds (best overlap, averaged)">` + word + ` ` + anF(100*x, 0) + `%</span>`
+	return `<span class="pill stab ` + cls + `">` + word + ` grouping ` + anF(100*x, 0) + `%</span>` +
+		helpQ("When the grouping is re-run from other random starting points, "+anF(100*x, 0)+"% of this family comes back "+
+			"together. Under 35% means a loose family: its edges are rough.")
 }
 
 func famChart(counts *anObj, keys []int, label func(int) string, width, height int, tick func(int) string) string {
@@ -763,7 +763,7 @@ func famTimelines(st *anObj) string {
 	}
 	if sig := anJlist(st.Get("signatures")); len(sig) > 0 {
 		var b strings.Builder
-		b.WriteString(`<div class="wide"><h3 class="k">Prosaic signatures (signs to check, never verdicts)</h3>`)
+		b.WriteString(`<div class="wide"><h3 class="k">Dates that hint at an ordinary cause (signs to check, never verdicts)</h3>`)
 		for _, xv := range sig {
 			x := anJobj(xv)
 			notable := anJtruthy(x.Get("notable"))
@@ -780,8 +780,10 @@ func famTimelines(st *anObj) string {
 }
 
 type famPages struct {
-	t   string
-	nbs map[int64][]famNeighbor
+	t      string
+	nbs    map[int64][]famNeighbor
+	list   string // "outliers" or "resembles" on those lists: their own flag goes without saying
+	noAlso bool   // no row has another flag: leave the column out
 }
 
 func (p *famPages) q(path string, kv ...string) string { return Q(p.t, path, kv...) }
@@ -790,7 +792,7 @@ func (p *famPages) views(on string) string {
 	var b strings.Builder
 	b.WriteString(`<nav class="seg" aria-label="Views">`)
 	for _, v := range [][3]string{{"families", "/families", "Families"}, {"outliers", "/families/list/outliers", "Fit no family"},
-		{"resembles", "/families/list/resembles", "Resemble explained"}} {
+		{"resembles", "/families/list/resembles", "Look explained"}} {
 		cur := ""
 		if on == v[0] {
 			cur = " class=on aria-current=page"
@@ -819,16 +821,22 @@ func anWhen(date *string, year *int64) string {
 }
 
 func (p *famPages) reportRows(rows []famMember, showFamily bool) string {
+	also := func(flags string) string {
+		if p.noAlso {
+			return ""
+		}
+		return `<td class="sm-hide">` + flags + `</td>`
+	}
 	var b strings.Builder
 	for _, r := range rows {
 		v := anTrVerdict(anTrOutcomeNorm(r.Outcome))
 		flags := ""
-		if r.Outlier {
+		if r.Outlier && p.list != "outliers" {
 			flags += `<span class="pill warn" title="far from every family centre">fits no family</span> `
 		}
-		if r.ResemblesExplained {
-			flags += `<span class="pill info" title="unexplained, but sits deep inside a family whose adjudicated ` +
-				`reports are mostly explained: worth a look, not a verdict">resembles explained</span>`
+		if r.ResemblesExplained && p.list != "resembles" {
+			flags += `<span class="pill info" title="unexplained, but sits deep inside a family whose reports with a ` +
+				`verdict are mostly explained: worth a look, not a verdict">looks explained</span>`
 		}
 		page := ""
 		if r.DocumentID != 0 {
@@ -848,13 +856,23 @@ func (p *famPages) reportRows(rows []famMember, showFamily bool) string {
 		if flags != "" {
 			fl = "<span class=sm-only>" + flags + "</span>"
 		}
+		typ, typCell := "", ""
+		if !showFamily {
+			typ = ` · typical ` + anF(r.Typicality, 2)
+			typCell = `<td class="n sm-hide">` + anF(r.Typicality, 2) + `</td>`
+		}
+		famSm := ""
+		if showFamily {
+			famSm = `<span class="sub sm-only" style="margin:0 0 3px">family: <a href="` + H(p.q(fmt.Sprintf("/families/%d", r.FamilyID))) +
+				`">` + H(r.Family) + `</a></span>`
+		}
 		b.WriteString(`<tr><td class="n sm-hide">` + wh + `</td>` +
 			`<td class="sm-hide">` + place + `<span class="sub">` + H(r.Coll) + `</span></td>` +
 			fam + `<td class="summary"><span class="sub sm-only" style="margin:0 0 3px">` + wh + ` · ` + place + ` · ` +
-			H(r.Coll) + ` · typical ` + anF(r.Typicality, 2) + `</span>` + H(anCut(r.Summary, 320)) + `<span class="sub">` +
-			`<a href="` + H(p.q("/atlas", "s", strconv.FormatInt(r.ID, 10))) + `">case card</a>` + page + ` · ` + H(v) +
+			H(r.Coll) + typ + `</span>` + famSm + H(anCut(r.Summary, 320)) + `<span class="sub">` +
+			`<a href="` + H(p.q("/atlas", "s", strconv.FormatInt(r.ID, 10))) + `">case card</a>` + page + ` · verdict: ` + H(v) +
 			expl + `</span>` + fl + p.neighbors(r.ID) + `</td>` +
-			`<td class="sm-hide">` + flags + `</td><td class="n sm-hide">` + anF(r.Typicality, 2) + `</td></tr>`)
+			also(flags) + typCell + `</tr>`)
 	}
 	return b.String()
 }
@@ -886,54 +904,24 @@ func (p *famPages) neighbors(sid int64) string {
 func (p *famPages) table(rows []famMember, showFamily bool) string {
 	head := "<thead><tr><th class='n sm-hide'>Date</th><th class='sm-hide'>Place · source</th>"
 	if showFamily {
-		head += "<th class='sm-hide'>Family</th>"
+		head += "<th class='sm-hide'>Its family</th>"
 	}
-	head += "<th>Summary</th><th class='sm-hide'>Flags</th><th class='n sm-hide' title='1 = nearest the family's " +
-		"centre'>Typical</th></tr></thead>"
+	p.noAlso = true
+	for _, r := range rows {
+		if (r.Outlier && p.list != "outliers") || (r.ResemblesExplained && p.list != "resembles") {
+			p.noAlso = false
+		}
+	}
+	head += "<th>Report</th>"
+	if !p.noAlso {
+		head += "<th class='sm-hide'>Also</th>"
+	}
+	if !showFamily {
+		head += "<th class='n sm-hide'>Typical" + helpQ("1 means the report sits at the middle of the family (a textbook example); "+
+			"0 means it is the furthest from the middle.") + "</th>"
+	}
+	head += "</tr></thead>"
 	return "<div class='tblwrap'><table class='tbl'>" + head + "<tbody>" + p.reportRows(rows, showFamily) + "</tbody></table></div>"
-}
-
-func famMap(p *famPages, fams []famRow) string {
-	if len(fams) == 0 {
-		return ""
-	}
-	const W, Ht, M = 1100.0, 460.0, 40.0
-	x0, x1, y0, y1 := fams[0].X, fams[0].X, fams[0].Y, fams[0].Y
-	var big int64
-	for _, f := range fams {
-		x0, x1, y0, y1 = math.Min(x0, f.X), math.Max(x1, f.X), math.Min(y0, f.Y), math.Max(y1, f.Y)
-		big = max(big, f.Size)
-	}
-	or1 := func(d float64) float64 {
-		if d == 0 {
-			return 1
-		}
-		return d
-	}
-	sx := func(v float64) float64 { return M + (v-x0)/or1(x1-x0)*(W-2*M) }
-	sy := func(v float64) float64 { return M + (v-y0)/or1(y1-y0)*(Ht-2*M) }
-	sorted := append([]famRow(nil), fams...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Size > sorted[j].Size })
-	var dots, labels strings.Builder
-	for _, f := range sorted {
-		r := 5 + 26*math.Pow(float64(f.Size)/float64(big), .5)
-		share := anJf(f.Stats.Get("explained_share"))
-		adj := anJi(f.Stats.Get("adjudicated"))
-		col := "#2a78d6"
-		if adj >= 30 && share >= .6 {
-			col = famVerdictColor["explained"]
-		} else if adj >= 30 && share < .2 {
-			col = famVerdictColor["unexplained"]
-		}
-		tip := fmt.Sprintf("%s: %s reports; %s with a verdict, %s%% of those explained", f.Name, N(f.Size), N(adj), anF(100*share, 0))
-		fmt.Fprintf(&dots, `<a href="%s" aria-label="%s"><title>%s</title><circle cx="%s" cy="%s" r="%s" fill="%s" fill-opacity=".55" `+
-			`stroke="var(--surface)" stroke-width="1.5"/></a>`, H(p.q(fmt.Sprintf("/families/%d", f.ID))), H(tip), H(tip),
-			anF(sx(f.X), 1), anF(sy(f.Y), 1), anF(r, 1), col)
-		if float64(f.Size) >= float64(big)*.25 || len(fams) <= 20 {
-			fmt.Fprintf(&labels, `<text x="%s" y="%s" text-anchor="middle">%s</text>`, anF(sx(f.X), 1), anF(sy(f.Y)-r-3, 1), H(anCut(f.Name, 38)))
-		}
-	}
-	return `<svg class="map" viewBox="0 0 1100 460" role="group" aria-label="Map of the report families">` + dots.String() + labels.String() + "</svg>"
 }
 
 func famPlural(n int, one, many string) string {
@@ -950,217 +938,6 @@ func anCapFirst(s string) string {
 		return strings.ToUpper(string(r)) + s[len(string(r)):]
 	}
 	return s
-}
-
-func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow) (string, string) {
-	head := "<div class='phead'><div><h1>Report families</h1><p>Reports grouped by what they describe, and the " +
-		"reports that fit no group.</p></div>" + p.views("families") + "</div>"
-	if run == nil {
-		return "Report families", head + anEmpty("families")
-	}
-	head += anBar("families")
-	params, notes := run.Params, run.Notes
-	sil := anJobj(notes.Get("silhouettes"))
-	var nOut, nRes int64
-	for _, f := range fams {
-		nOut += anJi(f.Stats.Get("n_outliers"))
-		nRes += anJi(f.Stats.Get("n_resembles"))
-	}
-	// the kinds, largest first (ties in ascending index: Python sorts a set of small ints)
-	const noGroup = math.MinInt64
-	gset := map[int64]bool{}
-	for _, f := range fams {
-		if f.GroupIdx != nil {
-			gset[*f.GroupIdx] = true
-		} else {
-			gset[noGroup] = true
-		}
-	}
-	var order []int64
-	for g := range gset {
-		order = append(order, g)
-	}
-	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
-	sort.SliceStable(order, func(i, j int) bool { return run.Groups[order[i]].Size > run.Groups[order[j]].Size })
-	nKinds := 0
-	if len(run.Groups) > 1 {
-		nKinds = len(run.Groups)
-	}
-	seen := map[string]int{}
-	kname := map[int64]string{}
-	for _, g := range order {
-		gi, ok := run.Groups[g]
-		nm := strings.TrimSpace(gi.Name)
-		if !ok || gi.Name == "" {
-			nm = fmt.Sprintf("kind %d", g+1)
-		}
-		nm = anCapFirst(nm)
-		seen[strings.ToLower(nm)]++
-		kname[g] = nm
-		if c := seen[strings.ToLower(nm)]; c > 1 {
-			kname[g] = fmt.Sprintf("%s (%d)", nm, c)
-		}
-	}
-	var rows, chips strings.Builder
-	for i, g := range order {
-		var members []famRow
-		for _, f := range fams {
-			fg := int64(noGroup)
-			if f.GroupIdx != nil {
-				fg = *f.GroupIdx
-			}
-			if fg == g {
-				members = append(members, f)
-			}
-		}
-		gi, ok := run.Groups[g]
-		hue := fmt.Sprintf("h%d", i%4+1)
-		grouped := ok && nKinds > 0
-		if grouped {
-			nf := fmt.Sprintf("%d famil%s", len(members), famPlural(len(members), "y", "ies"))
-			fmt.Fprintf(&chips, `<li><a class="%s" href="#kind-%d">%s <span>%s · %s reports</span></a></li>`, hue, g, H(kname[g]), nf, N(gi.Size))
-			ds := ""
-			if gi.Description != "" {
-				ds = "<span class=ds>" + H(gi.Description) + "</span>"
-			}
-			fmt.Fprintf(&rows, `<tbody class="kgrp shut" id="kind-%d"><tr class="kind %s"><td colspan="6">`+
-				`<button type="button" class="tog" aria-expanded="false" aria-controls="kind-%d">`+
-				`<span class="nm">%s</span> <span class="k">· %s · %s reports</span></button>%s</td></tr>`,
-				g, hue, g, H(kname[g]), nf, N(gi.Size), ds)
-		}
-		for _, f := range members {
-			st := f.Stats
-			terms := f.TopTerms
-			if len(terms) > 8 {
-				terms = terms[:8]
-			}
-			var notable []string
-			for _, x := range anJlist(st.Get("signatures")) {
-				if anJtruthy(anJobj(x).Get("notable")) {
-					notable = append(notable, anPyStr(anJobj(x).Get("label")))
-				}
-			}
-			var tl []string
-			for _, t := range terms {
-				tl = append(tl, "<code>"+H(famReadable(anPyStr(t)))+"</code>")
-			}
-			size := f.NowSize
-			if size == 0 {
-				size = f.Size
-			}
-			verdicts := anJobj(st.Get("verdicts"))
-			if verdicts == nil {
-				verdicts = &anObj{Vals: map[string]any{}}
-			}
-			rows.WriteString(`<tr><td><a href="` + H(p.q(fmt.Sprintf("/families/%d", f.ID))) + `"><b>` + H(f.Name) + `</b></a> ` + famStab(f.Stability))
-			if len(notable) > 0 {
-				rows.WriteString(` <span class="pill warn" title="` + H(strings.Join(notable, "; ")) + `">dates point to a known cause</span>`)
-			}
-			mostly := ""
-			if anJtruthy(st.Get("mostly_explained")) {
-				mostly = " · mostly explained"
-			}
-			rows.WriteString(`<div class="terms">` + strings.Join(tl, " · ") + `</div></td>` +
-				`<td class="n" data-l="Reports">` + N(size) + `</td>` +
-				`<td data-l="Sources">` + famBar(anJobj(st.Get("sources")), famSources, famSourceColor, "sources") + `</td>` +
-				`<td data-l="Verdicts">` + famBar(verdicts, famVerdicts, famVerdictColor, "verdicts") + `<div class="k">` + N(anJi(st.Get("adjudicated"))) +
-				` with a verdict` + mostly + `</div></td>` +
-				`<td class="n" data-l="Fit no family">` + N(anJi(st.Get("n_outliers"))) + `</td>` +
-				`<td class="n" data-l="Resemble explained">` + N(anJi(st.Get("n_resembles"))) + `</td></tr>`)
-		}
-		if grouped {
-			rows.WriteString("</tbody>")
-		}
-	}
-	nfam := fmt.Sprintf("%d report famil%s", len(fams), famPlural(len(fams), "y", "ies"))
-	heading := nfam
-	if nKinds > 0 {
-		heading = fmt.Sprintf("%s, grouped under %d broad kinds of report", nfam, nKinds)
-	}
-	_ = heading
-	atlasRes, atlasOut := H(p.q("/atlas", "fam", "", "fl", "resembles")), H(p.q("/atlas", "fam", "", "fl", "outliers"))
-	stats := `<div class="statgrid">` +
-		famStat("Report families", N(int64(len(fams))), "g3", "built "+anPyDate(run.CreatedAt, "02 Jan 2006"), "#families")
-	if nKinds > 0 {
-		stats += famStat("Broad kinds of report", strconv.Itoa(nKinds), "g2", "similar families gathered", "#families")
-	}
-	stats += famStat("Reports placed", N(run.NClustered), "g1", "of "+N(run.NRows), "") +
-		famStat("Resemble explained ones", N(nRes), "g4", "unexplained, deep in explained families", p.q("/families/list/resembles")) +
-		famStat("Fit no family well", N(nOut), "g4", "the unusual descriptions", p.q("/families/list/outliers")) +
-		"</div>"
-	chipsFilter, kindsBtns := "", ""
-	if chips.Len() > 0 {
-		chipsFilter = `<div class="filters"><ul class="kinds" aria-label="Jump to a kind">` + chips.String() + `</ul></div>`
-	}
-	if nKinds > 0 {
-		kindsBtns = `<span class="seg push" role="group" aria-label="Kinds"><button type="button" id="k-open">Open all kinds</button><button type="button" id="k-shut">Close all</button></span>`
-	}
-	silTxt := ""
-	if sil.Len() > 0 {
-		keys := append([]string(nil), sil.Keys...)
-		sort.SliceStable(keys, func(i, j int) bool {
-			a, _ := strconv.Atoi(keys[i])
-			b, _ := strconv.Atoi(keys[j])
-			return a < b
-		})
-		var parts []string
-		for _, k := range keys {
-			parts = append(parts, "k="+k+": "+anF(anJf(sil.Get(k)), 3))
-		}
-		silTxt = "(silhouette " + strings.Join(parts, ", ") + ")"
-	}
-	kcb := ""
-	if v := params.Get("k_chosen_by"); anJtruthy(v) {
-		kcb = H(anPyStr(v))
-	}
-	body := `
-` + head + `
-` + stats + `
-<div class="card"><h2>Two lists to review</h2>
-<p class="k" style="margin:0 0 8px">Both are prompts for a closer look, never verdicts.
-` + N(run.NRows-run.NClustered) + ` reports describe too little to place, including every Project Blue Book row: its
-index holds only case number, place and verdict.</p>
-<div class="tblwrap"><table class="tbl"><tbody>
-<tr><td><a href="` + H(p.q("/families/list/resembles")) + `"><b>` + N(nRes) + ` unexplained reports resemble explained
-ones</b></a><span class="sub">they sit nearer the centre of a family than half its members, in a family where at least 60%
-of 30+ reports with a verdict were explained</span></td><td class="n"><a class="btn ghost" href="` + atlasRes + `">On the atlas</a></td></tr>
-<tr><td><a href="` + H(p.q("/families/list/outliers")) + `"><b>` + N(nOut) + ` reports fit no family well</b></a><span class="sub">further
-from their family's centre than its median distance plus three median deviations: the unusual descriptions</span></td>
-<td class="n"><a class="btn ghost" href="` + atlasOut + `">On the atlas</a></td></tr></tbody></table></div></div>
-<div class="card"><h2>Map of the families</h2>
-<p class="k" style="margin:0 0 6px">Families placed by how similar their centres are (first two principal axes);
-circle area is the number of reports. <b style="color:` + famVerdictColor["explained"] + `">Green</b>: mostly explained (60%+ of
-30+ reports with a verdict); <b style="color:` + famVerdictColor["unexplained"] + `">orange</b>: under 20% explained;
-<b style="color:#2a78d6">blue</b>: neither, or too few verdicts. Select a circle to open the family.</p>` + famMap(p, fams) + `</div>
-<div class="phead" id="families" style="margin-top:6px"><div><h1 style="font-size:18px">` + H(heading) + `</h1>
-<p>Each family is named by the model from its top terms and most typical reports.</p></div></div>
-` + chipsFilter + `
-<div class="filters">` + famLegend(famSources, famSourceColor) + famLegend(famVerdicts, famVerdictColor) + `
-` + kindsBtns + `</div>
-<div class="tblwrap"><table class="tbl fams"><thead><tr class="hd"><th>Family · top terms</th><th class="n">Reports</th>
-<th>Sources</th><th>Verdicts</th><th class="n">Fit no family</th><th class="n">Resemble explained</th></tr></thead>` + rows.String() + `</table></div>
-` + webassets.Get("families_kinds.js.html") + `
-<details class="how card"><summary>How this works</summary>
-<p>Reports are grouped by what they describe: the words of each summary, plus its shape, part of day,
-duration, number of objects and sensors. Outcomes and explanations are left out of the grouping on purpose, so a
-family says what was seen, not how it was judged. Similar families are gathered into broad kinds of report (named
-by the model from their families' names). Reports added since the build are placed into these families without
-refitting (` + N(run.AssignedLater) + ` so far; the counts include them). Stability: how much of a family comes
-back when the clustering is refitted with other random seeds.</p>
-<p>` + anHs(params.Get("method")) + `. k = ` + strconv.FormatInt(run.K, 10) + ` ` + kcb + `
-` + silTxt + `;
-seed ` + anPyStr(params.Get("seed")) + `. Low silhouettes are normal for short free-text descriptions: families overlap, and
-the boundaries are soft.</p>
-<p>The centres were fitted on ` + N(anJi(notes.Get("fit_rows"))) + ` reports: every non-NUFORC report plus a random
-` + N(anJi(notes.Get("nuforc_in_fit"))) + ` of NUFORC's self-reports, so the 96,000 NUFORC rows don't set every centre;
-then every describable report was assigned to its nearest centre. GEIPAN's French summaries are mapped onto English
-terms with a fixed lexicon (words outside it are dropped), and their sentences giving GEIPAN's classification are
-removed first. Kept out of the features: ` + anHs(params.Get("kept_out")) + `. Names are written by the model from each
-family's top terms and ten most typical reports and say only what the reports describe; a family the model
-couldn't name shows its top terms instead, marked as such.</p>
-<p>Reports with fewer than ` + anPyStr(params.Get("min_tokens")) + ` descriptive words aren't placed. Rebuild with
-<code>invisible-college families --rebuild</code> (k with <code>--k</code>).</p></details>`
-	return "Report families", body
 }
 
 // famKV is family_html's kv(): "k v (p%)" for the first n items in stored order.
@@ -1222,14 +999,14 @@ func (s *Server) famOneHTML(p *famPages, f famRow, total int64, rows []famMember
 	fid := strconv.FormatInt(f.ID, 10)
 	sources, verdicts := anJobj(st.Get("sources")), anJobj(st.Get("verdicts"))
 	body := `
-<div class="phead"><div><h1>` + H(f.Name) + ` ` + famStab(f.Stability) + `</h1><p>` + H(f.Description) + `</p></div>
+<div class="phead"><div><h1>` + H(anCapFirst(f.Name)) + ` ` + famStab(f.Stability) + `</h1><p>` + H(f.Description) + `</p></div>
 <span class="filters"><a class="btn" href="` + H(p.q("/atlas", "fam", fid)) + `">All on the atlas</a>
 <a class="btn ghost" href="` + H(p.q("/families")) + `">All families</a></span></div>
 <div class="statgrid">
 ` + famStat("Reports", N(f.Size), "g3", "named by "+H(f.Named), "") + `
-` + famStat("With a verdict", N(anJi(st.Get("adjudicated"))), "g2", share+"% of those explained"+mostly, "") + `
-` + famStat("Fit no family", N(anJi(st.Get("n_outliers"))), "g4", "show them on the atlas", p.q("/atlas", "fam", fid, "fl", "outliers")) + `
-` + famStat("Resemble explained reports", N(anJi(st.Get("n_resembles"))), "g4", "show them on the atlas",
+` + famStat("With a verdict"+helpQ("Reports whose source said explained, unexplained or not enough data. Explained includes hoaxes."), N(anJi(st.Get("adjudicated"))), "g2", share+"% of those explained"+mostly, "") + `
+` + famStat("Fit no family well"+helpQ("Reports far from this family's middle: unusual descriptions."), N(anJi(st.Get("n_outliers"))), "g1", "show them on the atlas", p.q("/atlas", "fam", fid, "fl", "outliers")) + `
+` + famStat("Look explained"+helpQ("Unexplained reports near the middle of a mostly explained family."), N(anJi(st.Get("n_resembles"))), "g4", "show them on the atlas",
 		p.q("/atlas", "fam", fid, "fl", "resembles")) + `
 </div>
 ` + kind + `
@@ -1244,6 +1021,10 @@ func (s *Server) famOneHTML(p *famPages, f famRow, total int64, rows []famMember
 <tr><th>Countries</th><td class="k">` + famKV(anJobj(st.Get("countries")), 8) + `</td></tr>
 </table></div>
 <div class="card"><h2>When</h2>` + famTimelines(st) + `</div>
+` + helpHowto(`<p>The reports in this family, the most typical first. “Typical” is 1 for the report at the
+family's middle and falls to 0 for the one furthest away. The top reports show best what the family is about; the
+bottom ones are its odd members.</p><p><i>Fit no family</i> marks a report that is far even from this, its nearest
+family. <i>Looks explained</i> marks an unexplained report near the middle of a mostly explained family.</p>`) + `
 <div class="filters"><b>Reports, most typical first</b><span class="k">` + N(int64(offset+1)) + `–` + N(min(total, int64(offset+famPageSize))) + ` of
 ` + N(total) + `. "Typical" is 1 at the family's centre and 0 at its edge.</span></div>
 ` + p.table(rows, false) + `<nav class="pager">` + strings.Join(nav, " ") + `</nav>`
@@ -1251,12 +1032,26 @@ func (s *Server) famOneHTML(p *famPages, f famRow, total int64, rows []famMember
 }
 
 func famListHTML(p *famPages, which string, total int64, rows []famMember, offset int) (string, string) {
+	p.list = which
 	title := map[string]string{"outliers": "Reports that fit no family well",
-		"resembles": "Unexplained reports that resemble explained ones"}[which]
-	lead := map[string]string{"outliers": "Furthest from their family's centre first. An unusual description is not evidence of " +
-		"anything by itself; it is where reading the source is most worthwhile.",
-		"resembles": "Each was left unexplained by its source, but sits deep inside a family whose adjudicated " +
-			"reports are mostly explained. That makes it worth a second look; it does not explain it."}[which]
+		"resembles": "Unexplained reports that look like explained ones"}[which]
+	lead := map[string]string{"outliers": "Unusual descriptions, the most unusual first.",
+		"resembles": "Unexplained reports that sit among reports that were explained."}[which]
+	about := map[string]string{
+		"outliers": helpAbout("families-outliers", "", `<p>Every report is placed in the family it is most like. Some are
+still far from that family's middle: their description is unusual, or mixes things that rarely go together. This list
+shows those reports, the furthest from their family first.</p>
+<p>An unusual description is not evidence of anything by itself. It can be a rare event, a muddled report or a
+translation problem. These are simply the reports where reading the source is most worthwhile.</p>
+<p><b>How to read a row:</b> date, place and source; the family it was placed in (the nearest, even if not near);
+the report's summary; and links to its case card and to the page it comes from.</p>`),
+		"resembles": helpAbout("families-resembles", "", `<p>Each report here was left <b>unexplained</b> by its source.
+But it sits near the middle of a family in which most reports with a verdict <b>were explained</b> (at least 60% of 30
+or more). So it describes much the same thing as reports that turned out to be, say, balloons or planets.</p>
+<p>That makes it worth a second look. It does not explain it. Under each report are the five explained reports most
+like it, with how alike they are (100% means alike in every way the computer looks at) and the explanation given.</p>
+<p>The <i>Resembles explained</i> page does a similar check a different way: a trained model scores how much each
+report looks like explained ones.</p>`)}[which]
 	var nav []string
 	if offset > 0 {
 		nav = append(nav, `<a class="btn ghost" href="`+H(p.q("/families/list/"+which, "o", strconv.Itoa(max(0, offset-famPageSize))))+`">← Previous</a>`)
@@ -1272,7 +1067,7 @@ func famListHTML(p *famPages, which string, total int64, rows []famMember, offse
 	if total > 0 {
 		first = int64(offset + 1)
 	}
-	body := "<div class='phead'><div><h1>" + H(title) + "</h1><p>" + H(lead) + "</p></div>" + p.views(which) + "</div>" +
+	body := "<div class='phead'><div><h1>" + H(title) + "</h1><p>" + H(lead) + "</p></div>" + p.views(which) + "</div>" + about +
 		"<div class='filters'><span class='pill " + pill + " dot'>" + N(total) + " reports</span>" +
 		"<span class='k'>showing " + N(first) + "–" + N(min(total, int64(offset+famPageSize))) + "</span>" +
 		"<a class='btn push' href='" + H(p.q("/atlas", "fam", "", "fl", which)) + "'>All on the atlas</a></div>" +
@@ -1288,7 +1083,7 @@ func (s *Server) registerFamilies() {
 }
 
 func (s *Server) famShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Report families", "families", webassets.Get("families.css"), body)
+	s.anPyShell(w, r, title, "Report families", "families", webassets.Get("families.css")+helpCSS(), body+helpJS())
 }
 
 func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
@@ -1301,7 +1096,20 @@ func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	title, body := s.famIndexHTML(&famPages{t: r.URL.Query().Get("t")}, run, fams)
+	var d famIndexData
+	if run != nil {
+		ctx := r.Context()
+		if d.examples, err = s.famExamples(ctx, fams); err != nil {
+			anServerErr(w, err)
+			return
+		}
+		if d.bg, _, err = s.famCells(ctx, 0, 2); err != nil {
+			anServerErr(w, err)
+			return
+		}
+		d.world, _ = atlasWorldJSON() // no outlines when they can't be had: the dots still show
+	}
+	title, body := s.famIndexHTML(&famPages{t: r.URL.Query().Get("t")}, run, fams, d)
 	s.famShell(w, r, title, s.anMarkers(r.Context(), r.URL.Query().Get("t"), "/families", body))
 }
 
@@ -1309,7 +1117,7 @@ func (s *Server) famSub(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/families/")
 	parts := strings.Split(rest, "/")
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || rest == "" || len(parts) > 2 || parts[len(parts)-1] == "" ||
-		(len(parts) == 2 && parts[0] != "list") {
+		(len(parts) == 2 && parts[0] != "list" && parts[0] != "map") {
 		s.notServed(w, r)
 		return
 	}
@@ -1317,6 +1125,15 @@ func (s *Server) famSub(w http.ResponseWriter, r *http.Request) {
 	off, _ := anPyInt(r, "o", 0)
 	off = max(0, off)
 	p := &famPages{t: r.URL.Query().Get("t")}
+	if len(parts) == 2 && parts[0] == "map" {
+		fid, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil || fid <= 0 {
+			anPlain(w, http.StatusNotFound, "no such family")
+			return
+		}
+		s.famMapJSON(w, r, fid)
+		return
+	}
 	if len(parts) == 2 {
 		which := parts[1]
 		if which != "outliers" && which != "resembles" {

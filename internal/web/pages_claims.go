@@ -1191,17 +1191,18 @@ func clRows(t string, threads []clThread) string {
 		return `<div class="card"><p class="k" style="margin:0">No claim threads yet.</p></div>` + anEmpty("claims")
 	}
 	var b strings.Builder
-	b.WriteString(`<div class="tblwrap"><table class="tbl"><thead><tr><th>Claim</th>` +
-		`<th class="n" title="documents that assert, dispute or mention it">Sources</th>` +
-		`<th title="sources that dispute it">Disputes</th><th class="n sm-hide">Earliest</th></tr></thead><tbody>`)
+	b.WriteString(`<div class="tblwrap"><table class="tbl"><thead><tr><th>Claim thread</th>` +
+		`<th class="n">Sources` + helpQ("Documents that assert, dispute or mention the claim.") + `</th>` +
+		`<th>Disputed` + helpQ("How many times a source contradicts or denies the claim. One document can count more than once.") +
+		`</th></tr></thead><tbody>`)
 	for _, th := range threads {
 		d := `<span class="pill muted">0</span>`
 		if th.NDisputes != 0 {
 			d = fmt.Sprintf(`<span class="pill bad dot">%d</span>`, th.NDisputes)
 		}
 		fmt.Fprintf(&b, `<tr><td><a href="/claims/%d?%s">%s</a><span class="sub">%d wordings · earliest %s</span></td>`+
-			`<td class="n">%d</td><td>%s</td><td class="n sm-hide">%s</td></tr>`,
-			th.ID, clQ(t), clH(th.Title), th.NClaims, orQ(th.EarliestYear), th.NSources, d, orQ(th.EarliestYear))
+			`<td class="n">%d</td><td>%s</td></tr>`,
+			th.ID, clQ(t), clH(th.Title), th.NClaims, orQ(th.EarliestYear), th.NSources, d)
 	}
 	return b.String() + "</tbody></table></div>"
 }
@@ -1210,11 +1211,23 @@ func clIndexHTML(t, q string, found []clThread, single []clSingle, top, disputed
 	earliest *int64, view string) string {
 	head := `<div class="phead"><div><h1>Claims</h1><p>Where a claim comes from: who asserts or disputes it, and who ` +
 		`cites whom.</p></div>` + clViews(t) + `</div>`
+	head += helpAbout("claims", "", `<p>The app reads documents and pulls out <b>claims</b>: short statements that a
+person, group or document makes, such as “the object was a weather balloon”. Each claim is linked to the source that
+states it, with the exact quote and page.</p>
+<p>The same claim is often worded differently in different books. A <b>claim thread</b> groups those wordings. The
+computer finds claims that share uncommon words, and a language model confirms which pairs really say the same thing.
+A claim with no confirmed twin stays on its own and is not listed here (search finds it).</p>
+<p>For each thread you see how many documents talk about it, how often a source contradicts it, and the earliest year
+it appears. Open a thread to see every source, oldest first, and who cites whom. This shows where a claim came from
+and how it spread. It does not say whether the claim is true.</p>`)
 	cards := `<div class="statgrid">` +
-		clStat("Claim threads", N(nThreads), "g3", "reworded claims grouped", "") +
-		clStat("Claims", N(nClaims), "", "single wordings in the graph", "") +
-		clStat("Disputed threads", N(nDisputed), "bad", "some source contradicts them", "/disputes?"+clQ(t)) +
-		clStat("Earliest attestation", orQ(earliest), "g1", "oldest dated source", "") +
+		clStat("Claim threads"+helpQ("Groups of claims that say the same thing in different words. Only claims with at least one confirmed twin are in a thread."),
+			N(nThreads), "g3", "reworded claims grouped", "") +
+		clStat("Claims"+helpQ("Every claim found in the documents, in a thread or not."), N(nClaims), "", "single statements found", "") +
+		clStat("Disputed threads"+helpQ("Threads that at least one source contradicts or denies. The Disputes tab sets out both sides."),
+			N(nDisputed), "bad", "some source contradicts them", "/disputes?"+clQ(t)) +
+		clStat("Earliest year seen"+helpQ("The oldest year any source of any thread is dated to: its publication year, the date on an official record, "+
+			"or a year named in the quote. One mis-dated source can set it, so check the source."), orQ(earliest), "g1", "oldest dated source", "") +
 		"</div>"
 	seg := ""
 	if q == "" {
@@ -1235,7 +1248,10 @@ func clIndexHTML(t, q string, found []clThread, single []clSingle, top, disputed
 	form := `<form class="filters" method="get" action="/claims"><input type="hidden" name="t" value="` + H(t) + `">` +
 		`<input type="search" name="q" value="` + H(q) + `" placeholder="Search claims, e.g. swamp gas" ` +
 		`aria-label="Search claims">` + seg + `<button class="btn">Search</button></form>`
-	body := head + anBar("claims") + cards + form
+	body := head + cards + form + helpHowto(`<p>Each row is a claim thread. The title is its most-linked wording;
+“wordings” is how many differently worded claims it groups; “earliest” is the oldest year one of its sources is dated
+to. <b>Sources</b> counts documents; <b>Disputed</b> counts how often a source contradicts it. <i>Most attested</i>
+lists the threads with the most sources, <i>Most disputed</i> those most often contradicted.</p>`)
 	if q != "" {
 		body += `<div><h2 class="k" style="margin:0 0 8px;font-size:13px">Threads matching “` + H(q) + `”</h2>` + clRows(t, found) + `</div>`
 		var b strings.Builder
@@ -1257,7 +1273,7 @@ func clIndexHTML(t, q string, found []clThread, single []clSingle, top, disputed
 	} else {
 		body += clRows(t, top)
 	}
-	return body + webassets.Get("claims_how.html")
+	return body + webassets.Get("claims_how.html") + anBar("claims")
 }
 
 var clStancePill = map[string]string{"asserts": "ok", "disputes": "bad", "mentions": "muted"}
@@ -1315,15 +1331,27 @@ func clLineageHTML(t string, lin *clLineage) string {
 	if earliest == "" {
 		earliest = "no dated source"
 	}
+	about := helpAbout("claim", "What this page shows", `<p>One claim and everything the documents say about it. A
+<b>thread</b> joins wordings of the same claim from different documents. Below are the sources that state, contradict
+or mention it, the oldest first, with their quotes; and, where the evidence shows it, which source cites which.</p>
+<p>Use it to see where a claim first appears and how it spread. A claim found in many documents may still come from
+one place, if they all cite the same source. Nothing here says whether the claim is true.</p>`)
 	cards := `<div class="statgrid">` +
-		clStat("Asserted", strconv.Itoa(lin.Counts["asserts"]), "ok", "sources that assert it", "") +
-		clStat("Disputed", strconv.Itoa(lin.Counts["disputes"]), "bad", "sources that contradict it", "") +
-		clStat("Mentioned", strconv.Itoa(lin.Counts["mentions"]), "", "without taking a side", "") +
-		clStat("Earliest", ey, "g1", earliest, "") +
-		clStat("Independent attestations", fmt.Sprintf(`%d <small class="k">of %d</small>`, lin.Independent, len(lin.Sources)),
-			"g3", "cite no other source of this claim, as far as the evidence shows", "") +
+		clStat("Asserted"+helpQ("How many times a person, group or document states the claim. One document can count more than once."),
+			strconv.Itoa(lin.Counts["asserts"]), "ok", "times a source states it", "") +
+		clStat("Disputed"+helpQ("How many times a source contradicts, denies or refutes the claim."),
+			strconv.Itoa(lin.Counts["disputes"]), "bad", "times a source contradicts it", "") +
+		clStat("Mentioned"+helpQ("How many times a source names the claim without taking a side."),
+			strconv.Itoa(lin.Counts["mentions"]), "", "without taking a side", "") +
+		clStat("Earliest"+helpQ("The oldest year a source of this claim is dated to. The date is the publication year; for an official "+
+			"record, the date on its first pages; failing both, a year named in the quote. Check the source: an edition date can be late, "+
+			"a year in a quote can be about the past."), ey, "g1", earliest, "") +
+		clStat("Independent sources"+helpQ("Sources that cite no other source of this claim, as far as the evidence shows. "+
+			"If ten books say it but nine cite the tenth, that is one independent source. A low number means the claim may come from one place."),
+			fmt.Sprintf(`%d <small class="k">of %d</small>`, lin.Independent, len(lin.Sources)),
+			"g3", "cite no other source of this claim", "") +
 		"</div>"
-	parts := []string{head, cards}
+	parts := []string{head, about, cards}
 	if len(lin.Cycles) > 0 || len(lin.Anachronisms) > 0 {
 		var items []string
 		for _, c := range lin.Cycles {
@@ -1337,7 +1365,10 @@ func clLineageHTML(t string, lin *clLineage) string {
 			items = append(items, clH(titles[e.From])+" cites "+clH(titles[e.To])+", which is dated later "+
 				"(probably an edition or release date)")
 		}
-		parts = append(parts, `<div class="card chk"><h2><span class="pill warn dot">Check the sourcing</span></h2><ul class="bul">`+
+		parts = append(parts, `<div class="card chk"><h2><span class="pill warn dot">Check the sourcing</span></h2>`+
+			`<p class="k" style="margin:4px 0">Something in the citations doesn't add up. <i>Circular</i>: sources cite each other in a loop, `+
+			`so none of them can be the origin. <i>Dated later</i>: a source cites one with a later date, which usually means a date is `+
+			`an edition or release date, not the first writing.</p><ul class="bul">`+
 			"<li>"+strings.Join(items, "</li><li>")+"</li></ul></div>")
 	}
 	if len(lin.Claims) > 0 {
@@ -1351,7 +1382,13 @@ func clLineageHTML(t string, lin *clLineage) string {
 	if len(lin.Edges) > 0 {
 		var b strings.Builder
 		b.WriteString(`<div class="card"><h2>Who cites whom</h2><div class="k">Arrows point from the citing source ` +
-			`to the cited one; sources placed by year. Red: part of a cycle.</div><div id="dag"></div>` +
+			`to the cited one; sources placed by year. Red: part of a cycle.</div>` + helpHowto(`<p>Each dot is a source,
+placed left to right by its year (undated ones at the right edge). An arrow from A to B means A cites B. The computer
+only draws an arrow when it has evidence: a “cites” link found in the documents, a reference such as “Keyhoe, 1953” on
+the page that carries the claim, or B's title named on that page. Similar wording alone never counts as citing.</p>
+<p>Follow the arrows to the sources that cite nothing: they are the likely origins. Red arrows form a loop. The
+outlined dot is the earliest source. Missing arrows do not prove two sources are independent; the evidence may
+just not show the link.</p>`) + `<div id="dag"></div>` +
 			`<details><summary class="k" style="cursor:pointer">As a list</summary><ul class="bul">`)
 		for _, e := range lin.Edges {
 			d := ""
@@ -1434,6 +1471,11 @@ func clLineageHTML(t string, lin *clLineage) string {
 			cls, yr, s.Doc, clQ(t), clH(s.Title), badge, clH(anSp(s.Author)), clH(anSp(s.Collection)), clH(basis), who, quotes.String(), cites)
 	}
 	parts = append(parts, fmt.Sprintf(`<div class="card"><h2>Sources, oldest first <span class="k">%d</span></h2>`, len(lin.Sources))+
+		helpHowto(`<p>One row per document: its year, title, author and collection, and how the year was found
+(<i>date:</i> publication year, the record's own date, or a year named in the quote). The coloured tags show who
+in the document <span class="pill ok">asserts</span>, <span class="pill bad">disputes</span> or
+<span class="pill muted">mentions</span> the claim. Then the quotes, with a link to the page, and the sources this one
+cites. The <span class="pill info">earliest</span> tag marks the oldest dated source(s).</p>`)+
 		`<ol class="tl">`+tl.String()+"</ol></div>")
 	script := ""
 	if len(lin.Edges) > 0 {
@@ -1481,7 +1523,7 @@ func (s *Server) registerClaims() {
 }
 
 func (s *Server) clShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Claims", "claims", webassets.Get("claims.css"), body)
+	s.anPyShell(w, r, title, "Claims", "claims", webassets.Get("claims.css")+helpCSS(), body+helpJS())
 }
 
 func (s *Server) clIndex(w http.ResponseWriter, r *http.Request) {
