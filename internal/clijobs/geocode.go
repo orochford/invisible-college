@@ -368,6 +368,7 @@ func geocodeSightings(ctx context.Context, env *Env, collection string, redo boo
 	if redo {
 		where = "true"
 	}
+	where += " AND s.geo_source IS DISTINCT FROM 'researcher'" // coordinates typed in with a manual sighting are kept
 	var args []any
 	if collection != "" {
 		args = append(args, collection)

@@ -32,5 +32,186 @@
    "new_title"
   ],
   "self_approves": false
+ },
+ {
+  "name": "dossier_add_item",
+  "group": "library edit",
+  "description": "Add something other than a chat answer to a case dossier, in its 'Notes and additions' section, recorded as added by you (the agent): a 'note' (text, with #tags), a 'link' (url, with a title and a line on why), a 'news' item from the News page (news_item_id), a 'passage' of a library document (document_id with page and quote, or a reader highlight's annotation_id), or a 'sighting' row (sighting_id). The referenced item is copied in as it is now, with a link back. Name an existing dossier by slug or title, or give 'new_title' to start one. Use it only when the user asks to file something.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "dossier": {
+     "type": "string",
+     "description": "the dossier's slug or title, e.g. 'socorro-1964'"
+    },
+    "new_title": {
+     "type": "string",
+     "description": "start a new dossier with this title instead"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "note",
+      "link",
+      "news",
+      "passage",
+      "sighting"
+     ],
+     "description": "what to add"
+    },
+    "text": {
+     "type": "string",
+     "description": "the note's text (#tags become tags); a passage's exact quote; a link's description"
+    },
+    "title": {
+     "type": "string",
+     "description": "a title (optional)"
+    },
+    "url": {
+     "type": "string",
+     "description": "the link's http(s) address (kind link)"
+    },
+    "news_item_id": {
+     "type": "integer",
+     "description": "the news item (kind news)"
+    },
+    "document_id": {
+     "type": "integer",
+     "description": "the library document (kind passage)"
+    },
+    "page": {
+     "type": "integer",
+     "description": "the page number, 1-based, as read_pages numbers them (kind passage; default: the page that has the quote)"
+    },
+    "annotation_id": {
+     "type": "integer",
+     "description": "a reader highlight or note to add as the passage (kind passage)"
+    },
+    "sighting_id": {
+     "type": "integer",
+     "description": "the sighting row (kind sighting)"
+    },
+    "tags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "tags"
+    },
+    "note": {
+     "type": "string",
+     "description": "a short note shown with it"
+    }
+   },
+   "required": [
+    "kind"
+   ]
+  },
+  "summary_keys": [
+   "dossier",
+   "new_title",
+   "kind"
+  ],
+  "self_approves": false
+ },
+ {
+  "name": "sighting_add_manual",
+  "group": "library edit",
+  "description": "Enter a sighting by hand (one the library has no document for, e.g. from a witness or a source you read): it is stored with the extracted sightings so it shows in the Atlas, sighting_search and the stats, but always flagged as a manual entry by you (the agent), counted as one report from the source 'Researcher', never as extracted. Give a description and a date or a place; coordinates are taken as given, else the place is looked up among places already geocoded. With 'dossier' (slug or title) or 'new_title' it is also added to that dossier. Use it only when the user asks for it.",
+  "approval_default": true,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "description": {
+     "type": "string",
+     "description": "what was seen, in a few sentences"
+    },
+    "date": {
+     "type": "string",
+     "description": "YYYY-MM-DD, YYYY-MM, YYYY or a decade like 1960s"
+    },
+    "date_precision": {
+     "type": "string",
+     "enum": [
+      "day",
+      "month",
+      "year",
+      "decade",
+      "approximate"
+     ],
+     "description": "how exact the date is (default: from its form)"
+    },
+    "time": {
+     "type": "string",
+     "description": "the time of day, e.g. 21:30 or 'dusk'"
+    },
+    "place": {
+     "type": "string",
+     "description": "the place as the source names it"
+    },
+    "country": {
+     "type": "string",
+     "description": "the country"
+    },
+    "lat": {
+     "type": "number",
+     "description": "latitude, if known"
+    },
+    "lon": {
+     "type": "number",
+     "description": "longitude, if known"
+    },
+    "witnesses": {
+     "type": "string",
+     "description": "who saw it"
+    },
+    "shape": {
+     "type": "string",
+     "description": "the object's shape"
+    },
+    "duration": {
+     "type": "string",
+     "description": "how long it lasted"
+    },
+    "source": {
+     "type": "string",
+     "description": "where this comes from: a citation or a URL"
+    },
+    "confidence": {
+     "type": "string",
+     "enum": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "description": "how much the source is to be trusted"
+    },
+    "dossier": {
+     "type": "string",
+     "description": "also add it to this dossier (slug or title)"
+    },
+    "new_title": {
+     "type": "string",
+     "description": "also add it to a new dossier with this title"
+    },
+    "note": {
+     "type": "string",
+     "description": "a note shown with it in the dossier"
+    }
+   },
+   "required": [
+    "description",
+    "source"
+   ]
+  },
+  "summary_keys": [
+   "date",
+   "place",
+   "dossier"
+  ],
+  "self_approves": false
  }
 ]

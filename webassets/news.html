@@ -341,6 +341,7 @@ const IC = {
   unread: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
   ext: '<svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   book: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg>',
+  dossier: '<svg class="i" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
   close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   prev: '<svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
   next: '<svg class="i" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>'};
@@ -395,6 +396,7 @@ function cardHtml(i) {
         <button data-act="star" class="${i.starred ? "on-star" : ""}" title="${i.starred ? "Unstar" : "Star"} (s)" aria-pressed="${!!i.starred}">${IC.star}<span class="lbl">Star</span></button>
         <button data-act="read" title="Mark ${i.read ? "unread" : "read"} (m)">${i.read ? IC.unread : IC.read}<span class="lbl">${i.read ? "Unread" : "Read"}</span></button>
         ${i.document_id ? `<a href="${q(`/doc/${i.document_id}`)}" title="the article in the library">${IC.book}<span>Library</span></a>` : ""}
+        <button data-act="dossier" title="Add to a case dossier">${IC.dossier}<span class="lbl">Dossier</span></button>
         <span class="grow"></span>
         ${href(i) ? `<a href="${esc(href(i))}" rel="noreferrer" target="_blank" title="the original article (v)">${IC.ext}<span>Open</span></a>` : ""}
       </div>
@@ -530,6 +532,7 @@ function renderReader(i, full) {
         ${href(i) ? `<a class="btn" href="${esc(href(i))}" rel="noreferrer" target="_blank">${IC.ext}Read the article</a>` : ""}
         ${i.document_id ? `<a class="btn ghost" href="${q(`/doc/${i.document_id}`)}">${IC.book}In the library</a>` : ""}
         ${i.sightings_rows && i.sightings_doc ? `<a class="btn ghost" href="${q(`/doc/${i.sightings_doc}`)}">${i.sightings_rows} sighting${i.sightings_rows > 1 ? "s" : ""} extracted →</a>` : ""}
+        <button class="btn ghost" data-act="dossier" title="add this item to a case dossier: title, source, date, link and summary">${IC.dossier}Add to dossier</button>
         ${!i.document_id && i.link ? `<button class="btn ghost" data-act="save" ${i.saving ? "disabled" : ""} title="fetch the whole article into the library">${IC.book}${i.saving ? "Saving to the library…" : "Save to library"}</button>` : ""}
       </div>
     </article></div>`;
@@ -566,7 +569,17 @@ $("rd").addEventListener("click", e => {
   else if (a === "star") setFlags(i, {starred: !i.starred});
   else if (a === "read") setFlags(i, {read: !i.read});
   else if (a === "save") saveItem(i);
+  else if (a === "dossier") addToDossier(i);
 });
+// "Add to dossier" (the shared picker, webassets/dossierpick.html): the item's title, source, date, link and summary
+function addToDossier(i) {
+  if (!window.dossierPick) return;
+  const src = source(i), at = i.published || i.created_at;
+  window.dossierPick({heading: "Add this news item to a dossier",
+    sub: "Its title, source, date, link and summary are copied in as they are now.",
+    what: {title: src.title, meta: [src.name, at ? when(at) : ""].filter(Boolean).join(" · ")},
+    body: {kind: "news", news_item_id: i.id}, done: () => "News item added"});
+}
 // a queued job (refresh, save): poll until it has finished, failed, or failed once and waits to retry
 async function follow(id, every = 1500, tries = 400) {
   for (let n = 0; n < tries; n++) {
@@ -612,12 +625,14 @@ $("list").addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (b && b.dataset.act === "star") { e.preventDefault(); setFlags(i, {starred: !i.starred}); return; }
   if (b && b.dataset.act === "read") { e.preventDefault(); setFlags(i, {read: !i.read}); return; }
+  if (b && b.dataset.act === "dossier") { e.preventDefault(); addToDossier(i); return; }
   const a = e.target.closest("a");
   if (a && !(b && b.dataset.act === "open")) return;                 // other links do what links do
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;      // a new tab for the article
   e.preventDefault(); openReader(i);
 });
 document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("dialog.dxdp")) return;   // typing in the "Add to dossier" picker
   if (S.tab !== "read" || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target, tag = (t.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select" || t.isContentEditable) {

@@ -22,7 +22,7 @@ import (
 
 var atlasCols = []string{"id", "date", "year", "lat", "lon", "prec", "place", "country", "group", "outcome", "expl", "summary",
 	"doc", "doc_id", "page", "coll", "sky", "light", "event", "ev_docs", "ev_colls", "cls", "shape", "sensors",
-	"time"}
+	"time", "manual"}
 
 const atlasTokenSlot = "atlas-token-slot"
 const atlasOnlySlot = `<script id="atlas-only" type="application/json">null</script>`
@@ -82,7 +82,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 		"SELECT s.id, s.date, s.year, s.lat, s.lon, s.geo_precision, s.location, s.country, s.outcome, "+
 			"s.explanation, s.summary, d.title AS doc, s.document_id, s.page_idx, c.name AS coll, k.summary AS sky, "+
 			"k.data->>'light' AS light, es.event_id, e.n_documents, e.n_collections, s.source_class, s.shape, "+
-			"s.sensors, s.time_of_day FROM sightings s JOIN documents d ON d.id=s.document_id "+
+			"s.sensors, s.time_of_day, s.origin FROM sightings s JOIN documents d ON d.id=s.document_id "+
 			"LEFT JOIN collections c ON c.id=d.collection_id LEFT JOIN sky_checks k ON k.sighting_id=s.id "+
 			"LEFT JOIN event_sightings es ON es.sighting_id=s.id LEFT JOIN events e ON e.id=es.event_id "+
 			"WHERE s.review IS DISTINCT FROM 'dropped' "+
@@ -96,7 +96,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 		year, pageIdx, eventID, nDocs, nColls                       *int64
 		lat, lon                                                    *float64
 		date, prec, loc, country, outcome, expl, summary, doc, coll *string
-		sky, light, cls, shape, tod                                 *string
+		sky, light, cls, shape, tod, origin                         *string
 		sensors                                                     []string
 	}
 	var all []row
@@ -105,7 +105,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 		var x row
 		if err := rows.Scan(&x.id, &x.date, &x.year, &x.lat, &x.lon, &x.prec, &x.loc, &x.country, &x.outcome, &x.expl,
 			&x.summary, &x.doc, &x.docID, &x.pageIdx, &x.coll, &x.sky, &x.light, &x.eventID, &x.nDocs, &x.nColls, &x.cls,
-			&x.shape, &x.sensors, &x.tod); err != nil {
+			&x.shape, &x.sensors, &x.tod, &x.origin); err != nil {
 			return "", err
 		}
 		all = append(all, x)
@@ -212,7 +212,11 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 		}
 		b.WriteByte(',')
 		atlasOptStr(&b, x.tod)
-		b.WriteByte(']')
+		if sp(x.origin) == "manual" { // entered by hand (dossierchat), never to be taken for an extracted report
+			b.WriteString(",1]")
+		} else {
+			b.WriteString(",null]")
+		}
 	}
 	b.WriteString(`],"built":`)
 	grQuote(&b, now.UTC().Format("2006-01-02 15:04")+" UTC")
@@ -236,7 +240,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 	page = strings.ReplaceAll(page, "__SITE__", strings.ReplaceAll(strings.ReplaceAll(site, "&", "&amp;"), "<", "&lt;"))
 	page = strings.ReplaceAll(page, "__DATA__", data)
 	page = strings.ReplaceAll(page, "__WORLD__", strings.ReplaceAll(world, "</", `<\/`))
-	return page, nil
+	return page + webassets.Get("dossierpick.html"), nil
 }
 
 // ---------------------------------------------------------------- the atlas's Trends selection (atlas_filter)

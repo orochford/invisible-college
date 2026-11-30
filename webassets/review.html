@@ -99,6 +99,7 @@ __TOPBAR__
           <button id="b-skip">Skip <b>s</b></button>
           <button id="b-sel" title="put the text selected on the page into the quote field">Selection → quote <b>q</b></button>
           <button id="b-undo" title="put back the values the last fix replaced">Undo fix <b>u</b></button>
+          <button id="b-dos" type="button" title="add this sighting to a case dossier">Add to dossier…</button>
         </div>
         <div id="msg" role="status"></div>
       </div>
@@ -202,11 +203,19 @@ async function showPage(idx) {
   $("#pagetext").innerHTML = marked(d.text || "(no text)", $("#f-quote").value);
   const m = $("#pagetext mark"); if (m) m.scrollIntoView({block: "center"});
 }
+document.getElementById("b-dos").onclick = () => {
+  if (!cur || !window.dossierPick) return;
+  window.dossierPick({heading: "Add this sighting to a dossier",
+    sub: "A reference to the sighting row, with a copy of its summary as it is now and a link back to it.",
+    what: {title: `sighting ${cur.id} · ${cur.date || "undated"} · ${cur.location || ""}`, meta: (cur.summary || "").slice(0, 200)},
+    body: {kind: "sighting", sighting_id: cur.id}, done: () => "Sighting " + cur.id + " added"});
+};
 async function show(i, keepMsg = false) {
   pos = Math.max(0, Math.min(ids.length - 1, i)); progress(); if (!keepMsg) say("");
   const r = await fetch(q(`/review/s/${ids[pos]}`)); cur = await r.json();
   $("#eyebrow").textContent = `sighting ${cur.id}`;
-  $("#coll").innerHTML = cur.collection ? `<span class="pill dot h3">${esc(cur.collection)}</span>` : "";
+  $("#coll").innerHTML = (cur.collection ? `<span class="pill dot h3">${esc(cur.collection)}</span>` : "") +
+    (cur.origin === "manual" ? ` <span class="pill warn" title="entered by hand by the researcher or an agent; not extracted from a document">entered by hand</span>` : "");
   $("#state").innerHTML = cur.review ? `<span class="pill ${{ok: "ok", fixed: "info", dropped: "bad"}[cur.review] || "muted"}">${esc(cur.review)}</span>` : "";
   const page = cur.pages.find(p => p.idx === cur.page_idx);
   $("#doc").innerHTML = `<b>${esc(cur.document)}</b> <span class="mono">doc ${cur.document_id}` + (page ? ` · p. ${esc(page.label)}` : " · no page") +
@@ -256,6 +265,7 @@ document.querySelectorAll("#scope button").forEach(b => b.onclick = () => { if (
 $("#all").onchange = load;
 $("#pg-prev").onclick = () => stepPage(-1); $("#pg-next").onclick = () => stepPage(1);
 addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("dialog.dxdp")) return;   // typing in the "Add to dossier" picker
   if (e.target.matches("input, textarea, select")) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); act("fix"); }
     else if (e.key === "Escape") e.target.blur();

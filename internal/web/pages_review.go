@@ -47,7 +47,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 		{"__TOKEN__", pyDumpsC(t, true)}, {"__SCOPE__", pyDumpsC(scope, true)}, {"__START__", strconv.FormatInt(start, 10)}} {
 		html = strings.ReplaceAll(html, kv[0], kv[1])
 	}
-	nwHTML(w, pyCSP, html)
+	nwHTML(w, pyCSP, html+webassets.Get("dossierpick.html"))
 }
 
 // reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts.

@@ -59,6 +59,7 @@ var Routes = map[string]string{
 	"/claims":    Sightings, "/claims/": Sightings,
 	"/disputes": Sightings, "/disputes/": Sightings,
 	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core, "/dossier/chats/": Core,
+	"/dossier/items/": Core, "/notes": Core, "/notes/": Core,
 	"/news": Core, "/news/feeds": Core, "/news/items": Core, "/news/item/": Core, "/news/read-all": Core,
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
 	"/news/img/": Core, "/news/images": Core, "/news/tile/": Core, "/news/icon/": Core, "/news/feedicon/": Core,
@@ -127,7 +128,7 @@ var Presets = map[string]string{
 // Tools maps the tools that are not core; every other tool (and every MCP tool) is core. A profile's plugin tools
 // only show in that profile (dixie/tool_bridge.py).
 var Tools = map[string]string{
-	"sighting_search": Sightings, "sighting_stats": Sightings, "sighting_reprocess": Sightings,
+	"sighting_search": Sightings, "sighting_stats": Sightings, "sighting_reprocess": Sightings, "sighting_add_manual": Sightings,
 	"event_search": Sightings, "event_get": Sightings,
 	"claim_lineage": Sightings, "disputes": Sightings,
 	"sky_check":       Sky,

@@ -62,6 +62,7 @@ func New(pool *pgxpool.Pool, title string, version, worker string) *Server {
 	s.registerDisputes()
 	s.registerRetellings()
 	s.registerDossier()
+	s.registerNotes()
 	s.registerGraph()
 	s.registerReader()
 	s.registerNews()

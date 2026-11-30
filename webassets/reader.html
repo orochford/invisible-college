@@ -205,6 +205,7 @@ __TOPBAR__
   <button id="st-note" title="highlight it and write a note (n)">Note</button><span class="sep"></span>
   <button id="st-copy" title="copy the selected text">Copy</button>
   <button id="st-ask" title="ask about the selected text in the Ask tab">Ask about this</button>
+  <button id="st-dos" title="add the selected passage to a case dossier, with a link back to this page">Add to dossier</button>
   <form id="st-form" hidden><textarea id="st-text" placeholder="Your note… #tags become tags. Ctrl+Enter saves, Esc cancels"></textarea>
     <div style="display:flex;gap:6px;align-items:center"><button>Save note</button><button type="button" id="st-cancel">Cancel</button>
     <span class="k" id="st-msg"></span></div></form>
@@ -443,6 +444,7 @@ $("#fit").onclick = () => setZoom(0);
 $("#zoomimg").onclick = () => $("#zoomimg").style.display = "none";
 addEventListener("resize", size);
 addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("dialog.dxdp")) return;   // typing in the "Add to dossier" picker
   if (e.target.matches("input, textarea, select")) { if (e.key === "Escape") e.target.blur(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "h" || e.key === "n") { if (!(snap || selInfo())) return; e.preventDefault(); e.key === "h" ? mark() : noteForm(); return; }
@@ -672,6 +674,16 @@ async function copyText(t) {
   document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
 }
 $("#st-copy").onclick = async () => { const s = snap; if (!s) return; status(await copyText(s.quote) ? "copied" : "couldn't copy: use Ctrl+C", false); hideTool(); };
+// "Add to dossier" (the shared picker, webassets/dossierpick.html): the quote, the document and the page, linked back
+function passageToDossier(body, quote, pageIdx) {
+  if (!window.dossierPick) return;
+  window.dossierPick({heading: "Add this passage to a dossier",
+    sub: "The quote is copied in with the document and the page, and a link back to the page.",
+    what: {title: `“${quote.slice(0, 300)}${quote.length > 300 ? "…" : ""}”`, meta: `${DOC.title || "document " + DOC.id} · p. ${labelOf(pageIdx)}`},
+    body: {kind: "passage", ...body}, done: () => "Passage added"});
+}
+$("#st-dos").onclick = () => { const s = snap; if (!s) return; hideTool(); getSelection().removeAllRanges();
+  passageToDossier({document_id: DOC.id, page: s.page, quote: s.quote}, s.quote, s.page); };
 $("#st-ask").onclick = () => { const s = snap; if (!s) return; hideTool(); askAbout(s.quote, s.page); };
 function askAbout(text, pageIdx) {
   if (document.body.classList.contains("noside")) togglePanel();
@@ -695,7 +707,7 @@ function noteItem(a) {
     a.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join("") +
     (a.by && a.by !== "you" ? `<span>by ${esc(a.by)}</span>` : "") +
     (lost ? `<span title="the page's text has changed and this quote is no longer on it">not found on the page now</span>` : "") +
-    (a.pending ? `<span>saving…</span>` : `<button data-edit>${a.note ? "Edit" : "Add note"}</button><button data-del>Delete</button>`) + `</div></div>`;
+    (a.pending ? `<span>saving…</span>` : `<button data-edit>${a.note ? "Edit" : "Add note"}</button><button data-dos title="add this ${a.quote ? "passage" : "note"} to a case dossier">Dossier</button><button data-del>Delete</button>`) + `</div></div>`;
 }
 function renderNotes() {
   const N = $("#notes"); if (!N) return;
@@ -709,6 +721,8 @@ function renderNotes() {
   N.querySelectorAll("[data-go]").forEach(el => el.onclick = e => { e.preventDefault(); goTo(+el.dataset.go); });
   N.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editNote(+b.closest(".nt").dataset.id));
   N.querySelectorAll("[data-del]").forEach(b => b.onclick = () => delNote(+b.closest(".nt").dataset.id));
+  N.querySelectorAll("[data-dos]").forEach(b => b.onclick = () => { const a = ANNS.find(x => x.id === +b.closest(".nt").dataset.id);
+    if (a) passageToDossier({annotation_id: a.id}, a.quote || a.note, a.page); });
   $("#pagenote").onclick = pageNote;
 }
 function flash(id) {

@@ -131,15 +131,16 @@ type sgRow struct {
 	Quote                                                 string
 	Sensors                                               []string
 	Document, Collection, Sky                             *string
+	Origin                                                *string // "manual": entered by hand (dossierchat), not extracted
 }
 
 const sgCols = "s.id, s.document_id, s.page_idx, s.date, s.location, s.country, s.shape, s.object_count, s.duration, " +
-	"s.witnesses, s.outcome, s.explanation, s.source_class, s.summary, s.quote, coalesce(s.sensors, '{}'), d.title, c.name, k.summary"
+	"s.witnesses, s.outcome, s.explanation, s.source_class, s.summary, s.quote, coalesce(s.sensors, '{}'), d.title, c.name, k.summary, s.origin"
 
 func scanSg(r pgx.CollectableRow) (sgRow, error) {
 	var x sgRow
 	return x, r.Scan(&x.ID, &x.DocumentID, &x.PageIdx, &x.Date, &x.Location, &x.Country, &x.Shape, &x.ObjectCount, &x.Duration,
-		&x.Witnesses, &x.Outcome, &x.Explanation, &x.SourceClass, &x.Summary, &x.Quote, &x.Sensors, &x.Document, &x.Collection, &x.Sky)
+		&x.Witnesses, &x.Outcome, &x.Explanation, &x.SourceClass, &x.Summary, &x.Quote, &x.Sensors, &x.Document, &x.Collection, &x.Sky, &x.Origin)
 }
 
 var geipanClass = regexp.MustCompile(`^(?:D[12]|[ABCD])$`)
@@ -196,6 +197,9 @@ func formatSighting(r sgRow) string {
 		r.DocumentID, deref(r.Document), page)
 	if r.Quote != "" {
 		out += "\n  \"" + cut(r.Quote, 220) + "\""
+	}
+	if deref(r.Origin) == "manual" {
+		out += "\n  [entered by hand by the researcher: a manual entry, not extracted from a document]"
 	}
 	return out
 }

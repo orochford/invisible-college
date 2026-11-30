@@ -12,6 +12,9 @@ reports and news, and answers questions from that library with citations.
 - **Whole folders and batches:** the **Drop desk** agent sorts and imports a batch of files or links.
 - **Collections** group documents by source. The same file is never imported twice.
 - **Reader:** the text beside the original page, with highlights, notes and the sightings found on each page.
+- **Research notes:** one page lists everything you wrote or added (reader highlights and notes, saved notes,
+  dossier notes, sightings entered by hand, and what you filed in dossiers), newest first. Filter by kind, tag,
+  dossier or document, search the text, and export as Markdown (manual sightings also as CSV).
 - **Starter pack:** public disclosure records (PURSUE, AARO, Project Blue Book) to begin with.
 
 ## Search and chat
@@ -49,7 +52,13 @@ reports and news, and answers questions from that library with citations.
   - every report about it, and the official verdicts side by side;
   - sky and weather checks;
   - the people named, and where the sources disagree;
-  - chats and notes you add.
+  - what you add: notes, news items, reader passages, sightings, links and files, each marked with who added it
+    and when, and editable with a history;
+  - chat answers, with their citations checked.
+- **Add to dossier** from the news reader, the reader, the Atlas, Review and the chat, into a dossier or a new one.
+- **Sightings entered by hand:** a sighting from a witness or a source you read, with the date (as exact as you
+  know it), place, coordinates, witnesses, source and your confidence. It shows in the Atlas, search and the
+  statistics, always marked as entered by hand and counted as one source, "Researcher".
 - **Trends:** how reports rise and fall over time.
 - **Flaps:** bursts of reports close together in place and time, tested against that place's usual rate.
 - **Report families:** reports grouped by what they describe, and the ones that fit no group.

@@ -1,0 +1,231 @@
+<dialog class="dxi" id="dxi-note" aria-labelledby="dxi-note-h"><form method="dialog">
+  <h3 id="dxi-note-h">Add a note</h3><p class="sub">Free text, kept in this dossier with your name and the time. Write <b>#tags</b> anywhere in it.</p>
+  <label for="dxi-note-title">Title <span>(optional)</span></label><input id="dxi-note-title" maxlength="300" autocomplete="off">
+  <label for="dxi-note-text">Note</label><textarea id="dxi-note-text" rows="6" maxlength="20000" required placeholder="What you found, think or want to check… #followup"></textarea>
+  <p class="st" aria-live="polite"></p>
+  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save note</button></div>
+</form></dialog>
+
+<dialog class="dxi" id="dxi-sighting" aria-labelledby="dxi-s-h"><form method="dialog">
+  <h3 id="dxi-s-h">Enter a sighting by hand</h3>
+  <p class="sub">It is stored with the extracted sightings, so it shows in the Atlas, sighting search and the stats, always flagged as
+    <b>entered by hand</b> and counted as one report from the source “Researcher”.</p>
+  <div class="grid2">
+    <div><label for="dxi-s-date">Date <span>(1964-04-24, 1964-04, 1964 or 1960s)</span></label><input id="dxi-s-date" name="date" maxlength="40" autocomplete="off"></div>
+    <div><label for="dxi-s-prec">How exact</label><select id="dxi-s-prec" name="date_precision"><option value="">from the date's form</option></select></div>
+    <div><label for="dxi-s-time">Time <span>(optional)</span></label><input id="dxi-s-time" name="time" maxlength="60" placeholder="21:30, dusk…" autocomplete="off"></div>
+    <div><label for="dxi-s-country">Country <span>(optional)</span></label><input id="dxi-s-country" name="country" maxlength="80" autocomplete="off"></div>
+  </div>
+  <label for="dxi-s-place">Place</label><input id="dxi-s-place" name="place" maxlength="300" placeholder="Socorro, New Mexico" autocomplete="off">
+  <div class="grid3">
+    <div><label for="dxi-s-lat">Latitude <span>(optional)</span></label><input id="dxi-s-lat" name="lat" inputmode="decimal" autocomplete="off"></div>
+    <div><label for="dxi-s-lon">Longitude</label><input id="dxi-s-lon" name="lon" inputmode="decimal" autocomplete="off"></div>
+    <button type="button" class="btn ghost" id="dxi-s-find" title="look the place up among places already geocoded (no network)">Find place</button>
+  </div>
+  <label for="dxi-s-desc">What was seen</label><textarea id="dxi-s-desc" name="description" rows="4" maxlength="8000" required></textarea>
+  <div class="grid2">
+    <div><label for="dxi-s-wit">Witnesses</label><input id="dxi-s-wit" name="witnesses" maxlength="300" autocomplete="off"></div>
+    <div><label for="dxi-s-shape">Shape <span>(optional)</span></label><input id="dxi-s-shape" name="shape" maxlength="80" autocomplete="off"></div>
+    <div><label for="dxi-s-dur">Duration <span>(optional)</span></label><input id="dxi-s-dur" name="duration" maxlength="80" autocomplete="off"></div>
+    <div><label for="dxi-s-conf">Confidence</label><select id="dxi-s-conf" name="confidence"><option value="">not stated</option></select></div>
+  </div>
+  <label for="dxi-s-src">Source <span>(a citation or a link: where you have it from)</span></label><input id="dxi-s-src" name="source" maxlength="2000" required autocomplete="off">
+  <label for="dxi-s-note">Note <span>(optional, #tags)</span></label><textarea id="dxi-s-note" name="note" rows="2" maxlength="4000"></textarea>
+  <p class="st" aria-live="polite"></p>
+  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save sighting</button></div>
+</form></dialog>
+
+<dialog class="dxi" id="dxi-link" aria-labelledby="dxi-l-h"><form method="dialog">
+  <h3 id="dxi-l-h">Add a link or a file</h3>
+  <div class="seg" role="radiogroup" aria-label="what to add"><label><input type="radio" name="lk" value="link" checked> Link</label>
+    <label><input type="radio" name="lk" value="file"> File</label></div>
+  <div data-lk="link">
+    <label for="dxi-l-url">Address</label><input id="dxi-l-url" type="url" maxlength="2000" placeholder="https://…" autocomplete="off">
+    <label for="dxi-l-title">Title <span>(optional)</span></label><input id="dxi-l-title" maxlength="300" autocomplete="off">
+    <label for="dxi-l-text">Why it matters <span>(optional, #tags)</span></label><textarea id="dxi-l-text" rows="3" maxlength="4000"></textarea>
+    <label class="check"><input type="checkbox" id="dxi-l-import"> Also import it into the library (as Add documents → From a link does); the document is attached when the import has finished</label>
+  </div>
+  <div data-lk="file" hidden>
+    <label for="dxi-f-file">File <span>(PDF, image, text… imported into the library, collection “Dossier files”, as Add documents does, then attached here)</span></label>
+    <input id="dxi-f-file" type="file">
+    <label for="dxi-f-title">Title <span>(optional)</span></label><input id="dxi-f-title" maxlength="300" autocomplete="off">
+    <label for="dxi-f-text">Why it matters <span>(optional, #tags)</span></label><textarea id="dxi-f-text" rows="3" maxlength="4000"></textarea>
+  </div>
+  <p class="st" aria-live="polite"></p>
+  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Add</button></div>
+</form></dialog>
+
+<dialog class="dxi" id="dxi-edit" aria-labelledby="dxi-e-h"><form method="dialog">
+  <h3 id="dxi-e-h">Edit</h3><p class="sub" id="dxi-e-sub"></p>
+  <div data-f="title"><label for="dxi-e-title">Title</label><input id="dxi-e-title" maxlength="300" autocomplete="off"></div>
+  <div data-f="url"><label for="dxi-e-url">Address</label><input id="dxi-e-url" type="url" maxlength="2000" autocomplete="off"></div>
+  <div data-f="text"><label for="dxi-e-text" id="dxi-e-textl">Text</label><textarea id="dxi-e-text" rows="6" maxlength="20000"></textarea></div>
+  <div data-f="note"><label for="dxi-e-note">Your note <span>(#tags)</span></label><textarea id="dxi-e-note" rows="3" maxlength="4000"></textarea></div>
+  <p class="st" aria-live="polite"></p>
+  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save</button></div>
+</form></dialog>
+
+<dialog class="dxi" id="dxi-confirm"><h3>Remove this from the dossier?</h3>
+  <p class="sub" id="dxi-c-sub">The item and its note are removed; its history is kept.</p>
+  <div class="row"><button type="button" class="btn ghost" value="no">Cancel</button><button type="button" class="btn danger" value="yes">Remove</button></div></dialog>
+<script>
+(() => {
+const CFG = JSON.parse(document.getElementById("dxi-data").textContent);
+const T = new URLSearchParams(location.search).get("t") || "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const byId = Object.fromEntries(CFG.items.map(i => [i.id, i]));
+async function post(path, data) {
+  const r = await fetch(path + "?t=" + encodeURIComponent(T), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+  const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+function reloadAt(id) {   // the dossier is rewritten on the server: show it again at the item
+  const u = new URL(location.href); u.hash = id ? "item-" + id : "items"; location.replace(u.toString()); location.reload();
+}
+function wire(dlg, submit) {
+  const form = dlg.querySelector("form"), st = dlg.querySelector(".st"), go = form.querySelector('[type="submit"]');
+  dlg.querySelectorAll("[data-close]").forEach(b => b.onclick = () => dlg.close());
+  form.onsubmit = async e => {
+    e.preventDefault(); st.className = "st"; st.textContent = "saving…"; go.disabled = true;
+    try { await submit(st); } catch (err) { st.textContent = "Not saved: " + err.message; st.className = "st bad"; }
+    go.disabled = false;
+  };
+  return {open() { st.textContent = ""; st.className = "st"; dlg.showModal(); dlg.querySelector("input:not([type=radio]),textarea")?.focus(); }};
+}
+for (const p of CFG.precisions) $("#dxi-s-prec").append(new Option(p, p));
+for (const c of CFG.confidences) $("#dxi-s-conf").append(new Option(c, c));
+
+// ---- the Add menu
+const addBtn = $("#dxi-add"), menu = $("#dxi-menu");
+function closeMenu() { menu.hidden = true; addBtn.setAttribute("aria-expanded", "false"); }
+addBtn.onclick = e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; addBtn.setAttribute("aria-expanded", String(open));
+  if (open) menu.querySelector("button").focus(); };
+document.addEventListener("click", e => { if (!menu.contains(e.target)) closeMenu(); });
+menu.addEventListener("keydown", e => {
+  const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+  if (e.key === "Escape") { closeMenu(); addBtn.focus(); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+});
+menu.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { closeMenu(); OPEN[b.dataset.add](); });
+
+// ---- a note
+const noteD = wire($("#dxi-note"), async st => {
+  const r = await post("/dossier/items/add", {slug: CFG.slug, kind: "note", title: $("#dxi-note-title").value, text: $("#dxi-note-text").value});
+  st.textContent = r.warning || "saved"; reloadAt(r.id);
+});
+// ---- a sighting by hand (add, or edit one entered by hand)
+const SF = ["date", "date_precision", "time", "country", "place", "lat", "lon", "description", "witnesses", "shape", "duration", "confidence", "source", "note"];
+let editing = null;
+const sightD = wire($("#dxi-sighting"), async st => {
+  const f = $("#dxi-sighting form"), v = {};
+  for (const k of SF) v[k] = f.elements[k].value.trim();
+  let r;
+  if (editing) { const note = v.note; delete v.note; r = await post("/dossier/items/edit", {id: editing, sighting: v, note}); r.id = editing; }
+  else r = await post("/dossier/items/add", {slug: CFG.slug, kind: "manual_sighting", ...v});
+  st.textContent = r.warning || "saved"; reloadAt(r.id);
+});
+$("#dxi-s-find").onclick = async () => {
+  const st = $("#dxi-sighting .st"), f = $("#dxi-sighting form");
+  st.className = "st"; st.textContent = "looking…";
+  try {
+    const r = await (await fetch("/dossier/items/geocode?" + new URLSearchParams({t: T, place: f.elements.place.value, country: f.elements.country.value}))).json();
+    if (!r.found) { st.textContent = r.why || "not found: type the coordinates, or leave them empty"; return; }
+    f.elements.lat.value = (+r.lat).toFixed(5); f.elements.lon.value = (+r.lon).toFixed(5);
+    st.textContent = `found: ${r.label || ""} (${r.precision}, ${r.source})`;
+  } catch (e) { st.textContent = "could not look it up: " + e.message; st.className = "st bad"; }
+};
+function openSighting(it) {
+  const f = $("#dxi-sighting form"); editing = it ? it.id : null; f.reset();
+  $("#dxi-s-h").textContent = it ? "Edit the sighting entered by hand" : "Enter a sighting by hand";
+  if (it) { const m = it.manual; for (const k of SF) if (k !== "note") f.elements[k].value = m[k] ?? ""; f.elements.note.value = it.note || ""; }
+  sightD.open();
+}
+// ---- a link or a file
+const lk = () => $('#dxi-link input[name="lk"]:checked').value;
+$("#dxi-link").querySelectorAll('input[name="lk"]').forEach(r => r.onchange = () =>
+  $("#dxi-link").querySelectorAll("[data-lk]").forEach(d => d.hidden = d.dataset.lk !== lk()));
+const linkD = wire($("#dxi-link"), async st => {
+  if (lk() === "link") {
+    const r = await post("/dossier/items/add", {slug: CFG.slug, kind: "link", url: $("#dxi-l-url").value.trim(), title: $("#dxi-l-title").value,
+      text: $("#dxi-l-text").value, import: $("#dxi-l-import").checked});
+    st.textContent = r.warning || "saved"; reloadAt(r.id); return;
+  }
+  const file = $("#dxi-f-file").files[0]; if (!file) throw new Error("choose a file");
+  st.textContent = "uploading…";
+  const up = await fetch("/add/upload?" + new URLSearchParams({t: T, name: file.name, collection: "Dossier files", tags: "dossier"}), {method: "POST",
+    headers: {"Content-Type": "application/octet-stream"}, body: file});
+  const u = await up.json().catch(() => ({error: "HTTP " + up.status}));
+  if (!up.ok) throw new Error(u.error || "HTTP " + up.status);
+  const r = await post("/dossier/items/add", {slug: CFG.slug, kind: "file", title: $("#dxi-f-title").value || file.name,
+    text: $("#dxi-f-text").value, ...(u.doc_id ? {document_id: u.doc_id} : {job_id: u.id})});
+  st.textContent = r.warning || "saved"; reloadAt(r.id);
+});
+const OPEN = {note: () => { $("#dxi-note form").reset(); noteD.open(); }, sighting: () => openSighting(null),
+  link: () => { $("#dxi-link form").reset(); $("#dxi-link").querySelectorAll("[data-lk]").forEach(d => d.hidden = d.dataset.lk !== "link"); linkD.open(); }};
+
+// ---- edit, history, remove
+let cur = null;
+const editD = wire($("#dxi-edit"), async st => {
+  const it = cur, data = {id: it.id, note: $("#dxi-e-note").value};
+  if (["note", "link", "file"].includes(it.kind)) { data.title = $("#dxi-e-title").value; data.text = $("#dxi-e-text").value; }
+  if (it.kind === "link") data.url = $("#dxi-e-url").value.trim();
+  const r = await post("/dossier/items/edit", data);
+  st.textContent = r.warning || "saved"; reloadAt(it.id);
+});
+function openEdit(it) {
+  if (it.manual) { openSighting(it); return; }
+  cur = it; const own = ["note", "link", "file"].includes(it.kind);
+  $("#dxi-e-h").textContent = "Edit " + it.kind_label.toLowerCase();
+  $("#dxi-e-sub").textContent = own ? "" : "The copied " + {news: "news item", passage: "passage", sighting: "sighting"}[it.kind] +
+    " stays as it was when added; your note is yours to change.";
+  $("#dxi-edit").querySelector('[data-f="title"]').hidden = !own;
+  $("#dxi-edit").querySelector('[data-f="text"]').hidden = !own;
+  $("#dxi-edit").querySelector('[data-f="url"]').hidden = it.kind !== "link";
+  $("#dxi-e-textl").textContent = it.kind === "note" ? "Note" : "Why it matters";
+  $("#dxi-e-title").value = it.title || ""; $("#dxi-e-url").value = it.url || ""; $("#dxi-e-text").value = it.body || ""; $("#dxi-e-note").value = it.note || "";
+  editD.open();
+}
+const conf = $("#dxi-confirm");
+function ask(it) {
+  $("#dxi-c-sub").textContent = it.manual ? "The sighting you entered by hand is deleted with it (from the Atlas and the stats too); its history is kept."
+    : "The item and its note are removed from the dossier; its history is kept.";
+  return new Promise(res => {
+    conf.querySelectorAll("button").forEach(b => b.onclick = () => { conf.close(); res(b.value === "yes"); });
+    conf.onclose = () => res(false); conf.showModal(); conf.querySelector("button").focus();
+  });
+}
+const when = s => new Date(s).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+function changes(e) {
+  const a = e.after || {}, b = e.before || {}, keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  if (e.action === "created" || e.action === "removed") return "";
+  return keys.filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+    .map(k => `${esc(k)}: ${esc(JSON.stringify(b[k] ?? "")).slice(0, 120)} → ${esc(JSON.stringify(a[k] ?? "")).slice(0, 120)}`).join("<br>");
+}
+document.querySelectorAll("article.item").forEach(card => {
+  const it = byId[+card.dataset.id], st = card.querySelector(".st"); if (!it) return;
+  card.querySelector('[data-act="edit"]').onclick = () => openEdit(it);
+  card.querySelector('[data-act="remove"]').onclick = async () => {
+    if (!(await ask(it))) return;
+    st.textContent = "removing…";
+    try { await post("/dossier/items/remove", {id: it.id}); card.remove(); st.textContent = "";
+      const n = document.querySelectorAll("article.item").length; $("#items-n").textContent = `${n} item(s) · removed one`; }
+    catch (err) { st.textContent = err.message; }
+  };
+  const hb = card.querySelector('[data-act="history"]'), hist = card.querySelector(".hist");
+  hb.onclick = async () => {
+    if (!hist.hidden) { hist.hidden = true; hb.setAttribute("aria-expanded", "false"); return; }
+    hist.hidden = false; hb.setAttribute("aria-expanded", "true"); hist.textContent = "loading…";
+    try {
+      const r = await (await fetch("/dossier/items/history?" + new URLSearchParams({t: T, id: it.id}))).json();
+      hist.innerHTML = "<h4>History</h4><ol>" + r.history.map(e => `<li><b>${esc(e.action)}</b> by ${e.by_you ? "you" : esc(e.by) + " (agent)"}, ${esc(when(e.at))}` +
+        (changes(e) ? `<div class="chg">${changes(e)}</div>` : "") + "</li>").join("") + "</ol>";
+    } catch (e) { hist.textContent = "could not load the history: " + e.message; }
+  };
+});
+const h = location.hash.match(/^#item-(\d+)$/);
+if (h) { const c = document.getElementById("item-" + h[1]); if (c) { c.classList.add("hl"); c.scrollIntoView({block: "center"}); } }
+})();
+</script>

@@ -439,6 +439,7 @@ func (s *Server) readerPage(w http.ResponseWriter, r *http.Request, id int64) {
 	} {
 		page = strings.ReplaceAll(page, kv[0], kv[1])
 	}
+	page += webassets.Get("dossierpick.html")
 	w.Header().Set("Content-Security-Policy", pyCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	pyWriteMaybeGzip(w, r, []byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))

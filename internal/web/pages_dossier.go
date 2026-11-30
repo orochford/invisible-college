@@ -297,6 +297,11 @@ func (s *Server) dossierIndex(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
+	icounts, err := dossierchat.ItemCounts(r.Context(), s.Pool)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
 	var rows strings.Builder
 	var nReports, nVerified, nDropped int64
 	for _, d := range made {
@@ -307,7 +312,11 @@ func (s *Server) dossierIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		cks := check(d)
 		if anJtruthy(d.m.Get("chat_only")) {
-			reports, cks = `<span class="k">—</span>`, `<span class="pill muted" title="made from research chats; no generated case part">chats only</span>`
+			reports, cks = `<span class="k">—</span>`, `<span class="pill muted" title="started from the chat or by hand; no generated case part">no case part</span>`
+		}
+		if n := icounts[d.slug]; n > 0 {
+			cks += fmt.Sprintf(` <a class="pill ok" href="/dossier/view/%s?t=%s#items" title="notes, sightings, news, passages and links added">%d added</a>`,
+				clH(d.slug), clH(t), n)
 		}
 		if n := counts[d.slug]; n > 0 {
 			cks += fmt.Sprintf(` <a class="pill info" href="/dossier/view/%s?t=%s#chats" title="answers filed from the chat">%d from chats</a>`,
@@ -391,11 +400,23 @@ func (s *Server) dossierView(w http.ResponseWriter, r *http.Request) {
 	if chats != "" {
 		chats += dcViewScript
 	}
+	items, err := s.dossierItemsHTML(r.Context(), slug, t)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
 	acts := `<div class="acts"><a class="btn ghost" href="/dossier?t=` + clH(t) + `">All dossiers</a>` +
-		`<a class="btn ghost" href="/dossier/view/` + clH(slug) + `?t=` + clH(t) + `&amp;md=1">Markdown</a></div>`
+		`<a class="btn ghost" href="/dossier/view/` + clH(slug) + `?t=` + clH(t) + `&amp;md=1">Markdown</a>` +
+		`<a class="btn ghost" href="/notes?dossier=` + clH(slug) + `&amp;t=` + clH(t) + `">Notes</a>` +
+		`<span class="grow"></span><div class="addmenu"><button type="button" class="btn" id="dxi-add" aria-haspopup="menu" ` +
+		`aria-expanded="false" aria-controls="dxi-menu">Add ▾</button><div class="menu" id="dxi-menu" role="menu" hidden>` +
+		`<button type="button" role="menuitem" data-add="note"><b>Note</b><small>free text, with #tags</small></button>` +
+		`<button type="button" role="menuitem" data-add="sighting"><b>Sighting by hand</b><small>date, place, what was seen, source</small></button>` +
+		`<button type="button" role="menuitem" data-add="link"><b>Link or file</b><small>an address, or a file into the library</small></button>` +
+		`</div></div></div>`
 	page := "<title>Dossier · " + clH(s.Title) + "</title><style>" + webassets.Get("style.css") + webassets.Get("dossier_view.css") + "</style>" +
 		webassets.Get("topbar.html") + s.Nav(t, "Dossiers", "dossier", "") + "<main>" + acts + `<article class="card">` + inner + "</article>" +
-		chats + "</main>"
+		items + chats + "</main>"
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))
 }
@@ -405,4 +426,5 @@ func (s *Server) registerDossier() {
 	s.Handle("/dossier/view/", http.HandlerFunc(s.dossierView))
 	s.registerDossierWrite()
 	s.registerDossierChats()
+	s.registerDossierItems()
 }
