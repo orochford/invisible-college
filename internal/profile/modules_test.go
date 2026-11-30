@@ -82,6 +82,12 @@ func TestShippedProfilesFeatures(t *testing.T) {
 		t.Errorf("accent %q subtitle %q", ic.Accent, ic.Subtitle)
 	}
 	es, _ := Load(cfg, "esoteric")
+	// the setup wizard offers only the UAP area for now
+	for n, offer := range map[string]bool{"invisible-college": true, "esoteric": false, "cryptozoology": false, "flatline": true} {
+		if p, _ := Load(cfg, n); p.OfferInSetup != offer {
+			t.Errorf("%s: offer_in_setup %v, want %v", n, p.OfferInSetup, offer)
+		}
+	}
 	if err := es.RefuseCommand("geocode"); err == nil || !strings.Contains(err.Error(), "Sightings module") {
 		t.Errorf("refuse geocode: %v", err)
 	}

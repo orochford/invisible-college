@@ -673,6 +673,13 @@ func (e *Env) runNewsSightings(ctx context.Context, limit int) (jdict, error) {
 	if limit > 0 && len(todo) > limit {
 		todo = todo[:limit]
 	}
+	if len(todo) > 0 {
+		if p := e.modelProblem(ctx, "small"); p != "" {
+			// each item would be saved and then marked done with an error: leave them all waiting instead
+			return jdict{{"classified", 0}, {"processed", 0}, {"rows", 0}, {"queued", waiting}, {"results", []any{}},
+				{"placed", nil}, {"skipped", "news sightings skipped: " + noModelNote}}, nil
+		}
+	}
 	results := []any{}
 	newRows := 0
 	for _, it := range todo {
@@ -810,6 +817,9 @@ func NewsSightings(ctx context.Context, env *Env, raw json.RawMessage) (map[stri
 		p += fmt.Sprintf(" (%d item(s) queued)", q)
 	}
 	parts = append(parts, p)
+	if sk, _ := sg.g("skipped").(string); sk != "" {
+		parts = append(parts, sk)
+	}
 	if sgErr != "" {
 		parts = append(parts, "sightings from news failed: "+Trunc(sgErr, 80))
 	}

@@ -5,8 +5,9 @@
 # the migrations ran, creates a second research area through the setup wizard's API, finishes the wizard, and
 # shuts down cleanly (dixie stop: the server stops and stops its Postgres); then starts once more on the same
 # data folder (the restart path), makes a backup (System > Backups and `dixie backups`), stops, restores it, and
-# checks the restored areas. The wizard must offer all three research areas, and the Bestiary (cryptozoology)
-# must have its seed creature register once it is created. Form posts are made as a browser makes them
+# checks the restored areas. The wizard must offer only the UAP area (the others have [app] offer_in_setup =
+# false); the other two are created through the wizard's areas API by name, and the Bestiary (cryptozoology) must
+# have its seed creature register once it is created. Form posts are made as a browser makes them
 # (Origin and the form's t). The starter collection is installed from a local feed: packaging/smoke-starter.json
 # (signed with the test key) names the published pack at 127.0.0.1:18799, served from SMOKE_STARTER_DIR (the
 # workflow downloads the pack there; the step is skipped without it). A new UAP area must have its default news
@@ -62,11 +63,16 @@ code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 303 ]
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/setup/api/state"); [ "$code" = 403 ] || { echo "wizard without token: $code" >&2; exit 1; }
 curl -sf "$B/setup/api/state?t=$TOKEN" | head -c 600; echo
 areas=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"name":"[a-z-]*"' | head -20 | tr '\n' ' '); echo "areas offered: $areas"
-for a in invisible-college esoteric cryptozoology; do
-  case "$areas" in *"\"name\":\"$a\""*) ;; *) echo "the wizard does not offer $a" >&2; exit 1 ;; esac
+case "$areas" in *'"name":"invisible-college"'*) ;; *) echo "the wizard does not offer invisible-college" >&2; exit 1 ;; esac
+for a in esoteric cryptozoology flatline; do
+  case "$areas" in *"\"name\":\"$a\""*) echo "the wizard offers $a" >&2; exit 1 ;; esac
 done
-case "$areas" in *flatline*) echo "the wizard offers the stock flatline profile" >&2; exit 1 ;; esac
+# the areas not offered are still created when asked for by name (existing installs, the dev box)
 curl -sf -XPOST -H 'X-Setup: 1' -H 'Content-Type: application/json' "$B/setup/api/areas?t=$TOKEN" -d '{"areas":["invisible-college","esoteric","cryptozoology"]}'; echo
+areas=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"name":"[a-z-]*"' | head -20 | tr '\n' ' '); echo "areas listed once created: $areas"
+for a in invisible-college esoteric cryptozoology; do
+  case "$areas" in *"\"name\":\"$a\""*) ;; *) echo "the wizard does not list the created area $a" >&2; exit 1 ;; esac
+done
 for a in esoteric cryptozoology; do
   "$DIXIE" -p $a migrate --status | tee "$HOME_DIR/migrate-$a.txt"
   grep -q "pending \[\]" "$HOME_DIR/migrate-$a.txt" || { echo "the new area $a is not migrated" >&2; exit 1; }

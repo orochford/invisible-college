@@ -28,6 +28,9 @@ type Profile struct {
 	Subtitle     string
 	Accent       string   // CSS colour for the profile switcher: [app] accent, else the theme's accent
 	Features     Features // the feature modules this research area has (modules.go)
+	// OfferInSetup: the setup wizard offers this area to create ([app] offer_in_setup, default true). An area
+	// not offered keeps working where it exists already (the wizard lists it as created, the switcher shows it).
+	OfferInSetup bool
 	// Agents and Aliases are the profile's [[agents]] and [[aliases]] tables, as TOML decodes them (seeded into
 	// the area's database, agent.SeedDefaults); no agents = the stock set.
 	Agents  []map[string]any
@@ -43,6 +46,7 @@ type file struct {
 		Conversation string `toml:"conversation"`
 		Theme        string `toml:"theme"`
 		Accent       string `toml:"accent"`
+		OfferInSetup *bool  `toml:"offer_in_setup"`
 	} `toml:"app"`
 	Storage struct {
 		Database  *string `toml:"database"`
@@ -79,7 +83,7 @@ func Load(cfg config.Config, name string) (Profile, error) {
 			return Profile{}, fmt.Errorf("DIXIE_FEATURES: %w", err)
 		}
 		return Profile{Name: "flatline", Title: "DIXIE FLATLINE", Workspace: cfg.WorkspacePath, Conversation: "console",
-			Features: f}, nil
+			Features: f, OfferInSetup: true}, nil
 	}
 	d := FindDir(cfg.Repo, name)
 	if d == "" {
@@ -92,7 +96,7 @@ func Load(cfg config.Config, name string) (Profile, error) {
 	}
 	p := Profile{Name: name, Dir: d, Title: f.App.Title, Conversation: f.App.Conversation,
 		DefaultModel: f.Models.Default, DefaultAgent: f.DefaultAgent, Subtitle: f.App.Subtitle,
-		Accent: f.App.Accent, Agents: f.Agents, Aliases: f.Aliases}
+		Accent: f.App.Accent, Agents: f.Agents, Aliases: f.Aliases, OfferInSetup: f.App.OfferInSetup == nil || *f.App.OfferInSetup}
 	var names []string
 	if f.Features != nil {
 		names = *f.Features

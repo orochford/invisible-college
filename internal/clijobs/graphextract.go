@@ -18,13 +18,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/internal/llm"
+	"dixie/internal/modelcheck"
 )
 
 func init() {
 	register(&Command{
 		Name: "graph",
 		Opts: []Opt{Str("--collection", nil).S("-c"), Str("--scope", nil).OneOf("pages", "marks"), Int("--max-pages", 40),
-			Int("--concurrency", 4), Bool("--redo"), Str("--model", nil), Bool("--parallel-pages")},
+			Int("--concurrency", 4), Bool("--redo"), Str("--model", nil), Bool("--parallel-pages"), Int("--doc", nil)},
 		Run: runGraph,
 	})
 }
@@ -745,9 +746,43 @@ func (e *Env) extractGraph(ctx context.Context, docID int64, pages int, model st
 	return out, nil
 }
 
-// markGraphed is importer.mark_graphed.
+// markGraphed is importer.mark_graphed; it also ends the document's wait for graph extraction.
 func (e *Env) markGraphed(ctx context.Context, docID int64, scope string, pages int) error {
-	return e.mergeMeta(ctx, docID, jdict{{"graph", jdict{{"scope", scope}, {"pages", pages}, {"at", pyIsoNow()}}}})
+	b, err := jdict{{"graph", jdict{{"scope", scope}, {"pages", pages}, {"at", pyIsoNow()}}}}.MarshalJSON()
+	if err != nil {
+		return err
+	}
+	_, err = e.Pool.Exec(ctx, "UPDATE documents SET meta = (meta - 'graph_pending') || $2::jsonb, updated_at=now() WHERE id=$1",
+		docID, string(b))
+	return err
+}
+
+// noModelNote is why a step that needs a chat model was skipped.
+const noModelNote = modelcheck.NotReady
+
+// markGraphPending records that the document waits for graph extraction (meta.graph_pending: the scope, the
+// pages and why it was not done). `dixie graph` with no collection takes these; the dashboard's Get started
+// counts them; markGraphed clears the mark.
+func (e *Env) markGraphPending(ctx context.Context, docID int64, scope string, pages int, reason string) error {
+	return e.mergeMeta(ctx, docID, jdict{{"graph_pending", jdict{{"scope", scope}, {"pages", pages}, {"reason", reason},
+		{"at", pyIsoNow()}}}})
+}
+
+// modelProblem says why the model name (an alias or a model string) cannot run here ("" = it can, or the
+// commands run against a test stub rather than the real client).
+func (e *Env) modelProblem(ctx context.Context, name string) string {
+	if _, real := e.model().(*llm.Client); !real {
+		return ""
+	}
+	_, problem := modelcheck.State(ctx, e.Pool, name, "")
+	return problem
+}
+
+// PendingGraphCount is the number of documents waiting for graph extraction (meta.graph_pending).
+func PendingGraphCount(ctx context.Context, q llm.Querier) int {
+	var n int
+	q.QueryRow(ctx, "SELECT count(*) FROM documents WHERE meta ? 'graph_pending'").Scan(&n)
+	return n
 }
 
 // ── rebuild_graph and the graph command ────────────────────────────────────────────────────────────────────
@@ -783,7 +818,8 @@ func metaAt(meta map[string]any, key string) map[string]any {
 	return m
 }
 
-// rebuildGraph is datasets.rebuild_graph.
+// rebuildGraph is datasets.rebuild_graph. With no usable model nothing is called: the documents that need
+// pages extracted are marked as waiting (graph_pending) and the line says so.
 func (e *Env) rebuildGraph(ctx context.Context, c *collection, scope string, maxPages, concurrency int, redo bool,
 	model string, parallelPages bool) (string, error) {
 	if scope == "" {
@@ -802,6 +838,48 @@ func (e *Env) rebuildGraph(ctx context.Context, c *collection, scope string, max
 			todo = append(todo, d)
 		}
 	}
+	if len(todo) > 0 {
+		if problem := e.modelProblem(ctx, model); problem != "" {
+			return e.graphSkipped(ctx, todo, scope, maxPages, problem), nil
+		}
+	}
+	counts := e.graphDocs(ctx, todo, scope, maxPages, concurrency, model, parallelPages)
+	counts["skipped"] = len(docs) - len(todo)
+	out := fmt.Sprintf("graph from %s of %d document(s) in %s", scope, counts["done"], c.Name)
+	if counts["skipped"] > 0 {
+		out += fmt.Sprintf("; %d already done", counts["skipped"])
+	}
+	if counts["no_marks"] > 0 {
+		out += fmt.Sprintf("; %d without highlights", counts["no_marks"])
+	}
+	if counts["failed"] > 0 {
+		out += fmt.Sprintf("; %d failed", counts["failed"])
+	}
+	return out, nil
+}
+
+// graphSkipped marks the documents as waiting for graph extraction (pages only: highlights come later, by
+// hand) and is the line saying why nothing was extracted.
+func (e *Env) graphSkipped(ctx context.Context, todo []collDoc, scope string, maxPages int, problem string) string {
+	marked := 0
+	if scope == "pages" {
+		for _, d := range todo {
+			if e.markGraphPending(ctx, d.ID, scope, min(max(d.PageCount, 1), maxPages), problem) == nil {
+				marked++
+			}
+		}
+	}
+	out := fmt.Sprintf("graph extraction skipped for %d document(s): %s", len(todo), noModelNote)
+	if marked > 0 {
+		out += fmt.Sprintf("; %d waiting for it", marked)
+	}
+	return out
+}
+
+// graphDocs extracts the graph of each document (concurrency documents at a time, or with parallelPages that
+// many model calls across all pieces) and marks it done. Counts: done, failed, no_marks.
+func (e *Env) graphDocs(ctx context.Context, todo []collDoc, scope string, maxPages, concurrency int, model string,
+	parallelPages bool) map[string]int {
 	docSem := make(chan struct{}, max(1, concurrency))
 	var calls chan struct{}
 	if parallelPages {
@@ -809,7 +887,7 @@ func (e *Env) rebuildGraph(ctx context.Context, c *collection, scope string, max
 		calls = make(chan struct{}, max(1, concurrency))
 	}
 	var mu sync.Mutex
-	counts := map[string]int{"skipped": len(docs) - len(todo)}
+	counts := map[string]int{}
 	var wg sync.WaitGroup
 	for _, d := range todo {
 		wg.Add(1)
@@ -869,10 +947,66 @@ func (e *Env) rebuildGraph(ctx context.Context, c *collection, scope string, max
 		}(d)
 	}
 	wg.Wait()
-	out := fmt.Sprintf("graph from %s of %d document(s) in %s", scope, counts["done"], c.Name)
-	if counts["skipped"] > 0 {
-		out += fmt.Sprintf("; %d already done", counts["skipped"])
+	return counts
+}
+
+// graphTargetDocs is the documents waiting for graph extraction (or, with ids, those documents), as collDocs
+// with their pending scope ("" = pages).
+func (e *Env) graphTargetDocs(ctx context.Context, ids []int64) ([]collDoc, error) {
+	q := "SELECT d.id, d.title, d.meta::text, (SELECT count(*) FROM doc_pages pg WHERE pg.document_id=d.id) FROM documents d "
+	var args []any
+	if ids != nil {
+		q += "WHERE d.id = ANY($1::bigint[]) ORDER BY d.id"
+		args = append(args, ids)
+	} else {
+		q += "WHERE d.meta ? 'graph_pending' ORDER BY d.id"
 	}
+	rows, err := e.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (collDoc, error) {
+		var d collDoc
+		var meta string
+		err := r.Scan(&d.ID, &d.Title, &meta, &d.PageCount)
+		d.Meta, _ = jsonDecodePy(meta).(map[string]any)
+		if d.Meta == nil {
+			d.Meta = map[string]any{}
+		}
+		return d, err
+	})
+}
+
+// graphPending is `graph` without --collection: the documents waiting for graph extraction (an import that
+// had no usable model, or whose extraction failed), or the one document of --doc (the reader's Build graph).
+func (e *Env) graphPending(ctx context.Context, a Args, model string) (string, error) {
+	var ids []int64
+	if a.Has("doc") {
+		ids = []int64{int64(a.Int("doc"))}
+	}
+	docs, err := e.graphTargetDocs(ctx, ids)
+	if err != nil {
+		return "", err
+	}
+	if ids != nil && len(docs) == 0 {
+		return "", valueError("no document %d", ids[0])
+	}
+	if len(docs) == 0 {
+		return "graph: no documents are waiting for graph extraction", nil
+	}
+	scope := a.Str("scope")
+	if scope == "" {
+		scope = "pages"
+	}
+	if problem := e.modelProblem(ctx, model); problem != "" {
+		return e.graphSkipped(ctx, docs, scope, a.Int("max_pages"), problem), nil
+	}
+	counts := e.graphDocs(ctx, docs, scope, a.Int("max_pages"), a.Int("concurrency"), model, a.Bool("parallel_pages"))
+	what := "waiting document(s)"
+	if ids != nil {
+		what = fmt.Sprintf("document(s): doc %d", ids[0])
+	}
+	out := fmt.Sprintf("graph from %s of %d %s", scope, counts["done"], what)
 	if counts["no_marks"] > 0 {
 		out += fmt.Sprintf("; %d without highlights", counts["no_marks"])
 	}
@@ -884,8 +1018,17 @@ func (e *Env) rebuildGraph(ctx context.Context, c *collection, scope string, max
 
 // runGraph is cli.job_graph.
 func runGraph(ctx context.Context, env *Env, a Args) (any, error) {
-	if !a.Has("collection") {
-		return nil, errText(&ArgError{"dixie graph", "the following arguments are required: --collection/-c"})
+	if !a.Has("collection") { // the documents waiting for graph extraction, or --doc
+		model := a.Str("model")
+		if model == "" {
+			model = "small"
+		}
+		out, err := env.graphPending(ctx, a, model)
+		if err != nil {
+			return nil, err
+		}
+		env.Say(out)
+		return out, nil
 	}
 	c, err := env.getCollection(ctx, a.Str("collection"))
 	if err != nil {

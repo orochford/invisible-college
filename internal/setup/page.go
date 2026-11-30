@@ -31,7 +31,7 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <button id="b-later" class="ghost">Do it later</button><span class="status" id="st-later"></span></section>
 
 <section id="s-areas" data-step="areas"><h2><span class="num">1. </span>Research areas</h2>
-<p class="note">Each area has its own library, graph and chat. Pick the ones you want now; you can add others later.</p>
+<p class="note">Each area has its own library, graph and chat.</p>
 <div id="areas"></div><button id="b-areas">Create these areas</button><span class="status" id="st-areas"></span></section>
 
 <section id="s-keys" data-step="keys"><h2><span class="num">2. </span>API keys <small>(optional now)</small></h2>

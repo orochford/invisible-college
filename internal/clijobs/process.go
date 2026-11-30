@@ -95,44 +95,55 @@ func (e *Env) runChain(ctx context.Context, collection string, say func(string))
 	if coll.Kind == "books" {
 		maxPages = 5000
 	}
+	// The documents are stored before the chain runs: a step that fails is a line saying so, and the steps
+	// after it still run (a feed check goes on to its other feeds).
+	stepFailed := func(step string, err error) {
+		out = append(out, step+" failed: "+oneLine(err))
+	}
 	g, err := loud.rebuildGraph(ctx, coll, "", maxPages, 8, false, "small", true)
 	if err != nil {
-		return nil, err
+		stepFailed("graph", err)
+	} else {
+		out = append(out, g)
 	}
-	out = append(out, g)
 	if e.NoSightings { // e.g. Scriptorium: no sightings, places, sky checks, families or events
 		return out, nil
 	}
-	s, err := loud.extractSightings(ctx, coll, glmFast, 6, false, glmSlow)
-	if err != nil {
-		return nil, err
+	if p := e.modelProblem(ctx, glmFast); p != "" && e.modelProblem(ctx, glmSlow) != "" {
+		// no silent switch to another model: the extraction is GLM's; the documents stay to do (no meta mark)
+		out = append(out, "sightings skipped: the extraction model cannot run ("+p+"); see System → Models")
+	} else if s, err := loud.extractSightings(ctx, coll, glmFast, 6, false, glmSlow); err != nil {
+		stepFailed("sightings", err)
+	} else {
+		out = append(out, fmt.Sprintf("%v sighting(s) from %v document(s)", s.g("rows"), s.g("done")))
 	}
-	out = append(out, fmt.Sprintf("%v sighting(s) from %v document(s)", s.g("rows"), s.g("done")))
-	geo, err := geocodeSightings(ctx, silent, "", false)
-	if err != nil {
-		return nil, err
+	if geo, err := geocodeSightings(ctx, silent, "", false); err != nil {
+		stepFailed("places", err)
+	} else {
+		gm, _ := geo.(map[string]any)
+		out = append(out, fmt.Sprintf("%v placed", orZero(gm["rows"])))
 	}
-	gm, _ := geo.(map[string]any)
-	out = append(out, fmt.Sprintf("%v placed", orZero(gm["rows"])))
 	if !e.NoSky {
-		sky, err := runSkyChecks(ctx, silent, nil, false)
-		if err != nil {
-			return nil, err
+		if sky, err := runSkyChecks(ctx, silent, nil, false); err != nil {
+			stepFailed("sky checks", err)
+		} else {
+			out = append(out, fmt.Sprintf("%v sky check(s)", orZero(sky["done"])))
 		}
-		out = append(out, fmt.Sprintf("%v sky check(s)", orZero(sky["done"])))
 	}
 	if !e.NoUAPStats { // report families are the uap-stats module's
 		out = append(out, e.assignFamilies(ctx))
 	}
 	rv, err := reviewNearMisses(ctx, silent, 1500)
 	if err != nil {
-		return nil, err
+		stepFailed("events", err)
+		return out, nil
 	}
 	ev, _ := rv.(map[string]any)
 	if _, ok := ev["events"]; !ok {
 		b, err := buildEvents(ctx, silent)
 		if err != nil {
-			return nil, err
+			stepFailed("events", err)
+			return out, nil
 		}
 		ev, _ = b.(map[string]any)
 	}

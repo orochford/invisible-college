@@ -6,6 +6,7 @@ default_agent = "curator"
 features = ["core", "sightings", "creatures"]   # feature modules: core (always on), sightings, uap-stats, sky, texts, creatures
 
 [app]
+offer_in_setup = false             # not offered by the setup wizard for now; existing areas keep working
 title = "BESTIARY"
 subtitle = "cryptozoology: reports, records and folklore of unknown animals"
 console_title = "field station"

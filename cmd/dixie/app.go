@@ -317,7 +317,8 @@ func runServe(cfg config.Config, name string, args []string) error {
 				if err != nil {
 					continue
 				}
-				out = append(out, setup.Area{Name: n, Title: p.WebTitle(), Subtitle: p.Subtitle, Features: p.Features.List()})
+				out = append(out, setup.Area{Name: n, Title: p.WebTitle(), Subtitle: p.Subtitle, Features: p.Features.List(),
+					Hidden: !p.OfferInSetup})
 			}
 			return out
 		},

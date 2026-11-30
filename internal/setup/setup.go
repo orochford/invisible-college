@@ -210,8 +210,11 @@ type Area struct {
 	Title    string   `json:"title"`
 	Subtitle string   `json:"subtitle"`
 	Features []string `json:"features"`
-	Selected bool     `json:"selected"`
-	Created  bool     `json:"created"`
+	// Hidden: the wizard does not offer it to create (profile [app] offer_in_setup = false). It is listed only
+	// when it exists already; the areas API still creates it when asked by name (the smoke test).
+	Hidden   bool `json:"-"`
+	Selected bool `json:"selected"`
+	Created  bool `json:"created"`
 }
 
 // Deps is what the wizard needs from the running server.
@@ -398,10 +401,15 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 	for _, a := range st.Areas {
 		sel[a] = true
 	}
+	listed := areas[:0:0]
 	for i := range areas {
 		areas[i].Created = sel[areas[i].Name]
 		areas[i].Selected = sel[areas[i].Name] || (len(st.Areas) == 0 && areas[i].Name == "invisible-college")
+		if !areas[i].Hidden || areas[i].Created {
+			listed = append(listed, areas[i])
+		}
 	}
+	areas = listed
 	keys := make([]Key, len(Keys))
 	copy(keys, Keys)
 	for i := range keys {

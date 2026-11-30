@@ -80,6 +80,9 @@ type fileResult struct {
 	Seconds float64
 	Message string
 	Graph   string
+	// Warnings counts what went wrong after the document was stored (graph extraction, the catalogue lookup):
+	// the file stays imported, the warnings are in Message. Not part of the log or the job result.
+	Warnings int
 }
 
 func (r *fileResult) dict() jdict {
@@ -483,7 +486,7 @@ func (e *Env) importDrop(ctx context.Context, rootArg string, opts importOpts) (
 		logw.Flush()
 		line := fmt.Sprintf("[%d/%d] %s: %s", n, len(files), name, res.Status)
 		if res.Status == "imported" {
-			line += fmt.Sprintf(" as doc %d, %d page(s)", *res.DocID, res.Pages)
+			line += fmt.Sprintf(" as doc %d", *res.DocID)
 		}
 		if res.Message != "" {
 			line += "; " + res.Message
@@ -643,9 +646,15 @@ func (e *Env) importOne(ctx context.Context, root string, rootIsDir bool, f stri
 	}
 	res.Status, res.DocID, res.Title, res.Chunks = "imported", &docID, src.Title, chunks
 	res.Pages = len(src.Pages)
-	var extra []string
+	// From here on the document and its pages are stored: whatever fails now is a warning on an imported file.
+	var warnings []string
+	warn := func(w string) {
+		warnings = append(warnings, w)
+		res.Warnings++
+	}
+	extra := []string{pagesText(res.Pages)}
 	if v, ok := src.Meta["ocr_pages"].([]any); ok && len(v) > 0 {
-		extra = append(extra, fmt.Sprintf("OCR %d page(s)", len(v)))
+		extra = append(extra, fmt.Sprintf("OCR on %d of %d", len(v), res.Pages))
 	}
 	if v, ok := src.Meta["described_pages"].([]any); ok && len(v) > 0 {
 		extra = append(extra, fmt.Sprintf("%d image page(s) described", len(v)))
@@ -664,6 +673,7 @@ func (e *Env) importOne(ctx context.Context, root string, rootIsDir bool, f stri
 		msg, err := e.enrichDocument(ctx, docID)
 		if err != nil {
 			extra = append(extra, "catalogue lookup failed ("+excName(err)+")")
+			res.Warnings++
 		} else {
 			if _, rest, ok := strings.Cut(msg, ": "); ok {
 				msg = rest
@@ -671,30 +681,58 @@ func (e *Env) importOne(ctx context.Context, root string, rootIsDir bool, f stri
 			extra = append(extra, "catalogue: "+Trunc(msg, 160))
 		}
 	}
-	res.Message = strings.Join(extra, ", ")
 	if graph && !isBook {
-		e.Sayf("[%d/%d] %s: graph extraction", n, total, name)
-		out, err := e.extractGraph(ctx, docID, res.Pages, opts.GraphModel, opts.GraphPages, nil, "")
-		if err != nil {
-			fail(err)
-			return false, sha
-		}
-		res.Graph = out
-		if err := e.markGraphed(ctx, docID, "pages", min(res.Pages, opts.GraphPages)); err != nil {
-			fail(err)
-			return false, sha
+		pages := min(res.Pages, opts.GraphPages)
+		if problem := e.modelProblem(ctx, opts.GraphModel); problem != "" {
+			warn("graph extraction skipped: " + noModelNote)
+			if err := e.markGraphPending(ctx, docID, "pages", pages, problem); err != nil {
+				warn("could not mark it for graph extraction: " + oneLine(err))
+			}
+		} else {
+			e.Sayf("[%d/%d] %s: graph extraction", n, total, name)
+			out, err := e.extractGraph(ctx, docID, res.Pages, opts.GraphModel, opts.GraphPages, nil, "")
+			if err != nil {
+				warn("graph extraction failed: " + oneLine(err))
+				if err := e.markGraphPending(ctx, docID, "pages", pages, oneLine(err)); err != nil {
+					warn("could not mark it for graph extraction: " + oneLine(err))
+				}
+			} else {
+				res.Graph = out
+				if err := e.markGraphed(ctx, docID, "pages", pages); err != nil {
+					warn("could not record the graph extraction: " + oneLine(err))
+				}
+			}
 		}
 	}
+	res.Message = strings.Join(append([]string{strings.Join(extra, ", ")}, warnings...), "; ")
 	return false, sha
+}
+
+// pagesText is "1 page" or "N pages".
+func pagesText(n int) string {
+	if n == 1 {
+		return "1 page"
+	}
+	return fmt.Sprintf("%d pages", n)
+}
+
+// oneLine is an error as one short line for a status message.
+func oneLine(err error) string {
+	s := strings.Join(strings.Fields(pyExcText(err)), " ")
+	return Trunc(s, 200)
 }
 
 // importSummary is importer.summary.
 func importSummary(results []*fileResult) string {
 	c := map[string]int{}
+	warned := 0
 	secs := 0.0
 	var fails []*fileResult
 	for _, r := range results {
 		c[r.Status]++
+		if r.Status == "imported" && r.Warnings > 0 {
+			warned++
+		}
 		secs += r.Seconds
 		if r.Status == "failed" && len(fails) < 10 {
 			fails = append(fails, r)
@@ -702,6 +740,9 @@ func importSummary(results []*fileResult) string {
 	}
 	out := fmt.Sprintf("done: %d imported, %d already there, %d failed, %d unsupported, %.1f min",
 		c["imported"], c["duplicate"], c["failed"], c["unsupported"], secs/60)
+	if warned > 0 {
+		out += fmt.Sprintf("\n%d imported with warnings (see each file's line)", warned)
+	}
 	if len(fails) > 0 {
 		var ls []string
 		for _, r := range fails {

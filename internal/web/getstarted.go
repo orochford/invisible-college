@@ -11,10 +11,8 @@ package web
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 
@@ -22,50 +20,15 @@ import (
 	"dixie/internal/feedpack"
 	"dixie/internal/llm"
 	"dixie/internal/localmodels"
+	"dixie/internal/modelcheck"
 	"dixie/internal/paths"
-	"dixie/internal/setup"
 )
 
 // keyLabel is how the setup wizard names a key variable ("Hugging Face" for HF_TOKEN).
-func keyLabel(env string) string {
-	for _, k := range setup.Keys {
-		if k.Env == env {
-			l := k.Label
-			if i := strings.Index(l, " ("); i > 0 {
-				l = l[:i]
-			}
-			return l
-		}
-	}
-	return env
-}
+func keyLabel(env string) string { return modelcheck.KeyLabel(env) }
 
-// ModelProblem says why ref cannot run on this install ("" = it can, as far as can be told without calling it):
-// a hosted model whose key is missing, a local model that is not installed or whose file is gone.
-func ModelProblem(ref llm.ModelRef) string {
-	if llm.IsLocalModel(ref.Model) {
-		id := strings.TrimPrefix(ref.Model, "local/")
-		m, ok := localmodels.LibraryModel(id)
-		if !ok {
-			return "the local model " + id + " is not installed"
-		}
-		if _, err := os.Stat(m.Path); err != nil {
-			return "the file of the local model " + m.Label + " is gone"
-		}
-		return ""
-	}
-	if ref.APIBase != "" {
-		return "" // a server the person pointed an alias at (LM Studio, Ollama, ...): assumed up
-	}
-	v, err := llm.MissingKey(ref)
-	if err != nil {
-		return err.Error()
-	}
-	if v != "" {
-		return "it needs a " + keyLabel(v) + " key (" + v + ")"
-	}
-	return ""
-}
+// ModelProblem says why ref cannot run on this install ("" = it can, as far as can be told without calling it).
+func ModelProblem(ref llm.ModelRef) string { return modelcheck.Problem(ref) }
 
 // ModelState is a model name as the chat would use it, resolved, and whether it can run.
 type ModelState struct {
@@ -89,20 +52,8 @@ func (s *Server) defaultModelName(ctx context.Context) string {
 }
 
 func (s *Server) modelState(ctx context.Context, name string) ModelState {
-	st := ModelState{Name: name, Label: name}
-	ref, err := llm.Resolve(ctx, s.Pool, name, agent.DefaultModel())
-	if err != nil {
-		var mu *llm.ModelUnavailableError
-		if errors.As(err, &mu) {
-			st.Problem = "it points at a model server that is not set up (" + mu.Var + ")"
-		} else {
-			st.Problem = err.Error()
-		}
-		return st
-	}
-	st.Label = ref.Label()
-	st.Problem = ModelProblem(ref)
-	return st
+	label, problem := modelcheck.State(ctx, s.Pool, name, agent.DefaultModel())
+	return ModelState{Name: name, Label: label, Problem: problem}
 }
 
 // DefaultModelState is whether the area's default chat model can run.

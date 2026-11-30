@@ -155,3 +155,40 @@ func toStrings(v any) []string {
 }
 
 var _ = http.MethodPost
+
+// An area whose profile says offer_in_setup = false is not offered to create, is still created when asked for
+// by name, and is listed (as created) once it exists.
+func TestWizardHiddenAreas(t *testing.T) {
+	paths.SetRoot(t.TempDir())
+	defer paths.SetRoot("")
+	var applied []string
+	areas := func() []Area {
+		return []Area{{Name: "invisible-college"}, {Name: "esoteric", Hidden: true}, {Name: "cryptozoology", Hidden: true}}
+	}
+	ts, post := wizardServer(t, Deps{Areas: areas, Apply: func(_ context.Context, names []string) error {
+		applied = names
+		return nil
+	}})
+	names := func() string {
+		var out []string
+		for _, a := range state(t, ts)["areas"].([]any) {
+			out = append(out, a.(map[string]any)["name"].(string))
+		}
+		return strings.Join(out, ",")
+	}
+	if got := names(); got != "invisible-college" {
+		t.Fatalf("offered %q, want only the UAP area", got)
+	}
+	if code, body := post("/setup/api/areas", map[string]any{"areas": []string{"invisible-college", "cryptozoology"}}); code != 200 {
+		t.Fatalf("areas: %d %s", code, body)
+	}
+	if strings.Join(applied, ",") != "invisible-college,cryptozoology" {
+		t.Errorf("applied %v", applied)
+	}
+	if got := names(); got != "invisible-college,cryptozoology" {
+		t.Errorf("listed after creating %q", got)
+	}
+	if code, _ := post("/setup/api/areas", map[string]any{"areas": []string{"nope"}}); code != 400 {
+		t.Errorf("unknown area: %d", code)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -247,10 +248,46 @@ var (
 )
 
 func normImport(s string, d *tdb) string {
+	s = pyImportWording(s)
 	s = strings.ReplaceAll(s, d.WS, "<ws>")
 	s = minRe.ReplaceAllString(s, "N min")
 	s = secRe.ReplaceAllString(s, `"seconds": N`)
 	return importTS.ReplaceAllString(s, "STAMP.jsonl")
+}
+
+var (
+	pyStatusRe = regexp.MustCompile(`(?m)^(\[\d+/\d+\] .*: imported as doc \d+), (\d+) page\(s\)(?:; (.*?))?((?:; graph .*)?)$`)
+	pyLogRe    = regexp.MustCompile(`(?m)^(\{.*"status": "imported", .*"pages": (\d+), .*"message": ")(.*?)(", "graph": .*)$`)
+	pyOCRRe    = regexp.MustCompile(`OCR (\d+) page\(s\)`)
+	goMsgRe    = regexp.MustCompile(`^\d+ pages?\b`)
+)
+
+// pyImportWording turns the Python importer's wording into the Go importer's, which says the total page count
+// ("imported as doc 3; 214 pages, OCR on 2 of 214"). Go's own output is left as it is.
+func pyImportWording(s string) string {
+	msg := func(pages, m string) string {
+		n, _ := strconv.Atoi(pages)
+		out := pagesText(n)
+		if m != "" {
+			out += ", " + pyOCRRe.ReplaceAllString(m, "OCR on $1 of "+pages)
+		}
+		return out
+	}
+	s = pyStatusRe.ReplaceAllStringFunc(s, func(l string) string {
+		g := pyStatusRe.FindStringSubmatch(l)
+		rest := g[3]
+		if strings.HasPrefix(rest, "graph ") { // no message: the "; graph" part was taken as one
+			return g[1] + "; " + msg(g[2], "") + "; " + rest + g[4]
+		}
+		return g[1] + "; " + msg(g[2], rest) + g[4]
+	})
+	return pyLogRe.ReplaceAllStringFunc(s, func(l string) string {
+		g := pyLogRe.FindStringSubmatch(l)
+		if goMsgRe.MatchString(g[3]) {
+			return l
+		}
+		return g[1] + msg(g[2], g[3]) + g[4]
+	})
 }
 
 func importLog(t *testing.T, d *tdb) string {
@@ -503,7 +540,7 @@ func TestImportHostedOCRParity(t *testing.T) {
 	sameLines(t, "import --ocr hosted", pout, gout)
 	compareLibrary(t, py, gd)
 	sameUsage(t, py, gd)
-	if goWorker.ocrN != 0 || !strings.Contains(gout, "OCR 2 page(s)") {
+	if goWorker.ocrN != 0 || !strings.Contains(gout, "OCR on 2 of ") {
 		t.Errorf("hosted OCR: worker OCR calls %d\n%s", goWorker.ocrN, gout)
 	}
 	t.Logf("%s", gout)

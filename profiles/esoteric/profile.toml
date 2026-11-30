@@ -6,6 +6,7 @@ plugins = ["plugins"]            # folders of *.py files that register extra too
 features = ["core", "texts"]     # feature modules: core (always on), sightings, uap-stats, sky, texts, creatures
 
 [app]
+offer_in_setup = false             # not offered by the setup wizard for now; existing areas keep working
 title = "SCRIPTORIUM"
 subtitle = "esoteric & mystical studies"
 console_title = "reading room"
