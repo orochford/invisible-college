@@ -121,14 +121,6 @@ def test_classify_target():
     assert o.classify_target("alice_99") == "username"
 
 
-async def test_dork_suggest():
-    cats = await o.dork_suggest(None)
-    assert "Pages Containing Login Portals" in cats
-    out = await o.dork_suggest(None, category="login", domain="https://x.example.org/path", limit=2)
-    assert out.count("site:x.example.org ") == 2
-    with pytest.raises(toolkit.ToolError):
-        await o.dork_suggest(None, category="nope-nothing")
-
 
 async def test_archive_snapshots_parses_cdx(monkeypatch):
     rows = [["timestamp", "original", "statuscode", "mimetype", "digest", "length"],

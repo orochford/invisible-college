@@ -1175,7 +1175,7 @@ ANALYSIS = ["sighting_search", "sighting_stats", "event_search", "event_get", "s
 MODELS = ["list_models", "ask_model", "decide"]
 OSINT = ["username_search", "archive_lookup", "archive_snapshots", "archive_save", "subdomains", "ip_info",
          "reverse_ip", "web_fingerprint", "js_secrets", "leak_check", "email_headers", "reddit_user",
-         "reddit_search", "social_lookup", "dork_suggest"]          # dixie/osint_tools.py
+         "reddit_search", "social_lookup"]          # dixie/osint_tools.py
 ARCHIVES = ["archive_lookup", "archive_snapshots", "archive_save"]
 JOBS = ["import_folder", "fetch_files", "deep_research"]                # dixie/job_tools.py
 DEFAULT_TOOLS: dict[str, list[str]] = {

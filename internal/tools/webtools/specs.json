@@ -536,40 +536,6 @@
   "self_approves": false
  },
  {
-  "name": "dork_suggest",
-  "group": "osint",
-  "description": "Google dorks from the Exploit-DB GHDB (~7,900 in 14 categories), optionally scoped to a domain with site:. Run the ones you pick with web_search. Without a category, lists the categories.",
-  "approval_default": false,
-  "source": "built-in",
-  "parameters": {
-   "type": "object",
-   "properties": {
-    "category": {
-     "type": "string",
-     "description": "Category name or part of it, e.g. 'login', 'passwords'"
-    },
-    "domain": {
-     "type": "string",
-     "description": "Optional domain to scope with site:"
-    },
-    "contains": {
-     "type": "string",
-     "description": "Only dorks containing this text (optional)"
-    },
-    "limit": {
-     "type": "integer",
-     "description": "Default 25"
-    }
-   },
-   "required": []
-  },
-  "summary_keys": [
-   "category",
-   "domain"
-  ],
-  "self_approves": false
- },
- {
   "name": "email_headers",
   "group": "osint",
   "description": "Analyse raw email headers: Received chain with delays and originating IP, SPF/DKIM/DMARC, From/Reply-To/Return-Path mismatches and a verdict. Pass the header text or a .eml file in the workspace.",

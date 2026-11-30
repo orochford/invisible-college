@@ -1,7 +1,11 @@
 Invisible College (test build)
 
-Invisible College is a research workbench. This build bundles these third-party programs, each under its
-own licence; the full texts are in the "licenses" folder beside this file.
+Invisible College is a research workbench, free software under the GNU Affero General Public License,
+version 3 (see LICENSE, or https://www.gnu.org/licenses/agpl-3.0.html). Its source is at
+https://github.com/orochford/invisible-college.
+
+This build bundles these third-party programs, each under its own licence; the full texts are in the
+"licenses" folder beside this file.
 
   PostgreSQL 16 ................ PostgreSQL Licence (on Windows: the EnterpriseDB binaries, with the
                                  third-party libraries listed in edb-commandlinetools_3rd_party_licenses.txt;
@@ -21,3 +25,9 @@ whisper: MIT; Silero VAD: MIT), each checked against a pinned SHA-256.
 
 Sources for the LGPL components (FFmpeg; libintl and libiconv on Windows) are available from their projects
 and on request.
+
+Data and code from other projects inside Invisible College:
+  Sherlock Project site list (username_search) ... MIT, https://github.com/sherlock-project/sherlock
+  SkyFall (ideas, endpoints and patterns ported to the OSINT tools) ... MIT, Copyright (c) 2026 Nighty3098,
+                                 https://github.com/Nighty3098/SkyFall
+  Skyfield data (sky checks) ... MIT, see internal/sky/data/SKYFIELD-LICENSE

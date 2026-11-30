@@ -157,7 +157,7 @@ repeats until it answers. The default budget is twelve steps, after which it mus
 | **Board** | `list_tasks`, `get_task`, `create_task`, `update_task` |
 | **Agents and models** | `list_agents`, `delegate`, `list_models`, `ask_model`, `decide` |
 | **Recon and web** | `web_search` (DuckDuckGo, no key), `http_get`, `dns_lookup`, `rdap_lookup` (modern WHOIS for domains, IPs and ASNs) |
-| **OSINT** | `username_search`, `subdomains`, `ip_info`, `reverse_ip`, `web_fingerprint`, `js_secrets` ⚠, `leak_check`, `email_headers`, `reddit_user`, `reddit_search`, `social_lookup`, `dork_suggest`, `archive_lookup`, `archive_snapshots`, `archive_save` ⚠. See [OSINT tools](#osint-tools) |
+| **OSINT** | `username_search`, `subdomains`, `ip_info`, `reverse_ip`, `web_fingerprint`, `js_secrets` ⚠, `leak_check`, `email_headers`, `reddit_user`, `reddit_search`, `social_lookup`, `archive_lookup`, `archive_snapshots`, `archive_save` ⚠. See [OSINT tools](#osint-tools) |
 | **Integrations** | `list_integrations`, `read_integration_docs`, `call_api` (approval set per API) |
 | **Workspace** | `list_dir`, `read_file`, `write_file` ⚠, `run_shell` ⚠, `run_python` ⚠ |
 | **Host** | `system_info`: read-only overview, disk, memory, processes, services, network, Docker and error logs |
@@ -196,7 +196,6 @@ social tools. Preset names for profiles: `osint`, `archives`.
 | `reddit_user` | a Reddit account from the archive, removed posts included: span, subreddits, posting hours, timezone guess, identifiers in their text | Arctic Shift |
 | `reddit_search` | a subreddit over a date range, optional keywords. Keep ranges narrow for big subreddits; whole-site keyword search times out on the archive | Arctic Shift |
 | `social_lookup` | Bluesky and Mastodon profiles for a handle, plus similar Bluesky handles | public APIs |
-| `dork_suggest` | Google dorks by category, scoped with `site:` | Exploit-DB GHDB, ~7,900 |
 | `archive_lookup` · `archive_snapshots` · `archive_save` ⚠ | is a page archived, how it changed over time, capture it now | Wayback Machine, archive.today |
 
 Agents with these tools also get SkyFall's evidence rules in their prompt: every claim is marked

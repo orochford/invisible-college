@@ -793,8 +793,6 @@ func osintCases(ws string) []ocase {
 			"  fields: Site: alice.example; Pronouns: she/her\n" +
 			"  https://mastodon.social/@alice"},
 		{oc("social_lookup", `{"handle":"@bob@fosstodon.org"}`), true, "Bluesky: no exact profile\nMastodon (fosstodon.org): no account"},
-		// dork_suggest
-		{oc("dork_suggest", `{"category":"zzz"}`), false, "Error: no category matching 'zzz'; call without arguments to list them"},
 	}
 }
 
@@ -817,25 +815,6 @@ func TestOsintTools(t *testing.T) {
 		if got.OK != c.ok || got.Output != want {
 			t.Errorf("%s(%s):\n got (ok=%v): %q\nwant (ok=%v): %q", c.call.Name, c.call.Args, got.OK, got.Output, c.ok, want)
 		}
-	}
-}
-
-func TestOsintDorks(t *testing.T) {
-	got := goOsint(t, "", oc("dork_suggest", `{}`)).Output
-	if !strings.HasPrefix(got, "GHDB categories:\n- Advisories and Vulnerabilities (") || strings.Count(got, "\n") != 14 ||
-		!strings.Contains(got, "\n- Web Server Detection (") {
-		t.Errorf("categories: %q", got)
-	}
-	got = goOsint(t, "", oc("dork_suggest", `{"category":"LOGIN","domain":"https://Example.com/x","limit":2}`)).Output
-	lines := strings.Split(got, "\n")
-	if len(lines) != 3 || !strings.HasSuffix(lines[0], " dork(s) in Pages Containing Login Portals") ||
-		!strings.HasPrefix(lines[1], "- site:example.com ") {
-		t.Errorf("login: %q", got)
-	}
-	got = goOsint(t, "", oc("dork_suggest", `{"contains":"PHPMYADMIN","limit":0}`)).Output
-	if lines := strings.Split(got, "\n"); len(lines) != 2 || !strings.Contains(lines[0], " in Advisories and Vulnerabilities, Error Messages,") ||
-		!strings.HasSuffix(lines[0], " containing 'PHPMYADMIN'") || !strings.Contains(strings.ToLower(lines[1]), "phpmyadmin") {
-		t.Errorf("contains: %q", got)
 	}
 }
 
@@ -958,9 +937,6 @@ func TestOsintParity(t *testing.T) {
 	ws := osintWorkspace(t)
 	cases := osintCases(ws)
 	cases = append(cases,
-		ocase{call: oc("dork_suggest", `{}`)},
-		ocase{call: oc("dork_suggest", `{"category":"login","domain":"https://Example.com/x","limit":3}`)},
-		ocase{call: oc("dork_suggest", `{"contains":"phpmyadmin","limit":2}`)},
 		ocase{call: oc("reddit_user", `{"username":"many"}`)},
 		ocase{call: oc("reddit_user", `{"username":"spez","max_items":2}`)},
 		ocase{call: oc("email_headers", `{"headers":"From: a@x.test\nReceived: from h ([1.2.3.4]) by m; Sat, 30 Feb 2024 10:00:00 +0000\n"}`)},
@@ -971,7 +947,6 @@ func TestOsintParity(t *testing.T) {
 		ocase{call: oc("leak_check", `{"target":"üser@exämple.com"}`)},
 		ocase{call: oc("leak_check", `{"target":"my-site.co.uk"}`)},
 		ocase{call: oc("social_lookup", `{"handle":"carol.example","mastodon_instance":"https://mastodon.social/"}`)},
-		ocase{call: oc("dork_suggest", `{"category":"server","domain":"*.Example.com:8080","contains":"apache","limit":3}`)},
 		ocase{call: oc("archive_snapshots", `{"url":" http://example.com/page ","until":"2021-12","limit":-5}`)},
 		ocase{call: oc("subdomains", `{"domain":"EXAMPLE.com."}`)},
 	)

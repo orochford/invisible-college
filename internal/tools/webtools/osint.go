@@ -1,8 +1,8 @@
 package webtools
 
 // OSINT tools (dixie/osint_tools.py): usernames, archives, passive domain recon, leaks, email headers, Reddit
-// archives, Bluesky/Mastodon and Google dorks. This file has the shared helpers, username_search, the archive
-// tools and dork_suggest; osint_recon.go the domain and web tools; osint_people.go leaks, email headers, Reddit
+// archives and Bluesky/Mastodon. This file has the shared helpers, username_search, the archive
+// tools; osint_recon.go the domain and web tools; osint_people.go leaks, email headers, Reddit
 // and social.
 //
 // Regexes: Python's are Unicode-aware and RE2 has no lookaround or backreferences. \w is written
@@ -71,16 +71,13 @@ const (
 //go:embed data/sherlock_sites.json
 var sherlockJSON []byte
 
-//go:embed data/ghdb_dorks.json
-var ghdbJSON []byte
-
 func init() {
 	for name, fn := range map[string]toolFn{
 		"username_search": usernameSearch, "archive_lookup": archiveLookup, "archive_snapshots": archiveSnapshots,
 		"archive_save": archiveSave, "subdomains": subdomainsTool, "ip_info": ipInfo, "reverse_ip": reverseIP,
 		"web_fingerprint": webFingerprint, "js_secrets": jsSecrets, "leak_check": leakCheck,
 		"email_headers": emailHeaders, "reddit_user": redditUser, "reddit_search": redditSearch,
-		"social_lookup": socialLookup, "dork_suggest": dorkSuggest,
+		"social_lookup": socialLookup,
 	} {
 		add(name, pyTool(fn))
 	}
@@ -1197,84 +1194,3 @@ func archiveSave(ctx context.Context, env *agent.NativeEnv, call agent.Call, a a
 	return "saved: " + r.URL, nil
 }
 
-// ===================================================================== dorks
-
-type ghdbCat struct {
-	name  string
-	dorks []string
-}
-
-var (
-	ghdbOnce sync.Once
-	ghdbCats []ghdbCat
-)
-
-// ghdb is the GHDB categories in the file's order.
-func ghdb() []ghdbCat {
-	ghdbOnce.Do(func() {
-		dec := json.NewDecoder(bytes.NewReader(ghdbJSON))
-		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-			panic("webtools: ghdb_dorks.json is not an object")
-		}
-		for dec.More() {
-			k, _ := dec.Token()
-			var ds []string
-			if err := dec.Decode(&ds); err != nil {
-				panic("webtools: ghdb_dorks.json: " + err.Error())
-			}
-			ghdbCats = append(ghdbCats, ghdbCat{k.(string), ds})
-		}
-	})
-	return ghdbCats
-}
-
-func dorkSuggest(ctx context.Context, env *agent.NativeEnv, call agent.Call, a agent.Args) (string, error) {
-	category, domain, contains := a.Str("category", ""), a.Str("domain", ""), a.Str("contains", "")
-	limit, err := intArg(a, "limit", 25)
-	if err != nil {
-		return "", err
-	}
-	db := ghdb()
-	if category == "" && contains == "" {
-		lines := []string{"GHDB categories:"}
-		for _, c := range db {
-			lines = append(lines, fmt.Sprintf("- %s (%d)", c.name, len(c.dorks)))
-		}
-		return strings.Join(lines, "\n"), nil
-	}
-	var cats []ghdbCat
-	for _, c := range db {
-		if category == "" || strings.Contains(strings.ToLower(c.name), strings.ToLower(category)) {
-			cats = append(cats, c)
-		}
-	}
-	if len(cats) == 0 {
-		return "", agent.Errorf("no category matching '%s'; call without arguments to list them", category)
-	}
-	var pool []string
-	var names []string
-	for _, c := range cats {
-		names = append(names, c.name)
-		for _, d := range c.dorks {
-			if contains == "" || strings.Contains(strings.ToLower(d), strings.ToLower(contains)) {
-				pool = append(pool, d)
-			}
-		}
-	}
-	site := ""
-	if domain != "" {
-		site = "site:" + osintHost(domain) + " "
-	}
-	head := fmt.Sprintf("%d dork(s) in %s", len(pool), strings.Join(names, ", "))
-	if contains != "" {
-		head += " containing '" + contains + "'"
-	}
-	lines := []string{head}
-	for i, d := range pool {
-		if i >= max(1, min(limit, 200)) {
-			break
-		}
-		lines = append(lines, "- "+site+d)
-	}
-	return truncate(strings.Join(lines, "\n")), nil
-}

@@ -133,7 +133,7 @@ TOOLS_INTRODUCED: dict[int, set[str]] = {
         "graph_crossref", "graph_extract", "enrich_entity", "graph_merge", "graph_delete", "graph_unlink"},
     10: {"username_search", "archive_lookup", "archive_snapshots", "archive_save", "subdomains", "ip_info",
          "reverse_ip", "web_fingerprint", "js_secrets", "leak_check", "email_headers", "reddit_user",
-         "reddit_search", "social_lookup", "dork_suggest"},
+         "reddit_search", "social_lookup"},
     11: {"import_folder", "fetch_files", "deep_research"},   # also adds the 'vision' alias
     12: {"list_collections", "collection_info", "move_to_collection", "book_lookup"},   # collections
 }

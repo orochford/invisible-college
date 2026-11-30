@@ -101,3 +101,10 @@ will show **Update to …** when there is a new version, and one click installs 
 - [Updates and backups, in detail](docs/update-and-backup.md)
 - [How the Go port is built](docs/porting.md)
 - [Older developer reference](docs/reference.md)
+
+## Licence
+
+Invisible College is free software under the [GNU Affero General Public License v3.0](LICENSE): you may use,
+change and share it, and if you build on it, including running it as an online service, you must publish your
+changes under the same licence. Third-party programs and data it includes keep their own licences; see
+[packaging/NOTICE.txt](packaging/NOTICE.txt).

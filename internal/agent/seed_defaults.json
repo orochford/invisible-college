@@ -97,7 +97,6 @@
     "reddit_user",
     "reddit_search",
     "social_lookup",
-    "dork_suggest",
     "import_folder",
     "fetch_files",
     "deep_research"
@@ -305,7 +304,6 @@
     "reddit_user",
     "reddit_search",
     "social_lookup",
-    "dork_suggest",
     "fetch_files",
     "import_folder"
    ]
@@ -573,7 +571,6 @@
     "archive_lookup",
     "archive_save",
     "archive_snapshots",
-    "dork_suggest",
     "email_headers",
     "ip_info",
     "js_secrets",

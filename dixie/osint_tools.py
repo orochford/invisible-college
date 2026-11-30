@@ -1,5 +1,5 @@
 """OSINT tools ported from SkyFall (MIT, Nighty3098): usernames, archives, passive domain recon,
-leaks, email headers, Reddit archives, Bluesky/Mastodon and Google dorks.
+leaks, email headers, Reddit archives and Bluesky/Mastodon.
 
 Only key-free sources are on by default; optional keys (HIBP_API_KEY, OTX_API_KEY) add sources.
 Every provider is best-effort: a failing source is reported in the output, never fatal.
@@ -848,33 +848,6 @@ async def social_lookup(ctx: ToolContext, handle: str, mastodon_instance: str = 
         else:
             out.append(f"Mastodon ({host}): no account")
     return "\n".join(out)
-
-
-# ===================================================================== dorks
-@lru_cache(maxsize=1)
-def ghdb() -> dict[str, list[str]]:
-    return json.loads((DATA / "ghdb_dorks.json").read_text())
-
-
-@tool("dork_suggest", "Google dorks from the Exploit-DB GHDB (~7,900 in 14 categories), optionally scoped to a "
-      "domain with site:. Run the ones you pick with web_search. Without a category, lists the categories.",
-      {"category": {"type": "string", "description": "Category name or part of it, e.g. 'login', 'passwords'"},
-       "domain": {"type": "string", "description": "Optional domain to scope with site:"},
-       "contains": {"type": "string", "description": "Only dorks containing this text (optional)"},
-       "limit": {"type": "integer", "description": "Default 25"}},
-      [], summary_keys=("category", "domain"))
-async def dork_suggest(ctx: ToolContext, category: str = "", domain: str = "", contains: str = "", limit: int = 25) -> str:
-    db = ghdb()
-    if not category and not contains:
-        return "GHDB categories:\n" + "\n".join(f"- {k} ({len(v)})" for k, v in db.items())
-    cats = [k for k in db if category.lower() in k.lower()] if category else list(db)
-    if not cats:
-        raise ToolError(f"no category matching '{category}'; call without arguments to list them")
-    pool = [d for k in cats for d in db[k] if not contains or contains.lower() in d.lower()]
-    site = f"site:{_host(domain)} " if domain else ""
-    lines = [f"{len(pool)} dork(s) in {', '.join(cats)}" + (f" containing '{contains}'" if contains else "")]
-    lines += [f"- {site}{d}" for d in pool[:max(1, min(limit, 200))]]
-    return truncate("\n".join(lines))
 
 
 EVIDENCE_RULES = """\

@@ -370,7 +370,7 @@ var Presets = map[string][]string{
 	"graph_admin": {"graph_merge", "graph_delete", "graph_unlink", "graph_cleanup", "sighting_reprocess", "graph_split"},
 	"osint": {"username_search", "archive_lookup", "archive_snapshots", "archive_save", "subdomains", "ip_info",
 		"reverse_ip", "web_fingerprint", "js_secrets", "leak_check", "email_headers", "reddit_user", "reddit_search",
-		"social_lookup", "dork_suggest"},
+		"social_lookup"},
 	"archives": {"archive_lookup", "archive_snapshots", "archive_save"},
 	"jobs":     {"import_folder", "fetch_files", "deep_research"},
 	"analysis": {"sighting_search", "sighting_stats", "event_search", "event_get", "sky_check", "case_dossier"},
