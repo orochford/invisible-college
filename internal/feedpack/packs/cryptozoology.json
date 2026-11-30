@@ -1,0 +1,12 @@
+{
+  "format": "invisible-college/feed-pack",
+  "format_version": 1,
+  "id": "bestiary-news",
+  "revision": "2026-11-30",
+  "area": "cryptozoology",
+  "title": "Cryptozoology news",
+  "description": "Empty for now: no reviewed feeds yet.",
+  "reviewed": "2026-11-30",
+  "feeds": [],
+  "watches": []
+}

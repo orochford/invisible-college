@@ -45,3 +45,24 @@ ul.hits a { text-decoration: none; font-weight: 600 } ul.hits a:hover { text-dec
 ul.hits span { color: var(--ink-2); font-size: 13px }
 p.more { margin: 8px 0 0; font-size: 14px }
 @media (max-width: 900px) { main.dash { padding: 16px 16px 40px } }
+.getstarted { border-left: 3px solid var(--accent) }
+.getstarted .gshead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap }
+.getstarted .gshead h2 { margin: 0 }
+.getstarted .gshead .note { color: var(--ink-2); font-size: 13px }
+.getstarted .gshead form { margin-left: auto }
+ul.gs { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px }
+ul.gs li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px }
+ul.gs li p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px }
+ul.gs li.done { padding: 6px 12px; color: var(--ink-2) }
+ul.gs li.done b { font-weight: 500; text-decoration: line-through }
+ul.gs .tick { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--rule); display: grid; place-items: center;
+  font-size: 12px; color: var(--ok) }
+ul.gs li.done .tick { border-color: var(--ok) }
+ul.gs .act { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end }
+.getstarted form.inline { display: inline }
+.getstarted button.link { background: none; border: 0; padding: 0; color: var(--ink-2); font: inherit; font-size: 13px;
+  text-decoration: underline; cursor: pointer }
+@media (max-width: 640px) { ul.gs li { grid-template-columns: 22px minmax(0, 1fr) } ul.gs .act { grid-column: 2; justify-content: flex-start } }
+.getstarted .flash { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--ok); color: var(--ok); font-size: 14px }
+.getstarted .flash.err { border-color: var(--bad); color: var(--bad) }

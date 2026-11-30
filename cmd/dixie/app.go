@@ -34,6 +34,7 @@ import (
 
 	"dixie/internal/backup"
 	"dixie/internal/config"
+	"dixie/internal/feedpack"
 	"dixie/internal/localmodels"
 	"dixie/internal/mcp"
 	"dixie/internal/paths"
@@ -359,6 +360,42 @@ func runServe(cfg config.Config, name string, args []string) error {
 			}
 			return v
 		},
+		AdoptModel: func(actx context.Context, m localmodels.ChatModel) (string, error) {
+			return web.AdoptLocalModel(actx, servedServers(cur.Load()), m)
+		},
+		Satisfied: func(sctx context.Context, step string) bool { return stepSatisfied(sctx, cur.Load(), step) },
+		Feeds: func(fctx context.Context) []setup.AreaFeeds {
+			var out []setup.AreaFeeds
+			for _, a := range cur.Load().site.Areas {
+				p := feedpack.Builtin(a.Name)
+				if a.Server == nil || p.Empty() {
+					continue
+				}
+				n, _, _ := feedpack.Count(fctx, a.Server.Pool)
+				var src []string
+				for _, f := range p.Feeds {
+					src = append(src, f.Title)
+				}
+				for _, w := range p.Watches {
+					src = append(src, "page watch: "+w.Collection)
+				}
+				out = append(out, setup.AreaFeeds{Area: a.Name, Title: a.Title, Pack: p.Title, Summary: p.Summary(),
+					Sources: src, Have: n})
+			}
+			return out
+		},
+		AddFeeds: func(fctx context.Context, name string) (string, error) {
+			a := cur.Load().site.Area(name)
+			p := feedpack.Builtin(name)
+			if a == nil || a.Server == nil || p.Empty() {
+				return "", fmt.Errorf("no default feeds for %q", name)
+			}
+			res, err := feedpack.Apply(fctx, a.Server.Pool, p)
+			if err != nil {
+				return "", err
+			}
+			return a.Title + ": " + res.String(), nil
+		},
 		InstallStarter: func(sctx context.Context, path string, say func(string)) error {
 			m, err := starter.ReadManifest(path)
 			if err != nil {
@@ -400,7 +437,9 @@ func runServe(cfg config.Config, name string, args []string) error {
 		case app && (r.URL.Path == "/setup" || strings.HasPrefix(r.URL.Path, "/setup/")):
 			wizard.ServeHTTP(w, r)
 			return
-		case app && r.URL.Path == "/" && r.Method == http.MethodGet && !setup.Load().Done && authorized(r):
+		case app && r.URL.Path == "/" && r.Method == http.MethodGet && authorized(r) &&
+			setup.NeedsWizard(func(step string) bool { return stepSatisfied(r.Context(), cur.Load(), step) }):
+			// the first run, or steps an upgrade added (only those show)
 			http.Redirect(w, r, "/setup?"+r.URL.RawQuery, http.StatusSeeOther)
 			return
 		}
@@ -439,6 +478,65 @@ func runServe(cfg config.Config, name string, args []string) error {
 	}
 	log.Printf("dixie: stopped")
 	return nil
+}
+
+// servedServers are the servers of the areas g serves.
+func servedServers(g *generation) []*web.Server {
+	var out []*web.Server
+	for _, a := range g.site.Areas {
+		if a.Server != nil {
+			out = append(out, a.Server)
+		}
+	}
+	return out
+}
+
+// stepSatisfied: what a setup step sets up is there already, so an upgrade need not show it (setup.Deps.Satisfied).
+func stepSatisfied(ctx context.Context, g *generation, step string) bool {
+	switch step {
+	case "areas":
+		return len(setup.Load().Areas) > 0
+	case "keys":
+		for _, k := range setup.Keys {
+			if os.Getenv(k.Env) != "" {
+				return true
+			}
+		}
+		return false
+	case "models":
+		for _, m := range setup.Models() {
+			if m.Needed && !m.Present {
+				return false
+			}
+		}
+		return true
+	case "chatmodel": // every area's default chat model can run (a key for its provider, or a local model)
+		for _, s := range servedServers(g) {
+			if !s.DefaultModelState(ctx).OK() {
+				return false
+			}
+		}
+		return true
+	case "starter": // the UAP area has documents, or is not served
+		a := g.site.Area("invisible-college")
+		if a == nil || a.Server == nil {
+			return true
+		}
+		var n int64
+		a.Server.Pool.QueryRow(ctx, "SELECT count(*) FROM documents").Scan(&n)
+		return n > 0
+	case "feeds": // every area with a default list has feeds
+		for _, a := range g.site.Areas {
+			if a.Server == nil || feedpack.Builtin(a.Name).Empty() {
+				continue
+			}
+			if n, _, err := feedpack.Count(ctx, a.Server.Pool); err != nil || n == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // bundledStarterPack is the starter pack shipped with the app (Resources/starter/*.zip), or one the user put in

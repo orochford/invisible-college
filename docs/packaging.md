@@ -167,6 +167,56 @@ paths break when the library moves to another machine, user or OS. Since this ch
 In the app layout, the front page redirects to `/setup` until the wizard has finished. Every request needs
 the web token, and every POST needs the `X-Setup: 1` header (a same-origin fetch).
 
+**Versioned steps.** Each step has an id and a version (`setup.Steps`: `areas`, `keys`, `models`,
+`chatmodel`, `starter`, `feeds`, all at 1). `setup.json` records the steps done (`steps`) and skipped or put
+off (`skipped`), id to version. Finishing the wizard records the steps not done as skipped.
+- After an upgrade that adds a step, or raises a step's version, the front page redirects to the wizard once
+  more. The wizard then shows only those steps under "N new setup steps", with **Do it later**
+  (`/setup/api/later`, which records them as skipped) and **Done**.
+- A step whose result is there already is not offered and is recorded as done (`stepSatisfied` in
+  `cmd/dixie/app.go`): every served area's default chat model can run, the UAP area has documents (or is not
+  served), every area with a default feed list has feeds.
+- A `setup.json` from before the versions (`done: true`, no `steps`) counts `areas`, `keys` and `models` as
+  done, and `starter` when it was installed or skipped. So an install like Oliver's (no model, no starter, no
+  feeds) is sent to the three new steps.
+- `/setup?step=starter` shows that one step: the dashboard links it.
+- The dev box (XDG layout) has no wizard and no redirect, as before.
+
+**"Get started" on the dashboard** (`internal/web/getstarted.go`), per area, until each item is done or
+dismissed (`settings.getstarted_dismissed[:conversation]`; "Hide this" dismisses all):
+- *Choose a chat model*: done when the default model can run (a key for its hosted provider, a local model
+  that is installed, or an alias to a server). Links System > Models, which now says at the top which model
+  chat uses and whether it can run.
+- *Install the starter collection* (app, UAP area, empty library): links `/setup?step=starter`.
+- *Subscribe to news feeds* (areas with a default list): done when the area has feeds; the button adds the list.
+- *Import your first document*: links Add.
+
+**Chat with no usable model.** Before a turn, the chat checks the model (and the offline fallback). When
+neither can run it answers "No chat model is ready yet", says why (for example "it needs a Hugging Face key
+(HF_TOKEN)") and links System > Models, instead of passing on the provider's error.
+
+**Local model downloads.** "Download and use for chat" in the wizard, and Download on System > Models, call
+`web.AdoptLocalModel` when the file is in: in every area the model becomes the default chat model unless the
+default already works, and the `offline` role unless that already works.
+
+**Default feeds (`internal/feedpack`).** `internal/feedpack/packs/<area>.json` is a reviewed list per area:
+`invisible-college.json` (11 news feeds and the `pursue` and `aaro-imagery` page watches) and an empty
+`cryptozoology.json`. The Scriptorium has none. A list is added only:
+- when the area's database is created (the first migration, in `openAreas`), or
+- when the person clicks Subscribe (wizard step 6, the dashboard).
+
+It is never added to an existing area on a start. Applying a list only adds what is missing: a feed with the
+same address, or a watch with the same name, stays as the person has it. A new watch's first check is a
+baseline (`first_check`, default `baseline`, listed in `settings.watch_baseline_pending`): it records what the
+page links to without downloading, so only later releases are fetched. The starter collection holds the
+earlier ones.
+
+The format (`"format": "invisible-college/feed-pack"`, `format_version` 1, `id`, `revision`, `area`,
+`title`, `feeds[]`, `watches[]`) is meant for later "feed packs" in the public data repository. Such a pack
+would be one-way (public sources only, nothing sent back) and come in the same Ed25519 envelope as
+`starter.json`. `feedpack.Parse` checks the payload: public http(s) addresses, sane intervals, no unknown
+fields. The download is not built yet.
+
 1. **Research areas.** The list is read from the install's profiles at run time, so an area such as
    Cryptozoology shows up when its profile is added. The `flatline` stock profile is hidden. When you create
    areas, their databases are made and migrated, and they are served at once with no restart: a new set of
@@ -199,6 +249,8 @@ the web token, and every POST needs the `X-Setup: 1` header (a same-origin fetch
 
    Starter manifests never name the collections left out: `excluded` stays empty, with `excluded_count` and
    `excluded_note` instead (their names can be private).
+6. **News feeds** (optional): each created area's default list (see "Default feeds" above), with Subscribe.
+   A new UAP area has it already.
 
 The app has one web token, in `config/web_token`, for every area. That way the tray's link keeps working when
 the set of areas changes. The System menu links back to the wizard (**Setup wizard**, app only) and to
@@ -260,7 +312,8 @@ dmg):
 4. Check that the wizard offers all three research areas (Invisible College, Scriptorium, Bestiary) and not
    `flatline`. Create all three and check that each is migrated.
 5. Check that the Bestiary's page lists its seed register (Bigfoot among them).
-6. Save a dummy key and finish the wizard. The front page then returns 200, and so does `/library`.
+6. Check that the new UAP area has its default feeds (the wizard's news step: at least 11). Save a dummy key
+   and finish the wizard. The front page then returns 200, and so does `/library`.
 7. `dixie stop`: the server exits and no `postmaster.pid` is left.
 8. Restart on the same folder and check `dixie status`. The System menu must link the setup wizard.
 9. Backups:
@@ -269,6 +322,9 @@ dmg):
    - stop, then `dixie backups restore NAME`, which only asks without `--yes`, then with `--yes`: three areas
      restored;
    - start: every area is migrated, the Bestiary's register is there, and `/library` returns 200.
+10. Upgrade: write a `setup.json` with `done` and no step versions, remove the key, and start. The front page
+    must redirect to the wizard, whose state is the upgrade view with `chatmodel` pending and none of the
+    earlier steps. Then Do it later: the front page returns 200 and offers "Choose a chat model".
 
 On Windows the job then uninstalls silently and checks that the data folder is still there. On macOS it also
 starts `dixie-tray` and checks that it brought the server up.

@@ -26,29 +26,37 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <h1>Invisible College</h1>
 <p class="lead">A few choices before you start. You can change all of them later.</p>
 
-<section id="s-areas"><h2>1. Research areas</h2>
+<section id="s-new" hidden><h2 id="new-title">New setup steps</h2>
+<p class="note">This version of Invisible College adds these steps. Do them now, or later: the dashboard keeps them under "Get started".</p>
+<button id="b-later" class="ghost">Do it later</button><span class="status" id="st-later"></span></section>
+
+<section id="s-areas" data-step="areas"><h2><span class="num">1. </span>Research areas</h2>
 <p class="note">Each area has its own library, graph and chat. Pick the ones you want now; you can add others later.</p>
 <div id="areas"></div><button id="b-areas">Create these areas</button><span class="status" id="st-areas"></span></section>
 
-<section id="s-keys"><h2>2. API keys <small>(optional now)</small></h2>
+<section id="s-keys" data-step="keys"><h2><span class="num">2. </span>API keys <small>(optional now)</small></h2>
 <p class="note">The chat and research tools use a hosted model. Keys are stored only on this computer, in a settings file only you can read. Leave a box empty to keep the current key.</p>
 <div id="keys"></div><button id="b-keys">Save keys</button><span class="status" id="st-keys"></span></section>
 
-<section id="s-models"><h2>3. Local models</h2>
+<section id="s-models" data-step="models"><h2><span class="num">3. </span>Local models</h2>
 <p class="note">Search runs on this computer with these models. <span id="free"></span></p>
 <div id="models"></div><button id="b-models">Download selected</button><span class="status" id="st-models"></span></section>
 
-<section id="s-chat"><h2>4. Run models on this computer? <small>(optional)</small></h2>
+<section id="s-chat" data-step="chatmodel"><h2><span class="num">4. </span>Run models on this computer? <small>(optional)</small></h2>
 <p class="note">Chat and the agents can use a model that runs here: no account, no API cost, nothing leaves the computer. Slower than the hosted models, and best for short tasks. <span id="machine"></span></p>
 <div id="rec"></div><div id="found"></div><span class="status" id="st-chat"></span></section>
 
-<section id="s-starter"><h2>5. Starter collection <small>(optional)</small></h2>
+<section id="s-starter" data-step="starter"><h2><span class="num">5. </span>Starter collection <small>(optional)</small></h2>
 <p class="note">Public-domain disclosure records (US government releases) with their text, search index and extracted sightings, ready to explore. No books or copyrighted material.</p>
 <p id="starter-what"><b id="starter-name">Install the starter collection</b> <span class="note" id="starter-size"></span></p>
 <div class="bar" id="starter-bar" hidden><i></i></div>
 <button id="b-starter">Install the starter collection</button> <button id="b-starter-skip" class="ghost">Skip</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
 
-<section><h2>Finish</h2><p class="note">You can come back to this page from the System menu at any time.</p>
+<section id="s-feeds" data-step="feeds"><h2><span class="num">6. </span>News feeds <small>(optional)</small></h2>
+<p class="note">A research area can follow news sites and blogs, and watch official pages for new releases. A new area starts with its default list; an existing one gets it only when you click Subscribe.</p>
+<div id="feeds"></div><span class="status" id="st-feeds"></span></section>
+
+<section id="s-finish"><h2>Finish</h2><p class="note">You can come back to this page from the System menu at any time.</p>
 <button id="b-finish">Open Invisible College</button><span class="status" id="st-finish"></span></section>
 </main>
 <script>
@@ -64,8 +72,35 @@ async function post(path, body){
 }
 function status(id, text, ok){ const e=$(id); e.textContent=text; e.className='status '+(ok===false?'bad':ok?'ok':''); }
 let S = null, polling = false;
+const ONLY = new URLSearchParams(location.search).get('step') || '';
+// which steps show: every one on a first run; after an upgrade only the new ones; ?step=ID just that one
+function layout(){
+  const want = ONLY ? [ONLY] : (S.upgrade ? S.pending : null);
+  let n = 0;
+  document.querySelectorAll('section[data-step]').forEach(sec => {
+    const on = !want || want.includes(sec.dataset.step);
+    sec.hidden = !on;
+    if (on) sec.querySelector('.num').textContent = (++n) + '. ';
+  });
+  const nw = $('s-new');
+  nw.hidden = !(S.upgrade && !ONLY);
+  if (!nw.hidden) $('new-title').textContent = S.pending.length + ' new setup step' + (S.pending.length === 1 ? '' : 's');
+  if (S.upgrade || ONLY || S.done) { $('b-finish').textContent = S.upgrade && !ONLY ? 'Done' : 'Back to Invisible College'; document.querySelector('#s-finish .note').textContent = S.upgrade && !ONLY ? 'Steps you leave out stay on the dashboard under "Get started".' : 'You can come back to this page from the System menu at any time.'; }
+  document.querySelector('p.lead').textContent = S.upgrade && !ONLY ? 'Welcome back. This version has a few new things to set up.' : ONLY ? 'One step of the setup.' : 'A few choices before you start. You can change all of them later.';
+}
+function renderFeeds(){
+  const F = S.feeds || [];
+  $('feeds').innerHTML = F.length ? F.map(f => '<div class="pick"><div class="what"><b>'+esc(f.title)+': '+esc(f.pack)+'</b><span>'+esc(f.summary)+': '+esc((f.sources||[]).join(', '))+'</span></div>'+
+    (f.have ? '<span class="ok">subscribed ('+f.have+' feed'+(f.have===1?'':'s')+')</span>' : '<button data-feeds="'+esc(f.area)+'">Subscribe</button>')+'</div>').join('')
+    : '<p class="note">None of your research areas has a default list yet. You can add feeds on each area\'s News page.</p>';
+  document.querySelectorAll('[data-feeds]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await post('/setup/api/feeds', {area:b.dataset.feeds}); status('st-feeds', r.message, true); await load(); }
+    catch(e){ status('st-feeds', e.message, false); b.disabled = false; } });
+}
 async function load(){
   S = await (await fetch(q('/setup/api/state'))).json();
+  layout(); renderFeeds();
   $('areas').innerHTML = S.areas.map(a => '<label class="row"><input type="checkbox" name="area" value="'+esc(a.name)+'"'+(a.selected?' checked':'')+'><div><b>'+esc(a.title)+(a.created?' <span class="ok">(created)</span>':'')+'</b><span>'+esc(a.subtitle||'')+'</span></div></label>').join('');
   $('keys').innerHTML = S.keys.map(k => '<div class="key"><b>'+esc(k.label)+'</b> '+(k.set?'<span class="ok">saved</span>':'')+'<div class="note">'+esc(k.help)+' · <a href="'+esc(k.url)+'" target="_blank" rel="noopener">get a key</a></div><input type="password" autocomplete="off" data-env="'+esc(k.env)+'" placeholder="'+(k.set?'(saved, leave empty to keep)':'paste the key')+'"></div>').join('');
   renderModels(); renderChat(); renderStarter();
@@ -91,6 +126,7 @@ function renderChat(){
     h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>'+(f.source==='ollama'?'Ollama':'LM Studio')+' model on disk, '+mb(f.size)+': used where it is, nothing is copied</span></div>'+(lib.has(f.path)&&M.default==='local/'+f.id?'<span class="ok">in use</span>':'<button class="ghost" data-file="'+esc(JSON.stringify({path:f.path, id:f.id, label:f.name, source:f.source}))+'">Use for chat</button>')+'</div>';
   }
   $('rec').innerHTML = h || '<p class="note">No recommendation for this computer.</p>';
+  if (S.chat_note) status('st-chat', S.chat_note, true);
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     try { await post('/setup/api/chatmodel', {id:b.dataset.dl}); status('st-chat','downloading…'); poll(); } catch(e){ status('st-chat', e.message, false); } });
   document.querySelectorAll('[data-srv],[data-file]').forEach(b => b.onclick = async () => {
@@ -118,7 +154,7 @@ async function poll(){
   while (true){
     await new Promise(r => setTimeout(r, 800));
     const s = await (await fetch(q('/setup/api/state'))).json();
-    S.progress = s.progress; S.models = s.models; S.machine = s.machine; S.starter = s.starter; renderModels(); renderChat(); renderStarter();
+    S.progress = s.progress; S.models = s.models; S.machine = s.machine; S.starter = s.starter; S.chat_note = s.chat_note; renderModels(); renderChat(); renderStarter();
     const busy = Object.values(s.progress).some(p => p.status==='queued'||p.status==='downloading') || (s.starter && (s.starter.lines||[]).length && !['done'].includes(s.starter.lines.slice(-1)[0]) && !String(s.starter.lines.slice(-1)[0]).startsWith('failed'));
     if (!busy) break;
   }
@@ -148,7 +184,12 @@ $('b-starter-skip').onclick = async () => {
   try { await post('/setup/api/starter/skip'); status('st-starter', 'skipped: you can install it later from this page', true); }
   catch(e){ status('st-starter', e.message, false); }
 };
+$('b-later').onclick = async () => {
+  try { await post('/setup/api/later'); location.href = q('/'); }
+  catch(e){ status('st-later', e.message, false); }
+};
 $('b-finish').onclick = async () => {
+  if (ONLY && S.done) { location.href = q('/'); return; }
   try { await post('/setup/api/finish'); location.href = q('/'); }
   catch(e){ status('st-finish', e.message, false); }
 };

@@ -9,7 +9,8 @@
 # must have its seed creature register once it is created. Form posts are made as a browser makes them
 # (Origin and the form's t). The starter collection is installed from a local feed: packaging/smoke-starter.json
 # (signed with the test key) names the published pack at 127.0.0.1:18799, served from SMOKE_STARTER_DIR (the
-# workflow downloads the pack there; the step is skipped without it).
+# workflow downloads the pack there; the step is skipped without it). A new UAP area must have its default news
+# feeds, and an upgrade from a setup.json without step versions must send the front page to the new steps only.
 set -euo pipefail
 BIN=$1
 EXE=dixie; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=dixie.exe; WIN=1 ;; *) WIN=0 ;; esac
@@ -76,6 +77,10 @@ bestiary > "$HOME_DIR/creatures.html" || { echo "no Bestiary page" >&2; exit 1; 
 grep -q "Bigfoot" "$HOME_DIR/creatures.html" || { echo "the Bestiary's seed register is missing" >&2; head -c 2000 "$HOME_DIR/creatures.html" >&2; exit 1; }
 echo "Bestiary seed register: $(grep -o 'href="/creatures/[a-z0-9-]*' "$HOME_DIR/creatures.html" | sort -u | wc -l | tr -d ' ') creature link(s)"
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN&profile=esoteric"); echo "switch to esoteric: $code"
+# a new UAP area starts with its default news feeds (internal/feedpack); the wizard's news step shows them
+have=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"area":"invisible-college"[^}]*"have":[0-9]*' | grep -o '[0-9]*$' || true)
+echo "default feeds in the new UAP area: ${have:-none}"
+[ "${have:-0}" -ge 11 ] || { echo "the new UAP area lacks its default feeds" >&2; curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"feeds":\[[^]]*' >&2; exit 1; }
 curl -sf -XPOST -H 'X-Setup: 1' -H 'Content-Type: application/json' "$B/setup/api/keys?t=$TOKEN" -d '{"HF_TOKEN":"hf_smoke_not_a_key"}'; echo
 curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/finish?t=$TOKEN"; echo
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after setup: $code" >&2; exit 1; }
@@ -164,5 +169,24 @@ for a in invisible-college esoteric cryptozoology; do
 done
 bestiary | grep -q "Bigfoot" || { echo "the Bestiary's register is missing after the restore" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); [ "$code" = 200 ] || { echo "library after the restore: $code" >&2; exit 1; }
+stop
+
+step "upgrade from a wizard without step versions"
+# the setup.json of an earlier version (done, no steps) and no key for the hosted chat model: the front page must
+# send the browser to the steps added since (the chat model at least), not to the whole wizard
+printf '{"done": true, "areas": ["invisible-college", "esoteric", "cryptozoology"], "done_at": "2026-10-01T10:00:00Z"}' > "$HOME_DIR/config/setup.json"
+grep -v '^HF_TOKEN=' "$HOME_DIR/config/.env" > "$HOME_DIR/env.tmp" || true
+cat "$HOME_DIR/env.tmp" > "$HOME_DIR/config/.env"; rm -f "$HOME_DIR/env.tmp"
+start
+r=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$B/?t=$TOKEN"); echo "front page: $r"
+case "$r" in "303 "*/setup\?*) ;; *) echo "after the upgrade the front page does not redirect to the new setup steps" >&2; exit 1 ;; esac
+curl -sf "$B/setup/api/state?t=$TOKEN" > "$HOME_DIR/state.json"
+pending=$(grep -o '"pending":\[[^]]*\]' "$HOME_DIR/state.json"); echo "$pending"
+grep -q '"upgrade":true' "$HOME_DIR/state.json" || { echo "the wizard does not show the upgrade view" >&2; exit 1; }
+case "$pending" in *'"chatmodel"'*) ;; *) echo "the chat model step is not offered after the upgrade" >&2; exit 1 ;; esac
+case "$pending" in *'"areas"'*|*'"keys"'*|*'"models"'*) echo "steps of the earlier wizard are offered again" >&2; exit 1 ;; esac
+curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/later?t=$TOKEN"; echo
+code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after Do it later: $code" >&2; exit 1; }
+curl -sf "$B/?t=$TOKEN" | grep -q 'Choose a chat model' || { echo "the dashboard does not offer to choose a chat model" >&2; exit 1; }
 stop
 echo; echo "SMOKE TEST PASSED"

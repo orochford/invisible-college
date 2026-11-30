@@ -255,3 +255,20 @@ func (c *Client) Provider(ref ModelRef) (string, error) {
 	ep, err := c.endpoint(ref)
 	return ep.provider, err
 }
+
+// MissingKey is the environment variable ref's hosted provider needs and that is not set ("" = nothing missing:
+// a key is there, or none is needed). It starts nothing: a local/ model is not looked at (its file is the
+// library's business). err is an unknown provider.
+func MissingKey(ref ModelRef) (string, error) {
+	if IsLocalModel(ref.Model) {
+		return "", nil
+	}
+	ep, err := (&Client{}).endpoint(ref)
+	if err != nil {
+		return "", err
+	}
+	if ep.keyVar != "" && ep.key == "" {
+		return ep.keyVar, nil
+	}
+	return "", nil
+}

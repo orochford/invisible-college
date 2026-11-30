@@ -7,9 +7,13 @@
 //  4. "run models on this computer?": a chat model recommended for its GPU and memory, or one LM Studio,
 //     Ollama or another local server already has (nothing is added without a click);
 //  5. the starter collection (the disclosure records the app may redistribute): bundled, or downloaded from the
-//     signed index at starter.FeedURL, resumable, checked against its size and sha256; skippable.
+//     signed index at starter.FeedURL, resumable, checked against its size and sha256; skippable;
+//  6. news feeds: each area's default list (internal/feedpack), one click per area.
 //
-// Its state is paths.Config()/setup.json. Until it is done, the app's front page sends the browser here. Every
+// Its state is paths.Config()/setup.json. Until it is done, the app's front page sends the browser here. Each step
+// has an id and a version (Steps), and the state records the steps done and skipped, so after an upgrade that adds
+// a step (or a new version of one) the front page sends the browser here once more for just those steps ("2 new
+// setup steps", with "Do it later"), unless what the step sets up is there already (Deps.Satisfied). Every
 // request needs the web token, as every page does.
 package setup
 
@@ -37,17 +41,147 @@ type State struct {
 	Areas   []string `json:"areas"`
 	Starter string   `json:"starter_pack,omitempty"` // "installed into <area>" once done
 	DoneAt  string   `json:"done_at,omitempty"`
+	// Steps are the wizard steps done, Skipped those skipped or put off ("Do it later"): step id -> the step's
+	// version then. A step whose version is higher now is offered again.
+	Steps   map[string]int `json:"steps,omitempty"`
+	Skipped map[string]int `json:"skipped,omitempty"`
+}
+
+// Step is one step of the wizard. Version goes up when a step changes enough to show it again after an upgrade.
+type Step struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
+	Title   string `json:"title"`
+}
+
+// Steps are the wizard's steps, in order. Add a step here (and its section, data-step="id", in the page) and an
+// upgraded install is sent to it once.
+var Steps = []Step{
+	{"areas", 1, "Research areas"},
+	{"keys", 1, "API keys"},
+	{"models", 1, "Search models"},
+	{"chatmodel", 1, "Run models on this computer"},
+	{"starter", 1, "Starter collection"},
+	{"feeds", 1, "News feeds"},
+}
+
+// legacySteps: the wizard before its steps had versions. A setup.json with done and no steps went through these.
+var legacySteps = []string{"areas", "keys", "models"}
+
+func stepVersion(id string) int {
+	for _, st := range Steps {
+		if st.ID == id {
+			return st.Version
+		}
+	}
+	return 0
+}
+
+// Has reports whether the step is done or skipped at its current version.
+func (s State) Has(id string) bool {
+	v := stepVersion(id)
+	return s.Steps[id] >= v || s.Skipped[id] >= v
+}
+
+// Mark records the step as done at its current version.
+func (s *State) Mark(id string) {
+	if s.Steps == nil {
+		s.Steps = map[string]int{}
+	}
+	s.Steps[id] = stepVersion(id)
+	delete(s.Skipped, id)
+}
+
+// Skip records the step as skipped (or put off) at its current version.
+func (s *State) Skip(id string) {
+	if s.Steps[id] >= stepVersion(id) {
+		return
+	}
+	if s.Skipped == nil {
+		s.Skipped = map[string]int{}
+	}
+	s.Skipped[id] = stepVersion(id)
+}
+
+// Pending are the steps neither done nor skipped at their current version, leaving out those satisfied reports
+// as set up already (nil: none is).
+func (s State) Pending(satisfied func(id string) bool) []Step {
+	var out []Step
+	for _, st := range Steps {
+		if s.Has(st.ID) || (satisfied != nil && satisfied(st.ID)) {
+			continue
+		}
+		out = append(out, st)
+	}
+	return out
 }
 
 func stateFile() string { return filepath.Join(paths.Config(), "setup.json") }
 
-// Load reads setup.json (zero State when there is none).
+var stateMu sync.Mutex // Load-change-Save from the handlers and the download goroutines
+
+// Load reads setup.json (zero State when there is none). A finished state from before the steps had versions
+// counts the steps of that wizard as done (and the starter step, when it was installed or skipped).
 func Load() State {
 	var s State
 	if b, err := os.ReadFile(stateFile()); err == nil {
 		json.Unmarshal(b, &s)
 	}
+	if s.Done && s.Steps == nil && s.Skipped == nil {
+		for _, id := range legacySteps {
+			s.Mark(id)
+		}
+		switch {
+		case strings.HasPrefix(s.Starter, "installed"):
+			s.Mark("starter")
+		case s.Starter != "":
+			s.Skip("starter")
+		}
+	}
 	return s
+}
+
+// Update changes setup.json under a lock.
+func Update(f func(*State)) error {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	s := Load()
+	f(&s)
+	return Save(s)
+}
+
+// Refresh records as done the steps the install has set up already (satisfied) and returns the steps still
+// pending. Only for a finished wizard: before that the whole wizard shows.
+func Refresh(satisfied func(id string) bool) (State, []Step) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	s := Load()
+	if !s.Done {
+		return s, nil
+	}
+	var pending []Step
+	changed := false
+	for _, st := range Steps {
+		if s.Has(st.ID) {
+			continue
+		}
+		if satisfied != nil && satisfied(st.ID) {
+			s.Mark(st.ID)
+			changed = true
+			continue
+		}
+		pending = append(pending, st)
+	}
+	if changed {
+		Save(s)
+	}
+	return s, pending
+}
+
+// NeedsWizard: the front page should send the browser to the wizard (not finished yet, or steps added since).
+func NeedsWizard(satisfied func(id string) bool) bool {
+	s, pending := Refresh(satisfied)
+	return !s.Done || len(pending) > 0
 }
 
 // Save writes setup.json.
@@ -94,6 +228,26 @@ type Deps struct {
 	UseModel func(ctx context.Context, alias, model, apiBase, toolMode string) error
 	// DefaultModel is the first area's default chat model.
 	DefaultModel func() string
+	// AdoptModel follows a local chat model's download: it becomes the default chat model where the default
+	// cannot run, and the offline fallback (web.AdoptLocalModel). It returns what it did. nil = UseModel.
+	AdoptModel func(ctx context.Context, m localmodels.ChatModel) (string, error)
+	// Satisfied reports that what a step sets up is there already (a chat model that works, feeds, the starter
+	// collection), so an upgrade does not send the person to it. nil = never.
+	Satisfied func(ctx context.Context, step string) bool
+	// Feeds are the areas with a default feed list (internal/feedpack) and what they have; AddFeeds adds an
+	// area's list (only on the person's click).
+	Feeds    func(ctx context.Context) []AreaFeeds
+	AddFeeds func(ctx context.Context, area string) (string, error)
+}
+
+// AreaFeeds is an area's default feed list in the news step.
+type AreaFeeds struct {
+	Area    string   `json:"area"`
+	Title   string   `json:"title"`   // the area's
+	Pack    string   `json:"pack"`    // the list's title
+	Summary string   `json:"summary"` // "11 news feeds and 2 page watches"
+	Sources []string `json:"sources"` // the feeds' and watches' titles
+	Have    int      `json:"have"`    // news feeds the area has now
 }
 
 // Key is an API key the wizard asks for.
@@ -198,6 +352,7 @@ type wizard struct {
 	mu       sync.Mutex
 	starter  []string // the starter pack's install lines
 	starting bool
+	chatNote string // what the last local model download did (AdoptModel)
 }
 
 // Handler serves /setup and /setup/api/....
@@ -215,6 +370,8 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("/setup/api/chatmodel", w.chatModel)
 	mux.HandleFunc("/setup/api/usemodel", w.useModel)
 	mux.HandleFunc("/setup/api/finish", w.finish)
+	mux.HandleFunc("/setup/api/later", w.later)
+	mux.HandleFunc("/setup/api/feeds", w.addFeeds)
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !d.Authorized(r) {
 			http.Error(rw, "forbidden: open Invisible College from its tray menu (the link carries the token)", http.StatusForbidden)
@@ -263,8 +420,73 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 		starterSt["file"] = filepath.Base(p)
 	}
 	free, _ := localmodels.FreeBytes(paths.Cache())
+	pending := []string{}
+	if st.Done {
+		var p []Step
+		st, p = Refresh(w.satisfied(r.Context()))
+		for _, s := range p {
+			pending = append(pending, s.ID)
+		}
+	}
+	feeds := []AreaFeeds{}
+	if w.d.Feeds != nil {
+		feeds = append(feeds, w.d.Feeds(r.Context())...)
+	}
+	w.mu.Lock()
+	note := w.chatNote
+	w.mu.Unlock()
 	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog,
-		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile()})
+		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile(),
+		"steps": Steps, "pending": pending, "upgrade": st.Done && len(pending) > 0, "feeds": feeds, "chat_note": note})
+}
+
+func (w *wizard) satisfied(ctx context.Context) func(string) bool {
+	if w.d.Satisfied == nil {
+		return nil
+	}
+	return func(id string) bool { return w.d.Satisfied(ctx, id) }
+}
+
+// later puts off the steps an upgrade added ("Do it later"): they are recorded as skipped, and the dashboard's
+// "Get started" keeps what they set up within reach.
+func (w *wizard) later(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	_, pending := Refresh(w.satisfied(r.Context()))
+	err := Update(func(s *State) {
+		for _, st := range pending {
+			s.Skip(st.ID)
+		}
+	})
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(rw, map[string]any{"ok": true, "later": len(pending)})
+}
+
+func (w *wizard) addFeeds(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Area string `json:"area"`
+	}
+	json.NewDecoder(r.Body).Decode(&req)
+	if w.d.AddFeeds == nil || req.Area == "" {
+		http.Error(rw, "no feeds to add", http.StatusBadRequest)
+		return
+	}
+	msg, err := w.d.AddFeeds(r.Context(), req.Area)
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	Update(func(s *State) { s.Mark("feeds") })
+	writeJSON(rw, map[string]any{"ok": true, "message": msg})
 }
 
 func (w *wizard) areas(rw http.ResponseWriter, r *http.Request) {
@@ -295,9 +517,7 @@ func (w *wizard) areas(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "could not create the research areas: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	st := Load()
-	st.Areas = req.Areas
-	if err := Save(st); err != nil {
+	if err := Update(func(st *State) { st.Areas = req.Areas; st.Mark("areas") }); err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -336,6 +556,9 @@ func (w *wizard) keys(rw http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range set {
 		os.Setenv(k, v)
+	}
+	if len(set) > 0 {
+		Update(func(s *State) { s.Mark("keys") })
 	}
 	var names []string
 	for k := range set {
@@ -402,7 +625,9 @@ func (w *wizard) fetchModels(rw http.ResponseWriter, r *http.Request) {
 		Names []string `json:"names"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
-	writeJSON(rw, map[string]any{"ok": true, "queued": QueueModels(req.Names)})
+	n := QueueModels(req.Names)
+	Update(func(s *State) { s.Mark("models") })
+	writeJSON(rw, map[string]any{"ok": true, "queued": n})
 }
 
 func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {
@@ -433,9 +658,7 @@ func (w *wizard) installStarter(rw http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			say("failed: " + err.Error())
 		} else {
-			st := Load()
-			st.Starter = "installed " + time.Now().Format(time.RFC3339)
-			Save(st)
+			Update(func(st *State) { st.Starter = "installed " + time.Now().Format(time.RFC3339); st.Mark("starter") })
 			say("done")
 		}
 		w.mu.Lock()
@@ -450,13 +673,18 @@ func (w *wizard) finish(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST", http.StatusMethodNotAllowed)
 		return
 	}
-	st := Load()
-	if len(st.Areas) == 0 {
+	if len(Load().Areas) == 0 {
 		http.Error(rw, "create at least one research area first", http.StatusBadRequest)
 		return
 	}
-	st.Done, st.DoneAt = true, time.Now().Format(time.RFC3339)
-	if err := Save(st); err != nil {
+	// the steps not done are skipped: the dashboard's "Get started" offers what they set up
+	err := Update(func(st *State) {
+		st.Done, st.DoneAt = true, time.Now().Format(time.RFC3339)
+		for _, s := range Steps {
+			st.Skip(s.ID)
+		}
+	})
+	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
 	}

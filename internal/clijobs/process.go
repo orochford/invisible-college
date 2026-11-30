@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"dixie/internal/feedpack"
 )
 
 func init() {
@@ -364,10 +366,17 @@ func (e *Env) watchCheck(ctx context.Context, names []string, onlyDue, baseline 
 				}
 			}
 		}
+		// a watch added by a feed pack: its first check records the page's links without downloading them
+		pendingBaseline := feedpack.BaselinePending(ctx, e.Pool)
 		for _, f := range todo {
-			res, err := e.checkFeed(ctx, f, baseline)
+			res, err := e.checkFeed(ctx, f, baseline || pendingBaseline[f.Name])
 			if err != nil {
 				return nil, err
+			}
+			if pendingBaseline[f.Name] {
+				if _, ok := res.get("baseline"); ok { // not after a failed listing: that check is tried again
+					feedpack.BaselineDone(ctx, e.Pool, f.Name)
+				}
 			}
 			out = append(out, append(jdict{{"feed", f.Name}}, res...))
 		}

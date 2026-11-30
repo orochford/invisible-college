@@ -138,6 +138,7 @@
     "/families/": "uap-stats",
     "/flaps": "uap-stats",
     "/flaps/": "uap-stats",
+    "/getstarted": "core",
     "/graph": "core",
     "/graph/communities": "core",
     "/graph/entity/": "core",

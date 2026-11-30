@@ -67,6 +67,7 @@ type chatApproval struct {
 type chatState struct {
 	mu        sync.Mutex
 	opts      ChatOptions
+	fakeLLM   bool // SetChat was given an LLM client (tests): its models need no keys
 	turns     map[int64]*chatTurn
 	approvals map[string]*chatApproval
 	reg       *agent.Registry
@@ -88,8 +89,16 @@ func (s *Server) SetChat(o ChatOptions) {
 	st := s.chat()
 	st.mu.Lock()
 	st.opts = o
+	st.fakeLLM = o.LLM != nil
 	st.reg = nil
 	st.mu.Unlock()
+}
+
+// checkModels: check before a turn that its model can run (not with a client the tests gave).
+func (st *chatState) checkModels() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return !st.fakeLLM
 }
 
 func (st *chatState) options() ChatOptions {

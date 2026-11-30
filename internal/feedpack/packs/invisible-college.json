@@ -1,0 +1,27 @@
+{
+  "format": "invisible-college/feed-pack",
+  "format_version": 1,
+  "id": "uap-news",
+  "revision": "2026-11-30",
+  "area": "invisible-college",
+  "title": "UAP news and disclosure sources",
+  "description": "News sites, researchers' blogs, skeptics and science groups on UAP, plus the two official pages where US government UAP releases appear.",
+  "reviewed": "2026-11-30",
+  "feeds": [
+    {"title": "The Black Vault", "url": "https://www.theblackvault.com/documentarchive/feed/", "every_minutes": 60, "folder": "News"},
+    {"title": "Liberation Times", "url": "https://www.liberationtimes.com/home?format=rss", "every_minutes": 60, "folder": "News"},
+    {"title": "The Debrief", "url": "https://thedebrief.org/feed/", "every_minutes": 60, "folder": "News"},
+    {"title": "Google News: UAP / AARO", "url": "https://news.google.com/rss/search?q=UAP+OR+AARO+OR+%22unidentified+anomalous%22&hl=en-US&gl=US&ceid=US:en", "every_minutes": 120, "folder": "News"},
+    {"title": "DefenseScoop: UAP", "url": "https://defensescoop.com/tag/uap/feed/", "every_minutes": 60, "folder": "News"},
+    {"title": "A Different Perspective", "url": "https://kevinrandle.blogspot.com/feeds/posts/default", "every_minutes": 60, "folder": "Researchers"},
+    {"title": "The UFO Trail", "url": "https://ufotrail.blogspot.com/feeds/posts/default", "every_minutes": 60, "folder": "Researchers"},
+    {"title": "Blue Blurry Lines", "url": "https://www.blueblurrylines.com/feeds/posts/default", "every_minutes": 60, "folder": "Researchers"},
+    {"title": "Skeptical Inquirer", "url": "https://skepticalinquirer.org/feed/", "every_minutes": 60, "folder": "Skeptics"},
+    {"title": "Scientific Coalition for UAP Studies", "url": "https://www.explorescu.org/blog-feed.xml", "every_minutes": 60, "folder": "Science"},
+    {"title": "The Sol Foundation", "url": "https://thesolfoundation.org/feed/", "every_minutes": 60, "folder": "Science"}
+  ],
+  "watches": [
+    {"name": "pursue", "url": "https://www.war.gov/ufo/", "collection": "PURSUE releases", "match": "\\.(zip|pdf|mp4|mov|jpe?g|png)(\\?|$)", "every_hours": 24, "first_check": "baseline"},
+    {"name": "aaro-imagery", "url": "https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/", "collection": "AARO imagery", "every_hours": 24, "first_check": "baseline"}
+  ]
+}

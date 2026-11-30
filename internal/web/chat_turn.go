@@ -218,6 +218,21 @@ func (s *Server) chatRunTurn(ctx context.Context, cid int64, text string, turn *
 		return fail(err)
 	}
 	ref, err := agent.ResolveModel(db, s.Pool, ag, cfg.defaultModel)
+	if st.checkModels() {
+		// no key for the model's provider and no offline model: say so, with the page that fixes it, rather
+		// than a provider's error
+		ms := s.modelState(db, agent.ModelName(ag, cfg.defaultModel))
+		if !ms.OK() && !s.fallbackState(db).OK() {
+			msg := noModelText(s.Token(db), ms)
+			id, at, _ := chAddMessage(db, s.Pool, cid, "assistant", msg, ag.ID, "")
+			turn.emit(ev("meta", "agent", ag.Name, "agent_id", ag.ID, "model", ms.Label, "user_id", uid, "conversation_id", cid,
+				"trimmed", chTrimmed(msgs), "note", ""))
+			turn.emit(ev("text", "v", msg))
+			turn.emit(ev("saved", "id", id, "at", chTime(at)))
+			turn.emit(ev("final", "steps", 0, "budget_hit", false, "max_steps", cfg.maxSteps))
+			return nil
+		}
+	}
 	if err != nil {
 		turn.emit(ev("error", "v", err.Error()))
 		return nil

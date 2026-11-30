@@ -346,11 +346,18 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 			redirect(w, r, page, fmt.Sprintf("!not enough disk space for %s: %s needed, %s free", e.Label, gb(e.Size), gb(free)))
 			return true
 		}
+		servers := s.allServers()
 		localmodels.Downloads.Start("chat:"+e.ID, e.Label, e.Size, func(ctx context.Context) error {
-			_, err := localmodels.FetchChat(ctx, e)
+			m, err := localmodels.FetchChat(ctx, e)
+			if err != nil {
+				return err
+			}
+			// the default chat model and the offline fallback where they don't work yet
+			_, err = AdoptLocalModel(ctx, servers, m)
 			return err
 		})
-		redirect(w, r, page, "downloading "+e.Label+" ("+gb(e.Size)+", "+e.Licence+"): it can be resumed if interrupted")
+		redirect(w, r, page, "downloading "+e.Label+" ("+gb(e.Size)+", "+e.Licence+"): it can be resumed if interrupted; "+
+			"it becomes the default chat model if the current one cannot run")
 	case "chat_add_file", "chat_import":
 		src := map[string]string{"chat_add_file": "file"}[f.Get("do")]
 		if src == "" {

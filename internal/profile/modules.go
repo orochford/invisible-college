@@ -50,7 +50,7 @@ func ModuleLabel(name string) string {
 // Routes maps every page and JSON route the Go server registers (the exact pattern passed to Server.Handle) to
 // its module. TestEveryRouteHasAModule fails on a route missing here.
 var Routes = map[string]string{
-	"/": Core, "/search": Core, "/whatsnew": Core,
+	"/": Core, "/search": Core, "/getstarted": Core, "/whatsnew": Core,
 	"/library": Core, "/doc/": Core,
 	"/add": Core, "/add/upload": Core, "/add/status": Core,
 	"/chat": Core, "/chat/": Core,

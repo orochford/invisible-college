@@ -26,6 +26,7 @@ import (
 func (s *Server) registerHome() {
 	s.Handle("/", http.HandlerFunc(s.dashboard)) // exact path only (see Server.match)
 	s.Handle("/search", http.HandlerFunc(s.searchPage))
+	s.Handle("/getstarted", http.HandlerFunc(s.getStarted))
 	s.registerWhatsnew()
 	s.registerLibrary()
 }
@@ -288,7 +289,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		stats += homeStat(Q(t, "/review"), "Waiting for review", &st.Review, "review", 1, "quote not found on its page")
 	}
 	nav := webassets.Get("topbar.html") + s.Nav(t, "Dashboard", "home", "")
-	homeWrite(w, homeReplace(webassets.Get("home_index.html"), "__TITLE__", H(s.Title), "__T__", H(t), "__STATS__", stats,
+	homeWrite(w, homeReplace(webassets.Get("home_index.html"), "__TITLE__", H(s.Title), "__T__", H(t),
+		"__GETSTARTED__", s.getStartedHTML(r.Context(), r, t, st.Docs), "__STATS__", stats,
 		"__ATTN__", homeAttention(st, t, sightings), "__JOBS__", homeJobs(st.Jobs), "__STYLE__", homeStyle(), "__NAV__", nav))
 }
 

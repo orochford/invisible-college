@@ -101,11 +101,25 @@ func (w *wizard) chatModel(rw http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if w.d.UseModel != nil {
-			return w.d.UseModel(ctx, "", m.Ref(), "", m.ToolMode())
+		note := m.Label + " is the default chat model"
+		switch {
+		case w.d.AdoptModel != nil: // the default unless one works already, and the offline fallback
+			note, err = w.d.AdoptModel(ctx, m)
+		case w.d.UseModel != nil:
+			err = w.d.UseModel(ctx, "", m.Ref(), "", m.ToolMode())
 		}
+		if err != nil {
+			return err
+		}
+		w.mu.Lock()
+		w.chatNote = note
+		w.mu.Unlock()
+		machMu.Lock()
+		machAt = time.Time{} // show it installed at once
+		machMu.Unlock()
 		return nil
 	})
+	Update(func(s *State) { s.Mark("chatmodel") })
 	writeJSON(rw, map[string]any{"ok": true, "started": started, "job": "chat:" + e.ID})
 }
 
@@ -154,6 +168,7 @@ func (w *wizard) useModel(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return
 	}
+	Update(func(s *State) { s.Mark("chatmodel") })
 	writeJSON(rw, map[string]any{"ok": true})
 }
 
@@ -275,9 +290,10 @@ func (w *wizard) installFromFeed(rw http.ResponseWriter, r *http.Request) {
 			say("failed: " + err.Error())
 			return err
 		}
-		st := Load()
-		st.Starter = "installed " + time.Now().Format(time.RFC3339) + " from " + ix.URL
-		Save(st)
+		Update(func(st *State) {
+			st.Starter = "installed " + time.Now().Format(time.RFC3339) + " from " + ix.URL
+			st.Mark("starter")
+		})
 		say("done")
 		return nil
 	})
@@ -289,10 +305,11 @@ func (w *wizard) skipStarter(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST", http.StatusMethodNotAllowed)
 		return
 	}
-	st := Load()
-	if !strings.HasPrefix(st.Starter, "installed") {
-		st.Starter = "skipped " + time.Now().Format(time.RFC3339)
-		Save(st)
-	}
+	Update(func(st *State) {
+		if !strings.HasPrefix(st.Starter, "installed") {
+			st.Starter = "skipped " + time.Now().Format(time.RFC3339)
+			st.Skip("starter")
+		}
+	})
 	writeJSON(rw, map[string]any{"ok": true})
 }

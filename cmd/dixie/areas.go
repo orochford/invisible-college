@@ -19,6 +19,7 @@ import (
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/creatures"
+	"dixie/internal/feedpack"
 	"dixie/internal/jobs"
 	"dixie/internal/profile"
 	"dixie/internal/web"
@@ -54,6 +55,7 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 	var out []*area
 	seen := map[string]bool{}
 	pools := map[string]*pgxpool.Pool{} // by DSN: profiles that share a database share its pool and its jobs
+	created := map[string]bool{}        // by DSN: databases this start created (first migration)
 	for _, n := range names {
 		if seen[n] {
 			continue
@@ -66,7 +68,7 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 			dsn := a.p.DSN(cfg)
 			if pool := pools[dsn]; pool != nil {
 				a.pool = pool
-			} else if a.pool, a.err = openArea(ctx, cfg, a.p, o.readOnly); a.err == nil {
+			} else if a.pool, created[dsn], a.err = openArea(ctx, cfg, a.p, o.readOnly); a.err == nil {
 				pools[dsn] = a.pool
 			}
 		}
@@ -75,6 +77,17 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 			// job ran on its database)
 			if err := agent.SeedDefaults(ctx, a.pool, a.p.Agents, a.p.Aliases, a.p.Name, a.p.DefaultAgent); err != nil {
 				log.Printf("research area %s: seeding agents and aliases: %v", n, err)
+			}
+			// a new area starts with its default news feeds and page watches; an existing one gets them only on
+			// a click (the setup wizard, the dashboard's "Get started")
+			if created[a.p.DSN(cfg)] {
+				if p := feedpack.Builtin(a.p.Name); !p.Empty() {
+					if res, err := feedpack.Apply(ctx, a.pool, p); err != nil {
+						log.Printf("research area %s: adding its default feeds: %v", n, err)
+					} else {
+						log.Printf("research area %s: new, %s (%s)", n, res, p.ID)
+					}
+				}
 			}
 			if a.p.Features.Has(profile.Creatures) { // the starter creature register, once per seed version
 				if k, err := creatures.Seed(ctx, a.pool); err != nil {
@@ -128,15 +141,37 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 	return out, nil
 }
 
-func openArea(ctx context.Context, cfg config.Config, p profile.Profile, readOnly bool) (*pgxpool.Pool, error) {
+// openArea makes sure the area's database exists and is migrated, and opens its pool. created: the database had
+// no schema before (a new research area).
+func openArea(ctx context.Context, cfg config.Config, p profile.Profile, readOnly bool) (pool *pgxpool.Pool, created bool, err error) {
 	if !readOnly {
 		if err := ensureDatabase(ctx, cfg, p); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if created, err = areaIsNew(ctx, cfg, p); err != nil {
+			return nil, false, err
 		}
 		if err := migrateOne(ctx, cfg, p, false); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
+	pool, err = openPool(ctx, cfg, p, readOnly)
+	return pool, created, err
+}
+
+// areaIsNew: the database has neither migrations nor the library's tables yet.
+func areaIsNew(ctx context.Context, cfg config.Config, p profile.Profile) (bool, error) {
+	conn, err := pgx.Connect(ctx, p.DSN(cfg))
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", p.Name, err)
+	}
+	defer conn.Close(ctx)
+	var fresh bool
+	err = conn.QueryRow(ctx, "SELECT to_regclass('schema_migrations') IS NULL AND to_regclass('documents') IS NULL").Scan(&fresh)
+	return fresh, err
+}
+
+func openPool(ctx context.Context, cfg config.Config, p profile.Profile, readOnly bool) (*pgxpool.Pool, error) {
 	pcfg, err := pgxpool.ParseConfig(p.DSN(cfg))
 	if err != nil {
 		return nil, err

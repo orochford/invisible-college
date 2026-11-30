@@ -29,7 +29,7 @@ main.sys { max-width: 1240px; margin: 0 auto; padding: 22px 24px 56px; display: 
 .sys .flash.err { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent) }
 .sys form.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) }
 .sys label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2) }
-.sys label.full { grid-column: 1 / -1 }
+.sys label.full, .sys div.full { grid-column: 1 / -1 }
 .sys input[type=text], .sys input[type=number], .sys select, .sys textarea { font: inherit; font-size: 14px; color: var(--ink);
   background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; min-width: 0 }
 .sys textarea { font: 13px/1.5 ui-monospace, Menlo, monospace; min-height: 220px; resize: vertical }
@@ -303,6 +303,17 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	def := s.getSetting(ctx, "default_model", "")
+	ds := s.DefaultModelState(ctx)
+	defLine := `<div class="full note" id="default-state">Chat uses <b class="mono">` + H(ds.Label) + `</b> `
+	if ds.OK() {
+		defLine += `<span class="pill dot ok">ready</span>`
+	} else {
+		defLine += `<span class="pill dot bad">cannot run</span> ` + H(ds.Problem) + `. Add the key in the settings file or the setup wizard, or download a model below and set it as the default.`
+	}
+	if def == "" {
+		defLine += ` (the research area's built-in default)`
+	}
+	defLine += `</div>`
 	var b strings.Builder
 	b.WriteString(`<main class="sys">` + head("Models", "Short names (aliases) for models, where they run, how they call tools, and what they cost per million tokens.", "") + flashHTML(r))
 	if !s.workerMode() {
@@ -310,7 +321,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		b.WriteString(localDeviceHTML())
 	}
-	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/models")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="default">
+	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/models")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="default">` + defLine + `
 		<label>Default chat model (agents without their own)<input type="text" name="default_model" value="` + H(def) + `" list="aliases"></label>
 		<div class="actions"><button class="btn" type="submit">Set default</button><span class="note">An alias below, or a full model name such as anthropic/claude-sonnet-5-5.</span></div></form><datalist id="aliases">`)
 	for _, a := range list {
