@@ -26,27 +26,65 @@ func Reason(status int, body []byte) string {
 }
 
 func jsonMessage(body []byte) string {
-	var j map[string]json.RawMessage
-	if json.Unmarshal(body, &j) != nil {
+	var v any
+	if json.Unmarshal(body, &v) != nil {
 		return ""
 	}
-	for _, k := range []string{"error", "message", "detail", "error_description"} {
-		raw, ok := j[k]
-		if !ok {
-			continue
+	return message(v, 0)
+}
+
+// message finds the human message in a decoded error body: a string, or an object's "error", "message",
+// "detail", "error_description", "msg" or "errors" (an object or a list of them: the first with a message).
+// Anthropic: {"type":"error","error":{"type":"invalid_request_error","message":"..."}}; OpenAI and the HF router:
+// {"error":{"message":"...","type":"insufficient_quota"}}; FastAPI: {"detail":[{"msg":"..."}]}.
+func message(v any, depth int) string {
+	if depth > 4 {
+		return ""
+	}
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case []any:
+		for _, e := range x {
+			if m := message(e, depth+1); m != "" {
+				return m
+			}
 		}
-		var s string
-		if json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" {
-			return s
-		}
-		var inner map[string]json.RawMessage
-		if json.Unmarshal(raw, &inner) == nil {
-			for _, ik := range []string{"message", "msg", "detail"} {
-				if json.Unmarshal(inner[ik], &s) == nil && strings.TrimSpace(s) != "" {
-					return s
+	case map[string]any:
+		for _, k := range []string{"message", "error", "detail", "error_description", "msg", "errors", "title"} {
+			if e, ok := x[k]; ok {
+				if m := message(e, depth+1); m != "" {
+					return m
 				}
 			}
 		}
+	}
+	return ""
+}
+
+// ErrorType is the provider's error type or code in a body ("invalid_request_error", "insufficient_quota"), or "".
+func ErrorType(body []byte) string {
+	var j struct {
+		Error json.RawMessage `json:"error"`
+		Type  string          `json:"type"`
+	}
+	if json.Unmarshal(body, &j) != nil {
+		return ""
+	}
+	var inner struct {
+		Type string `json:"type"`
+		Code any    `json:"code"`
+	}
+	if json.Unmarshal(j.Error, &inner) == nil {
+		if inner.Type != "" {
+			return inner.Type
+		}
+		if c, ok := inner.Code.(string); ok {
+			return c
+		}
+	}
+	if j.Type != "error" {
+		return j.Type
 	}
 	return ""
 }
@@ -86,4 +124,57 @@ func AuthHint(provider string) string {
 		return ""
 	}
 	return "the provider rejected the request (no or invalid API key): check its key in the setup wizard (System > Setup)"
+}
+
+// Hint is what to do about a provider's error, in plain words ("" = nothing well known): out of credit, a
+// rejected key, a rate limit, an overloaded service. provider is an id (anthropic, openai, huggingface,
+// openrouter, gemini); typ the provider's error type or code; msg its message.
+func Hint(provider string, status int, typ, msg string) string {
+	p := strings.ToLower(provider)
+	low := strings.ToLower(msg + " " + typ)
+	label, billing := providerBilling(p)
+	switch {
+	case strings.Contains(low, "credit balance is too low") || (p == "anthropic" && typ == "billing_error"):
+		return label + " credit balance is too low: top up at " + billing
+	case strings.Contains(low, "insufficient_quota") || strings.Contains(low, "exceeded your current quota"):
+		return label + " quota is used up: add credit at " + billing
+	case status == 402 || strings.Contains(low, "pre-paid credits") || strings.Contains(low, "included credits") ||
+		strings.Contains(low, "insufficient credits") || strings.Contains(low, "payment required"):
+		return label + " credit is used up: top up at " + billing
+	case status == 401 || typ == "authentication_error" || strings.Contains(low, "invalid api key") ||
+		strings.Contains(low, "invalid x-api-key") || strings.Contains(low, "incorrect api key"):
+		return label + " rejected the key: check it under Models → Keys"
+	case status == 403 || typ == "permission_error":
+		return label + " refused the request: this key may not be allowed to use the model"
+	case status == 429 || typ == "rate_limit_error":
+		return label + " is limiting requests (rate limit): try again in a minute"
+	case status == 529 || typ == "overloaded_error":
+		return label + " is overloaded: try again shortly"
+	}
+	return ""
+}
+
+// Account reports whether a hint is about the account (credit, quota, the key): calls keep failing until the
+// person does something, unlike a rate limit or an outage.
+func Account(hint string) bool {
+	return strings.Contains(hint, "credit") || strings.Contains(hint, "quota") || strings.Contains(hint, "rejected the key")
+}
+
+func providerBilling(p string) (string, string) {
+	switch p {
+	case "anthropic":
+		return "Anthropic", "console.anthropic.com → Plans & Billing"
+	case "openai":
+		return "OpenAI", "platform.openai.com → Settings → Billing"
+	case "huggingface", "hf":
+		return "Hugging Face", "huggingface.co/settings/billing"
+	case "openrouter":
+		return "OpenRouter", "openrouter.ai/settings/credits"
+	case "gemini":
+		return "Google Gemini", "aistudio.google.com → Billing"
+	}
+	if p == "" {
+		return "The provider", "the provider's billing page"
+	}
+	return strings.ToUpper(p[:1]) + p[1:], "the provider's billing page"
 }

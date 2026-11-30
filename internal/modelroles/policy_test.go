@@ -266,3 +266,12 @@ func TestKeyCheckCachedAndNeverPrinted(t *testing.T) {
 		t.Errorf("a key in the state: %s", b)
 	}
 }
+
+func TestParamsFromName(t *testing.T) {
+	for name, want := range map[string]float64{"qwen3:8b": 8, "llama3.2:3b": 3, "Qwen3-4B-Instruct-2507": 4, "OpenJEV-9B-Q4_K_M": 9,
+		"Qwen3-VL-30B-A3B-Instruct": 30, "gemma-3n-E2B": 0, "phi4-mini": 0, "qwen2.5:0.5b": 0.5} {
+		if got := ParamsFromName(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}

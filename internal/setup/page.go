@@ -45,12 +45,12 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <p class="note">Search runs on this computer with these models. <span id="free"></span></p>
 <div id="models"></div><button id="b-models">Download selected</button><span class="status" id="st-models"></span></section>
 
-<section id="s-chat" data-step="chatmodel"><h2><span class="num">4. </span>Run models on this computer? <small>(optional)</small></h2>
-<p class="note">Chat and the agents can use a model that runs here: no account, no API cost, nothing leaves the computer. Slower than the hosted models, and best for short tasks. <span id="machine"></span></p>
+<section id="s-chat" data-step="chatmodel"><h2><span class="num">4. </span>Models on this computer <small>(optional)</small></h2>
+<p class="note">Free, private, and slower than online services. <span id="machine"></span></p>
 <div id="rec"></div><div id="found"></div><span class="status" id="st-chat"></span></section>
 
-<section id="s-roles" data-step="roles"><h2><span class="num">5. </span>Your models</h2>
-<p class="note">Which model does each job. <b>Automatic</b> picks the best model you have (a hosted model whose key works, else one on this computer) and picks again when you add a key or a model. <a id="roles-change" href="#">Change them in System → Models</a>.</p>
+<section id="s-roles" data-step="roles"><h2><span class="num">5. </span>Which model does what</h2>
+<p class="note">The app chooses for you; change any of them here or later in System → Models. <a id="roles-change" href="#">Open Models</a></p>
 <div id="offers"></div><div id="roles"></div><span class="status" id="st-roles"></span></section>
 
 <section id="s-starter" data-step="starter"><h2><span class="num">6. </span>Starter collection <small>(optional)</small></h2>
@@ -112,9 +112,15 @@ async function load(){
   $('keys').innerHTML = S.keys.map(k => '<div class="key"><b>'+esc(k.label)+'</b> '+(k.set?'<span class="ok">saved</span>':'')+'<div class="note">'+esc(k.help)+' · <a href="'+esc(k.url)+'" target="_blank" rel="noopener">get a key</a></div><input type="password" autocomplete="off" data-env="'+esc(k.env)+'" placeholder="'+(k.set?'(saved, leave empty to keep)':'paste the key')+'"></div>').join('');
   renderModels(); renderChat(); renderStarter(); renderRoles();
 }
+let rolesHTML = '';
 function renderRoles(){
   const R = S.roles || {}; const roles = R.roles || [];
   $('roles-change').href = q('/system/models') + '#roles';
+  if (S.roles_html) {
+    // the same components as System → Models; not redrawn while a picker is open
+    if (S.roles_html !== rolesHTML && !document.querySelector('#roles dialog[open]')) { rolesHTML = S.roles_html; $('offers').innerHTML = ''; $('roles').innerHTML = S.roles_html; }
+    return;
+  }
   $('roles').innerHTML = roles.map(r => '<div class="role" data-role="'+esc(r.id)+'"><div class="what"><b>'+esc(r.label)+'</b>'+(r.mode==='pinned'?'<span class="pin">your choice</span>':'')+'<span>'+esc(r.what)+'</span></div><div><b>'+esc(r.name)+'</b>'+
     (r.problem ? ' <span class="bad">'+esc(r.problem)+'</span>' : ' <span class="ok">ready</span>')+(r.why?'<span class="note" style="display:block;margin:0">'+esc(r.why)+'</span>':'')+
     ' <a href="'+esc(q('/system/models'))+'#roles">Change</a></div></div>').join('') || '<p class="note">Create a research area first.</p>';
@@ -144,12 +150,13 @@ function renderChat(){
   }
   for (const sv of (M.servers||[])) for (const m of (sv.models||[])) {
     const alias = (sv.kind+'-'+m.id.split('/').pop().replace(/\.gguf$/i,'')).toLowerCase().replace(/[^a-z0-9.-]+/g,'-');
-    h += '<div class="pick"><div class="what"><b>'+esc(m.id)+'</b>'+isDef(alias)+'<span>running in '+esc(sv.name)+' ('+esc(sv.api_base)+'); tool calls: '+(m.tools?'native':'json')+'</span></div><button class="ghost" data-srv="'+esc(JSON.stringify({alias, model:'openai/'+m.id, api_base:sv.api_base, tool_mode:m.tools?'native':'json'}))+'">Add</button></div>';
+    h += '<div class="pick"><div class="what"><b>'+esc(m.id)+'</b><span>running in '+esc(sv.name)+': ready to use</span></div></div>';
   }
   const lib = new Set((M.library||[]).map(m => m.path));
   for (const f of (M.files||[])) {
-    h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>'+(f.source==='ollama'?'Ollama':'LM Studio')+' model on disk, '+mb(f.size)+': used where it is, nothing is copied</span></div>'+(lib.has(f.path)&&M.default==='local/'+f.id?'<span class="ok">in use</span>':'<button class="ghost" data-file="'+esc(JSON.stringify({path:f.path, id:f.id, label:f.name, source:f.source}))+'">Add</button>')+'</div>';
+    h += '<div class="pick"><div class="what"><b>'+esc(f.name)+'</b>'+isDef('local/'+f.id)+'<span>in '+(f.source==='ollama'?'Ollama':'LM Studio')+'\'s folder, '+mb(f.size)+': ready to use</span></div></div>';
   }
+  if ((M.servers||[]).length || (M.files||[]).length) h = '<p class="note" style="margin:8px 0 0">Found on this computer: choose them for a job in the next step.</p>' + h;
   $('rec').innerHTML = h || '<p class="note">No recommendation for this computer.</p>';
   if (S.chat_note) status('st-chat', S.chat_note, true);
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
@@ -218,5 +225,10 @@ $('b-finish').onclick = async () => {
   try { await post('/setup/api/finish'); location.href = q('/'); }
   catch(e){ status('st-finish', e.message, false); }
 };
-load().catch(e => document.querySelector('main').insertAdjacentHTML('beforeend', '<p class="bad">'+esc(e.message)+'</p>'));
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (b) { const d = $('pick-'+b.dataset.pick); if (d && d.showModal) { e.preventDefault(); d.showModal(); } }
+  const c = e.target.closest('[data-close]'); if (c) { const d = c.closest('dialog'); if (d) d.close(); }
+});
+const FLASH = new URLSearchParams(location.search).get('flash');
+load().then(() => { if (FLASH) { status('st-roles', FLASH.replace(/^!/, ''), !FLASH.startsWith('!')); $('s-roles').scrollIntoView(); } }).catch(e => document.querySelector('main').insertAdjacentHTML('beforeend', '<p class="bad">'+esc(e.message)+'</p>'));
 </script></body></html>`

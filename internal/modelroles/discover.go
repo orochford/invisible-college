@@ -11,11 +11,13 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"dixie/internal/gpuinfo"
+	"dixie/internal/llm"
 	"dixie/internal/localdetect"
 	"dixie/internal/localmodels"
 )
@@ -47,6 +49,33 @@ type Model struct {
 	SmallLocal    bool    `json:"small_local"`
 	Suggest       []string
 	Why           string
+	// Source is where a local model comes from: app (the app's library), file (a GGUF added from disk), lmstudio
+	// or ollama (their files, in the library or found on disk), or the kind of a running server (ollama,
+	// lmstudio, llamacpp, vllm, jan). "" for hosted models.
+	Source string `json:"source,omitempty"`
+	// File is a GGUF of LM Studio or Ollama found on disk and not in the library yet: choosing the model adds
+	// it to the library by reference (Adopt), nothing is copied.
+	File string `json:"file,omitempty"`
+}
+
+// Where says in plain words where a model runs: "Anthropic", "on this computer", "on this computer · LM Studio".
+func (m Model) Where() string {
+	if !m.Local() {
+		return m.ProviderLabel
+	}
+	switch m.Source {
+	case "lmstudio":
+		return "on this computer · LM Studio"
+	case "ollama":
+		return "on this computer · Ollama"
+	case "llamacpp":
+		return "on this computer · llama.cpp"
+	case "vllm":
+		return "on this computer · vLLM"
+	case "jan":
+		return "on this computer · Jan"
+	}
+	return "on this computer"
 }
 
 // ID identifies a model across the lists: the model string, with its server's base when it has one.
@@ -66,7 +95,7 @@ func (m Model) Can(role string) (bool, string) {
 	switch r.Needs {
 	case "tools":
 		if !m.Tools && !m.Local() {
-			return false, "no tool calls on this route"
+			return false, "cannot use the app's tools"
 		}
 	case "vision":
 		if !m.Vision {
@@ -74,14 +103,14 @@ func (m Model) Can(role string) (bool, string) {
 		}
 	case "logprobs":
 		if !m.JEV && !m.Logprobs {
-			return false, "returns no logprobs"
+			return false, "cannot score choices"
 		}
 		if m.Local() && !m.JEV && !m.DecisionTuned {
-			return false, "a general chat model, not a decision model"
+			return false, "not made for decisions"
 		}
 	}
 	if role != "decision" && m.JEV {
-		return false, "a decision model (JEV)"
+		return false, "only for decisions"
 	}
 	return true, ""
 }
@@ -108,12 +137,15 @@ type Discoverer struct {
 	Bases     map[string]string
 	Servers   func(ctx context.Context) []localdetect.Server // nil = localdetect.Detect, cached 20 s
 	Library   func() []localmodels.ChatModel                 // nil = localmodels.Library
+	Found     func() []localmodels.Found                     // nil = localmodels.FindInstalled, cached 60 s
 	GPUFreeMB func(ctx context.Context) int                  // nil = the device the local models use; -1 = no GPU
 
 	mu      sync.Mutex
 	keys    map[string]KeyState
 	srvAt   time.Time
 	srvList []localdetect.Server
+	fndAt   time.Time
+	fndList []localmodels.Found
 }
 
 // Default is the app's discoverer.
@@ -200,7 +232,9 @@ func (d *Discoverer) Forget() {
 	d.mu.Lock()
 	d.keys = nil
 	d.srvAt = time.Time{}
+	d.fndAt = time.Time{}
 	d.mu.Unlock()
+	llm.Failures.Clear("")
 }
 
 func (d *Discoverer) check(ctx context.Context, p Provider, key string) KeyState {
@@ -279,6 +313,64 @@ func (d *Discoverer) servers(ctx context.Context) []localdetect.Server {
 	return d.srvList
 }
 
+func (d *Discoverer) found() []localmodels.Found {
+	if d.Found != nil {
+		return d.Found()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.fndAt.IsZero() || time.Since(d.fndAt) > time.Minute {
+		d.fndList, d.fndAt = localmodels.FindInstalled(), time.Now()
+	}
+	return d.fndList
+}
+
+var (
+	paramsRE = regexp.MustCompile(`(?i)(?:^|[^a-z0-9.])(\d+(?:\.\d+)?)\s*b(?:$|[^a-z0-9])`)
+	visionRE = regexp.MustCompile(`(?i)(^|[^a-z])(vl|vision|llava|vlm)([^a-z]|$)`)
+)
+
+// ParamsFromName reads the parameter count (billions) from a model name: "qwen3:8b", "Qwen3-4B-Instruct",
+// "llama3.2:3b" (0 = not in the name). A mixture of experts ("30B-A3B") counts its total.
+func ParamsFromName(name string) float64 {
+	best := 0.0
+	for _, m := range paramsRE.FindAllStringSubmatch(name, -1) {
+		var f float64
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			f = v
+		}
+		if f > best && f < 2000 {
+			best = f
+		}
+	}
+	return best
+}
+
+// prettyFile is a found file's display name: "OpenJEV-9B-Q4_K_M" for ".../OpenJEV-9B-Q4_K_M.gguf".
+func prettyFile(f localmodels.Found) string {
+	if f.Source == "ollama" {
+		return f.Name
+	}
+	n := f.Name
+	if i := strings.LastIndex(n, "/"); i >= 0 {
+		n = n[i+1:]
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(n, ".gguf"), ".GGUF")
+}
+
+// fit says whether a local model fits the graphics card (free MB; -1 = none).
+func fit(m *Model, size int64, pb float64, ctxTok, free int) {
+	need := NeedMB(size, pb, ctxTok)
+	switch {
+	case free < 0:
+		m.Fits, m.FitNote = false, "no graphics card: slower"
+	case need <= free-300:
+		m.Fits, m.FitNote = true, "fits your graphics card"
+	default:
+		m.Fits, m.FitNote = false, "too big for your graphics card: slower"
+	}
+}
+
 func (d *Discoverer) gpuFree(ctx context.Context) int {
 	if d.GPUFreeMB != nil {
 		return d.GPUFreeMB(ctx)
@@ -325,6 +417,8 @@ func (d *Discoverer) Discover(ctx context.Context) []Model {
 				m.Status = "the " + p.Label + " key was rejected (" + ks.Detail + ")"
 			case ks.IDs != nil && !slices.Contains(ks.IDs, e.listID()):
 				m.Status = "not offered to this " + p.Label + " key"
+			case llm.Failures.Get(p.ID) != "":
+				m.Status = llm.Failures.Get(p.ID)
 			default:
 				m.Available = true
 				m.Status = "key works"
@@ -338,11 +432,12 @@ func (d *Discoverer) Discover(ctx context.Context) []Model {
 	for _, sv := range d.servers(ctx) {
 		for _, sm := range sv.Models {
 			name := sm.ID
+			pb := ParamsFromName(name)
 			m := Model{Provider: "server", ProviderLabel: sv.Name + " (this computer)", Model: sv.AliasModel(sm), APIBase: sv.APIBase,
 				ToolMode: localdetect.ToolMode(sm), Name: name, Tools: sm.Tools, Cost: "free (this computer)", Fits: true,
-				Available: true, Status: "running in " + sv.Name, JEV: IsJEV(name),
-				Logprobs: sv.Kind == "llamacpp" || sv.Kind == "vllm",
-				Vision:   regexp.MustCompile(`(?i)(^|[^a-z])(vl|vision|llava)([^a-z]|$)`).MatchString(name)}
+				Available: true, Status: "running in " + sv.Name, JEV: IsJEV(name), Source: sv.Kind, ParamsB: pb,
+				SmallLocal: pb > 0 && pb <= 4.5, Logprobs: sv.Kind == "llamacpp" || sv.Kind == "vllm",
+				Vision: visionRE.MatchString(name)}
 			out = append(out, m)
 		}
 	}
@@ -351,18 +446,34 @@ func (d *Discoverer) Discover(ctx context.Context) []Model {
 		lib = d.Library
 	}
 	free := -2 // not looked up yet
+	gpu := func() int {
+		if free == -2 {
+			free = d.gpuFree(ctx)
+		}
+		return free
+	}
+	inLib := map[string]bool{}
 	for _, lm := range lib() {
-		m := Model{Provider: "local", ProviderLabel: "This computer (app library)", Model: lm.Ref(), ToolMode: lm.ToolMode(),
+		inLib[lm.ID], inLib[lm.Path] = true, true
+		src := lm.Source
+		if src == "catalog" || src == "" {
+			src = "app"
+		}
+		m := Model{Provider: "local", ProviderLabel: "This computer", Model: lm.Ref(), ToolMode: lm.ToolMode(),
 			Name: lm.Label, Tools: lm.Tools, Logprobs: true, Ctx: lm.Ctx, Cost: "free (this computer)", ParamsB: lm.ParamsB,
-			SizeMB: int(lm.Size >> 20), JEV: IsJEV(lm.ID, lm.Label, lm.Path), Vision: slices.Contains(lm.Args, "--mmproj")}
+			SizeMB: int(lm.Size >> 20), JEV: IsJEV(lm.ID, lm.Label, lm.Path), Vision: slices.Contains(lm.Args, "--mmproj"),
+			Source: src}
 		if e := localmodels.CatalogEntry(lm.ID); e != nil && slices.Contains(e.Roles, "decider") {
 			m.DecisionTuned = true
 		}
 		pb := lm.ParamsB
+		if pb == 0 {
+			pb = ParamsFromName(lm.Label + " " + lm.ID)
+		}
 		if pb == 0 && lm.Size > 0 { // a file added from disk: about 0.6 GB per billion parameters at Q4
 			pb = float64(lm.Size) / (0.6 * (1 << 30))
-			m.ParamsB = float64(int(pb*10)) / 10
 		}
+		m.ParamsB = float64(int(pb*10)) / 10
 		m.SmallLocal = pb > 0 && pb <= 4.5
 		if _, err := os.Stat(lm.Path); err != nil {
 			m.Status = "its file is gone"
@@ -370,18 +481,25 @@ func (d *Discoverer) Discover(ctx context.Context) []Model {
 			continue
 		}
 		m.Available, m.Status = true, "installed"
-		if free == -2 {
-			free = d.gpuFree(ctx)
+		fit(&m, lm.Size, pb, lm.Ctx, gpu())
+		out = append(out, m)
+	}
+	// LM Studio's and Ollama's model files: usable as they are (the app's llama-server runs them, LM Studio or
+	// Ollama need not be open); choosing one adds it to the library by reference
+	for _, f := range d.found() {
+		if inLib[f.ID] || inLib[f.Path] {
+			continue
 		}
-		need := NeedMB(lm.Size, pb, lm.Ctx)
-		switch {
-		case free < 0:
-			m.Fits, m.FitNote = false, "no GPU: runs on the CPU (slower)"
-		case need <= free-300:
-			m.Fits, m.FitNote = true, "fits your GPU"
-		default:
-			m.Fits, m.FitNote = false, "too big for your GPU: partly on the CPU (slower)"
+		name := prettyFile(f)
+		pb := ParamsFromName(name)
+		if pb == 0 && f.Size > 0 {
+			pb = float64(int(float64(f.Size)/(0.6*(1<<30))*10)) / 10
 		}
+		m := Model{Provider: "local", ProviderLabel: "This computer", Model: "local/" + f.ID, ToolMode: "json", Name: name,
+			Logprobs: true, Ctx: localmodels.DefaultChatCtx, Cost: "free (this computer)", ParamsB: pb, SizeMB: int(f.Size >> 20),
+			JEV: IsJEV(f.Name, f.Path), Vision: visionRE.MatchString(f.Name), Source: f.Source, File: f.Path,
+			SmallLocal: pb > 0 && pb <= 4.5, Available: true, Status: "found on this computer"}
+		fit(&m, f.Size, pb, localmodels.DefaultChatCtx, gpu())
 		out = append(out, m)
 	}
 	return out

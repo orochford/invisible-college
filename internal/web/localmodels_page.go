@@ -407,7 +407,9 @@ func (s *Server) localPost(w http.ResponseWriter, r *http.Request, page string) 
 		redirect(w, r, page, "testing local/"+id+": the result shows beside it (reload)")
 	case "redetect":
 		detectServers(ctx, true)
-		redirect(w, r, page, "looked again for model servers on this computer")
+		Roles.Forget()
+		ApplyRoles(ctx, s.allServers())
+		redirect(w, r, page, "looked again for models on this computer")
 	case "embed_local":
 		if err := setup.SaveKeys(map[string]string{"DIXIE_EMBEDDING_MODEL": config.LocalEmbeddingModel}); err != nil {
 			redirect(w, r, page, "!"+err.Error())
@@ -455,146 +457,11 @@ func warmLocal(s *Server) {
 	}
 }
 
-// ── System > Models: the local chat models ───────────────────────────────────────────────────────────────
-
-func (s *Server) localChatSections(ctx context.Context, r *http.Request, t string) string {
-	var b strings.Builder
-	page := "/system/models"
-	lib := localmodels.Library()
-	running := localmodels.Default.Running()
-	decisions := localmodels.Decisions()
-	def := s.getSetting(ctx, "default_model", "")
-
-	// the library
-	b.WriteString(`<section class="card" id="local"><h2>Local models</h2><p class="note">Chat models that run on this computer with llama.cpp: no account, no API cost, nothing leaves the machine. Automatic roles use them where they are the best choice (Roles, above); you can also choose one for a role or an agent.</p>`)
-	if len(lib) == 0 {
-		b.WriteString(`<p class="note" style="margin-top:8px">None yet: download one below, add a GGUF file, or take one LM Studio or Ollama already has.</p>`)
-	} else {
-		b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Model</th><th class="num">Size</th><th>Quant</th><th class="num">Context</th><th>Tool calls</th><th>Licence</th><th>State</th><th></th></tr></thead><tbody>`)
-		for _, m := range lib {
-			st := `<span class="pill muted">idle</span>`
-			if port := running[m.Ref()]; port > 0 {
-				st = fmt.Sprintf(`<span class="pill ok">running</span> <span class="note">port %d</span>`, port)
-			}
-			if _, err := os.Stat(m.Path); err != nil {
-				st = `<span class="pill bad">file gone</span>`
-			}
-			if d, ok := decisions[m.ID]; ok {
-				st += `<div class="note">` + H(d.Note) + `</div>`
-			}
-			testMu.Lock()
-			tr := testRes[m.ID]
-			testMu.Unlock()
-			if tr != "" {
-				st += `<div class="note">test: ` + H(tr) + `</div>`
-			}
-			mark := ""
-			if def == m.Ref() {
-				mark = ` <span class="pill dot info">default</span>`
-			}
-			lic := m.Licence
-			if lic == "" {
-				lic = "see its source"
-			}
-			fmt.Fprintf(&b, `<tr><td><b>%s</b>%s<div class="mono">%s</div><div class="note">%s · %s</div></td><td class="num">%s</td><td>%s</td><td class="num">%s</td><td>%s</td><td>%s</td><td>%s</td><td style="white-space:nowrap">%s %s %s</td></tr>`,
-				H(m.Label), mark, H(m.Ref()), H(m.Source), H(clipText(m.Path, 70)), gb(m.Size), H(m.Quant), N(int64(m.Ctx)), H(m.ToolMode()), H(lic), st,
-				lmButton(t, page, "chat_test", "Test", "btn ghost", map[string]string{"id": m.ID}),
-				lmButton(t, page, "chat_default", "Use for chat", "btn ghost", map[string]string{"id": m.ID}),
-				lmButton(t, page, "chat_remove", "Remove", "link bad", map[string]string{"id": m.ID}, removeNote(m)))
-		}
-		b.WriteString(`</tbody></table></div>`)
-	}
-	b.WriteString(`</section>`)
-
-	// the catalog
-	installed := map[string]bool{}
-	for _, m := range lib {
-		installed[m.ID] = true
-	}
-	gi := gpuDetect(ctx)
-	b.WriteString(`<section class="card"><h2>Download a model</h2><p class="note">Small language models with free licences, checked against pinned SHA-256 hashes. Your machine: ` + H(gi.Summary()) + `. Sizes are what the model needs in RAM or GPU memory with a 16k context; speeds are rough classes.</p><div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Model</th><th class="num">Download</th><th class="num">Needs</th><th>On this machine</th><th>Licence</th><th></th></tr></thead><tbody>`)
-	for _, e := range localmodels.ChatCatalog {
-		est := estimateFor(ctx, e.Size, e.ParamsB, "", e.Ctx)
-		action := ""
-		if installed[e.ID] {
-			action = `<span class="pill ok">installed</span>`
-		} else if j, ok := localmodels.Downloads.Get("chat:" + e.ID); ok && j.Active() {
-			action = jobNote("chat:" + e.ID)
-		} else {
-			action = lmButton(t, page, "chat_download", "Download", "btn ghost", map[string]string{"id": e.ID},
-				fmt.Sprintf("Download %s (%s) from huggingface.co/%s?\n\nLicence: %s (%s)", e.Label, gb(e.Size), e.Repo, e.Licence, e.LicenceURL)) +
-				jobNote("chat:"+e.ID)
-		}
-		tools := "tools: native"
-		if !e.Tools {
-			tools = "tools: json"
-		}
-		fmt.Fprintf(&b, `<tr><td><b>%s</b> <span class="note">%s · %s · %s</span><div class="note">%s</div></td><td class="num">%s</td><td class="num">%s</td><td>%s</td><td><a href="%s" rel="noreferrer" target="_blank">%s</a></td><td>%s</td></tr>`,
-			H(e.Label), H(e.Quant), H(tools), H(strings.Join(e.Roles, ", ")), H(e.Note), gb(e.Size), gb(int64(est.NeedMB)<<20), est.badge(), H(e.LicenceURL), H(e.Licence), action)
-	}
-	b.WriteString(`</tbody></table></div></section>`)
-
-	// add a file
-	b.WriteString(`<section class="card"><h2>Add a GGUF file</h2><form class="grid" method="post" action="` + H(Q(t, page)) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="chat_add_file">
-<label class="full">Path of a .gguf file on this computer<input type="text" name="path" placeholder="C:\Users\you\Models\model.Q4_K_M.gguf" required></label>
-<label>Id (optional)<input type="text" name="id" placeholder="from the file name"></label><label>Label (optional)<input type="text" name="label"></label>
-<div class="actions"><button class="btn" type="submit">Add</button><span class="note">Used where it is (nothing is copied). Its header gives the quantisation, the context and whether it does tool calls.</span></div></form></section>`)
-
-	// found on this machine
-	b.WriteString(s.foundSection(ctx, t, installed))
-	return b.String()
-}
-
 func removeNote(m localmodels.ChatModel) string {
 	if m.Source == "catalog" {
 		return "Remove " + m.Label + " and delete its file (" + gb(m.Size) + ")?"
 	}
 	return "Remove " + m.Label + " from the library? The file stays where it is."
-}
-
-// foundSection: model servers running here (as aliases) and GGUFs of LM Studio and Ollama (into the library).
-func (s *Server) foundSection(ctx context.Context, t string, installed map[string]bool) string {
-	var b strings.Builder
-	page := "/system/models"
-	servers := detectServers(ctx, false)
-	files := localmodels.FindInstalled()
-	b.WriteString(`<section class="card" id="found"><h2>Found on this machine</h2>`)
-	if len(servers) == 0 && len(files) == 0 {
-		b.WriteString(`<p class="note">No Ollama, LM Studio, llama.cpp, vLLM or Jan server answers on its default port, and no LM Studio or Ollama models were found on disk.</p>`)
-	}
-	for _, sv := range servers {
-		fmt.Fprintf(&b, `<h3 style="margin:10px 0 4px;font-size:14px">%s <span class="mono note">%s</span></h3>`, H(sv.Name), H(sv.APIBase))
-		if sv.Note != "" {
-			b.WriteString(`<p class="note">` + H(sv.Note) + `</p>`)
-		}
-		if len(sv.Models) == 0 {
-			b.WriteString(`<p class="note">No models loaded.</p>`)
-			continue
-		}
-		b.WriteString(`<div class="tblwrap"><table class="tbl"><tbody>`)
-		for _, m := range sv.Models {
-			alias := aliasSuggestion(sv.Kind, m.ID)
-			link := Q(t, page, "prefill_alias", alias, "prefill_model", sv.AliasModel(m), "prefill_base", sv.APIBase,
-				"prefill_mode", localdetect.ToolMode(m), "prefill_desc", m.ID+" on "+sv.Name+" (this computer)") + "#addalias"
-			fmt.Fprintf(&b, `<tr><td class="mono">%s</td><td>tools: %s</td><td><a class="btn ghost" href="%s">Add as alias</a></td></tr>`,
-				H(m.ID), H(localdetect.ToolMode(m)), H(link))
-		}
-		b.WriteString(`</tbody></table></div>`)
-	}
-	if len(files) > 0 {
-		b.WriteString(`<h3 style="margin:10px 0 4px;font-size:14px">Model files of LM Studio and Ollama</h3><p class="note">Added by reference: nothing is copied, and they run in this app's llama-server even when LM Studio or Ollama is closed.</p><div class="tblwrap"><table class="tbl"><tbody>`)
-		for _, f := range files {
-			act := lmButton(t, page, "chat_import", "Add to local models", "btn ghost", map[string]string{"path": f.Path, "id": f.ID, "label": f.Name, "source": f.Source})
-			if installed[f.ID] {
-				act = `<span class="pill ok">added</span>`
-			}
-			fmt.Fprintf(&b, `<tr><td>%s</td><td class="mono">%s</td><td class="num">%s</td><td>%s</td></tr>`,
-				map[string]string{"ollama": "Ollama", "lmstudio": "LM Studio"}[f.Source], H(f.Name), gb(f.Size), act)
-		}
-		b.WriteString(`</tbody></table></div>`)
-	}
-	b.WriteString(`<div class="actions" style="margin-top:8px">` + lmButton(t, page, "redetect", "Look again", "btn ghost", nil) + `</div></section>`)
-	return b.String()
 }
 
 func aliasSuggestion(kind, id string) string {

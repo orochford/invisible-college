@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -58,141 +57,43 @@ func (s *Server) forEachPool(f func(*Server) error) error {
 	return nil
 }
 
-// roleChoices are the options of a model menu: every model by provider, those that cannot do role disabled
-// with the reason. cur is the selected value ("" = none).
-func roleChoices(snap modelroles.Snapshot, role, cur string, forAgent bool) string {
-	var b strings.Builder
-	groups := map[string][]modelroles.Model{}
-	var order []string
-	for _, m := range snap.Models {
-		if _, ok := groups[m.ProviderLabel]; !ok {
-			order = append(order, m.ProviderLabel)
-		}
-		groups[m.ProviderLabel] = append(groups[m.ProviderLabel], m)
-	}
-	for _, g := range order {
-		b.WriteString(`<optgroup label="` + H(g) + `">`)
-		for _, m := range groups[g] {
-			why := ""
-			switch ok, cant := m.Can(role); {
-			case !m.Available:
-				why = m.Status
-			case !ok:
-				why = cant
-			}
-			label := m.Name + " · " + m.Cost
-			if m.FitNote != "" {
-				label += " · " + m.FitNote
-			}
-			val := m.ID()
-			if forAgent {
-				val = m.Model
-				if m.APIBase != "" {
-					val = m.ID() // saved as an alias for the server (saveAgent)
-				}
-			}
-			dis := ""
-			if why != "" {
-				label += " (" + why + ")"
-				dis = " disabled"
-			}
-			b.WriteString(`<option value="` + H(val) + `"` + selected(cur, val) + dis + `>` + H(label) + `</option>`)
-		}
-		b.WriteString(`</optgroup>`)
-	}
-	return b.String()
-}
-
 var (
 	roleTestMu  sync.Mutex
 	roleTestRes = map[string]string{}
 )
 
-// rolesCard is the Roles card at the top of System > Models.
-func (s *Server) rolesCard(ctx context.Context, t string, snap modelroles.Snapshot) string {
-	views := modelroles.Views(ctx, s.Pool, snap)
+// offersCard: what a key just added offers the jobs ("" = nothing pending). back: where its forms return.
+func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snapshot, back string) string {
 	var b strings.Builder
-	b.WriteString(`<style>.roles td:first-child{width:22%}.roles td:nth-child(2){width:30%}.rolef{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.rolef select{max-width:100%;width:22rem}</style>`)
-	b.WriteString(`<section class="card" id="roles"><h2>Roles</h2><p class="note">What each job uses. <b>Automatic</b> picks the best model available (a hosted model whose key works, else one that runs on this computer) and picks again when a model is added or stops working; a key you add is suggested first, and roles move to it when you say so. A model you choose stays until you change it.</p>`)
-	b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl roles"><thead><tr><th>Role</th><th>Uses now</th><th>Change</th></tr></thead><tbody>`)
-	for _, v := range views {
-		now := `<b>` + H(v.Label()) + `</b>`
-		if v.Model != "" {
-			now += ` <span class="mono note">` + H(v.Model) + `</span>`
-		}
-		mode := `<span class="pill muted">Automatic</span>`
-		if v.Mode.Pinned() {
-			mode = `<span class="pill info">Pinned</span>`
-		}
-		state := `<span class="pill dot ok">ready</span>`
-		if v.Problem != "" {
-			state = `<span class="pill dot bad">nothing usable</span> <span class="note">` + H(v.Problem) + `</span>`
-			if v.Role.ID == "vision" || v.Role.ID == "decision" {
-				state = `<span class="pill warn">not set</span> <span class="note">` + H(v.Problem) + `</span>`
-			}
-		}
-		roleTestMu.Lock()
-		tr := roleTestRes[v.Role.ID]
-		roleTestMu.Unlock()
-		if tr != "" {
-			state += `<div class="note">test: ` + H(tr) + `</div>`
-		}
-		why := ""
-		if v.Why != "" {
-			why = `<div class="note">` + H(v.Why) + `</div>`
-		}
-		auto := "Automatic"
-		if !v.Mode.Pinned() {
-			auto += " (now " + v.Label() + ")"
-		}
-		cur := "auto"
-		if v.Mode.Pinned() {
-			cur = v.Mode.Model
-			if v.Mode.APIBase != "" {
-				cur += "@" + v.Mode.APIBase
-			}
-		}
-		fmt.Fprintf(&b, `<tr data-role="%s"><td><b>%s</b><div class="note">%s</div></td><td>%s %s %s%s</td><td><form class="rolef" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><select name="choice" aria-label="%s model"><option value="auto"%s>%s</option>%s</select> <button class="btn ghost" name="do" value="role_set">Save</button> <button class="btn ghost" name="do" value="role_test">Test</button></form></td></tr>`,
-			H(v.Role.ID), H(v.Role.Label), H(v.Role.What), now, mode, state, why, H(Q(t, "/system/models")), H(t), H(v.Role.ID), H(v.Role.Label),
-			selected(cur, "auto"), H(auto), roleChoices(snap, v.Role.ID, cur, false))
+	hidden := `<input type="hidden" name="t" value="` + H(t) + `">`
+	if back != "" {
+		hidden += `<input type="hidden" name="back" value="` + H(back) + `">`
 	}
-	b.WriteString(`</tbody></table></div><p class="note" style="margin-top:6px">Embeddings and re-ranking for search run on this computer: see Search models below.</p></section>`)
-	return b.String()
-}
-
-// offersCard: the suggestions for the roles after a key was added and checked ("" = none pending).
-func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snapshot) string {
-	var b strings.Builder
 	for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
-		note := "Nothing changes until you choose: your roles keep their models."
-		if len(o.Filled) > 0 {
-			note = "Only the roles that had nothing that could run were given its models (Undo below); the others keep theirs until you choose."
-		}
-		fmt.Fprintf(&b, `<section class="card offer" data-provider="%s"><h2>%s key works. Suggested models for your roles:</h2><p class="note">%s</p>`,
-			H(o.Provider.ID), H(o.Provider.Label), H(note))
+		fmt.Fprintf(&b, `<section class="mx-offer" data-provider="%s"><h3>Your %s key works. Use its models?</h3><p class="mx-note">Nothing changes until you choose.</p><div class="mx-rows">`,
+			H(o.Provider.ID), H(o.Provider.Label))
 		for _, r := range modelroles.Roles {
 			f, ok := o.Filled[r.ID]
 			if !ok {
 				continue
 			}
-			fmt.Fprintf(&b, `<form class="filled" method="post" action="%s" style="margin-top:6px"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><span>Chosen for you: <b>%s</b> had no model that could run, so it now uses <b>%s</b>.</span> <button class="btn ghost" name="do" value="offer_undo">Undo</button></form>`,
-				H(Q(t, "/system/models")), H(t), H(r.ID), H(r.Label), H(f.Name))
+			fmt.Fprintf(&b, `<form class="mx-row filled" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><div class="mx-use"><b>%s</b> had nothing that worked, so it now uses <b>%s</b>.</div><button class="mx-btn ghost" name="do" value="offer_undo">Undo</button></form>`,
+				H(Q(t, "/system/models")), hidden, H(r.ID), H(r.Label), H(f.Name))
 		}
-		b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl"><tbody>`)
 		for _, sg := range o.Suggestions {
 			now := "now: " + sg.Current
 			if sg.Pinned {
-				now = "you chose " + sg.Current + "; switch?"
+				now = "you chose " + sg.Current
 			}
 			if !sg.Replaces {
 				now = "already in use"
 			}
-			fmt.Fprintf(&b, `<tr><td><b>%s</b></td><td><b>%s</b> <span class="mono note">%s</span><div class="note">%s · %s · %s</div></td><td style="white-space:nowrap"><form class="inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><input type="hidden" name="choice" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="btn ghost" name="do" value="offer_use">Use for this role</button> <button class="btn ghost" name="do" value="offer_auto">Let Automatic decide</button></form></td></tr>`,
-				H(sg.Role.Label), H(sg.Model.Name), H(sg.Model.Model), H(sg.Model.Why), H(sg.Model.Cost), H(now), H(Q(t, "/system/models")), H(t),
-				H(sg.Role.ID), H(sg.Model.ID()), H(o.Provider.ID), H(o.Hash))
+			fmt.Fprintf(&b, `<form class="mx-row" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><input type="hidden" name="choice" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><div class="mx-job"><b>%s</b></div><div class="mx-use"><span class="mx-name">%s</span> <span class="mx-tag">%s</span><span class="mx-state off">%s</span></div><div class="mx-act"><button class="mx-btn ghost" name="do" value="offer_use">Use</button><button class="mx-btn link" name="do" value="offer_auto">Let the app choose</button></div></form>`,
+				H(Q(t, "/system/models")), hidden, H(sg.Role.ID), H(sg.Model.ID()), H(o.Provider.ID), H(o.Hash), H(sg.Role.Label), H(sg.Model.Name),
+				H(costWords(sg.Model.Cost)), H(now))
 		}
-		fmt.Fprintf(&b, `</tbody></table></div><form class="actions" method="post" action="%s" style="margin-top:8px"><input type="hidden" name="t" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="btn" name="do" value="offer_all">Apply all suggestions</button> <button class="btn ghost" name="do" value="offer_dismiss">Not now</button></form></section>`,
-			H(Q(t, "/system/models")), H(t), H(o.Provider.ID), H(o.Hash))
+		fmt.Fprintf(&b, `</div><form class="mx-act" method="post" action="%s" style="margin-top:8px">%s<input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="mx-btn" name="do" value="offer_all">Use all</button><button class="mx-btn ghost" name="do" value="offer_dismiss">Not now</button></form></section>`,
+			H(Q(t, "/system/models")), hidden, H(o.Provider.ID), H(o.Hash))
 	}
 	return b.String()
 }
@@ -200,7 +101,7 @@ func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snaps
 // availableCard: every model this install could use, by provider, with its status; and a form to add a key.
 func (s *Server) availableCard(ctx context.Context, t string, snap modelroles.Snapshot) string {
 	var b strings.Builder
-	b.WriteString(`<section class="card" id="available"><h2>Available models</h2><p class="note">Hosted models need their provider's key (checked with a free model-list call, again when the key changes). Models on this computer cost nothing per use.</p>`)
+	b.WriteString(`<section class="card" id="available"><h2>Every model</h2><p class="note">Hosted models need their provider's key (checked with a free model-list call, again when the key changes). Models on this computer cost nothing per use.</p>`)
 	b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Provider</th><th>Model</th><th>Can</th><th>Cost</th><th>Status</th></tr></thead><tbody>`)
 	for _, m := range snap.Models {
 		var can []string
@@ -232,11 +133,7 @@ func (s *Server) availableCard(ctx context.Context, t string, snap modelroles.Sn
 			H(m.ProviderLabel), H(m.Name), H(m.Model), H(strings.Join(can, ", ")), H(m.Cost), st)
 	}
 	b.WriteString(`</tbody></table></div>`)
-	b.WriteString(`<form class="grid" method="post" action="` + H(Q(t, "/system/models")) + `" style="margin-top:12px"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="key_add"><label>Provider<select name="provider">`)
-	for _, p := range modelroles.Providers {
-		b.WriteString(`<option value="` + H(p.ID) + `">` + H(p.Label) + `</option>`)
-	}
-	b.WriteString(`</select></label><label>API key<input type="password" name="key" autocomplete="off" placeholder="paste the key"></label><div class="actions"><button class="btn" type="submit">Add key</button><span class="note">Stored only on this computer, in the settings file. Then you get suggestions for your roles.</span></div></form></section>`)
+	b.WriteString(`</section>`)
 	return b.String()
 }
 
@@ -244,6 +141,9 @@ func (s *Server) availableCard(ctx context.Context, t string, snap modelroles.Sn
 func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 	ctx, f := r.Context(), r.PostForm
 	page := "/system/models"
+	if f.Get("back") == "/setup" { // the setup wizard's "Your models" step
+		page = "/setup"
+	}
 	role, choice := f.Get("role"), f.Get("choice")
 	switch f.Get("do") {
 	case "role_set", "offer_use", "offer_auto":
@@ -267,14 +167,14 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 			if err == nil {
 				_, err = ApplyRoles(ctx, s.allServers())
 			}
-			msg = role + ": Automatic"
+			msg = mustLabel(role) + ": the app chooses"
 			if v := modelroles.ViewOf(modelroles.Views(ctx, s.Pool, snap), role); v.Model != "" {
 				msg += " (now " + v.Label() + ")"
 			}
 		} else {
 			err = s.forEachPool(func(sv *Server) error { return modelroles.PinID(ctx, sv.Pool, snap, role, choice) })
 			if m, ok := snap.Find(choice); ok {
-				msg = role + " now uses " + m.Name + " (pinned)"
+				msg = mustLabel(role) + " now uses " + m.Name
 			}
 		}
 		if err != nil {
@@ -301,7 +201,7 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 				roleTestMu.Unlock()
 			}()
 		}
-		redirect(w, r, page, "testing the "+role+" role: the result shows beside it (reload)")
+		redirect(w, r, page, "testing "+mustLabel(role)+": the result shows beside it (reload)")
 	case "offer_undo":
 		if _, ok := modelroles.RoleByID(role); !ok {
 			redirect(w, r, page, "!no such role")
@@ -329,6 +229,20 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 		} else {
 			redirect(w, r, page, "no changes")
 		}
+	case "key_remove":
+		p, ok := modelroles.ProviderByID(f.Get("provider"))
+		if !ok {
+			redirect(w, r, page, "!no such service")
+			return true
+		}
+		if err := setup.SaveKeys(map[string]string{p.KeyVar: ""}); err != nil {
+			redirect(w, r, page, "!"+err.Error())
+			return true
+		}
+		os.Unsetenv(p.KeyVar)
+		Roles.Forget()
+		ApplyRoles(ctx, s.allServers())
+		redirect(w, r, page, p.Label+" key removed; the jobs that used it moved to what still works")
 	case "key_add":
 		p, ok := modelroles.ProviderByID(f.Get("provider"))
 		key := strings.TrimSpace(f.Get("key"))
@@ -350,9 +264,9 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 		changes, _ := ApplyRoles(ctx, s.allServers())
 		msg := p.Label + " key saved"
 		if filled := s.filledFrom(ctx, p.ID); len(filled) > 0 {
-			msg += "; " + strings.Join(filled, ", ") + " had nothing that could run and now use it (Undo on its suggestions)"
+			msg += "; " + strings.Join(filled, ", ") + " had nothing that worked and now use it (Undo above)"
 		} else if len(changes) == 0 {
-			msg += ": your roles keep their models; see its suggestions above"
+			msg += ": nothing changes until you choose (see above)"
 		}
 		redirect(w, r, page, msg)
 	default:
@@ -422,57 +336,13 @@ func (s *Server) testRole(ctx context.Context, role string) string {
 	res, err := c.Complete(ctx, ref, []llm.Message{{Role: "user", Content: "In one short sentence: what is a research library for?"}},
 		llm.Options{MaxTokens: 64, Meta: llm.Meta{Kind: "model_test"}})
 	if err != nil {
+		var ae *llm.APIError
+		if errors.As(err, &ae) && ae.Hint != "" {
+			return "failed: " + ae.Hint
+		}
 		return "failed: " + clipText(err.Error(), 300)
 	}
-	return fmt.Sprintf("%.1f s: %s", time.Since(start).Seconds(), clipText(res.Text, 160))
-}
-
-// agentModelOptions is an agent's model menu: the roles first, then every model by provider (those an agent
-// cannot use disabled, with the reason), then the other aliases.
-func (s *Server) agentModelOptions(ctx context.Context, model string) string {
-	snap := Roles.Snap(ctx)
-	views := modelroles.Views(ctx, s.Pool, snap)
-	var b strings.Builder
-	in := false
-	b.WriteString(`<optgroup label="Roles">`)
-	for _, id := range []string{"chat", "small", "extraction", "offline"} {
-		v := modelroles.ViewOf(views, id)
-		val := modelroles.Ref(id)
-		label := v.Role.Label + " role (currently " + v.Label() + ")"
-		if v.Problem != "" {
-			label += " (" + v.Problem + ")"
-		}
-		b.WriteString(`<option value="` + H(val) + `"` + selected(model, val) + `>` + H(label) + `</option>`)
-		in = in || model == val
-	}
-	b.WriteString(`</optgroup>`)
-	opts := roleChoices(snap, "chat", model, true)
-	in = in || strings.Contains(opts, `value="`+H(model)+`" selected`)
-	b.WriteString(opts)
-	// the other aliases (ones someone added, and the roles' own)
-	var aliases []string
-	rows, err := s.Pool.Query(ctx, "SELECT alias FROM model_aliases ORDER BY alias")
-	if err == nil {
-		for rows.Next() {
-			var a string
-			rows.Scan(&a)
-			aliases = append(aliases, a)
-		}
-		rows.Close()
-	}
-	sort.Strings(aliases)
-	if len(aliases) > 0 {
-		b.WriteString(`<optgroup label="Aliases">`)
-		for _, a := range aliases {
-			b.WriteString(`<option value="` + H(a) + `"` + selected(model, a) + `>` + H(a) + `</option>`)
-			in = in || model == a
-		}
-		b.WriteString(`</optgroup>`)
-	}
-	if !in && model != "" {
-		b.WriteString(`<option value="` + H(model) + `" selected>` + H(model) + ` (set before)</option>`)
-	}
-	return b.String()
+	return fmt.Sprintf("works (%.1f s): %s", time.Since(start).Seconds(), clipText(res.Text, 160))
 }
 
 // agentModelValue turns a menu value into an agent's model: a model on a local server ("model@base") gets an
@@ -480,6 +350,13 @@ func (s *Server) agentModelOptions(ctx context.Context, model string) string {
 func (s *Server) agentModelValue(ctx context.Context, v string) (string, error) {
 	model, base, ok := strings.Cut(v, "@")
 	if !ok || !strings.HasPrefix(base, "http") {
+		if strings.HasPrefix(v, "local/") { // an LM Studio or Ollama file: into the library first
+			if m, found := Roles.Snap(ctx).Find(v); found && m.File != "" {
+				if _, err := modelroles.Adopt(m); err != nil {
+					return "", err
+				}
+			}
+		}
 		return v, nil
 	}
 	snap := Roles.Snap(ctx)
@@ -574,4 +451,26 @@ func (s *Server) RoleAction(ctx context.Context, do, role, id, provider, hash st
 		return err
 	}
 	return fmt.Errorf("unknown action %q", do)
+}
+
+func mustLabel(role string) string {
+	if r, ok := modelroles.RoleByID(role); ok {
+		return r.Label
+	}
+	return role
+}
+
+// refreshFailed picks again for the Automatic jobs whose online service stopped working (out of credit, a
+// rejected key: llm.Failures), so they move to what still works. It reports whether anything changed.
+func (s *Server) refreshFailed(ctx context.Context, snap modelroles.Snapshot) bool {
+	for _, v := range modelroles.Views(ctx, s.Pool, snap) {
+		if v.Mode.Pinned() || v.Model == "" || v.APIBase != "" {
+			continue
+		}
+		if m, ok := snap.Find(v.Model); ok && !m.Local() && !m.Available && llm.Failures.Get(m.Provider) != "" {
+			ch, err := ApplyRoles(ctx, s.allServers())
+			return err == nil && len(ch) > 0
+		}
+	}
+	return false
 }

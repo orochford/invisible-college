@@ -21,6 +21,7 @@ type APIError struct {
 	Status   int    // HTTP status; for stream error events the status the error type implies (0 if none)
 	Type     string // provider error type/code when given (e.g. overloaded_error, rate_limit_error)
 	Message  string
+	Hint     string // what to do, in plain words (httperr.Hint: "Anthropic credit balance is too low: top up at ...")
 }
 
 func (e *APIError) Error() string {
@@ -33,6 +34,9 @@ func (e *APIError) Error() string {
 	}
 	if e.Message != "" {
 		s += ": " + e.Message
+	}
+	if e.Hint != "" && !strings.Contains(e.Message, e.Hint) {
+		s += " (" + e.Hint + ")"
 	}
 	return s
 }
@@ -48,32 +52,9 @@ func (e *ConnError) Unwrap() error { return e.Err }
 
 // apiErrorFromBody builds an APIError from a non-2xx response body, pulling out the provider's message.
 func apiErrorFromBody(ep endpoint, ref ModelRef, status int, body []byte) *APIError {
-	e := &APIError{Provider: ep.name, Model: ref.Model, Status: status}
-	var j struct {
-		Error   json.RawMessage `json:"error"`
-		Message string          `json:"message"`
-	}
-	if json.Unmarshal(body, &j) == nil && (len(j.Error) > 0 || j.Message != "") {
-		var inner struct {
-			Type    string `json:"type"`
-			Code    any    `json:"code"`
-			Message string `json:"message"`
-		}
-		var s string
-		switch {
-		case json.Unmarshal(j.Error, &s) == nil:
-			e.Message = s
-		case json.Unmarshal(j.Error, &inner) == nil:
-			e.Type, e.Message = inner.Type, inner.Message
-			if e.Type == "" {
-				if c, ok := inner.Code.(string); ok {
-					e.Type = c
-				}
-			}
-		}
-		if e.Message == "" {
-			e.Message = j.Message
-		}
+	e := &APIError{Provider: ep.name, Model: ref.Model, Status: status, Type: httperr.ErrorType(body)}
+	if m := httperr.Reason(0, body); m != "status 0" && json.Valid(body) {
+		e.Message = m
 	}
 	if e.Message == "" { // not the provider's JSON (an HTML error page, say): the status text, never the raw body
 		e.Message = httperr.Reason(status, nil)
@@ -81,6 +62,7 @@ func apiErrorFromBody(ep endpoint, ref ModelRef, status int, body []byte) *APIEr
 			e.Message = truncRunes(strings.Join(strings.Fields(string(body)), " "), 200)
 		}
 	}
+	e.Hint = httperr.Hint(ep.name, status, e.Type, e.Message)
 	if status == 401 || status == 403 {
 		if h := httperr.AuthHint(ep.name); h != "" {
 			e.Message += ". " + h
@@ -89,7 +71,77 @@ func apiErrorFromBody(ep endpoint, ref ModelRef, status int, body []byte) *APIEr
 	if t := truncRunes(e.Message, 500); t != e.Message {
 		e.Message = t + "…"
 	}
+	Failures.record(e)
 	return e
+}
+
+// ── what the providers last said ────────────────────────────────────────────────────────────────────────
+
+// FailureRegistry remembers, per provider, the last account problem a call met (credit used up, quota, a
+// rejected key): System → Models shows it on the roles that use the provider, and Automatic stops picking its
+// models until a call works again, the key changes (Forget), or 6 hours pass.
+type FailureRegistry struct {
+	mu  sync.Mutex
+	m   map[string]Failure
+	Now func() time.Time
+}
+
+// Failure is one provider's last account problem.
+type Failure struct {
+	Hint string
+	At   time.Time
+}
+
+// Failures is the process-wide registry.
+var Failures = &FailureRegistry{}
+
+// FailureTTL is how long a failure counts without a new call.
+const FailureTTL = 6 * time.Hour
+
+func (f *FailureRegistry) now() time.Time {
+	if f.Now != nil {
+		return f.Now()
+	}
+	return time.Now()
+}
+
+func (f *FailureRegistry) record(e *APIError) {
+	if e == nil || !httperr.Account(e.Hint) || e.Provider == "local" || e.Provider == "ollama" || e.Provider == "" {
+		return
+	}
+	f.Record(e.Provider, e.Hint)
+}
+
+// Record notes a provider's account problem.
+func (f *FailureRegistry) Record(provider, hint string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.m == nil {
+		f.m = map[string]Failure{}
+	}
+	f.m[provider] = Failure{Hint: hint, At: f.now()}
+}
+
+// Clear forgets a provider's problem (a call worked, or its key changed; "" = every provider).
+func (f *FailureRegistry) Clear(provider string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if provider == "" {
+		f.m = nil
+		return
+	}
+	delete(f.m, provider)
+}
+
+// Get is a provider's current problem ("" = none).
+func (f *FailureRegistry) Get(provider string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	x, ok := f.m[provider]
+	if !ok || f.now().Sub(x.At) > FailureTTL {
+		return ""
+	}
+	return x.Hint
 }
 
 // anthropicErrorStatus maps an Anthropic error type to its documented HTTP status (for stream error events).
@@ -139,6 +191,9 @@ func downClass(err error) string {
 	}
 	var ae *APIError
 	if errors.As(err, &ae) {
+		if strings.Contains(ae.Hint, "credit") || strings.Contains(ae.Hint, "quota") {
+			return "HTTP 402 Payment Required: out of credits"
+		}
 		if s := ae.Status; s == 401 || s == 402 || s == 403 || s == 429 || s >= 500 {
 			r := fmt.Sprintf("HTTP %d", s)
 			if s == 402 {
