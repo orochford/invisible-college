@@ -37,6 +37,21 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := visible(ic.Features)
+	// added since, to every area (core): System → Analyses, the Add page's other sources, the nightly analyses
+	added := map[string]bool{"route /system/analyses": true, "route /system/analyses/download": true, "route /add/source": true,
+		"kind analyses.nightly": true, "schedule analyses.nightly": true}
+	var kept []string
+	for _, l := range strings.Split(v, "\n") {
+		if added[l] {
+			delete(added, l)
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if len(added) > 0 {
+		t.Errorf("not visible in the UAP area: %v", added)
+	}
+	v = strings.Join(kept, "\n")
 	sum := sha256.Sum256([]byte(v))
 	if got := hex.EncodeToString(sum[:]); got != uapVisibleSHA {
 		t.Fatalf("the UAP area's routes/menu/commands/tools changed (sha256 %s):\n%s", got, v)

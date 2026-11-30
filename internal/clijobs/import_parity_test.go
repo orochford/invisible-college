@@ -256,7 +256,8 @@ func normImport(s string, d *tdb) string {
 }
 
 var (
-	pyStatusRe = regexp.MustCompile(`(?m)^(\[\d+/\d+\] .*: imported as doc \d+), (\d+) page\(s\)(?:; (.*?))?((?:; graph .*)?)$`)
+	// a status line, alone on its line or inside a JSON string (a job's kept log)
+	pyStatusRe = regexp.MustCompile(`(\[\d+/\d+\] [^"\n]*?: imported as doc \d+), (\d+) page\(s\)(?:; ([^"\n]*?))?((?:; graph [^"\n]*)?)(["\n]|$)`)
 	pyLogRe    = regexp.MustCompile(`(?m)^(\{.*"status": "imported", .*"pages": (\d+), .*"message": ")(.*?)(", "graph": .*)$`)
 	pyOCRRe    = regexp.MustCompile(`OCR (\d+) page\(s\)`)
 	goMsgRe    = regexp.MustCompile(`^\d+ pages?\b`)
@@ -277,9 +278,9 @@ func pyImportWording(s string) string {
 		g := pyStatusRe.FindStringSubmatch(l)
 		rest := g[3]
 		if strings.HasPrefix(rest, "graph ") { // no message: the "; graph" part was taken as one
-			return g[1] + "; " + msg(g[2], "") + "; " + rest + g[4]
+			return g[1] + "; " + msg(g[2], "") + "; " + rest + g[4] + g[5]
 		}
-		return g[1] + "; " + msg(g[2], rest) + g[4]
+		return g[1] + "; " + msg(g[2], rest) + g[4] + g[5]
 	})
 	return pyLogRe.ReplaceAllStringFunc(s, func(l string) string {
 		g := pyLogRe.FindStringSubmatch(l)
