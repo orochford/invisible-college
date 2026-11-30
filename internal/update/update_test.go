@@ -61,8 +61,11 @@ func TestSignVerify(t *testing.T) {
 
 func TestTrustedKeys(t *testing.T) {
 	k := TrustedKeys()
-	if len(k) == 0 || len(k["test-2026-11"]) != ed25519.PublicKeySize {
+	if len(k) != 1 || len(k["release-2026-12"]) != ed25519.PublicKeySize {
 		t.Fatalf("compiled-in keys: %v", k)
+	}
+	if _, ok := k["test-2026-11"]; ok {
+		t.Fatal("the test key must not ship")
 	}
 }
 

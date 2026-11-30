@@ -11,15 +11,14 @@ import (
 	"path/filepath"
 )
 
-// trustedKeys are the public keys that may sign latest.json, by key id. Add the release key here when Oliver
-// makes it (docs/update-and-backup.md, "Release key"); keep the old one until every install has a build that
-// knows the new one, then remove it.
+// trustedKeys are the public keys that may sign latest.json and the starter pack's starter.json, by key id. To
+// rotate: add the new key here, ship a release signed with the old one, and remove the old key only once every
+// install has a build that knows the new one (docs/update-and-backup.md, "Release key").
 //
-// test-2026-11 is a TEST key, made on the dev box for the httptest feeds and dry runs. Its private half is in
-// ~/.config/dixie/release-keys/ on that box only (mode 600), never in the repo. Remove it before the first real
-// release.
+// release-2026-12 is the release key. Its private half is on Oliver's machine only (mode 600), never in the repo
+// or in CI: releases are signed there by packaging/publish-release.sh. Tests make their own keys.
 var trustedKeys = map[string]string{
-	"test-2026-11": "oRNI0xaXRenCDVdU1y/xBDB3RlpN1VvqvwIT4RwgUGU=",
+	"release-2026-12": "j6Ypye1S2DUZgXtVRY1nzAoQUn3Ykbzb+jHV74Pysj4=",
 }
 
 // TrustedKeys decodes trustedKeys.

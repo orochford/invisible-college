@@ -9,7 +9,7 @@ so an update can't be swapped in transit even now.
 **Feed.** `latest.json` is a signed envelope:
 
 ```json
-{ "payload": "<JSON text>", "key_id": "release-2027-01", "signature": "<base64 Ed25519 signature of the payload's bytes>" }
+{ "payload": "<JSON text>", "key_id": "release-2026-12", "signature": "<base64 Ed25519 signature of the payload's bytes>" }
 ```
 
 The payload holds `product` (`invisible-college`), `version`, `released`, `notes_url`, `page_url`, and per
@@ -22,8 +22,8 @@ payload bytes, so no canonical JSON is needed.
 2. otherwise `"feed"` in `config/update.json` (`"off"` turns the check off);
 3. otherwise `https://github.com/orochford/invisible-college/releases/latest/download/latest.json`.
 
-Nothing has been published there, so today the check finds nothing (HTTP 404) and says so. Feeds and downloads
-must be https. Plain http is allowed only on this machine, for tests.
+Each published release carries `latest.json`, so that URL always serves the newest release's feed. Feeds and
+downloads must be https. Plain http is allowed only on this machine, for tests.
 
 **Check.** The tray runs `dixie update check --json` two minutes after it starts and then every 24 hours. It
 also runs it on **Check for updates**. The request carries the stored ETag (`If-None-Match`) and nothing else:
@@ -55,39 +55,74 @@ logged and the migration goes ahead, because the app must still start. A Postgre
 still needs a dump and restore inside the installer. That isn't built yet: restoring a backup into the new
 version does the same job.
 
-### Release key (Oliver, once)
+### Releases
 
-The repo has only a **test** key, `test-2026-11`. Its public half is in `keys.go`. Its private half is on the
-dev box at `~/.config/dixie/release-keys/test-2026-11.key` (mode 600). The key is never printed and never in
-git. To make the real one:
+A release is a tag `vX.Y.Z` on go-port. Releases are signed on Oliver's machine; there is no signing key in
+GitHub.
+
+1. **Tag.** `git tag v0.2.0 && git push origin v0.2.0`. The Package workflow (`package.yml`) builds version
+   `0.2.0` (`packaging/version.sh`): dixie's `main.version`, which the tray shows and compares, Info.plist's
+   `CFBundleShortVersionString` and `CFBundleVersion`, and the Windows installer's `AppVersion`. Dispatch and
+   branch builds stay `0.1.0-dev.N` (`+sha` in dixie's version).
+2. **Draft.** After the Windows and macOS jobs pass (installers built and smoke-tested), the `release` job
+   (`contents: write`, tags only) makes a **draft** release with:
+   - `InvisibleCollection-Setup-windows-amd64.exe`, `InvisibleCollection-macos-arm64.dmg`,
+     `InvisibleCollection-macos-amd64.dmg`: stable names without the version, so
+     `releases/latest/download/<name>` (the README's links) always gives the newest release;
+   - `SHA256SUMS.txt`;
+   - notes: the commit subjects since the previous `v*` tag, and the install notes from
+     `packaging/READ-ME-FIRST.txt`.
+
+   A re-run refreshes the draft's assets; it refuses to touch a published release. If a macOS arm64 job is
+   cancelled with no steps run (the runner never started), `gh run rerun --failed RUN_ID`.
+3. **Publish.** Check the draft, then on the machine with the key:
+
+   ```sh
+   packaging/publish-release.sh v0.2.0
+   ```
+
+   It downloads the draft's installers and checks them against `SHA256SUMS.txt`, signs `latest.json` with
+   `dixie update sign --key ~/.config/dixie/release-keys/release-2026-12.key` (assets at
+   `releases/download/v0.2.0/<stable name>`; notes and page are the release page), checks the feed locally as
+   a 0.0.0 build on each platform, uploads `latest.json`, and publishes the draft as the latest release (not a
+   pre-release). Then it fetches `releases/latest/download/latest.json` (`DefaultFeed`) and runs
+   `dixie update check --json --platform P` against it for each platform. Exit 0 means published and
+   verified; a failure before the upload leaves the draft untouched.
+
+**Builds from before the release key.** Dev builds (`0.1.0-dev.N`) up to the change that added
+`release-2026-12` trust only the test key, so they refuse the feed and never offer an update. Their testers
+install the first release by hand once; from then on updates come through the tray.
+
+### Release key
+
+The key id is **`release-2026-12`**; its public half is in `internal/update/keys.go`, and it is the only key
+there. It signs `latest.json` and the starter pack's `starter.json`
+(`orochford/invisible-college-data`, release `starter-2026-11-29`, re-signed with it on 2026-11-30;
+`dixie starter verify` checks the published one against the build's keys). The test key `test-2026-11` is no
+longer trusted. Tests make their own keys and inject them (`Checker.Keys`, `starter.Keys`).
+
+The private half is `~/.config/dixie/release-keys/release-2026-12.key` (mode 600) on Oliver's machine, and an
+offline backup. It is never printed, copied into the repo, or stored as a GitHub secret: only its path is passed
+to `dixie update sign` and `dixie starter index`. If it is lost, installed apps can only be moved to a new key by
+a release still signed with this one.
+
+To rotate: `dixie update keygen --id release-YYYY-MM --out ~/.config/dixie/release-keys/release-YYYY-MM.key`
+prints the new public key as a line for `trustedKeys`. Ship a release (signed with the old key) whose build
+trusts both, switch signing to the new key, and remove the old one once every install has a build that knows the
+new one.
+
+To re-sign the starter index (same pack, same URL):
 
 ```sh
-dixie update keygen --id release-2027-01 --out ~/.config/dixie/release-keys/release-2027-01.key
+dixie starter index --zip invisible-college-starter-2026-11-29-public.zip \
+  --url https://github.com/orochford/invisible-college-data/releases/download/starter-2026-11-29/invisible-college-starter-2026-11-29-public.zip \
+  --key ~/.config/dixie/release-keys/release-2026-12.key --out starter.json
+gh release upload starter-2026-11-29 starter.json -R orochford/invisible-college-data --clobber
+dixie starter verify
 ```
 
-1. Run the command above on a machine you trust. It writes the key with mode 600 and prints only the public
-   key, as a line for `keys.go`.
-2. Back up the key file offline (a password manager or an encrypted USB stick). If it is lost, the installed
-   apps can only be moved to a new key by a build that still trusts the old one.
-3. Add the printed line to `trustedKeys` in `internal/update/keys.go`. Remove `test-2026-11` before the first
-   real release.
-4. For CI signing later: store the file's contents as an Actions secret (for example
-   `DIXIE_RELEASE_KEY`). The release job writes it to a mode-600 temp file and runs `dixie update sign`.
-
-To make and sign a feed for a release:
-
-```sh
-dixie update sign --key ~/.config/dixie/release-keys/release-2027-01.key --version 0.2.0 \
-  --base-url https://github.com/orochford/invisible-college/releases/download/v0.2.0 \
-  --asset windows-amd64=InvisibleCollection-Setup-0.2.0-windows-amd64.exe \
-  --asset darwin-arm64=InvisibleCollection-0.2.0-macos-arm64.dmg \
-  --asset darwin-amd64=InvisibleCollection-0.2.0-macos-amd64.dmg \
-  --notes https://github.com/orochford/invisible-college/releases/tag/v0.2.0 \
-  --page https://github.com/orochford/invisible-college/releases/tag/v0.2.0 --out latest.json
-```
-
-Upload `latest.json` and the installers as the release's assets. The version must be newer than the installed
-builds' (`0.1.0-dev.N` sorts before `0.1.0`).
+`packaging/smoke-starter.json` is the same index pointing at `http://127.0.0.1:18799/…` for the smoke test,
+signed the same way.
 
 **Later.** Once builds are signed, enforce signature checks: Authenticode on Windows, and Developer ID plus
 notarization on macOS (`codesign --verify --deep --strict` and `spctl`).

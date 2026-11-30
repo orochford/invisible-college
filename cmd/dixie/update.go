@@ -24,7 +24,7 @@ func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
 func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
 func runUpdate(args []string) error {
-	usage := fmt.Errorf("usage: dixie update check [--json] [--feed URL] | download [--json] [--feed URL] | install FILE [--wait-pid N] [--app PATH] [--relaunch]\n" +
+	usage := fmt.Errorf("usage: dixie update check [--json] [--feed URL] [--platform P] | download [--json] [--feed URL] | install FILE [--wait-pid N] [--app PATH] [--relaunch]\n" +
 		"       dixie update keygen --out FILE --id KEY_ID | sign --key FILE --version V --base-url URL --asset PLATFORM=FILE ... [--notes URL] [--page URL] --out latest.json")
 	if len(args) == 0 {
 		return usage
@@ -35,8 +35,12 @@ func runUpdate(args []string) error {
 		fs := flag.NewFlagSet("update "+args[0], flag.ExitOnError)
 		asJSON := fs.Bool("json", false, "print the result as JSON (for the tray)")
 		feed := fs.String("feed", update.FeedURL(), "the feed (DIXIE_UPDATE_FEED, config/update.json)")
+		plat := fs.String("platform", "", "check as this platform (windows-amd64, darwin-arm64, darwin-amd64); default: this one (release checks)")
 		fs.Parse(args[1:])
-		r, err := update.Checker{Feed: *feed, Current: version}.Check(ctx)
+		if *plat != "" && args[0] == "download" {
+			return fmt.Errorf("--platform is for check only")
+		}
+		r, err := update.Checker{Feed: *feed, Current: version, Platform: *plat}.Check(ctx)
 		out := map[string]any{"check": r, "self_update": update.SelfUpdate() == nil}
 		if err == nil && args[0] == "download" {
 			if !r.Available {

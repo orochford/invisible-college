@@ -36,22 +36,23 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
 
 ### 1. Download
 
-**[⬇ Download the latest test build](https://github.com/orochford/invisible-college/actions/workflows/package.yml?query=is%3Asuccess)**
+Pick the one for your computer. No GitHub account is needed.
 
-1. Sign in to GitHub (downloads from test builds need a GitHub account).
-2. Open the link above and click the newest run (the top one).
-3. Scroll down to **Artifacts** and download the one for your computer:
+| Your computer | Download |
+|---|---|
+| Windows | **[⬇ InvisibleCollection-Setup-windows-amd64.exe](https://github.com/orochford/invisible-college/releases/latest/download/InvisibleCollection-Setup-windows-amd64.exe)** |
+| Mac with Apple silicon (M1 or later) | **[⬇ InvisibleCollection-macos-arm64.dmg](https://github.com/orochford/invisible-college/releases/latest/download/InvisibleCollection-macos-arm64.dmg)** |
+| Mac with an Intel processor | **[⬇ InvisibleCollection-macos-amd64.dmg](https://github.com/orochford/invisible-college/releases/latest/download/InvisibleCollection-macos-amd64.dmg)** |
 
-   | Your computer | Download |
-   |---|---|
-   | Windows | `InvisibleCollection-windows-amd64` |
-   | Mac with Apple silicon (M1 or later) | `InvisibleCollection-macos-arm64` |
-   | Mac with an Intel processor | `InvisibleCollection-macos-amd64` |
+Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple silicon.
 
-   Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple silicon.
-4. Unzip the download.
+These links always give the newest release. Its notes and checksums (`SHA256SUMS.txt`) are on the
+[releases page](https://github.com/orochford/invisible-college/releases/latest).
 
-Test builds stay on GitHub for 90 days.
+**Newest test build** (needs a GitHub login): the builds between releases are on the
+[Package workflow](https://github.com/orochford/invisible-college/actions/workflows/package.yml?query=is%3Asuccess).
+Open the newest run, download the artifact for your computer under **Artifacts** and unzip it. Test builds stay
+there for 30 days.
 
 ### 2. Install
 
@@ -112,11 +113,15 @@ be deleted.
 
 ## Updating
 
-For now, updating is by hand: download the newest build (step 1 above) and run it, just as you installed it.
-It replaces the app and keeps your research; the app updates its database on the next start.
+The app checks for a new release once a day. When there is one, the tray (menu-bar) menu shows
+**Update to …**: one click downloads it, checks it against the signed release feed, and installs it. Nothing
+updates without that click. **Check for updates** in the same menu checks straight away.
 
-Automatic updates are built in but not switched on yet. Once releases are published on GitHub, the tray menu
-will show **Update to …** when there is a new version, and one click installs it.
+You can also download the newest release (step 1 above) and run it, just as you installed it. Either way the
+app is replaced, your research is kept, and the database is updated on the next start.
+
+Test builds from before the first release (version 0.1.0-dev) don't see the releases: install 0.2.0 by hand
+once, and updates come through the menu from then on.
 
 ## Help
 

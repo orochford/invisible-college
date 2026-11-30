@@ -9,7 +9,7 @@
 # false); the other two are created through the wizard's areas API by name, and the Bestiary (cryptozoology) must
 # have its seed creature register once it is created. Form posts are made as a browser makes them
 # (Origin and the form's t). The starter collection is installed from a local feed: packaging/smoke-starter.json
-# (signed with the test key) names the published pack at 127.0.0.1:18799, served from SMOKE_STARTER_DIR (the
+# (signed with the release key) names the published pack at 127.0.0.1:18799, served from SMOKE_STARTER_DIR (the
 # workflow downloads the pack there; the step is skipped without it). A new UAP area must have its default news
 # feeds, and an upgrade from a setup.json without step versions must send the front page to the new steps only.
 set -euo pipefail

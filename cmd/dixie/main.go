@@ -54,7 +54,7 @@ usage:
   dixie backups [list | create [--with-files] | restore NAME [--yes] | prune | settings [--daily on|off] ...]
                                      whole-install backups: pg_dump per research area, config/, workspace metadata
   dixie paths [show | backfill [--from DIR] [--dry-run]]   the data folders; add library-relative file paths
-  dixie [--profile NAME] starter flags | flag SLUG ... | export --out FILE.zip ... | install FILE.zip
+  dixie [--profile NAME] starter flags | flag SLUG ... | export --out FILE.zip ... | install FILE.zip | index ... | verify [--feed URL]
   dixie version
 `, version)
 }
@@ -118,7 +118,7 @@ func main() {
 	case "paths":
 		err = withDB(&cfg, func() error { return runPaths(cfg, *prof, args[1:]) }, len(args) > 1 && args[1] == "backfill")
 	case "starter":
-		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) }, !(len(args) > 1 && args[1] == "index"))
+		err = withDB(&cfg, func() error { return runStarter(cfg, *prof, args[1:]) }, !(len(args) > 1 && (args[1] == "index" || args[1] == "verify")))
 	case "debug":
 		if len(args) > 1 && args[1] == "score-news" {
 			err = runScoreNews(cfg, *prof, args[2:])

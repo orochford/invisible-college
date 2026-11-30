@@ -114,3 +114,24 @@ func TestFeedURL(t *testing.T) {
 		t.Error("env")
 	}
 }
+
+// The smoke test's index is signed with the release key: the compiled-in keys must accept it, so a build
+// without the release key (or with the wrong one) fails here rather than in the packaged smoke test.
+func TestSmokeIndexVerifiesWithShippedKeys(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "packaging", "smoke-starter.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env update.Envelope
+	if err := json.Unmarshal(b, &env); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := update.VerifyRaw(env, update.TrustedKeys())
+	if err != nil {
+		t.Fatalf("packaging/smoke-starter.json (key %q): %v", env.KeyID, err)
+	}
+	var ix Index
+	if err := json.Unmarshal(raw, &ix); err != nil || ix.Product != IndexProduct || ix.Size <= 0 {
+		t.Fatalf("index: %v %+v", err, ix)
+	}
+}

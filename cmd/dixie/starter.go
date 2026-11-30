@@ -25,7 +25,7 @@ import (
 func runStarter(cfg config.Config, name string, args []string) error {
 	usage := fmt.Errorf("usage: dixie starter flags [--licences FILE] | flag SLUG --shippable|--not-shippable [--licence T] [--attribution T] [--source URL]" +
 		" | export --out FILE.zip [--licences FILE] [--admin DSN] [--keep] [--no-families] [--lib-root DIR] [--dry-run] | install FILE.zip" +
-		" | index --zip FILE.zip --url URL --key KEYFILE [--out starter.json]")
+		" | index --zip FILE.zip --url URL --key KEYFILE [--out starter.json] | verify [--feed URL]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -48,6 +48,18 @@ func runStarter(cfg config.Config, name string, args []string) error {
 			return err
 		}
 		fmt.Printf("wrote %s for %s\n", *out, *u)
+		return nil
+	}
+	if args[0] == "verify" { // fetch a starter.json and check it against this build's keys (no database)
+		fs := flag.NewFlagSet("starter verify", flag.ExitOnError)
+		feed := fs.String("feed", starter.FeedURL(), "the index (DIXIE_STARTER_FEED, config/starter.json)")
+		fs.Parse(args[1:])
+		ix, err := starter.FetchIndex(context.Background(), *feed, nil)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ok: %s verifies against this build's keys\n  %s (%s)\n  %s\n  %d bytes, sha256 %s\n",
+			*feed, ix.Summary(), ix.Date, ix.URL, ix.Size, ix.SHA256)
 		return nil
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
