@@ -22,6 +22,7 @@ import (
 	"dixie/internal/feedpack"
 	"dixie/internal/jobs"
 	"dixie/internal/profile"
+	"dixie/internal/setup"
 	"dixie/internal/web"
 )
 
@@ -88,6 +89,24 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 						log.Printf("research area %s: new, %s (%s)", n, res, p.ID)
 					}
 				}
+			} else if p := feedpack.Builtin(a.p.Name); !p.Empty() {
+				// an existing area with no feeds and no page watches gets its default pack once, unless the
+				// person dismissed it (feedpack.AutoSubscribe records the outcome so it is never redone)
+				dismissed := "getstarted_dismissed"
+				if c := a.p.Conversation; c != "" && c != "console" {
+					dismissed += ":" + c
+				}
+				if out, err := feedpack.AutoSubscribe(ctx, a.pool, p, []string{dismissed}, setup.Load().Skipped["feeds"] > 0); err != nil {
+					log.Printf("research area %s: adding its default feeds: %v", n, err)
+				} else if out.Added {
+					log.Printf("research area %s: %s (%s)", n, out.Log(p), p.ID)
+				}
+			}
+			// the drop desk's trigger on new files from watched pages, once (web.SeedDropTrigger)
+			if msg, err := web.SeedDropTrigger(ctx, a.pool); err != nil {
+				log.Printf("research area %s: the drop desk's trigger: %v", n, err)
+			} else if msg != "" {
+				log.Printf("research area %s: %s", n, msg)
 			}
 			if a.p.Features.Has(profile.Creatures) { // the starter creature register, once per seed version
 				if k, err := creatures.Seed(ctx, a.pool); err != nil {

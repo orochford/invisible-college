@@ -155,6 +155,36 @@ func (e *Env) recordFeed(ctx context.Context, f watchFeed, nNew int, errText, re
 
 func sp(s string) *string { return &s }
 
+// feedCheck is one row of feed_checks (migration 0011): a check of a watched page, for the Sources tab's history
+// and the trigger event "drop" (a check that imported files).
+type feedCheck struct {
+	Links, NewLinks, Downloaded, Failed, Imported int
+	DocIDs                                        []int64
+	Baseline                                      bool
+	Report, Error                                 string
+}
+
+// recordCheck keeps the check in feed_checks. A failure is said (it is the history, not the check itself).
+func (e *Env) recordCheck(ctx context.Context, f watchFeed, c feedCheck, say func(string)) {
+	ids := c.DocIDs
+	if ids == nil {
+		ids = []int64{}
+	}
+	var report, errText *string
+	if c.Report != "" {
+		report = &c.Report
+	}
+	if c.Error != "" {
+		errText = &c.Error
+	}
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO feed_checks(feed_id, feed_name, collection, links, new_links, downloaded,
+		failed, imported, document_ids, baseline, report, error) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		f.ID, f.Name, f.Collection, c.Links, c.NewLinks, c.Downloaded, c.Failed, c.Imported, ids, c.Baseline, report,
+		errText); err != nil {
+		say("could not record this check in its history: " + err.Error())
+	}
+}
+
 func (e *Env) feedRegexes(f watchFeed, match string) (follow, rx *regexp.Regexp, err error) {
 	compile := func(p string) (r *regexp.Regexp, err error) {
 		defer func() {
@@ -204,6 +234,7 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 	links, err := listing()
 	if err != nil {
 		e.recordFeed(ctx, f, 0, sp(pyExcText(err)), nil)
+		e.recordCheck(ctx, f, feedCheck{Error: pyExcText(err)}, say)
 		say("could not read " + f.URL + ": " + pyExcText(err))
 		return jdict{{"new", 0}, {"error", excMsg(err)}}, nil
 	}
@@ -232,12 +263,14 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 		}
 		report := fmt.Sprintf("baseline: %d link(s) recorded as already seen; nothing downloaded", len(links))
 		e.recordFeed(ctx, f, 0, nil, &report)
+		e.recordCheck(ctx, f, feedCheck{Links: len(links), NewLinks: len(fresh), Baseline: true, Report: report}, say)
 		say(report)
 		return jdict{{"new", 0}, {"baseline", len(fresh)}, {"report", report}}, nil
 	}
 	if len(fresh) == 0 {
 		report := fmt.Sprintf("nothing new (%d link(s), all seen before)", len(links))
 		e.recordFeed(ctx, f, 0, nil, &report)
+		e.recordCheck(ctx, f, feedCheck{Links: len(links), Report: report}, say)
 		say(report)
 		return jdict{{"new", 0}, {"report", report}}, nil
 	}
@@ -278,12 +311,13 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 	}
 	report := []string{fmt.Sprintf("%d new link(s), %d downloaded, %d failed", len(fresh), len(res.Downloaded), len(failed))}
 	imported := 0
+	var docIDs []int64
 	if len(res.Downloaded) > 0 {
-		n, chain, err := e.processCollection(ctx, f.Collection, into, say)
+		n, ids, chain, err := e.processCollectionDocs(ctx, f.Collection, into, say)
 		if err != nil {
 			return nil, err
 		}
-		imported = n
+		imported, docIDs = n, ids
 		report = append(append(report, fmt.Sprintf("%d document(s) imported", n)), chain...)
 	}
 	text := strings.Join(report, "; ")
@@ -292,6 +326,8 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 		ferr = sp(fmt.Sprintf("%d download(s) failed", len(failed)))
 	}
 	e.recordFeed(ctx, f, len(fresh), ferr, &text)
+	e.recordCheck(ctx, f, feedCheck{Links: len(links), NewLinks: len(fresh), Downloaded: len(res.Downloaded),
+		Failed: len(failed), Imported: imported, DocIDs: docIDs, Report: text, Error: strp(ferr)}, say)
 	say(text)
 	return jdict{{"new", len(fresh)}, {"downloaded", len(res.Downloaded)}, {"imported", imported}, {"report", text}}, nil
 }
@@ -299,21 +335,31 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 // processCollection is feeds.process_collection: import the folder into the collection (no folder tags), then
 // the chain.
 func (e *Env) processCollection(ctx context.Context, collection, folder string, say func(string)) (int, []string, error) {
+	n, _, chain, err := e.processCollectionDocs(ctx, collection, folder, say)
+	return n, chain, err
+}
+
+// processCollectionDocs is processCollection that also returns the ids of the documents imported now.
+func (e *Env) processCollectionDocs(ctx context.Context, collection, folder string, say func(string)) (int, []int64, []string, error) {
 	q := e.quiet(say)
 	opts := importOpts{Collection: collection, FolderTags: false, GraphPages: 40, GraphModel: "small", CreatedBy: "import",
 		Media: defaultMedia(), Graph: boolPtr(false)}
 	rs, err := q.importDrop(ctx, folder, opts)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	n := 0
+	var ids []int64
 	for _, r := range rs {
 		if r.Status == "imported" {
 			n++
+			if r.DocID != nil {
+				ids = append(ids, *r.DocID)
+			}
 		}
 	}
 	chain, err := e.runChain(ctx, collection, say)
-	return n, chain, err
+	return n, ids, chain, err
 }
 
 // watchCheck is feeds.check (one checker at a time per database, an advisory lock) and job_watch's last line.

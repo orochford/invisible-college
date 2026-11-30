@@ -25,6 +25,7 @@ func (s *Server) registerNews() {
 	s.Handle("/news/item/", http.HandlerFunc(s.newsItem))
 	s.Handle("/news/read-all", http.HandlerFunc(s.newsReadAll))
 	s.registerNewsWrite()
+	s.registerSources()
 }
 
 // newsViews are web_news.VIEWS, in order (the counts object keeps it).

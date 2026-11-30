@@ -18,6 +18,7 @@ func (s *Server) registerAdd() {
 	s.Handle("/add", http.HandlerFunc(s.addPage))
 	s.Handle("/add/upload", http.HandlerFunc(s.addUpload))
 	s.Handle("/add/status", http.HandlerFunc(s.addStatus))
+	s.registerAddURL()
 }
 
 // addMaxMB is web_add.MAX_MB: DIXIE_WEB_UPLOAD_MB (default 200), the largest file an upload takes.

@@ -417,23 +417,29 @@ func addJob(j addJobRow) grObj {
 			status, doc, message, title = "duplicate", res.Get("doc_id"), nwStrOf(res.Get("message")), res.Get("title")
 			break
 		}
-		files := anJlist(res.Get("result"))
-		if len(files) == 0 {
-			status, message = "failed", "nothing was imported"
-			break
-		}
-		f := anJobj(files[len(files)-1])
-		doc, title = f.Get("doc_id"), f.Get("title")
-		if m := f.Get("message"); m != nil {
-			message = nwStrOf(m)
-		}
-		switch nwStrOf(f.Get("status")) {
-		case "imported":
-			status = "done"
-		case "duplicate":
-			status = "duplicate"
-		default:
-			status = "failed"
+		urlCounts := ""
+		if up.Has("url") { // an import from a link (pages_add_url.go): several files
+			status, doc, message = addURLResult(res)
+			urlCounts = message + "; "
+		} else {
+			files := anJlist(res.Get("result"))
+			if len(files) == 0 {
+				status, message = "failed", "nothing was imported"
+				break
+			}
+			f := anJobj(files[len(files)-1])
+			doc, title = f.Get("doc_id"), f.Get("title")
+			if m := f.Get("message"); m != nil {
+				message = nwStrOf(m)
+			}
+			switch nwStrOf(f.Get("status")) {
+			case "imported":
+				status = "done"
+			case "duplicate":
+				status = "duplicate"
+			default:
+				status = "failed"
+			}
 		}
 		if status == "done" && anJtruthy(up.Get("process")) && j.pStatus != nil {
 			switch *j.pStatus {
@@ -443,15 +449,15 @@ func addJob(j addJobRow) grObj {
 				}
 				status, message = "waiting to process", message+"processing starts when the queue is empty"
 			case "running":
-				status, message = "processing", anCut(jobLastLine(j.pProgres), 200)
+				status, message = "processing", urlCounts+anCut(jobLastLine(j.pProgres), 200)
 			case "done":
 				var out []string
 				for _, x := range anJlist(anJobj(anJparse(j.pResult)).Get("result")) {
 					out = append(out, nwStrOf(x))
 				}
-				message = "processed: " + strings.Join(out, "; ")
+				message = urlCounts + "processed: " + strings.Join(out, "; ")
 			default:
-				message = anCut("processing failed: "+anSp(j.pErr), 300)
+				message = urlCounts + anCut("processing failed: "+anSp(j.pErr), 300)
 			}
 		}
 	}
