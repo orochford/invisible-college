@@ -50,7 +50,7 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <div id="rec"></div><div id="found"></div><span class="status" id="st-chat"></span></section>
 
 <section id="s-roles" data-step="roles"><h2><span class="num">5. </span>Which model does what</h2>
-<p class="note">The app chooses for you; change any of them here or later in System → Models. <a id="roles-change" href="#">Open Models</a></p>
+<p class="note">Pick who runs each job, or leave it on Automatic and the app picks. You can change this later in System → Models. <a id="roles-change" href="#">Open Models</a></p>
 <div id="offers"></div><div id="roles"></div><span class="status" id="st-roles"></span></section>
 
 <section id="s-starter" data-step="starter"><h2><span class="num">6. </span>Starter collection <small>(optional)</small></h2>
@@ -117,8 +117,12 @@ function renderRoles(){
   const R = S.roles || {}; const roles = R.roles || [];
   $('roles-change').href = q('/system/models') + '#roles';
   if (S.roles_html) {
-    // the same components as System → Models; not redrawn while a picker is open
-    if (S.roles_html !== rolesHTML && !document.querySelector('#roles dialog[open]')) { rolesHTML = S.roles_html; $('offers').innerHTML = ''; $('roles').innerHTML = S.roles_html; }
+    // the same component as System → Models (its script runs once); not redrawn while a row is being changed
+    const box = $('roles');
+    if (S.roles_html !== rolesHTML && !box.querySelector('[data-dirty]') && !box.contains(document.activeElement)) {
+      rolesHTML = S.roles_html; $('offers').innerHTML = ''; box.innerHTML = S.roles_html;
+      box.querySelectorAll('script:not([type])').forEach(old => { const n = document.createElement('script'); n.textContent = old.textContent; old.replaceWith(n); });
+    }
     return;
   }
   $('roles').innerHTML = roles.map(r => '<div class="role" data-role="'+esc(r.id)+'"><div class="what"><b>'+esc(r.label)+'</b>'+(r.mode==='pinned'?'<span class="pin">your choice</span>':'')+'<span>'+esc(r.what)+'</span></div><div><b>'+esc(r.name)+'</b>'+
@@ -225,10 +229,6 @@ $('b-finish').onclick = async () => {
   try { await post('/setup/api/finish'); location.href = q('/'); }
   catch(e){ status('st-finish', e.message, false); }
 };
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-pick]'); if (b) { const d = $('pick-'+b.dataset.pick); if (d && d.showModal) { e.preventDefault(); d.showModal(); } }
-  const c = e.target.closest('[data-close]'); if (c) { const d = c.closest('dialog'); if (d) d.close(); }
-});
 const FLASH = new URLSearchParams(location.search).get('flash');
 load().then(() => { if (FLASH) { status('st-roles', FLASH.replace(/^!/, ''), !FLASH.startsWith('!')); $('s-roles').scrollIntoView(); } }).catch(e => document.querySelector('main').insertAdjacentHTML('beforeend', '<p class="bad">'+esc(e.message)+'</p>'));
 </script></body></html>`

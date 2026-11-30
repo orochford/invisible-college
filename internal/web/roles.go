@@ -60,43 +60,8 @@ func (s *Server) forEachPool(f func(*Server) error) error {
 var (
 	roleTestMu  sync.Mutex
 	roleTestRes = map[string]string{}
+	roleTestFor = map[string]string{} // role -> the model (model@base) its last test tried
 )
-
-// offersCard: what a key just added offers the jobs ("" = nothing pending). back: where its forms return.
-func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snapshot, back string) string {
-	var b strings.Builder
-	hidden := `<input type="hidden" name="t" value="` + H(t) + `">`
-	if back != "" {
-		hidden += `<input type="hidden" name="back" value="` + H(back) + `">`
-	}
-	for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
-		fmt.Fprintf(&b, `<section class="mx-offer" data-provider="%s"><h3>Your %s key works. Use its models?</h3><p class="mx-note">Nothing changes until you choose.</p><div class="mx-rows">`,
-			H(o.Provider.ID), H(o.Provider.Label))
-		for _, r := range modelroles.Roles {
-			f, ok := o.Filled[r.ID]
-			if !ok {
-				continue
-			}
-			fmt.Fprintf(&b, `<form class="mx-row filled" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><div class="mx-use"><b>%s</b> had nothing that worked, so it now uses <b>%s</b>.</div><button class="mx-btn ghost" name="do" value="offer_undo">Undo</button></form>`,
-				H(Q(t, "/system/models")), hidden, H(r.ID), H(r.Label), H(f.Name))
-		}
-		for _, sg := range o.Suggestions {
-			now := "now: " + sg.Current
-			if sg.Pinned {
-				now = "you chose " + sg.Current
-			}
-			if !sg.Replaces {
-				now = "already in use"
-			}
-			fmt.Fprintf(&b, `<form class="mx-row" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><input type="hidden" name="choice" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><div class="mx-job"><b>%s</b></div><div class="mx-use"><span class="mx-name">%s</span> <span class="mx-tag">%s</span><span class="mx-state off">%s</span></div><div class="mx-act"><button class="mx-btn ghost" name="do" value="offer_use">Use</button><button class="mx-btn link" name="do" value="offer_auto">Let the app choose</button></div></form>`,
-				H(Q(t, "/system/models")), hidden, H(sg.Role.ID), H(sg.Model.ID()), H(o.Provider.ID), H(o.Hash), H(sg.Role.Label), H(sg.Model.Name),
-				H(costWords(sg.Model.Cost)), H(now))
-		}
-		fmt.Fprintf(&b, `</div><form class="mx-act" method="post" action="%s" style="margin-top:8px">%s<input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="mx-btn" name="do" value="offer_all">Use all</button><button class="mx-btn ghost" name="do" value="offer_dismiss">Not now</button></form></section>`,
-			H(Q(t, "/system/models")), hidden, H(o.Provider.ID), H(o.Hash))
-	}
-	return b.String()
-}
 
 // availableCard: every model this install could use, by provider, with its status; and a form to add a key.
 func (s *Server) availableCard(ctx context.Context, t string, snap modelroles.Snapshot) string {
@@ -146,6 +111,9 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 	}
 	role, choice := f.Get("role"), f.Get("choice")
 	switch f.Get("do") {
+	case "role_save": // a row of "Which model does what"
+		msg, err := s.roleSave(ctx, f)
+		s.mxReply(w, r, page, msg, err)
 	case "role_set", "offer_use", "offer_auto":
 		if _, ok := modelroles.RoleByID(role); !ok {
 			redirect(w, r, page, "!no such role")
@@ -187,6 +155,12 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 			redirect(w, r, page, "!no such role")
 			return true
 		}
+		if r.Header.Get("X-MX") == "1" { // the script waits for the answer
+			res := s.testRoleNow(ctx, role)
+			s.mxReply(w, r, page, mustLabel(role)+": "+res, nil)
+			return true
+		}
+		noteTested(ctx, s, role)
 		roleTestMu.Lock()
 		busy := roleTestRes[role] == "testing…"
 		roleTestRes[role] = "testing…"
@@ -207,28 +181,21 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 			redirect(w, r, page, "!no such role")
 			return true
 		}
-		if err := s.forEachPool(func(sv *Server) error {
+		err := s.forEachPool(func(sv *Server) error {
 			if err := modelroles.Undo(ctx, sv.Pool, role); err != nil && !errors.Is(err, modelroles.ErrNoFill) {
 				return err
 			}
 			return nil
-		}); err != nil {
-			redirect(w, r, page, "!"+err.Error())
-			return true
-		}
-		redirect(w, r, page, role+": undone; it has no model until you choose one")
+		})
+		s.mxReply(w, r, page, mustLabel(role)+": undone; it has no model until you choose one", err)
 	case "offer_all", "offer_dismiss":
 		prov, hash := f.Get("provider"), f.Get("hash")
 		n, err := s.answerOffer(ctx, f.Get("do") == "offer_all", prov, hash)
-		if err != nil {
-			redirect(w, r, page, "!"+err.Error())
-			return true
-		}
+		msg := "nothing changed"
 		if n > 0 {
-			redirect(w, r, page, fmt.Sprintf("%d role(s) now use the suggested models", n))
-		} else {
-			redirect(w, r, page, "no changes")
+			msg = fmt.Sprintf("%d job(s) now use %s", n, providerLabel(prov))
 		}
+		s.mxReply(w, r, page, msg, err)
 	case "key_remove":
 		p, ok := modelroles.ProviderByID(f.Get("provider"))
 		if !ok {
@@ -245,28 +212,20 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 		redirect(w, r, page, p.Label+" key removed; the jobs that used it moved to what still works")
 	case "key_add":
 		p, ok := modelroles.ProviderByID(f.Get("provider"))
-		key := strings.TrimSpace(f.Get("key"))
-		if !ok || key == "" || strings.ContainsAny(key, "\r\n\"' ") || len(key) > 4096 {
+		if !ok {
 			redirect(w, r, page, "!choose a provider and paste its key")
 			return true
 		}
-		if err := setup.SaveKeys(map[string]string{p.KeyVar: key}); err != nil {
+		if _, err := saveKey(ctx, p, strings.TrimSpace(f.Get("key"))); err != nil {
 			redirect(w, r, page, "!"+err.Error())
-			return true
-		}
-		os.Setenv(p.KeyVar, key)
-		Roles.Forget()
-		ks := Roles.Keys(ctx)[p.ID]
-		if ks.Status == "rejected" {
-			redirect(w, r, page, "!"+p.Label+" rejected the key ("+ks.Detail+"): check it and add it again")
 			return true
 		}
 		changes, _ := ApplyRoles(ctx, s.allServers())
 		msg := p.Label + " key saved"
 		if filled := s.filledFrom(ctx, p.ID); len(filled) > 0 {
-			msg += "; " + strings.Join(filled, ", ") + " had nothing that worked and now use it (Undo above)"
+			msg += "; " + strings.Join(filled, ", ") + " had nothing that worked and now use it (Undo under the table)"
 		} else if len(changes) == 0 {
-			msg += ": nothing changes until you choose (see above)"
+			msg += ": nothing changes until you choose it for a job"
 		}
 		redirect(w, r, page, msg)
 	default:
@@ -451,6 +410,13 @@ func (s *Server) RoleAction(ctx context.Context, do, role, id, provider, hash st
 		return err
 	}
 	return fmt.Errorf("unknown action %q", do)
+}
+
+func providerLabel(id string) string {
+	if p, ok := modelroles.ProviderByID(id); ok {
+		return p.Label
+	}
+	return id
 }
 
 func mustLabel(role string) string {
