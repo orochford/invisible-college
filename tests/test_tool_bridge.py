@@ -146,5 +146,6 @@ async def test_worker_without_a_token_wants_the_web_token_for_tools(dsn, monkeyp
         assert c.post("/tools/call", json=call).status_code == 403
         w = {"x-dixie-web-token": "webtok"}
         tools = {t["name"] for t in c.get("/tools", headers=w).json()["tools"]}
-        assert len(tools) >= 85 and "sighting_search" not in tools   # the stock profile: the core module only
+        assert len(tools) >= 70 and "sighting_search" not in tools   # the stock profile: the core module only
+        assert "subdomains" not in tools                            # OSINT tools: an optional module, off by default
         assert c.post("/tools/call", headers=w, json=call).json()["ok"]
