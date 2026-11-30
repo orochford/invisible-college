@@ -100,11 +100,13 @@ The first public release. Download it from the
   [docs/reference.md](docs/reference.md).
 - **Build fixes:** Apple Silicon builds run on GitHub's `macos-latest` machines (`macos-15` ones were often
   never assigned). The bundled Postgres and helper programs were rebuilt after the old build runs were
-  deleted; they are being moved to a permanent "build ingredients" release so they can't expire.
+  deleted, and now live in a permanent "build ingredients" release (`build-deps-2026-11-30`), so they can't
+  expire or vanish with old runs.
 
 ### Known issues
 - The installers are not code-signed yet, so Windows and macOS warn on first open (the README shows how to
   continue).
 - Test builds from before 0.3.0 don't know the new release key: install 0.3.0 by hand once; later updates
   then arrive through the tray.
-- On Claims, an entity link can open an unrelated thread when the two share a number (fix in progress).
+- On Claims, an entity link could open an unrelated thread when the two shared a number. Fixed after 0.3.0;
+  in the next release.
