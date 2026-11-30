@@ -2599,6 +2599,12 @@ func (s *Server) graphCommunities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	if !strings.Contains(page, "<!--an-empty:") { // built: the Rebuild bar under the heading
+		if i := strings.Index(page, "</div></div>"); i >= 0 {
+			page = page[:i+12] + anBar("graph-communities") + page[i+12:]
+		}
+	}
+	page = s.anMarkers(ctx, token, "/graph/communities", page)
 	s.grShell(w, "Communities", page, token, "Communities")
 }
 
@@ -2616,7 +2622,7 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 	}
 	notYet := `<div class="phead"><div><h1>Communities</h1><p>Who clusters with whom in the ` +
 		`graph, and who brokers between clusters</p></div></div><div class="panel">Not ` +
-		`computed yet. Run <code>invisible-college graph-communities</code>.</div>`
+		`computed yet.</div>` + anEmpty("graph-communities")
 	if !ok {
 		return notYet, nil
 	}

@@ -49,11 +49,9 @@ func rtIndexHTML(t string, rows []anRow, total [4]int64) string {
 		rtViews(t) + `</div>`
 	method := webassets.Get("retellings_method.html")
 	if len(rows) == 0 {
-		return body + `<div class="card empty"><p><b>Not worked out yet.</b> Run <code>invisible-college ` +
-			`retellings</code> to compare the documents of every incident told in two or more of them; ` +
-			`the incidents with the most repeated accounts will be listed here.</p></div>` + method
+		return body + anEmpty("retellings") + method
 	}
-	body += `<div class="statgrid">` +
+	body += anBar("retellings") + `<div class="statgrid">` +
 		rtStat("Incidents in 2+ documents", N(total[0]), "", "compared for shared wording") +
 		rtStat("With retellings", N(total[1]), "g3", "some documents repeat or cite each other") +
 		rtStat("Documents telling them", N(total[2]), "g1", "in those incidents") +
@@ -443,7 +441,7 @@ func (s *Server) rtIndex(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	s.rtShell(w, r, "Retellings", rtIndexHTML(r.URL.Query().Get("t"), rows, total))
+	s.rtShell(w, r, "Retellings", s.anMarkers(r.Context(), r.URL.Query().Get("t"), "/retellings", rtIndexHTML(r.URL.Query().Get("t"), rows, total)))
 }
 
 func (s *Server) rtOne(w http.ResponseWriter, r *http.Request) {

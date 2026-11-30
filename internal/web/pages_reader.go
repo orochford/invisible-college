@@ -124,6 +124,13 @@ func (s *Server) readerWrite(w http.ResponseWriter, r *http.Request, parts []str
 	}
 	post := r.Method == http.MethodPost
 	switch {
+	case len(parts) == 2 && (parts[1] == "graph" || parts[1] == "sightings"):
+		if !post {
+			fxMethodNotAllowed(w, "POST")
+		} else {
+			s.rdDocJob(w, r, id, parts[1])
+		}
+		return true
 	case len(parts) == 3 && (parts[1] == "edit" || parts[1] == "reread" || parts[1] == "revert"):
 		idx, ok := pyPathInt(parts[2])
 		if !ok {
@@ -428,6 +435,7 @@ func (s *Server) readerPage(w http.ResponseWriter, r *http.Request, id int64) {
 		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(tok, "Reader", "library", "")},
 		{"__T__", H(tok)}, {"__TOKEN__", js(tok)}, {"__DOCJSON__", js(info)},
 		{"__START__", strconv.FormatInt(start, 10)}, {"__HL__", js(hl)},
+		{"__DOCACTIONS__", s.rdDocActions(ctx, tok, id, pyLastQ(r, "flash", ""))},
 	} {
 		page = strings.ReplaceAll(page, kv[0], kv[1])
 	}

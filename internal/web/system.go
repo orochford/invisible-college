@@ -615,6 +615,7 @@ var schedules = []struct{ Key, Kind, Label, Every string }{
 	{"news_schedule", "news.fetch", "News feeds", "every 5 minutes (each feed has its own interval)"},
 	{"feeds_schedule", "feeds.check", "Release pages (watch)", "every 10 minutes"},
 	{"backup_schedule", "backup.graph", "Graph backup", "daily"},
+	{"analyses_nightly_schedule", "analyses.nightly", "Nightly analyses", "checked hourly; the analyses switched on in System → Analyses run once a night when stale"},
 }
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
@@ -663,6 +664,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status, kind := r.URL.Query().Get("status"), r.URL.Query().Get("kind")
+	jobID, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64) // one job (a link from System → Analyses)
 	var queued, running, failed, done int64
 	s.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='queued'), count(*) FILTER (WHERE status='running'),
 		count(*) FILTER (WHERE status='failed' AND finished_at > now()-interval '1 day'),
@@ -694,7 +696,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`</div></div>`)
 	rows, err := s.Pool.Query(ctx, `SELECT id, kind, status, attempts, coalesce(created_by, ''), created_at, started_at, finished_at,
 		coalesce(result->>'summary', ''), coalesce(error, ''), coalesce(jsonb_pretty(result), '') FROM jobs
-		WHERE ($1 = '' OR status=$1) AND ($2 = '' OR kind=$2) ORDER BY id DESC LIMIT 150`, status, kind)
+		WHERE ($1 = '' OR status=$1) AND ($2 = '' OR kind=$2) AND ($3 = 0 OR id=$3) ORDER BY id DESC LIMIT 150`, status, kind, jobID)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return

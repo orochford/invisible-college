@@ -35,6 +35,7 @@
   },
   "job_kinds": {
     "agent.run": "core",
+    "analyses.nightly": "core",
     "backup.graph": "core",
     "cli": "core",
     "dossier.build": "core",
@@ -113,6 +114,7 @@
     "/_go/health": "core",
     "/_go/nav": "core",
     "/add": "core",
+    "/add/source": "core",
     "/add/status": "core",
     "/add/upload": "core",
     "/atlas": "sightings",
@@ -163,6 +165,8 @@
     "/search": "core",
     "/system/agents": "core",
     "/system/agents/": "core",
+    "/system/analyses": "core",
+    "/system/analyses/download": "core",
     "/system/jobs": "core",
     "/system/mcp": "core",
     "/system/mcp/": "core",
@@ -176,6 +180,7 @@
     "/whatsnew": "core"
   },
   "schedules": {
+    "analyses.nightly": "core",
     "backup.graph": "core",
     "feeds.check": "core",
     "news.fetch": "core",

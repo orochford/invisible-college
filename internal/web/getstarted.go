@@ -11,12 +11,14 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 
 	"dixie/internal/agent"
+	"dixie/internal/analyses"
 	"dixie/internal/feedpack"
 	"dixie/internal/llm"
 	"dixie/internal/localmodels"
@@ -179,6 +181,19 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 	}
 	items = append(items, gsItem{ID: "model", Title: "Choose a chat model", Text: text, Done: m.OK(),
 		Action: `<a class="btn" href="` + H(Q(t, "/system/models")) + `">System → Models</a>`})
+	// documents imported while no model could run (or whose extraction failed) wait for their graph; shown only
+	// while some do, and pointing at the model first when none is usable
+	if n := s.pendingGraphDocs(ctx); n > 0 {
+		it := gsItem{ID: "graphpending", Title: "Build the graph of waiting documents",
+			Text: fmt.Sprintf("%s waiting for graph extraction: their people, places and links are not in the graph yet.", gsDocs(n))}
+		if gm := s.modelState(ctx, "small"); gm.OK() {
+			it.Action = gsPost(t, "graph", "Run now", "btn")
+		} else {
+			it.Text += " Choose a chat model first (" + gm.Problem + "); then run it from here."
+			it.Action = `<a class="btn" href="` + H(Q(t, "/system/models")) + `">System → Models</a>`
+		}
+		items = append(items, it)
+	}
 	if paths.AppLayout() && s.Profile.Name == "invisible-college" {
 		items = append(items, gsItem{ID: "starter", Title: "Install the starter collection",
 			Text: "Public-domain disclosure records (US government releases) with their text, search index and extracted sightings.",
@@ -194,6 +209,20 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 		Text: "PDFs, scans, web pages, audio and video: they are read, indexed and searchable here.", Done: docs > 0,
 		Action: `<a class="btn ghost" href="` + H(Q(t, "/add")) + `">Add…</a>`})
 	return items
+}
+
+// pendingGraphDocs is the number of documents waiting for graph extraction (meta.graph_pending).
+func (s *Server) pendingGraphDocs(ctx context.Context) int64 {
+	var n int64
+	s.Pool.QueryRow(ctx, "SELECT count(*) FROM documents WHERE meta ? 'graph_pending'").Scan(&n)
+	return n
+}
+
+func gsDocs(n int64) string {
+	if n == 1 {
+		return "1 document is"
+	}
+	return N(n) + " documents are"
 }
 
 // getStartedHTML is the dashboard's card ("" when every item is done or dismissed).
@@ -228,7 +257,7 @@ func (s *Server) getStartedHTML(ctx context.Context, r *http.Request, t string, 
 		`<ul class="gs">` + rows.String() + `</ul></section>`
 }
 
-// getStarted handles the card's buttons: POST /getstarted do=feeds|dismiss|hide.
+// getStarted handles the card's buttons: POST /getstarted do=feeds|graph|dismiss|hide.
 func (s *Server) getStarted(w http.ResponseWriter, r *http.Request) {
 	if !postGuard(s, w, r) {
 		if r.Method != http.MethodPost {
@@ -251,6 +280,20 @@ func (s *Server) getStarted(w http.ResponseWriter, r *http.Request) {
 		}
 		homeCache.Delete(s)
 		redirect(w, r, "/", res.String()+": the first items arrive within the hour")
+	case "graph":
+		a := analyses.Get("graph-pending")
+		id, fresh, err := a.Queue(ctx, s.Pool, s.Profile.Workspace, "web")
+		switch {
+		case errors.Is(err, analyses.ErrBlocked):
+			redirect(w, r, "/", "!no chat model is ready: choose one in System → Models first")
+		case err != nil:
+			redirect(w, r, "/", "!"+err.Error())
+		case !fresh:
+			redirect(w, r, "/", fmt.Sprintf("the graph extraction is already queued or running (job %d)", id))
+		default:
+			homeCache.Delete(s)
+			redirect(w, r, "/", fmt.Sprintf("graph extraction queued (job %d); it runs in the background", id))
+		}
 	case "dismiss":
 		id := r.PostForm.Get("item")
 		if id == "" || strings.Contains(id, ",") {

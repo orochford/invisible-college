@@ -18,6 +18,7 @@ func (s *Server) registerAdd() {
 	s.Handle("/add", http.HandlerFunc(s.addPage))
 	s.Handle("/add/upload", http.HandlerFunc(s.addUpload))
 	s.Handle("/add/status", http.HandlerFunc(s.addStatus))
+	s.Handle("/add/source", http.HandlerFunc(s.addSource))
 }
 
 // addMaxMB is web_add.MAX_MB: DIXIE_WEB_UPLOAD_MB (default 200), the largest file an upload takes.
@@ -71,7 +72,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)}, {"__T__", H(t)},
 		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(t, "Add documents", "add", "")},
 		{"__CHIPS__", chips.String()}, {"__MAX__", strconv.FormatInt(mb, 10)}, {"__COLLS__", opts.String()},
-		{"__CFG__", cfg}} {
+		{"__CFG__", cfg}, {"__SOURCES__", s.addSourcesHTML(r.Context(), t, pyLastQ(r, "flash", ""))}} {
 		html = strings.ReplaceAll(html, kv[0], kv[1])
 	}
 	nwHTML(w, pyCSP, html)

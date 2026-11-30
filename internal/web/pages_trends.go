@@ -3354,7 +3354,7 @@ func (s *Server) trendsPage(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	page := s.trPageHTML(colls, homeLastParam(r, "t"), s.Title)
+	page := s.anMarkers(r.Context(), homeLastParam(r, "t"), "/trends", s.trPageHTML(colls, homeLastParam(r, "t"), s.Title))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	pyWriteMaybeGzip(w, r, []byte(strings.Replace(webassets.Get("skeleton.html"), "__PAGE__", page, 1)))
 }

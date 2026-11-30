@@ -52,7 +52,7 @@ func ModuleLabel(name string) string {
 var Routes = map[string]string{
 	"/": Core, "/search": Core, "/getstarted": Core, "/whatsnew": Core,
 	"/library": Core, "/doc/": Core,
-	"/add": Core, "/add/upload": Core, "/add/status": Core,
+	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/source": Core,
 	"/chat": Core, "/chat/": Core,
 	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core,
 	"/timelines": Core,
@@ -63,6 +63,7 @@ var Routes = map[string]string{
 	"/news/add": Core, "/news/feed/": Core, "/news/refresh": Core, "/news/opml": Core, "/news/job/": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
 	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
+	"/system/analyses": Core, "/system/analyses/download": Core,
 	"/system/mcp": Core, "/system/mcp/": Core,
 	"/_go/health": Core, "/_go/nav": Core,
 	// the review queue is the sightings whose quote wasn't found on its page (or that have no place)
@@ -105,10 +106,12 @@ var Commands = map[string]string{
 var JobKinds = map[string]string{
 	"news.fetch": Core, "news.process": Core, "news.sightings": Core, "news.save": Core, "news.refresh": Core,
 	"feeds.check": Core, "agent.run": Core, "backup.graph": Core, "dossier.build": Core, "cli": Core,
+	"analyses.nightly": Core,
 }
 
 // Schedules maps the scheduled kinds (jobs.Default) and the trigger loop to modules.
-var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "backup.graph": Core, "triggers": Core}
+var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "backup.graph": Core, "triggers": Core,
+	"analyses.nightly": Core}
 
 // Presets maps the agent tool presets (dixie/tools.py PRESETS) to modules.
 var Presets = map[string]string{

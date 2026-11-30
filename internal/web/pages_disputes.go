@@ -304,10 +304,9 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 	}
 	form += `<label class="chk"><input type="checkbox" name="live" value="1"` + checked + `> Still live</label>` +
 		`<select name="order" aria-label="Order">` + optsOrder.String() + `</select><button class="btn">Show</button></form>`
-	body = append(body, form)
+	body = append(body, anBar("disputes"), form)
 	if len(rows) == 0 {
-		body = append(body, `<div class="card"><p class="k" style="margin:0">No disputes match. If none were built yet, run `+
-			`<code>invisible-college disputes --rebuild</code>.</p></div>`)
+		body = append(body, `<div class="card"><p class="k" style="margin:0">No disputes match.</p></div>`+anEmpty("disputes"))
 	} else {
 		var trs strings.Builder
 		for _, d := range rows {
@@ -598,7 +597,7 @@ func (s *Server) dpIndex(w http.ResponseWriter, r *http.Request) {
 		counts["live"] += l
 	}
 	krows.Close()
-	s.dpShell(w, r, "Disputes", dpIndexHTML(qp.Get("t"), rows, pos, comms, f, counts["all"], counts))
+	s.dpShell(w, r, "Disputes", s.anMarkers(r.Context(), qp.Get("t"), "/disputes", dpIndexHTML(qp.Get("t"), rows, pos, comms, f, counts["all"], counts)))
 }
 
 func (s *Server) dpOne(w http.ResponseWriter, r *http.Request) {

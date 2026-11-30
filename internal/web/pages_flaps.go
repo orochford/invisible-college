@@ -484,9 +484,7 @@ func (s *Server) flapIndexHTML(t string, run *flapRun, flaps []flapRow, kind, q,
 			"the same place's usual rate.</p></div>" + views + "</div>"
 	}
 	if run == nil {
-		return head("") + "<div class='card'><b>Not built yet.</b> " +
-			"Run <code>invisible-college flaps --rebuild</code> (a few minutes); the flaps will then be " +
-			"mapped and listed here.</div>"
+		return head("") + anEmpty("flaps")
 	}
 	params, notes := run.Params, run.Notes
 	kinds := map[string]int{}
@@ -803,7 +801,7 @@ func (s *Server) flapIndex(w http.ResponseWriter, r *http.Request) {
 		order = "size"
 	}
 	q := anCut(strings.TrimSpace(qp.Get("q")), 100)
-	s.flapShell(w, r, "Flaps", s.flapIndexHTML(qp.Get("t"), run, flaps, kind, q, order))
+	s.flapShell(w, r, "Flaps", s.anMarkers(r.Context(), qp.Get("t"), "/flaps", s.flapIndexHTML(qp.Get("t"), run, flaps, kind, q, order)))
 }
 
 func (s *Server) flapOne(w http.ResponseWriter, r *http.Request) {

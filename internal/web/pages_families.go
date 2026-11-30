@@ -956,9 +956,9 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow) (string, 
 	head := "<div class='phead'><div><h1>Report families</h1><p>Reports grouped by what they describe, and the " +
 		"reports that fit no group.</p></div>" + p.views("families") + "</div>"
 	if run == nil {
-		return "Report families", head + "<div class='card'>Not built yet. Run " +
-			"<code>invisible-college families --rebuild</code> (a few minutes).</div>"
+		return "Report families", head + anEmpty("families")
 	}
+	head += anBar("families")
 	params, notes := run.Params, run.Notes
 	sil := anJobj(notes.Get("silhouettes"))
 	var nOut, nRes int64
@@ -1302,7 +1302,7 @@ func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title, body := s.famIndexHTML(&famPages{t: r.URL.Query().Get("t")}, run, fams)
-	s.famShell(w, r, title, body)
+	s.famShell(w, r, title, s.anMarkers(r.Context(), r.URL.Query().Get("t"), "/families", body))
 }
 
 func (s *Server) famSub(w http.ResponseWriter, r *http.Request) {

@@ -22,6 +22,11 @@ body.noside #split { grid-template-columns: minmax(0, min(var(--left, 44%), calc
 #right { min-width: 0 }
 body.notext #split { grid-template-columns: minmax(0, 1fr) var(--side) } body.notext #drag, body.notext #right { display: none }
 body.notext.noside #split { grid-template-columns: minmax(0, 1fr) }
+details.docact { position: relative } details.docact > summary { cursor: pointer; list-style: none; font-size: 13px;
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px } details.docact > summary::-webkit-details-marker { display: none }
+details.docact .box { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(380px, 90vw); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 13px }
+details.docact .box p { margin: 0 0 8px } details.docact form { display: inline } .docflash { font-size: 13px; color: var(--ink-2) }
 #b-side.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600 }
 #side-reopen { position: fixed; right: 0; top: 50%; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl;
   z-index: 20; padding: 12px 6px; border: 1px solid var(--accent); border-right: 0; border-radius: 8px 0 0 8px;
@@ -166,6 +171,7 @@ __TOPBAR__
   </form>
   <button id="b-text" title="show the stored text beside the page (t)">Text</button>
   <button id="b-side" title="this page's people and places, cross-references, notes and Ask (x)">Hide panel</button>
+  __DOCACTIONS__
 </header>
 <div id="split">
   <div id="left"></div><div id="drag" title="drag to resize"></div>

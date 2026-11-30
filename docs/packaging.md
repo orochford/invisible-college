@@ -309,8 +309,9 @@ dmg):
 1. Fresh data folder (`DIXIE_HOME`), `dixie serve`, then wait for `/_go/health`.
 2. Check that `PG_VERSION` exists and `migrate --status` shows no pending migrations.
 3. Check that the front page redirects to `/setup` and that the wizard refuses requests without the token.
-4. Check that the wizard offers all three research areas (Invisible College, Scriptorium, Bestiary) and not
-   `flatline`. Create all three and check that each is migrated.
+4. Check that the wizard offers only the UAP area (Invisible College): the Scriptorium and the Bestiary have
+   `[app] offer_in_setup = false` for now. They are still created when the areas API is asked for them by name
+   (the smoke test does), and an area that exists stays listed. Check that each created area is migrated.
 5. Check that the Bestiary's page lists its seed register (Bigfoot among them).
 6. Check that the new UAP area has its default feeds (the wizard's news step: at least 11). Save a dummy key
    and finish the wizard. The front page then returns 200, and so does `/library`.

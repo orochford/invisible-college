@@ -182,10 +182,10 @@ func TestModuleGatingOfJobsSchedulesAndCommands(t *testing.T) {
 		}
 		return strings.Join(k, ",")
 	}
-	if got := kinds(areaSchedules(core, jobs.Default)); got != "feeds.check,backup.graph" {
+	if got := kinds(areaSchedules(core, jobs.Default)); got != "feeds.check,backup.graph,analyses.nightly" {
 		t.Errorf("core schedules %s", got)
 	}
-	if got := kinds(areaSchedules(all, jobs.Default)); got != "feeds.check,news.fetch,backup.graph" {
+	if got := kinds(areaSchedules(all, jobs.Default)); got != "feeds.check,news.fetch,backup.graph,analyses.nightly" {
 		t.Errorf("all schedules %s", got)
 	}
 	h := areaHandlers(core, map[string]jobs.Handler{"news.process": nil, "cli": nil})

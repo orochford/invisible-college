@@ -296,6 +296,19 @@ func famReadableList(ts []string, n int) string {
 // famNameFamilies is families.name_families: one call per family (4 at a time), temperature 0, 4000 tokens,
 // usage kind "families", llm._retry(attempts=3, base=10); no usable name falls back to the top terms, labelled.
 func famNameFamilies(ctx context.Context, env *Env, res *FamResult, model string, concurrency int) (map[int]famName, error) {
+	if env.modelProblem(ctx, model) != "" { // no calls that cannot succeed: every family by its top terms
+		env.Say("named from top terms; choose a chat model to get proper names (System → Models)")
+		out := map[int]famName{}
+		for _, lab := range famStatsOrder(res) {
+			terms := res.Top[lab][:min(4, len(res.Top[lab]))]
+			rd := make([]string, len(terms))
+			for i, t := range terms {
+				rd[i] = famReadableTerm(t)
+			}
+			out[lab] = famName{strings.Join(rd, " · "), "", "top terms (no chat model is ready)"}
+		}
+		return out, nil
+	}
 	ref, err := env.resolve(ctx, model)
 	if err != nil {
 		return nil, err
@@ -384,8 +397,9 @@ func famNameFamilies(ctx context.Context, env *Env, res *FamResult, model string
 
 // famNameGroups is families.name_groups: each broad kind named from its families' names and sizes.
 func famNameGroups(ctx context.Context, env *Env, res *FamResult, names map[int]famName, model string) (map[int]famName, error) {
+	noModel := env.modelProblem(ctx, model) != ""
 	ref, err := env.resolve(ctx, model)
-	if err != nil {
+	if err != nil && !noModel {
 		return nil, err
 	}
 	env.model()
@@ -411,6 +425,10 @@ func famNameGroups(ctx context.Context, env *Env, res *FamResult, names map[int]
 			lines = append(lines, fmt.Sprintf("- %s (%s reports)", names[l].Name, Commas(famSize(res.Stats[l]))))
 		}
 		prompt := strings.ReplaceAll(famGroupPrompt, "{lines}", strings.Join(lines, "\n"))
+		if noModel {
+			out[g] = famName{names[labs[0]].Name, "", "its largest family (no chat model is ready)"}
+			continue
+		}
 		wg.Add(1)
 		go func(g int, labs []int, prompt string) {
 			defer wg.Done()

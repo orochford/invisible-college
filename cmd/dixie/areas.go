@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/agent"
+	"dixie/internal/analyses"
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/creatures"
@@ -245,6 +247,10 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 		// they never hold up news fetches or trigger turns
 		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs),
 			"dossier.build": clijobs.DossierBuildJob(cs)})
+		// analyses.nightly: the stale analyses switched on for the night queued as cli jobs (System → Analyses)
+		execute(map[string]jobs.Handler{"analyses.nightly": func(jctx context.Context, _ json.RawMessage) (any, error) {
+			return analyses.Nightly(jctx, a.pool, f, a.p.Workspace, time.Now())
+		}})
 	}
 	if schedule {
 		q.Run(ctx, areaSchedules(f, jobs.Default))

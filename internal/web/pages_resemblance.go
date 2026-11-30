@@ -259,9 +259,9 @@ func resIndexHTML(t string, run *resRun, counts, mis []resCount) string {
 		"explanation: candidates for a second look.</p></div>" + resViews(t, "overview") + "</div>"
 	caveat := webassets.Get("resemblance_caveat.html")
 	if run == nil {
-		return head + caveat + "<div class='card'>Not built yet: run <code>invisible-college " +
-			"resemblance --train</code>.</div>"
+		return head + caveat + anEmpty("resemblance")
 	}
+	head += anBar("resemblance")
 	pr, m := run.Params, run.Metrics
 	allm := anJobj(anJobj(m.Get("grouped_cv")).Get("all"))
 	var nRes, nStrong, nMis int64
@@ -546,7 +546,8 @@ func (s *Server) resIndex(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	s.resShell(w, r, "Resembles explained", resIndexHTML(r.URL.Query().Get("t"), run, counts, mis))
+	s.resShell(w, r, "Resembles explained", s.anMarkers(r.Context(), r.URL.Query().Get("t"), "/resemblance",
+		resIndexHTML(r.URL.Query().Get("t"), run, counts, mis)))
 }
 
 func (s *Server) resList(w http.ResponseWriter, r *http.Request) {

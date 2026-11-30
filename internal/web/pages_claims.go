@@ -1188,7 +1188,7 @@ func orQ(p *int64) string {
 
 func clRows(t string, threads []clThread) string {
 	if len(threads) == 0 {
-		return `<div class="card"><p class="k" style="margin:0">No claim threads yet. Run <code>invisible-college claims --threads</code>.</p></div>`
+		return `<div class="card"><p class="k" style="margin:0">No claim threads yet.</p></div>` + anEmpty("claims")
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="tblwrap"><table class="tbl"><thead><tr><th>Claim</th>` +
@@ -1235,7 +1235,7 @@ func clIndexHTML(t, q string, found []clThread, single []clSingle, top, disputed
 	form := `<form class="filters" method="get" action="/claims"><input type="hidden" name="t" value="` + H(t) + `">` +
 		`<input type="search" name="q" value="` + H(q) + `" placeholder="Search claims, e.g. swamp gas" ` +
 		`aria-label="Search claims">` + seg + `<button class="btn">Search</button></form>`
-	body := head + cards + form
+	body := head + anBar("claims") + cards + form
 	if q != "" {
 		body += `<div><h2 class="k" style="margin:0 0 8px;font-size:13px">Threads matching “` + H(q) + `”</h2>` + clRows(t, found) + `</div>`
 		var b strings.Builder
@@ -1529,7 +1529,8 @@ func (s *Server) clIndex(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	s.clShell(w, r, "Claims", clIndexHTML(qp.Get("t"), q, found, single, top, disputed, nThreads, nDisputed, nClaims, earliest, view))
+	s.clShell(w, r, "Claims", s.anMarkers(r.Context(), qp.Get("t"), "/claims",
+		clIndexHTML(qp.Get("t"), q, found, single, top, disputed, nThreads, nDisputed, nClaims, earliest, view)))
 }
 
 var reDigits = regexp.MustCompile(`^[0-9]+$`)

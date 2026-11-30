@@ -28,6 +28,8 @@ var Default = []Schedule{
 	{Kind: "feeds.check", Every: 10 * time.Minute, First: 90 * time.Second, Switch: "feeds_schedule"},
 	{Kind: "news.fetch", Every: 5 * time.Minute, First: 20 * time.Second, Switch: "news_schedule"},
 	{Kind: "backup.graph", Every: time.Hour, First: 2 * time.Minute, Switch: "backup_schedule"},
+	// the analyses switched on for a nightly run (System → Analyses): checked hourly, run once a night when stale
+	{Kind: "analyses.nightly", Every: time.Hour, First: 10 * time.Minute, Switch: "analyses_nightly_schedule"},
 }
 
 func lockKey(kind string) int64 {
