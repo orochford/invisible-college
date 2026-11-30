@@ -584,8 +584,10 @@ type clLineage struct {
 
 var errNoClaim = errors.New("no such claim")
 
-// clResolve is dixie.claims.resolve for an int ref.
-func (s *Server) clResolve(ctx context.Context, n int64) (*int64, []int64, error) {
+// clResolve is dixie.claims.resolve for an int ref. A ref is tried as a thread id first, then as a claim entity;
+// with entity set (the /claims/e/<id> route) it is only an entity, so an entity id that happens to equal some
+// thread id still shows the entity's own thread.
+func (s *Server) clResolve(ctx context.Context, n int64, entity bool) (*int64, []int64, error) {
 	members := func(tid int64) ([]int64, error) {
 		rows, err := s.Pool.Query(ctx, "SELECT entity_id FROM claim_thread_members WHERE thread_id=$1", tid)
 		if err != nil {
@@ -600,9 +602,11 @@ func (s *Server) clResolve(ctx context.Context, n int64) (*int64, []int64, error
 		}
 		return out, rows.Err()
 	}
-	m, err := members(n)
-	if err != nil || len(m) > 0 {
-		return &n, m, err
+	if !entity {
+		m, err := members(n)
+		if err != nil || len(m) > 0 {
+			return &n, m, err
+		}
 	}
 	var tid *int64
 	if err := s.Pool.QueryRow(ctx, "SELECT thread_id FROM claim_thread_members WHERE entity_id=$1", n).Scan(&tid); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -613,7 +617,7 @@ func (s *Server) clResolve(ctx context.Context, n int64) (*int64, []int64, error
 		return tid, m, err
 	}
 	var one int
-	err = s.Pool.QueryRow(ctx, "SELECT 1 FROM entities WHERE id=$1 AND type='claim'", n).Scan(&one)
+	err := s.Pool.QueryRow(ctx, "SELECT 1 FROM entities WHERE id=$1 AND type='claim'", n).Scan(&one)
 	if err == nil {
 		return nil, []int64{n}, nil
 	} else if errors.Is(err, pgx.ErrNoRows) {
@@ -708,8 +712,9 @@ func (s *Server) clRecordYears(ctx context.Context, docs []int64) (map[int64]int
 	return out, rows.Err()
 }
 
-func (s *Server) clLineage(ctx context.Context, ref int64) (*clLineage, error) {
-	tid, members, err := s.clResolve(ctx, ref)
+// clLineage builds the lineage of ref: a thread id or a claim entity id, or only an entity id with entity set.
+func (s *Server) clLineage(ctx context.Context, ref int64, entity bool) (*clLineage, error) {
+	tid, members, err := s.clResolve(ctx, ref, entity)
 	if err != nil {
 		return nil, err
 	}
@@ -1603,7 +1608,7 @@ func (s *Server) clShow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	lin, err := s.clLineage(ctx, id)
+	lin, err := s.clLineage(ctx, id, entity)
 	if errors.Is(err, errNoClaim) {
 		anPlain(w, http.StatusNotFound, "no such claim")
 		return

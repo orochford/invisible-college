@@ -5,8 +5,11 @@ name: Package
 # research area made through the setup wizard, clean shutdown, restart). Unsigned while we test.
 #
 # The Postgres bundles (postgres.yml) and the helper binaries (helpers.yml) take long to build and change
-# rarely: this workflow takes them from earlier green runs of those workflows (the run ids below, or the
-# dispatch inputs). Dispatch and branch builds are workflow artifacts only, versioned 0.1.0-dev.N.
+# rarely: this workflow takes them from the build-deps release named by BUILD_DEPS below (a prerelease used only
+# as storage: NAME.zip per artifact plus SHA256SUMS.txt, made by packaging/publish-build-deps.sh), through
+# packaging/fetch-build-deps.sh. The dispatch inputs pg_run / helpers_run take those artifacts from a run of
+# postgres.yml / helpers.yml instead (run artifacts expire, so that is for trying a new build before it is
+# published). Dispatch and branch builds are workflow artifacts only, versioned 0.1.0-dev.N.
 #
 # Releases: a pushed tag vX.Y.Z builds version X.Y.Z (packaging/version.sh) and, once the Windows and macOS jobs
 # pass, the release job makes a DRAFT GitHub Release with the installers under stable names (so
@@ -19,8 +22,8 @@ name: Package
 on:
   workflow_dispatch:
     inputs:
-      pg_run: { description: "run id of a green 'Postgres bundle' run", required: false, default: "" }
-      helpers_run: { description: "run id of a green 'Helper binaries' run", required: false, default: "" }
+      pg_run: { description: "run id of a green 'Postgres bundle' run (empty: the BUILD_DEPS release)", required: false, default: "" }
+      helpers_run: { description: "run id of a green 'Helper binaries' run (empty: the BUILD_DEPS release)", required: false, default: "" }
       starter_url: { description: "URL of a starter pack zip to bundle (empty: none)", required: false, default: "" }
       starter_sha256: { description: "its sha256 (required with starter_url)", required: false, default: "" }
   push:
@@ -35,8 +38,10 @@ env:
   # the published starter pack, served from a local feed in the smoke test (packaging/smoke-starter.json)
   SMOKE_STARTER_URL: https://github.com/orochford/invisible-college-data/releases/download/starter-2026-11-29/invisible-college-starter-2026-11-29-public.zip
   SMOKE_STARTER_SHA256: e461286c5c3e7c0cc624a0367ef25f899372e822843ecfacc0643a7b227a3a2e
-  PG_RUN: "46491859515"
-  HELPERS_RUN: "46491865997"
+  # the release holding the Postgres bundles and helper binaries (docs/packaging.md, "Build ingredients")
+  BUILD_DEPS: build-deps-2026-11-30
+  PG_RUN_OVERRIDE: ${{ inputs.pg_run }}
+  HELPERS_RUN_OVERRIDE: ${{ inputs.helpers_run }}
   STARTER_URL: ${{ inputs.starter_url }}
   STARTER_SHA256: ${{ inputs.starter_sha256 }}
 
@@ -122,14 +127,9 @@ jobs:
         with: { name: dixie-windows-amd64, path: dl/dixie }
       - uses: actions/download-artifact@v7
         with: { name: tray-windows-amd64, path: dl/tray }
-      - uses: actions/download-artifact@v7
-        with: { name: pgsql-windows-amd64, path: dl/pg, run-id: "${{ inputs.pg_run || env.PG_RUN }}", github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v7
-        continue-on-error: true
-        with: { name: helpers-windows-amd64, path: dl/helpers, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v7
-        continue-on-error: true   # helpers runs before the GPU builds have none
-        with: { name: helpers-windows-amd64-vulkan, path: dl/helpers-vulkan, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
+      - name: Postgres and helpers (the BUILD_DEPS release, or the pg_run / helpers_run artifacts)
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: packaging/fetch-build-deps.sh dl pgsql-windows-amd64:pg helpers-windows-amd64:helpers helpers-windows-amd64-vulkan:helpers-vulkan
       - name: Assemble the bundle
         run: |
           set -euo pipefail
@@ -143,13 +143,13 @@ jobs:
             [ -d dl/helpers/tessdata ] && cp -r dl/helpers/tessdata "$B/"
             [ -d dl/helpers/licenses ] && cp dl/helpers/licenses/* "$B/licenses/"
             [ -f dl/helpers/BUILDINFO.txt ] && cp dl/helpers/BUILDINFO.txt "$B/licenses/helpers-BUILDINFO.txt"
-          else echo "::warning::no helper binaries (helpers run ${{ inputs.helpers_run || env.HELPERS_RUN }}): llama-server, whisper, tesseract and ffmpeg are missing from this build"; fi
+          else echo "::warning::no helper binaries (${{ inputs.helpers_run && format('helpers run {0}', inputs.helpers_run) || env.BUILD_DEPS }}): llama-server, whisper, tesseract and ffmpeg are missing from this build"; fi
           # the GPU (Vulkan) builds of llama-server and whisper-cli, used when the PC has a Vulkan GPU (internal/gpu)
           if ls dl/helpers-vulkan/*-vulkan.exe >/dev/null 2>&1; then
             cp dl/helpers-vulkan/*-vulkan.exe "$B/"
             [ -d dl/helpers-vulkan/licenses ] && cp dl/helpers-vulkan/licenses/* "$B/licenses/"
             cp dl/helpers-vulkan/BUILDINFO-vulkan.txt "$B/licenses/helpers-vulkan-BUILDINFO.txt"
-          else echo "::warning::no GPU (Vulkan) helper builds in helpers run ${{ inputs.helpers_run || env.HELPERS_RUN }}: this build is CPU-only"; fi
+          else echo "::warning::no GPU (Vulkan) helper builds in ${{ inputs.helpers_run && format('helpers run {0}', inputs.helpers_run) || env.BUILD_DEPS }}: this build is CPU-only"; fi
           cp "$B"/pgsql/licenses/* "$B/licenses/" 2>/dev/null || true
           cp dl/dixie/go-modules.txt "$B/licenses/"
           cp packaging/NOTICE.txt "$B/licenses/NOTICE.txt"
@@ -227,11 +227,9 @@ jobs:
         with: { name: "dixie-${{ matrix.target }}", path: dl/dixie }
       - uses: actions/download-artifact@v7
         with: { name: "tray-${{ matrix.target }}", path: dl/tray }
-      - uses: actions/download-artifact@v7
-        with: { name: "pgsql-${{ matrix.target }}", path: dl/pg, run-id: "${{ inputs.pg_run || env.PG_RUN }}", github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v7
-        continue-on-error: true
-        with: { name: "helpers-${{ matrix.target }}", path: dl/helpers, run-id: "${{ inputs.helpers_run || env.HELPERS_RUN }}", github-token: "${{ github.token }}" }
+      - name: Postgres and helpers (the BUILD_DEPS release, or the pg_run / helpers_run artifacts)
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: packaging/fetch-build-deps.sh dl "pgsql-${{ matrix.target }}:pg" "helpers-${{ matrix.target }}:helpers"
       - name: Assemble Invisible College.app
         run: |
           set -euo pipefail

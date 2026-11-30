@@ -5,6 +5,8 @@ name: Helper binaries
 # Windows also gets GPU builds of llama-server and whisper-cli (Vulkan), in their own job and artifact:
 # helpers-windows-amd64-vulkan/{llama-server-vulkan.exe, whisper-cli-vulkan.exe, licenses/, BUILDINFO-vulkan.txt}.
 # Reusable: package.yml calls it with `uses: ./.github/workflows/helpers.yml`.
+# Artifacts expire: package.yml takes these builds from a build-deps release, made from a green run with
+# packaging/publish-build-deps.sh (docs/packaging.md, "Build ingredients").
 
 on:
   workflow_dispatch:

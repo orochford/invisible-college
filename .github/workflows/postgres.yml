@@ -2,6 +2,8 @@ name: Postgres bundle
 
 # A relocatable PostgreSQL 16 + pgvector tree per platform for the packaged app (artifact pgsql-<os>-<arch>,
 # one directory pgsql/). Reusable: the packaging workflow calls it with `uses: ./.github/workflows/postgres.yml`.
+# Artifacts expire: package.yml takes these builds from a build-deps release, made from a green run with
+# packaging/publish-build-deps.sh (docs/packaging.md, "Build ingredients").
 on:
   workflow_dispatch:
   workflow_call:

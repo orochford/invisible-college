@@ -94,6 +94,23 @@ func TestClaimsPages(t *testing.T) {
 	if code, body := get("/claims/e/100"); code != 200 || !strings.Contains(body, "Claim thread 7") {
 		t.Errorf("a thread member opens its thread: %d", code)
 	}
+	// an entity id equal to a thread id: /claims/e/<id> is the entity, /claims/<id> the thread
+	for _, q := range []string{
+		`INSERT INTO entities(id, name, type) VALUES (104, 'the lights were flares', 'claim')`,
+		`INSERT INTO claim_threads(id, title, n_claims, n_sources, n_asserts, n_disputes) VALUES (103, 'Flares over the base', 1, 0, 0, 0)`,
+		`INSERT INTO claim_thread_members(thread_id, entity_id) VALUES (103, 104)`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	if code, body := get("/claims/e/103"); code != 200 || !strings.Contains(body, "an unthreaded claim") ||
+		strings.Contains(body, "Flares over the base") || strings.Contains(body, "the lights were flares") {
+		t.Errorf("/claims/e/103 must be entity 103, not thread 103: %d\n%s", code, body)
+	}
+	if code, body := get("/claims/103"); code != 200 || !strings.Contains(body, "Flares over the base") {
+		t.Errorf("/claims/103 is thread 103: %d", code)
+	}
 	if code, _ := get("/claims/x"); code != 404 {
 		t.Errorf("non-numeric ids are 404: %d", code)
 	}
