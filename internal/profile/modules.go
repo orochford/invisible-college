@@ -217,6 +217,7 @@ func ModulesJSON() []byte {
 		"schedules": Schedules,
 		"presets":   Presets,
 		"tools":     Tools,
+		"requires":  Requires,
 	}
 	b, _ := json.MarshalIndent(out, "", "  ") // map keys come out sorted
 	return append(b, '\n')

@@ -225,16 +225,8 @@ func (s *Server) moduleOff(w http.ResponseWriter, r *http.Request, mod string) {
 	s.Page(w, r, "Not enabled", "Not enabled", "", areaCSS, `<main class="dx-off"><h1>Not enabled for this research area</h1>`+
 		`<p>This page belongs to the <b>`+H(label)+`</b> module (`+H(about)+`), which <b>`+H(s.Title)+`</b> doesn't have.</p>`+
 		s.Site.otherAreas(r, s.Profile.Name, mod)+
-		`<p class="note">A research area's modules are listed in its profile.toml: <code>features = [`+
-		H(quoteList(s.Profile.Features.List()))+`]</code>.</p></main>`)
-}
-
-func quoteList(xs []string) string {
-	q := make([]string, len(xs))
-	for i, x := range xs {
-		q[i] = `"` + x + `"`
-	}
-	return strings.Join(q, ", ")
+		`<p class="note">This area's modules: <code>`+H(strings.Join(s.Profile.Features.List(), ", "))+`</code>. `+
+		`Switch them in <a href="`+H(Q(r.URL.Query().Get("t"), "/system/areas"))+`">System → Research areas</a>.</p></main>`)
 }
 
 const areaCSS = `main.dx-off { max-width: 720px; margin: 0 auto; padding: 40px 24px 56px; font: 15px/1.55 "Helvetica Neue", Arial, sans-serif }

@@ -108,6 +108,14 @@
     "recon": "core",
     "verify": "core"
   },
+  "requires": {
+    "sky": [
+      "sightings"
+    ],
+    "uap-stats": [
+      "sightings"
+    ]
+  },
   "routes": {
     "/": "core",
     "/_go/health": "core",

@@ -45,6 +45,8 @@ func (s *Server) installPage(path string) http.HandlerFunc {
 		return s.backupRestorePage
 	case "/system/backups/status":
 		return s.backupStatus
+	case "/system/areas": // the install's research areas and their modules (areas_admin.go)
+		return s.areasPage
 	}
 	return nil
 }

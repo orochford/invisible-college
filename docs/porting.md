@@ -198,6 +198,19 @@ profile on a shared database), so the `runner: go` claim split stays per databas
 in `/tools/call` and `?profile=` on `/tools` and `/agent-defaults`, and opens that profile's database on first
 use; the Python runners take `--profiles a,b,c` (one loop per database, `--parallel` jobs at once in all).
 
+The install chooses an area's modules on System → Research areas (`/system/areas`, `internal/web/areas_admin.go`,
+a page of the whole install like Backups): they are kept in `<config>/areas.json`
+(`{"areas": {"NAME": {"features": [...]}}}`, `profile.SetFeatures`), which `profile.Load` lets win over the
+profile's `features`; the shipped profile.toml is never edited, and a broken file is ignored (the page says why).
+`profile.Requires` holds the dependencies (uap-stats and sky need sightings); the page greys out a switch whose
+module is missing and the server refuses it. Applying reopens the served areas (`areaControl.Reload`, the
+wizard's `applyAreas`): every area's server, job lanes and schedules are built again from the new features, so
+nothing needs a restart, but running jobs are stopped (the page warns and offers "Save for the next start").
+Turning a module off only hides it; no data is deleted. The same page creates an area that a profile defines but the
+install doesn't serve yet (`setup.CreateAreas`, the wizard's step), marking profiles with `[app] offer_in_setup =
+false` experimental. `dixie/profile.py` reads the same file. Tests: `internal/profile/overrides_test.go`,
+`cmd/dixie/settings_areas_test.go` (throwaway databases), `internal/web/settings_pages_test.go`.
+
 The `creatures` module (the Bestiary, `profiles/cryptozoology`) is Go-only: the creature register
 (`internal/creatures`, migration 0007, seeded by `serve` from `seed_creatures.json`), `/creatures` pages, the
 creature-report variant of the sighting extraction (`Env.Creatures`; the UAP prompt is untouched) and the tools in
@@ -280,6 +293,18 @@ never by the web token, which must not travel to a third party). The redirect UR
 the client registration are kept in `~/.config/dixie/mcp_auth/<server>.json` (0600; the Python file format,
 Go-only fields under `dixie_go`), never logged or shown. Tests: `internal/mcp/mcp_test.go` (the test binary as a
 stdio server, a streamable HTTP server behind a fake authorization server, the full login through the callback).
+
+System → MCP also edits mcp.json (`internal/mcp/edit.go`, `internal/web/mcp_edit.go`): add, edit, rename and remove a
+server (name, transport, URL or command and arguments, headers or env as rows, OAuth and scope, approval,
+enabled). The file is rewritten atomically (0600) through raw JSON, so fields and top-level keys the form doesn't
+know are kept; it must read back as `LoadConfig` reads it. Secret values never go back to a page: a literal header
+or env value shows as "set" with an empty field to replace it, a `${NAME}` reference as itself. "Keep in .env"
+stores a typed (or already stored) value in the app's `.env` as `MCP_<SERVER>_<KEY>` (`setup.SaveKeys`; "Bearer
+xyz" keeps "Bearer ${NAME}" in mcp.json) and sets it in the process. A new URL drops the server's OAuth login (a
+token never goes to another address); a rename keeps it. "Test connection" connects with the unsaved form,
+lists the tools and disconnects (`mcp.Test`). A stdio server runs a program: the form says so and needs a
+confirmation, nothing is suggested or pre-filled, and in the app only a request from this computer may save or test
+one. Tests: `internal/mcp/edit_test.go`, `internal/web/settings_pages_test.go`.
 
 ## Porting a job kind
 
