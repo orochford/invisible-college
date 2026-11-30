@@ -35,8 +35,8 @@ env:
   # the published starter pack, served from a local feed in the smoke test (packaging/smoke-starter.json)
   SMOKE_STARTER_URL: https://github.com/orochford/invisible-college-data/releases/download/starter-2026-11-29/invisible-college-starter-2026-11-29-public.zip
   SMOKE_STARTER_SHA256: e461286c5c3e7c0cc624a0367ef25f899372e822843ecfacc0643a7b227a3a2e
-  PG_RUN: "46288711105"
-  HELPERS_RUN: "46311279369"
+  PG_RUN: "46491859515"
+  HELPERS_RUN: "46491865997"
   STARTER_URL: ${{ inputs.starter_url }}
   STARTER_SHA256: ${{ inputs.starter_sha256 }}
 
