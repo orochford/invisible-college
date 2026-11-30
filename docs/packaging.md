@@ -350,8 +350,40 @@ which is fragile, or putting a web view in the menu. Neither is worth it for a m
 
 The workflow runs on a push to `packaging` or `packaging-2`, or by dispatch with the `pg_run`, `helpers_run`,
 `starter_url` and `starter_sha256` inputs. It
-takes the Postgres and helper artifacts from earlier green runs of `postgres.yml` and `helpers.yml`, whose
-run ids are in its `env`.
+takes the Postgres bundles and the helper binaries from the build-ingredients release named by `BUILD_DEPS` in
+its `env` (next section), or, when the `pg_run` / `helpers_run` inputs are given, from those runs of
+`postgres.yml` / `helpers.yml`.
+
+### Build ingredients (`BUILD_DEPS`, `packaging/publish-build-deps.sh`)
+
+The Postgres bundles (`postgres.yml`, about an hour) and the helper binaries (`helpers.yml`) change rarely, so
+package.yml does not rebuild them. They used to come straight from the artifacts of earlier runs, but artifacts
+expire (helpers after 14 days, Postgres after 30) and disappear with their run, and packaging then breaks. They
+are now kept in a GitHub Release used only as storage:
+
+- Tag `build-deps-YYYY-MM-DD`, title "Build ingredients YYYY-MM-DD (not an app release)", marked
+  **prerelease** and not latest, so `releases/latest` still points at the app.
+- One asset `NAME.zip` per artifact (`pgsql-windows-amd64`, `pgsql-darwin-arm64`, `pgsql-darwin-amd64`,
+  `pgsql-linux-amd64`, `helpers-windows-amd64`, `helpers-windows-amd64-vulkan`, `helpers-darwin-arm64`,
+  `helpers-darwin-amd64`). Unzipped into a directory it gives exactly what `actions/download-artifact` gave
+  for that artifact. Plus `SHA256SUMS.txt`.
+- The current one is `build-deps-2026-11-30`: Postgres run 46491859515, helpers run 46491865997.
+
+`packaging/fetch-build-deps.sh` downloads the assets a job needs with `gh release download`, checks them
+against `SHA256SUMS.txt` and unzips them into `dl/pg`, `dl/helpers` and `dl/helpers-vulkan`. Every asset must
+be there. With `pg_run` or `helpers_run` it takes those artifacts from the run instead (`gh run download`); a
+helpers artifact missing from that run is only a warning, as before.
+
+**New ingredients** (a Postgres or llama.cpp update, say):
+1. Run `postgres.yml` and/or `helpers.yml` (dispatch) and wait for them to be green.
+2. Try them: dispatch Package with `pg_run` / `helpers_run` set to those run ids.
+3. Store them, from a checkout with `gh` logged in (write access), within 14 days of the helpers run:
+   `packaging/publish-build-deps.sh build-deps-YYYY-MM-DD PG_RUN HELPERS_RUN [WORKDIR]`. A run that is not
+   new still works as long as its artifacts have not expired: take the ids from the current release's notes.
+   The script fetches one artifact at a time (about 50 MB each), uploads it, deletes it, and finally prints the
+   assets and what `releases/latest` resolves to (it must still be the app).
+4. Set `BUILD_DEPS` in package.yml to the new tag, dispatch Package once, and keep the old release until the
+   new one has built installers. Never delete a build-deps release that a released tag's package.yml names.
 
 Jobs:
 - `go`: dixie for windows-amd64 and darwin-arm64/amd64, `CGO_ENABLED=0`, plus `go-modules.txt` with the
