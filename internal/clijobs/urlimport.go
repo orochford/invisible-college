@@ -282,7 +282,7 @@ func runURLImport(ctx context.Context, env *Env, a Args) (any, error) {
 		return res, nil
 	}
 	opts := importOpts{Collection: coll, Tags: a.Strs("tag"), FolderTags: false, SourceURL: u, GraphPages: 40,
-		GraphModel: "small", CreatedBy: a.Str("created_by"), Media: defaultMedia(), Graph: boolPtr(false)}
+		GraphModel: "role:extraction", CreatedBy: a.Str("created_by"), Media: defaultMedia(), Graph: boolPtr(false)}
 	rs, err := env.importDrop(ctx, folder, opts)
 	if err != nil {
 		return nil, err

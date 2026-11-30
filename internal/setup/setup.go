@@ -727,7 +727,7 @@ func (w *wizard) page(rw http.ResponseWriter, r *http.Request) {
 	rw.Write([]byte(pageHTML))
 }
 
-// role answers the "Your models" step's buttons: {do: use|auto|all|dismiss, role, id, provider, hash}.
+// role answers the "Your models" step's buttons: {do: use|auto|all|dismiss|undo, role, id, provider, hash}.
 func (w *wizard) role(rw http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(rw, "POST", http.StatusMethodNotAllowed)

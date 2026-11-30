@@ -384,8 +384,12 @@ func runServe(cfg config.Config, name string, args []string) error {
 		},
 		KeysChanged: func(kctx context.Context) {
 			web.Roles.Forget()
-			if _, err := web.ApplyRoles(kctx, servedServers(cur.Load())); err != nil {
+			// a new key is only suggested (roles with nothing usable are filled, with an Undo); a key removed
+			// or rejected moves the roles that used it to what still works
+			if changes, err := web.ApplyRoles(kctx, servedServers(cur.Load())); err != nil {
 				log.Printf("model roles: %v", err)
+			} else if len(changes) > 0 {
+				log.Printf("model roles after the keys changed: %s", strings.Join(changes, ", "))
 			}
 		},
 		Satisfied: func(sctx context.Context, step string) bool { return stepSatisfied(sctx, cur.Load(), step) },

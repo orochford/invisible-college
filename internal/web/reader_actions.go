@@ -55,7 +55,7 @@ func (s *Server) rdDocJob(w http.ResponseWriter, r *http.Request, id int64, what
 		redirect(w, r, back, fmt.Sprintf("already %s (job %d)", st, jid))
 		return
 	}
-	model := "small"
+	model := "role:extraction" // what `graph --doc` uses (clijobs.runGraph)
 	if what == "sightings" {
 		model = rdGLM
 	}
@@ -121,7 +121,7 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 	b += `<p><b>Graph.</b> ` + H(g) + job("graph") + `</p><p>`
 	if _, st := s.rdDocJobState(ctx, id, "graph"); st == "queued" || st == "running" {
 		b += `<button disabled>Graph extraction running…</button>`
-	} else if !modelOK("small") {
+	} else if !modelOK("role:extraction") {
 		b += `<a href="` + H(Q(t, "/system/models")) + `">Choose a chat model</a> to build the graph.`
 	} else if graphAt != "" {
 		b += form("graph", "Rebuild graph", "Extract this document's graph again? What it adds is merged into the graph.")

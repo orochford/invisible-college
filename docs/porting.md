@@ -268,8 +268,11 @@ from what the install can use. `internal/agent/seed_defaults.json` (Python's `DE
   installed or removed, and when what is available changes (checked every two minutes). The hosted models it
   knows are the reviewed list in `internal/modelroles/catalog.go`.
 - The shipped profiles' agents get no `run_shell`, `run_python`, `write_file`, `delete_document` or `graph_admin`
-  tools by default (the curators also lost `integrations`, `jobs`, `models`); `agent.Tidy` removes them from
-  existing agents whose tool list is still the seeded one. They can be granted under System → Agents.
+  tools by default (the curators also lost `integrations`, `jobs`, `models`); in an installed app, `agent.Tidy`
+  removes them from existing agents whose tool list is still the seeded one. They can be granted under System →
+  Agents. The development box keeps its agents' tools and its configured aliases (only missing aliases are
+  filled; `default_model` set by hand becomes the pinned chat role, and extraction stays on the `small` model);
+  only its current agent follows the profile's default.
 
 ## Porting a tool
 

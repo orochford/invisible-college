@@ -119,13 +119,15 @@ function renderRoles(){
     (r.problem ? ' <span class="bad">'+esc(r.problem)+'</span>' : ' <span class="ok">ready</span>')+(r.why?'<span class="note" style="display:block;margin:0">'+esc(r.why)+'</span>':'')+
     ' <a href="'+esc(q('/system/models'))+'#roles">Change</a></div></div>').join('') || '<p class="note">Create a research area first.</p>';
   $('offers').innerHTML = (R.offers||[]).map(o => '<div class="offer" data-provider="'+esc(o.Provider)+'"><h3>'+esc(o.Label)+' key works. Suggested models for your roles:</h3>'+
+    '<p class="note">'+((o.Filled||[]).length ? 'Only the roles that had nothing that could run were given its models; the others keep theirs until you choose.' : 'Nothing changes until you choose: your roles keep their models.')+'</p>'+
+    (o.Filled||[]).map(f => '<div class="role filled"><div class="what"><b>Chosen for you: '+esc(f.RoleLabel)+'</b><span>it had no model that could run, so it now uses '+esc(f.Name)+'</span></div><div><button class="ghost" data-ra="undo" data-role="'+esc(f.Role)+'">Undo</button></div></div>').join('')+
     (o.Suggestions||[]).map(g => '<div class="role"><div class="what"><b>'+esc(g.RoleLabel)+': '+esc(g.Name)+'</b><span>'+esc(g.Why)+' · '+esc(g.Cost)+' · '+
       esc(!g.Replaces ? 'already in use' : g.Pinned ? 'you chose '+g.Current+'; switch?' : 'now: '+g.Current)+'</span></div><div>'+
-      '<button class="ghost" data-ra="use" data-role="'+esc(g.Role)+'" data-id="'+esc(g.ID)+'">Use for this role</button> <button class="ghost" data-ra="auto" data-role="'+esc(g.Role)+'">Let Automatic decide</button></div></div>').join('')+
+      '<button class="ghost" data-ra="use" data-role="'+esc(g.Role)+'" data-id="'+esc(g.ID)+'">Use for this role</button> <button class="ghost" data-ra="auto" data-role="'+esc(g.Role)+'" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Let Automatic decide</button></div></div>').join('')+
     '<div style="margin-top:8px"><button data-ra="all" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Apply all suggestions</button> <button class="ghost" data-ra="dismiss" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Not now</button></div></div>').join('');
   document.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => {
     try { await post('/setup/api/role', {Do:b.dataset.ra, Role:b.dataset.role||'', ID:b.dataset.id||'', Provider:b.dataset.provider||'', Hash:b.dataset.hash||''});
-      status('st-roles', {use:'pinned', auto:'Automatic', all:'suggestions applied', dismiss:'nothing changed'}[b.dataset.ra], true); await load(); }
+      status('st-roles', {use:'pinned', auto:'Automatic', all:'suggestions applied', dismiss:'nothing changed', undo:'undone'}[b.dataset.ra], true); await load(); }
     catch(e){ status('st-roles', e.message, false); } });
 }
 function renderChat(){

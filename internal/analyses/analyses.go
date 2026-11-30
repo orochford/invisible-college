@@ -63,7 +63,7 @@ const (
 var All = []Analysis{
 	{ID: "graph-pending", Title: "Graph of waiting documents", Argv: []string{"graph"},
 		What:  "Extracts people, places, organisations and their links from the documents imported without a usable model, or whose extraction failed.",
-		Model: "small", ModelUse: "extracts the graph, five pages per call", Takes: "about a minute per 40 pages", Page: "/graph",
+		Model: "role:extraction", ModelUse: "extracts the graph, five pages per call", Takes: "about a minute per 40 pages", Page: "/graph",
 		Results: "SELECT count(*) FROM entities", Pending: "SELECT count(*) FROM documents WHERE meta ? 'graph_pending'",
 		SinceUnit: "documents waiting", Nightly: true},
 	{ID: "events", Title: "Incidents (events)", Argv: []string{"events"}, Modules: []string{profile.Sightings},

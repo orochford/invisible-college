@@ -204,7 +204,11 @@ System > Models starts with the Roles card, then every model the install could u
 ones shown with the reason), then the local library and the aliases. A key added (wizard, Models page, or found
 in `config/.env` at start) is checked with a free model-list call; when it works, a card suggests that
 provider's models for the roles: "Use for this role" (pinned), "Let Automatic decide", "Apply all", "Not now".
-Nothing is pinned without a click.
+Nothing is pinned without a click, and Automatic roles do not move to a key added later until one of the first
+three is clicked (`modelroles.State.Allowed`); the keys already there when an older install is migrated count
+as answered. Only a role with nothing that can run (the first key on a fresh install) is filled from the new
+key at once, and the card says so with an Undo. A key removed or rejected moves the roles that used it to what
+still works, and the Roles card says why.
 
 **Local model downloads.** Download in the wizard and on System > Models, and Add for a GGUF file, call
 `web.AdoptLocalModel` when the file is in: the model is available, and the Automatic roles are picked again,

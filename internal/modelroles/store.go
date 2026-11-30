@@ -40,6 +40,36 @@ type State struct {
 	Written map[string]string `json:"written"`
 	Why     map[string]string `json:"why"`  // role -> why Automatic has what it has
 	Seen    map[string]string `json:"seen"` // provider -> the key (KeyHash) whose suggestions were answered
+	// Allowed: the keys Automatic may switch roles to without asking, "provider" (every role) or
+	// "provider/role" -> KeyHash. A key added or changed later is not in it: its models are suggested (Offers),
+	// and a role moves to them only when the person says so ("Apply all suggestions", "Use for this role", "Let
+	// Automatic decide"), or when the role has nothing that can run at all (Filled). The keys already there
+	// when a database is migrated are allowed.
+	Allowed map[string]string `json:"allowed"`
+	// Filled: roles that had nothing usable and were filled from a key not yet allowed, so the suggestion card
+	// says what was chosen and offers an Undo (role -> what was done).
+	Filled map[string]Fill `json:"filled"`
+	// Refused: "provider/role" -> KeyHash whose fill was undone (Automatic does not fill the role from it again).
+	Refused map[string]string `json:"refused"`
+}
+
+// Fill is a role Automatic filled from a key the person has not answered yet, because nothing else could run.
+type Fill struct {
+	Provider string       `json:"provider"`
+	Hash     string       `json:"hash"`
+	Model    string       `json:"model"` // Model.ID()
+	Name     string       `json:"name"`
+	Prev     []SavedAlias `json:"prev"` // the role's aliases before (Undo puts them back)
+}
+
+// SavedAlias is a model_aliases row as it was (Missing: there was none).
+type SavedAlias struct {
+	Alias    string `json:"alias"`
+	Missing  bool   `json:"missing,omitempty"`
+	Model    string `json:"model,omitempty"`
+	APIBase  string `json:"api_base,omitempty"`
+	ToolMode string `json:"tool_mode,omitempty"`
+	Desc     string `json:"desc,omitempty"`
 }
 
 func (s *State) init() {
@@ -55,6 +85,29 @@ func (s *State) init() {
 	if s.Seen == nil {
 		s.Seen = map[string]string{}
 	}
+	if s.Allowed == nil {
+		s.Allowed = map[string]string{}
+	}
+	if s.Filled == nil {
+		s.Filled = map[string]Fill{}
+	}
+	if s.Refused == nil {
+		s.Refused = map[string]string{}
+	}
+}
+
+// pending reports whether Automatic must ask before moving role to a model of provider: a hosted provider
+// whose key (as it is now) the person has not allowed. Models on this computer and on local servers need no key.
+func (s State) pending(snap Snapshot, provider, role string) bool {
+	ks, ok := snap.Keys[provider]
+	if !ok || !ks.Set {
+		return false
+	}
+	if s.Allowed[provider] == ks.Hash || s.Allowed[provider+"/"+role] == ks.Hash {
+		return false
+	}
+	// extraction is "the chat model": allowed for chat is allowed for it
+	return !(role == "extraction" && s.Allowed[provider+"/chat"] == ks.Hash)
 }
 
 // Mode is a role's mode (Automatic when never set).
@@ -244,14 +297,75 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, snap Snapshot, o Options) ([
 		}
 		for _, r := range Roles {
 			if st.Mode(r.ID).Pinned() {
+				delete(st.Filled, r.ID)
 				continue
 			}
-			c := Pick(r.ID, snap.Models)
+			// what the role resolves to now (llm.RoleAliases: the first of its aliases that exists)
+			var cur aliasRow
+			curOK := false
+			for _, a := range llm.RoleAliases[r.ID] {
+				if row, ok := getAlias(ctx, tx, a); ok {
+					cur, curOK = row, true
+					break
+				}
+			}
+			// the stand-in the migration wrote for chat (nothing was chosen yet) counts as no model
+			if curOK && st.Written[cur.Alias] == cur.id() && cur.Desc == placeholderDesc {
+				curOK = false
+			}
+			curProblem := "it has no model"
+			if curOK {
+				curProblem = snap.Usable(cur.Model, cur.APIBase)
+			}
+			// Automatic moves a role only to models it may use without asking (the role's current model
+			// stays a candidate); a key added or changed since is suggested instead (Offers)
+			var models []Model
+			for _, m := range snap.Models {
+				if !st.pending(snap, m.Provider, r.ID) || (curOK && m.ID() == cur.id()) {
+					models = append(models, m)
+				}
+			}
+			c := Pick(r.ID, models)
+			var fill *Fill
+			if c.Model == nil && curProblem != "" {
+				// nothing usable at all: fill it from the new key, and say so on its suggestion card
+				if full := Pick(r.ID, snap.Models); full.Model != nil &&
+					st.Refused[full.Model.Provider+"/"+r.ID] != snap.Keys[full.Model.Provider].Hash {
+					c = full
+					c.Why += ", chosen because nothing else could run (undo on the suggestion card)"
+					fill = &Fill{Provider: full.Model.Provider, Hash: snap.Keys[full.Model.Provider].Hash, Model: full.Model.ID(),
+						Name: full.Model.Name}
+					for _, a := range r.Aliases {
+						sa := SavedAlias{Alias: a, Missing: true}
+						if row, ok := getAlias(ctx, tx, a); ok && row.Desc != placeholderDesc {
+							sa = SavedAlias{Alias: a, Model: row.Model, APIBase: row.APIBase, ToolMode: row.ToolMode, Desc: row.Desc}
+						}
+						fill.Prev = append(fill.Prev, sa)
+					}
+				}
+			}
+			if c.Model != nil && curOK && curProblem != "" && cur.id() != c.Model.ID() {
+				// a key removed or rejected, a model gone: picked again so the role keeps working
+				c.Why += "; picked again because " + cur.Model + " can no longer run (" + curProblem + ")"
+			}
 			st.Why[r.ID] = c.Why
+			if f, ok := st.Filled[r.ID]; ok && (c.Model == nil || f.Model != c.Model.ID()) && fill == nil {
+				if c.Model != nil || curProblem != "" {
+					delete(st.Filled, r.ID) // it moved on, or what was filled cannot run any more
+				}
+			}
+			if fill != nil {
+				if f, ok := st.Filled[r.ID]; ok && f.Model == fill.Model {
+					fill.Prev = f.Prev
+				}
+				st.Filled[r.ID] = *fill
+			}
 			for i, alias := range r.Aliases {
 				row, ok := getAlias(ctx, tx, alias)
 				managed := ok && st.Written[alias] == row.id()
-				keep := ok && !managed && snap.Usable(row.Model, row.APIBase) == "" && !(o.App && isStock(row))
+				// an alias someone configured is kept while it works; on the development box always (its Docker
+				// endpoints and hand-made aliases are its own business: only aliases it lacks are filled)
+				keep := ok && !managed && (!o.App || (snap.Usable(row.Model, row.APIBase) == "" && !isStock(row)))
 				if keep {
 					if i == 0 {
 						st.Why[r.ID] = "the configured " + alias + " alias works"
@@ -261,7 +375,7 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, snap Snapshot, o Options) ([
 				if c.Model == nil {
 					continue // nothing better: what is there stays (and says why it cannot run)
 				}
-				if ok && row.id() == c.Model.ID() {
+				if ok && row.id() == c.Model.ID() && row.Desc != placeholderDesc {
 					st.Written[alias] = row.id()
 					continue
 				}
@@ -297,12 +411,17 @@ func loadTx(ctx context.Context, tx pgx.Tx) State {
 //   - in an installed app, the stock aliases that point at Docker endpoints (env:*_API_BASE) are removed:
 //     roles fill them;
 //   - agents with no model of their own use role:chat, and the stock and profile agents still on their seeded
-//     "small" or "phi" alias use role:small.
+//     "small" or "phi" alias use role:small;
+//   - on a development box, the extraction role is pinned to the "small" alias's model (what extraction used).
 func migrate(ctx context.Context, tx pgx.Tx, st *State, snap Snapshot, o Options) error {
 	// the default chat model, before its alias may be restored
 	var def string
 	tx.QueryRow(ctx, "SELECT value FROM settings WHERE key='default_model'").Scan(&def)
 	def = strings.TrimSpace(def)
+	// a fresh database (an installed app's new area: no aliases, no default) has no keys of its own yet
+	var nAliases int
+	tx.QueryRow(ctx, "SELECT count(*) FROM model_aliases").Scan(&nAliases)
+	fresh := nAliases == 0 && def == ""
 	auto := def == "" || llm.IsLocalModel(def) || def == "chat" || def == llm.RolePrefix+"chat"
 	var pin RoleMode
 	if !auto {
@@ -365,10 +484,23 @@ func migrate(ctx context.Context, tx pgx.Tx, st *State, snap Snapshot, o Options
 		st.Roles["chat"] = RoleMode{Mode: "auto"}
 		if _, ok := getAlias(ctx, tx, "chat"); !ok {
 			placeholder := Model{Model: agent.DefaultModel(), ToolMode: "native"}
-			if err := writeAlias(ctx, tx, "chat", placeholder, "Chat role, picked automatically"); err != nil {
+			if err := writeAlias(ctx, tx, "chat", placeholder, placeholderDesc); err != nil {
 				return err
 			}
 			st.Written["chat"] = placeholder.ID()
+		}
+	}
+	// the development box: graph and sightings extraction ran on the "small" alias; the extraction role keeps
+	// that model (pinned), so nothing moves to the chat model there
+	if !o.App {
+		if _, ok := getAlias(ctx, tx, "extraction"); !ok {
+			if row, ok := getAlias(ctx, tx, "small"); ok {
+				st.Roles["extraction"] = RoleMode{Mode: "pinned", Model: row.Model, APIBase: row.APIBase, ToolMode: row.ToolMode}
+				if err := writeAlias(ctx, tx, "extraction", Model{Model: row.Model, APIBase: row.APIBase, ToolMode: row.ToolMode},
+					"Extraction role, pinned: "+row.Model+" (what extraction used before the roles)"); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO settings(key, value) VALUES('default_model', 'chat')
@@ -393,9 +525,20 @@ func migrate(ctx context.Context, tx pgx.Tx, st *State, snap Snapshot, o Options
 		Ref("small"), names); err != nil {
 		return err
 	}
+	// an install from before the roles: the keys already there are its own, and Automatic may use them (keys
+	// added later ask first). A fresh database allows none: its first key fills the roles that have nothing,
+	// with the suggestion card and its Undo.
+	for p, ks := range snap.Keys {
+		if !fresh && ks.Set && ks.Hash != "" {
+			st.Allowed[p] = ks.Hash
+		}
+	}
 	st.Migrated = true
 	return nil
 }
+
+// placeholderDesc marks the chat alias the migration writes before anything is picked.
+const placeholderDesc = "Chat role, picked automatically"
 
 // Pin sets role to model (Pinned): its aliases the app manages, and its primary alias, hold it from now on.
 func Pin(ctx context.Context, pool *pgxpool.Pool, role string, m Model) error {
@@ -407,6 +550,7 @@ func Pin(ctx context.Context, pool *pgxpool.Pool, role string, m Model) error {
 		st := loadTx(ctx, tx)
 		st.Roles[role] = RoleMode{Mode: "pinned", Model: m.Model, APIBase: m.APIBase, ToolMode: m.ToolMode}
 		st.Why[role] = "you chose it"
+		delete(st.Filled, role)
 		name := m.Name
 		if name == "" {
 			name = m.Model
@@ -536,6 +680,9 @@ type Offer struct {
 	Provider    Provider
 	Hash        string
 	Suggestions []Suggestion
+	// Filled are the roles that had nothing usable and were given this key's models already (each with an
+	// Undo), by role id.
+	Filled map[string]Fill
 }
 
 // Offers are the providers whose key works and whose suggestions have not been answered for this key yet.
@@ -545,10 +692,16 @@ func Offers(ctx context.Context, pool *pgxpool.Pool, snap Snapshot) []Offer {
 	var out []Offer
 	for _, p := range Providers {
 		ks := snap.Keys[p.ID]
-		if ks.Status != "ok" || st.Seen[p.ID] == ks.Hash {
+		filled := map[string]Fill{}
+		for role, f := range st.Filled {
+			if f.Provider == p.ID && f.Hash == ks.Hash {
+				filled[role] = f
+			}
+		}
+		if !ks.Works() || (ks.Status != "ok" && len(filled) == 0) || st.Seen[p.ID] == ks.Hash {
 			continue
 		}
-		o := Offer{Provider: p, Hash: ks.Hash}
+		o := Offer{Provider: p, Hash: ks.Hash, Filled: filled}
 		for _, r := range Roles {
 			for _, m := range snap.Models {
 				if m.Provider != p.ID || !m.Available || !contains(m.Suggest, r.ID) {
@@ -563,7 +716,7 @@ func Offers(ctx context.Context, pool *pgxpool.Pool, snap Snapshot) []Offer {
 				break
 			}
 		}
-		if len(o.Suggestions) > 0 {
+		if len(o.Suggestions) > 0 || len(filled) > 0 {
 			out = append(out, o)
 		}
 	}
@@ -575,6 +728,70 @@ func Answer(ctx context.Context, pool *pgxpool.Pool, provider, hash string) erro
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		st := loadTx(ctx, tx)
 		st.Seen[provider] = hash
+		for role, f := range st.Filled {
+			if f.Provider == provider {
+				delete(st.Filled, role) // answered: what was filled stays, without its Undo
+			}
+		}
+		return save(ctx, tx, st)
+	})
+}
+
+// Allow lets Automatic use a provider's key (hash) without asking: for role, or for every role when role is
+// "" ("Let Automatic decide", "Apply all suggestions"). Apply then picks again.
+func Allow(ctx context.Context, pool *pgxpool.Pool, provider, hash, role string) error {
+	if hash == "" {
+		return fmt.Errorf("no key to allow for %s", provider)
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		st := loadTx(ctx, tx)
+		key := provider
+		if role != "" {
+			key += "/" + role
+			delete(st.Filled, role)
+		}
+		st.Allowed[key] = hash
+		delete(st.Refused, provider+"/"+role)
+		return save(ctx, tx, st)
+	})
+}
+
+// ErrNoFill: the role was not filled automatically (nothing to undo).
+var ErrNoFill = errors.New("nothing to undo for that role")
+
+// Undo reverses a fill: the role's aliases go back to what they were, and Automatic does not fill the role from
+// that key again (it says it has nothing usable until the person chooses).
+func Undo(ctx context.Context, pool *pgxpool.Pool, role string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(7461001)"); err != nil {
+			return err
+		}
+		st := loadTx(ctx, tx)
+		f, ok := st.Filled[role]
+		if !ok {
+			return ErrNoFill
+		}
+		for _, a := range f.Prev {
+			if a.Missing {
+				if _, err := tx.Exec(ctx, "DELETE FROM model_aliases WHERE alias=$1", a.Alias); err != nil {
+					return err
+				}
+				delete(st.Written, a.Alias)
+				continue
+			}
+			if err := writeAlias(ctx, tx, a.Alias, Model{Model: a.Model, APIBase: a.APIBase, ToolMode: a.ToolMode}, a.Desc); err != nil {
+				return err
+			}
+			if a.Desc == "" {
+				if _, err := tx.Exec(ctx, "UPDATE model_aliases SET description='' WHERE alias=$1", a.Alias); err != nil {
+					return err
+				}
+			}
+			delete(st.Written, a.Alias)
+		}
+		delete(st.Filled, role)
+		st.Refused[f.Provider+"/"+role] = f.Hash
+		st.Why[role] = "you undid " + f.Name + ": choose a model for it, or let Automatic decide"
 		return save(ctx, tx, st)
 	})
 }

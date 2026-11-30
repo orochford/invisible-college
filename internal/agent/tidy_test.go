@@ -43,6 +43,12 @@ func TestSeedAppFromProfile(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("agents %v, want %v", names, want)
 	}
+	// the drop desk (and every agent without a model of its own) runs on the chat role
+	var dropModel string
+	pool.QueryRow(ctx, "SELECT coalesce(model,'') FROM agents WHERE name='drop-desk'").Scan(&dropModel)
+	if dropModel != "role:chat" {
+		t.Errorf("drop-desk model %q, want role:chat", dropModel)
+	}
 	if p.DefaultAgent != "curator" || p.DefaultModel != "role:chat" {
 		t.Errorf("profile default agent %q, model %q", p.DefaultAgent, p.DefaultModel)
 	}

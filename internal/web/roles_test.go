@@ -109,7 +109,7 @@ func roleRow(page, role string) string {
 // System > Models: the Roles card, the available models with the reasons, pinning a role, adding a key and
 // answering its suggestions.
 func TestModelsPageRoles(t *testing.T) {
-	_, pool, ts := startFixture(t)
+	s, pool, ts := startFixture(t)
 	noProviderKeys(t)
 	installLocal(t, localmodels.ChatModel{ID: "qwen-test", Label: "Qwen Test 4B", ParamsB: 4, Size: 2700 << 20, Tools: true, Source: "catalog"})
 	ctx := context.Background()
@@ -117,9 +117,14 @@ func TestModelsPageRoles(t *testing.T) {
 	if !strings.Contains(page, `id="roles"`) || strings.Contains(page, "Roles for small models") {
 		t.Fatal("no Roles card, or the old one")
 	}
-	// applied when the page's area is in the list: here, by a key added on the page
+	// the start: the roles are filled from what there is (the local model)
+	if _, err := ApplyRoles(ctx, []*Server{s}); err != nil {
+		t.Fatal(err)
+	}
+	// a key added on the page is only suggested: the roles that work keep their models; vision, which had
+	// nothing, is filled from it and the card says so (with Undo)
 	loc := postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"anthropic"}, "key": {"good-anthropic-test"}})
-	if !strings.Contains(loc, "Anthropic key saved") {
+	if !strings.Contains(loc, "Anthropic key saved; Vision had nothing that could run and now use it") {
 		t.Fatalf("key_add: %s", loc)
 	}
 	b, _ := os.ReadFile(paths.EnvFile())
@@ -127,10 +132,27 @@ func TestModelsPageRoles(t *testing.T) {
 		t.Errorf("the key is not in the settings file")
 	}
 	page = startGet(t, ts, "/system/models?t=tok")
-	for role, want := range map[string]string{"chat": "Claude Sonnet 5.5", "small": "Claude Haiku 5.5", "offline": "Qwen Test 4B"} {
+	for role, want := range map[string]string{"chat": "Qwen Test 4B", "small": "Qwen Test 4B", "offline": "Qwen Test 4B", "vision": "Claude Sonnet 5.5"} {
 		if row := roleRow(page, role); !strings.Contains(row, "<b>"+want+"</b>") || !strings.Contains(row, "Automatic") {
 			t.Errorf("%s row: %s", role, row)
 		}
+	}
+	if !strings.Contains(page, "Chosen for you: <b>Vision</b> had no model that could run, so it now uses <b>Claude Sonnet 5.5</b>.") {
+		t.Error("the card does not say what was filled")
+	}
+	// Undo: vision back to nothing, and not filled again
+	postForm(t, ts, "/system/models", url.Values{"do": {"offer_undo"}, "role": {"vision"}})
+	ApplyRoles(ctx, []*Server{s})
+	var vision string
+	pool.QueryRow(ctx, "SELECT coalesce(max(model),'') FROM model_aliases WHERE alias='vision'").Scan(&vision)
+	if vision != "" {
+		t.Errorf("vision after Undo: %q", vision)
+	}
+	// "Let Automatic decide" for chat: now it moves to the key's model
+	hash := modelroles.KeyHash("good-anthropic-test")
+	loc = postForm(t, ts, "/system/models", url.Values{"do": {"offer_auto"}, "role": {"chat"}, "provider": {"anthropic"}, "hash": {hash}})
+	if !strings.Contains(loc, "chat: Automatic (now Claude Sonnet 5.5)") {
+		t.Errorf("offer_auto: %s", loc)
 	}
 	if !strings.Contains(roleRow(page, "decision"), "not set") {
 		t.Errorf("decision row: %s", roleRow(page, "decision"))
@@ -156,7 +178,6 @@ func TestModelsPageRoles(t *testing.T) {
 	if small != "local/qwen-test" {
 		t.Errorf("small alias %q", small)
 	}
-	hash := modelroles.KeyHash("good-anthropic-test")
 	postForm(t, ts, "/system/models", url.Values{"do": {"offer_dismiss"}, "provider": {"anthropic"}, "hash": {hash}})
 	page = startGet(t, ts, "/system/models?t=tok")
 	if strings.Contains(page, "Suggested models for your roles") {
@@ -169,11 +190,21 @@ func TestModelsPageRoles(t *testing.T) {
 	if loc := postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"openai"}, "key": {"bad-key"}}); !strings.Contains(loc, "OpenAI rejected the key") {
 		t.Errorf("bad key: %s", loc)
 	}
-	// back to Automatic
+	// back to Automatic: the key was not allowed for small ("Not now"), so it takes the local model again
 	postForm(t, ts, "/system/models", url.Values{"do": {"role_set"}, "role": {"small"}, "choice": {"auto"}})
 	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='small'").Scan(&small)
-	if small != "anthropic/claude-haiku-5-5" {
+	if small != "local/qwen-test" {
 		t.Errorf("small back on Automatic: %q", small)
+	}
+	// "Apply all suggestions" for a key: the suggested roles take its models
+	loc = postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"anthropic"}, "key": {"good-anthropic-2"}})
+	if !strings.Contains(loc, "Anthropic key saved") {
+		t.Errorf("a changed key: %s", loc)
+	}
+	postForm(t, ts, "/system/models", url.Values{"do": {"offer_all"}, "provider": {"anthropic"}, "hash": {modelroles.KeyHash("good-anthropic-2")}})
+	pool.QueryRow(ctx, "SELECT model FROM model_aliases WHERE alias='small'").Scan(&small)
+	if small != "anthropic/claude-haiku-5-5" {
+		t.Errorf("small after Apply all: %q", small)
 	}
 }
 
@@ -185,6 +216,10 @@ func TestAgentEditorModelMenu(t *testing.T) {
 	installLocal(t, localmodels.ChatModel{ID: "qwen-test", Label: "Qwen Test 4B", ParamsB: 4, Size: 2700 << 20, Tools: true, Source: "catalog"})
 	t.Setenv("HF_TOKEN", "good-hf")
 	ctx := context.Background()
+	// the person answered the key's suggestions with "Let Automatic decide"
+	if err := modelroles.Allow(ctx, pool, "huggingface", modelroles.KeyHash("good-hf"), ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := ApplyRoles(ctx, []*Server{s}); err != nil {
 		t.Fatal(err)
 	}
@@ -232,6 +267,10 @@ func TestAdoptLocalModel(t *testing.T) {
 	installLocal(t, localmodels.ChatModel{ID: "qwen-test", Label: "Qwen Test 4B", ParamsB: 4, Size: 2700 << 20, Tools: true, Source: "catalog"})
 	m, _ := localmodels.LibraryModel("qwen-test")
 	t.Setenv("HF_TOKEN", "good-hf")
+	// the key's suggestions were answered: Automatic may use it
+	if err := modelroles.Allow(ctx, pool, "huggingface", modelroles.KeyHash("good-hf"), ""); err != nil {
+		t.Fatal(err)
+	}
 	note, err := AdoptLocalModel(ctx, []*Server{s}, m)
 	if err != nil || note != "Qwen Test 4B is installed and now used for: Offline fallback" {
 		t.Fatalf("with a key: %q %v", note, err)

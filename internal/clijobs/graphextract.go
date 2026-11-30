@@ -65,7 +65,6 @@ type gEntity struct {
 
 func gNorm(name string) string { return strings.Join(PyFields(name), " ") }
 
-
 func gDedupe(names []string, exclude string) []string {
 	seen := map[string]bool{}
 	if exclude != "" {
@@ -1020,7 +1019,7 @@ func runGraph(ctx context.Context, env *Env, a Args) (any, error) {
 	if !a.Has("collection") { // the documents waiting for graph extraction, or --doc
 		model := a.Str("model")
 		if model == "" {
-			model = "small"
+			model = "role:extraction"
 		}
 		out, err := env.graphPending(ctx, a, model)
 		if err != nil {

@@ -98,6 +98,7 @@ exactly as asked, keeping page numbers. No commentary, no preamble."""
 
 [[agents]]
 name = "drop-desk"
+model = "role:chat"                 # the chat role's model (System → Models), never a fixed one
 temperature = 0.2
 tools = ["read_only", "analysis", "graph", "add_to_dossier"]
 system_prompt = """You are the drop desk of the Invisible College. When a watched source (the PURSUE release page, \

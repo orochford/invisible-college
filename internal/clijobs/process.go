@@ -100,7 +100,7 @@ func (e *Env) runChain(ctx context.Context, collection string, say func(string))
 	stepFailed := func(step string, err error) {
 		out = append(out, step+" failed: "+oneLine(err))
 	}
-	g, err := loud.rebuildGraph(ctx, coll, "", maxPages, 8, false, "small", true)
+	g, err := loud.rebuildGraph(ctx, coll, "", maxPages, 8, false, "role:extraction", true)
 	if err != nil {
 		stepFailed("graph", err)
 	} else {

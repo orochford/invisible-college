@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -112,7 +113,7 @@ func (s *Server) rolesCard(ctx context.Context, t string, snap modelroles.Snapsh
 	views := modelroles.Views(ctx, s.Pool, snap)
 	var b strings.Builder
 	b.WriteString(`<style>.roles td:first-child{width:22%}.roles td:nth-child(2){width:30%}.rolef{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.rolef select{max-width:100%;width:22rem}</style>`)
-	b.WriteString(`<section class="card" id="roles"><h2>Roles</h2><p class="note">What each job uses. <b>Automatic</b> picks the best model available (a hosted model whose key works, else one that runs on this computer) and picks again when you add a key or a model; a model you choose stays until you change it.</p>`)
+	b.WriteString(`<section class="card" id="roles"><h2>Roles</h2><p class="note">What each job uses. <b>Automatic</b> picks the best model available (a hosted model whose key works, else one that runs on this computer) and picks again when a model is added or stops working; a key you add is suggested first, and roles move to it when you say so. A model you choose stays until you change it.</p>`)
 	b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl roles"><thead><tr><th>Role</th><th>Uses now</th><th>Change</th></tr></thead><tbody>`)
 	for _, v := range views {
 		now := `<b>` + H(v.Label()) + `</b>`
@@ -163,8 +164,21 @@ func (s *Server) rolesCard(ctx context.Context, t string, snap modelroles.Snapsh
 func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snapshot) string {
 	var b strings.Builder
 	for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
-		fmt.Fprintf(&b, `<section class="card offer" data-provider="%s"><h2>%s key works. Suggested models for your roles:</h2><p class="note">Nothing changes until you choose. Automatic roles already consider these models.</p><div class="tblwrap" style="margin-top:8px"><table class="tbl"><tbody>`,
-			H(o.Provider.ID), H(o.Provider.Label))
+		note := "Nothing changes until you choose: your roles keep their models."
+		if len(o.Filled) > 0 {
+			note = "Only the roles that had nothing that could run were given its models (Undo below); the others keep theirs until you choose."
+		}
+		fmt.Fprintf(&b, `<section class="card offer" data-provider="%s"><h2>%s key works. Suggested models for your roles:</h2><p class="note">%s</p>`,
+			H(o.Provider.ID), H(o.Provider.Label), H(note))
+		for _, r := range modelroles.Roles {
+			f, ok := o.Filled[r.ID]
+			if !ok {
+				continue
+			}
+			fmt.Fprintf(&b, `<form class="filled" method="post" action="%s" style="margin-top:6px"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><span>Chosen for you: <b>%s</b> had no model that could run, so it now uses <b>%s</b>.</span> <button class="btn ghost" name="do" value="offer_undo">Undo</button></form>`,
+				H(Q(t, "/system/models")), H(t), H(r.ID), H(r.Label), H(f.Name))
+		}
+		b.WriteString(`<div class="tblwrap" style="margin-top:8px"><table class="tbl"><tbody>`)
 		for _, sg := range o.Suggestions {
 			now := "now: " + sg.Current
 			if sg.Pinned {
@@ -173,9 +187,9 @@ func (s *Server) offersCard(ctx context.Context, t string, snap modelroles.Snaps
 			if !sg.Replaces {
 				now = "already in use"
 			}
-			fmt.Fprintf(&b, `<tr><td><b>%s</b></td><td><b>%s</b> <span class="mono note">%s</span><div class="note">%s · %s · %s</div></td><td style="white-space:nowrap"><form class="inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><input type="hidden" name="choice" value="%s"><button class="btn ghost" name="do" value="offer_use">Use for this role</button> <button class="btn ghost" name="do" value="offer_auto">Let Automatic decide</button></form></td></tr>`,
+			fmt.Fprintf(&b, `<tr><td><b>%s</b></td><td><b>%s</b> <span class="mono note">%s</span><div class="note">%s · %s · %s</div></td><td style="white-space:nowrap"><form class="inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="role" value="%s"><input type="hidden" name="choice" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="btn ghost" name="do" value="offer_use">Use for this role</button> <button class="btn ghost" name="do" value="offer_auto">Let Automatic decide</button></form></td></tr>`,
 				H(sg.Role.Label), H(sg.Model.Name), H(sg.Model.Model), H(sg.Model.Why), H(sg.Model.Cost), H(now), H(Q(t, "/system/models")), H(t),
-				H(sg.Role.ID), H(sg.Model.ID()))
+				H(sg.Role.ID), H(sg.Model.ID()), H(o.Provider.ID), H(o.Hash))
 		}
 		fmt.Fprintf(&b, `</tbody></table></div><form class="actions" method="post" action="%s" style="margin-top:8px"><input type="hidden" name="t" value="%s"><input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><button class="btn" name="do" value="offer_all">Apply all suggestions</button> <button class="btn ghost" name="do" value="offer_dismiss">Not now</button></form></section>`,
 			H(Q(t, "/system/models")), H(t), H(o.Provider.ID), H(o.Hash))
@@ -241,11 +255,22 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 		var err error
 		msg := ""
 		if f.Get("do") == "offer_auto" || choice == "auto" {
-			err = s.forEachPool(func(sv *Server) error { return modelroles.SetAuto(ctx, sv.Pool, role) })
+			err = s.forEachPool(func(sv *Server) error {
+				if err := modelroles.SetAuto(ctx, sv.Pool, role); err != nil {
+					return err
+				}
+				if f.Get("do") == "offer_auto" { // Automatic may use the suggested key for this role now
+					return modelroles.Allow(ctx, sv.Pool, f.Get("provider"), f.Get("hash"), role)
+				}
+				return nil
+			})
 			if err == nil {
 				_, err = ApplyRoles(ctx, s.allServers())
 			}
 			msg = role + ": Automatic"
+			if v := modelroles.ViewOf(modelroles.Views(ctx, s.Pool, snap), role); v.Model != "" {
+				msg += " (now " + v.Label() + ")"
+			}
 		} else {
 			err = s.forEachPool(func(sv *Server) error { return modelroles.PinID(ctx, sv.Pool, snap, role, choice) })
 			if m, ok := snap.Find(choice); ok {
@@ -277,25 +302,28 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 			}()
 		}
 		redirect(w, r, page, "testing the "+role+" role: the result shows beside it (reload)")
+	case "offer_undo":
+		if _, ok := modelroles.RoleByID(role); !ok {
+			redirect(w, r, page, "!no such role")
+			return true
+		}
+		if err := s.forEachPool(func(sv *Server) error {
+			if err := modelroles.Undo(ctx, sv.Pool, role); err != nil && !errors.Is(err, modelroles.ErrNoFill) {
+				return err
+			}
+			return nil
+		}); err != nil {
+			redirect(w, r, page, "!"+err.Error())
+			return true
+		}
+		redirect(w, r, page, role+": undone; it has no model until you choose one")
 	case "offer_all", "offer_dismiss":
 		prov, hash := f.Get("provider"), f.Get("hash")
-		snap := Roles.Snap(ctx)
-		n := 0
-		if f.Get("do") == "offer_all" {
-			for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
-				if o.Provider.ID != prov {
-					continue
-				}
-				for _, sg := range o.Suggestions {
-					if err := s.forEachPool(func(sv *Server) error { return modelroles.Pin(ctx, sv.Pool, sg.Role.ID, sg.Model) }); err != nil {
-						redirect(w, r, page, "!"+err.Error())
-						return true
-					}
-					n++
-				}
-			}
+		n, err := s.answerOffer(ctx, f.Get("do") == "offer_all", prov, hash)
+		if err != nil {
+			redirect(w, r, page, "!"+err.Error())
+			return true
 		}
-		s.forEachPool(func(sv *Server) error { return modelroles.Answer(ctx, sv.Pool, prov, hash) })
 		if n > 0 {
 			redirect(w, r, page, fmt.Sprintf("%d role(s) now use the suggested models", n))
 		} else {
@@ -319,12 +347,62 @@ func (s *Server) rolesPost(w http.ResponseWriter, r *http.Request) bool {
 			redirect(w, r, page, "!"+p.Label+" rejected the key ("+ks.Detail+"): check it and add it again")
 			return true
 		}
-		ApplyRoles(ctx, s.allServers())
-		redirect(w, r, page, p.Label+" key saved")
+		changes, _ := ApplyRoles(ctx, s.allServers())
+		msg := p.Label + " key saved"
+		if filled := s.filledFrom(ctx, p.ID); len(filled) > 0 {
+			msg += "; " + strings.Join(filled, ", ") + " had nothing that could run and now use it (Undo on its suggestions)"
+		} else if len(changes) == 0 {
+			msg += ": your roles keep their models; see its suggestions above"
+		}
+		redirect(w, r, page, msg)
 	default:
 		return false
 	}
 	return true
+}
+
+// answerOffer answers a provider's suggestions in every area: all (pin each suggested role to its model, and
+// let Automatic use the key for the other roles) or "Not now". It returns how many roles were pinned.
+func (s *Server) answerOffer(ctx context.Context, all bool, provider, hash string) (int, error) {
+	n := 0
+	if all {
+		snap := Roles.Snap(ctx)
+		for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
+			if o.Provider.ID != provider {
+				continue
+			}
+			for _, sg := range o.Suggestions {
+				if err := s.forEachPool(func(sv *Server) error { return modelroles.Pin(ctx, sv.Pool, sg.Role.ID, sg.Model) }); err != nil {
+					return n, err
+				}
+				n++
+			}
+		}
+		if err := s.forEachPool(func(sv *Server) error { return modelroles.Allow(ctx, sv.Pool, provider, hash, "") }); err != nil {
+			return n, err
+		}
+	}
+	if err := s.forEachPool(func(sv *Server) error { return modelroles.Answer(ctx, sv.Pool, provider, hash) }); err != nil {
+		return n, err
+	}
+	if all {
+		if _, err := ApplyRoles(ctx, s.allServers()); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+// filledFrom are the roles (labels) filled from provider's key because they had nothing usable.
+func (s *Server) filledFrom(ctx context.Context, provider string) []string {
+	st := modelroles.Load(ctx, s.Pool)
+	var out []string
+	for _, r := range modelroles.Roles {
+		if f, ok := st.Filled[r.ID]; ok && f.Provider == provider {
+			out = append(out, r.Label)
+		}
+	}
+	return out
 }
 
 // testRole sends a one-line prompt to the role's model and says how it went.
@@ -440,13 +518,20 @@ func (s *Server) RolesSummary(ctx context.Context) map[string]any {
 		Role, RoleLabel, Model, ID, Name, Why, Cost, Current string
 		Pinned, Replaces                                     bool
 	}
+	type filled struct{ Role, RoleLabel, Name string }
 	type offer struct {
 		Provider, Label, Hash string
 		Suggestions           []sug
+		Filled                []filled
 	}
 	var offers []offer
 	for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
 		of := offer{Provider: o.Provider.ID, Label: o.Provider.Label, Hash: o.Hash}
+		for _, r := range modelroles.Roles {
+			if f, ok := o.Filled[r.ID]; ok {
+				of.Filled = append(of.Filled, filled{Role: r.ID, RoleLabel: r.Label, Name: f.Name})
+			}
+		}
 		for _, sg := range o.Suggestions {
 			of.Suggestions = append(of.Suggestions, sug{Role: sg.Role.ID, RoleLabel: sg.Role.Label, Model: sg.Model.Model, ID: sg.Model.ID(),
 				Name: sg.Model.Name, Why: sg.Model.Why, Cost: sg.Model.Cost, Current: sg.Current, Pinned: sg.Pinned, Replaces: sg.Replaces})
@@ -456,32 +541,37 @@ func (s *Server) RolesSummary(ctx context.Context) map[string]any {
 	return map[string]any{"roles": out, "offers": offers, "pending": len(offers)}
 }
 
-// RoleAction is the wizard's role buttons: use (pin role to id), auto, all (a provider's suggestions), dismiss.
+// RoleAction is the wizard's role buttons: use (pin role to id), auto (Automatic, which may use the suggested
+// key for the role), all (a provider's suggestions), dismiss, undo (a role filled from a new key).
 func (s *Server) RoleAction(ctx context.Context, do, role, id, provider, hash string) error {
 	snap := Roles.Snap(ctx)
 	switch do {
 	case "use":
 		return s.forEachPool(func(sv *Server) error { return modelroles.PinID(ctx, sv.Pool, snap, role, id) })
 	case "auto":
-		if err := s.forEachPool(func(sv *Server) error { return modelroles.SetAuto(ctx, sv.Pool, role) }); err != nil {
+		if err := s.forEachPool(func(sv *Server) error {
+			if err := modelroles.SetAuto(ctx, sv.Pool, role); err != nil {
+				return err
+			}
+			if provider != "" && hash != "" {
+				return modelroles.Allow(ctx, sv.Pool, provider, hash, role)
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 		_, err := ApplyRoles(ctx, s.allServers())
 		return err
-	case "all", "dismiss":
-		if do == "all" {
-			for _, o := range modelroles.Offers(ctx, s.Pool, snap) {
-				if o.Provider.ID != provider {
-					continue
-				}
-				for _, sg := range o.Suggestions {
-					if err := s.forEachPool(func(sv *Server) error { return modelroles.Pin(ctx, sv.Pool, sg.Role.ID, sg.Model) }); err != nil {
-						return err
-					}
-				}
+	case "undo":
+		return s.forEachPool(func(sv *Server) error {
+			if err := modelroles.Undo(ctx, sv.Pool, role); err != nil && !errors.Is(err, modelroles.ErrNoFill) {
+				return err
 			}
-		}
-		return s.forEachPool(func(sv *Server) error { return modelroles.Answer(ctx, sv.Pool, provider, hash) })
+			return nil
+		})
+	case "all", "dismiss":
+		_, err := s.answerOffer(ctx, do == "all", provider, hash)
+		return err
 	}
 	return fmt.Errorf("unknown action %q", do)
 }

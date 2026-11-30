@@ -5,10 +5,12 @@ package agent
 //
 //   - an installed app shows only the research area's own agents: the generic stock agents an older version
 //     seeded (dixie, researcher, coder, grunt, osint, analyst, admin) are hidden (agents.archived), not deleted;
-//   - the shipped profiles no longer give their agents run_shell, run_python, write_file, delete_document or
-//     the graph_admin tools, and the curators lost integrations, jobs and models: agents whose tools are still
-//     exactly what their profile seeded lose them too (an agent someone edited keeps its tools);
-//   - the chat's current agent, when it is a generic stock agent, becomes the area's default agent.
+//   - in an installed app, the shipped profiles no longer give their agents run_shell, run_python, write_file,
+//     delete_document or the graph_admin tools, and the curators lost integrations, jobs and models: agents
+//     whose tools are still exactly what their profile seeded lose them too (an agent someone edited keeps its
+//     tools). The development box keeps its agents' tools as they are;
+//   - the chat's current agent, when it is a generic stock agent, becomes the area's default agent (on the
+//     development box too).
 //
 // The profiles are where an install's agents come from (profile.toml [[agents]]); seed_defaults.json is kept
 // to migrate older databases and for the development harness (docs/porting.md).
@@ -90,7 +92,7 @@ func Tidy(ctx context.Context, pool *pgxpool.Pool, profileAgents []map[string]an
 		}
 		// 2. the seeded powers
 		key := "agent_tools_trimmed:2026-11:" + profileName
-		if cut := trimmedTools[profileName]; len(cut) > 0 && !done(key) {
+		if cut := trimmedTools[profileName]; app && len(cut) > 0 && !done(key) {
 			for _, a := range own {
 				removed := cut[a.Name]
 				if len(removed) == 0 {

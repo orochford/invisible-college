@@ -171,7 +171,7 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 	if n := s.pendingGraphDocs(ctx); n > 0 {
 		it := gsItem{ID: "graphpending", Title: "Build the graph of waiting documents",
 			Text: fmt.Sprintf("%s waiting for graph extraction: their people, places and links are not in the graph yet.", gsDocs(n))}
-		if gm := s.modelState(ctx, "small"); gm.OK() {
+		if gm := s.modelState(ctx, "role:extraction"); gm.OK() {
 			it.Action = gsPost(t, "graph", "Run now", "btn")
 		} else {
 			it.Text += " Choose a chat model first (" + gm.Problem + "); then run it from here."
