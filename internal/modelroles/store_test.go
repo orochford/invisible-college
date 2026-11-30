@@ -195,7 +195,7 @@ func TestApplyKeyAddedLaterAsksFirst(t *testing.T) {
 	if aliasModel(t, pool, "small") != "local/qwen3.5-4b" {
 		t.Errorf("after the rejection: small %q", aliasModel(t, pool, "small"))
 	}
-	if why := Load(ctx, pool).Why["small"]; !strings.Contains(why, "picked again because huggingface/baseten/zai-org/GLM-5.3-Flash can no longer run") {
+	if why := Load(ctx, pool).Why["small"]; !strings.Contains(why, "switched from GLM-5.3 Flash (Baseten): the Hugging Face key was rejected") {
 		t.Errorf("small's why after the rejection: %q", why)
 	}
 	// back to Automatic

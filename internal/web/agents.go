@@ -570,9 +570,9 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	// Model & behaviour
 	b.WriteString(panel("model"))
 	model := a.model()
-	b.WriteString(`<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><label>Model<select name="model" id="f-model"><option value=""` + selected(model, "") + `>the area's default (Chat role)</option>`)
-	b.WriteString(s.agentModelOptions(ctx, model))
-	b.WriteString(`</select></label>`)
+	b.WriteString(modelsCSS + `<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"><div><span class="note" style="display:block">Model</span>`)
+	b.WriteString(s.agentPicker(ctx, t, model))
+	b.WriteString(`</div>`)
 	fmt.Fprintf(&b, `<label>Temperature (0 = focused, 2 = loose)<input type="number" id="f-temp" name="temperature" min="0" max="2" step="0.05" value="%s"></label></div>`, fmtTemp(a.Temperature))
 	b.WriteString(`<label class="check"><input type="checkbox" id="f-rag" name="use_rag" value="1"` + checked(a.UseRAG) + `> Search the library before answering (RAG): each turn starts with the passages that match the question</label>`)
 	if isBuiltin {
@@ -588,7 +588,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<div class="defbar note"><span>Built-in default: model <b class="mono">%s</b> · temperature <b>%s</b> · library <b>%s</b></span><button type="button" class="btn ghost" data-restore-model='%s'>Restore defaults</button></div>`,
 			H(dm), fmtTemp(d.Temperature), map[bool]string{true: "on", false: "off"}[d.UseRAG], H(string(dmJS)))
 	}
-	b.WriteString(`<p class="note">Model aliases are set under <a href="` + H(Q(t, "/system/models")) + `">Models</a>; how many passages the library search brings is under <a href="` + H(Q(t, "/system/rag")) + `">Retrieval</a>.</p></section>`)
+	b.WriteString(`<p class="note">Which model each job uses is set under <a href="` + H(Q(t, "/system/models")) + `">Models</a>; how many passages the library search brings is under <a href="` + H(Q(t, "/system/rag")) + `">Retrieval</a>.</p></section>`)
 
 	// Tools
 	b.WriteString(panel("tools"))
@@ -760,9 +760,9 @@ s.forEach(function(n){all.forEach(function(c){if(c.value===n){c.checked=true;c.c
 var r=document.querySelector("[data-restore=prompt]");if(r){r.addEventListener("click",function(){document.getElementById("prompt").value=document.getElementById("defprompt").textContent;
 var n=document.querySelector("[data-restored]");if(n)n.hidden=false})}
 var m=document.querySelector("[data-restore-model]");if(m){m.addEventListener("click",function(){var d=JSON.parse(m.getAttribute("data-restore-model"));
-var sel=document.getElementById("f-model");if(![].some.call(sel.options,function(o){return o.value===d.model})){var o=document.createElement("option");o.value=o.textContent=d.model;sel.appendChild(o)}
-sel.value=d.model;document.getElementById("f-temp").value=d.temperature;document.getElementById("f-rag").checked=d.use_rag})}
-})()</script></main>`)
+document.getElementById("f-model").value=d.model||"role:chat";var ml=document.getElementById("f-model-label");if(ml)ml.textContent=d.model||"the Chat model";
+document.getElementById("f-temp").value=d.temperature;document.getElementById("f-rag").checked=d.use_rag})}
+})()</script>` + modelsJS + `</main>`)
 	pageTitle := title
 	s.Page(w, r, pageTitle, "Agents", "agents", sysCSS+agentCSS, b.String())
 }

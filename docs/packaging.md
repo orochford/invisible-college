@@ -197,18 +197,48 @@ dismissed (`settings.getstarted_dismissed[:conversation]`; "Hide this" dismisses
 neither can run it answers "No chat model is ready yet", says why (for example "it needs a Hugging Face key
 (HF_TOKEN)") and links System > Models, instead of passing on the provider's error.
 
-**Model roles** (`internal/modelroles`, docs/porting.md "Agents and model roles in an install"). Chat, small
-jobs, vision, extraction, the offline fallback and decisions are roles, each Automatic (the best model
-available: a hosted model whose key works, else one on this computer that fits) or Pinned by the person.
-System > Models starts with the Roles card, then every model the install could use by provider (unavailable
-ones shown with the reason), then the local library and the aliases. A key added (wizard, Models page, or found
-in `config/.env` at start) is checked with a free model-list call; when it works, a card suggests that
-provider's models for the roles: "Use for this role" (pinned), "Let Automatic decide", "Apply all", "Not now".
-Nothing is pinned without a click, and Automatic roles do not move to a key added later until one of the first
+**Model roles** (`internal/modelroles`, docs/porting.md "Agents and model roles in an install"). The jobs are
+Chat, Quick jobs, Reading images, Extraction, Backup (when the internet or the provider fails) and Decisions
+(OpenJEV), each chosen by the app (Automatic: the best model available, a hosted model whose key works, else one
+on this computer that fits) or by the person.
+
+System > Models is one page, for people who are not technical (`internal/web/models_ui.go`):
+1. **Which model does what**: a row per job with the model and where it runs ("Claude Sonnet 5.5 · Anthropic",
+   "qwen3:14b · on this computer · Ollama"), a status dot (works / not working: why), Change and Test. Change
+   opens the **picker**: "Let the app choose", then **On this computer** (the app's models, LM Studio's and
+   Ollama's, files added, each tagged with whether it fits the graphics card) and **Online services** (only
+   providers with a key, and "Add a key"). A model that cannot do the job is greyed out with one reason.
+2. **Models on this computer**: one list of the library, LM Studio's and Ollama's model files found on disk
+   and the models of servers running here, with Use for…, Test and Remove; "Download a model" (the catalog,
+   with size and fit) and "Add a model file" are folded under it.
+3. **Online services**: each provider's key with its state; add, replace, remove.
+4. **Advanced** (folded): every model by provider, the hardware, the search models and the model aliases.
+
+The agent editor's model field and the wizard's "Which model does what" step use the same picker
+(`RolesPanelHTML`; the wizard's forms come back to `/setup`).
+
+**Local models in the roles.** Discovery offers, besides the library and running servers, the GGUF files of
+LM Studio and Ollama found on disk (`localmodels.FindInstalled`): they run in the app's llama-server, so LM
+Studio and Ollama need not be open. Choosing one (or Automatic picking it) adds it to the library by reference
+(`modelroles.Adopt`). A server model's size is read from its name ("qwen3:14b"), so Automatic can rank it and
+take a small one for quick jobs. Detection honours `OLLAMA_HOST` and `DIXIE_<KIND>_URL` (DIXIE_LMSTUDIO_URL).
+
+**Provider errors.** A provider's error keeps its message (`httperr.Reason`, any shape: Anthropic's error
+object, OpenAI's, the HF router's, FastAPI's detail list), and well-known cases get a plain hint
+(`httperr.Hint`: "Anthropic credit balance is too low: top up at console.anthropic.com → Plans & Billing", an
+OpenAI quota, Hugging Face or OpenRouter credits, a rejected key, a rate limit). An account problem (credit, quota,
+key) is remembered per provider (`llm.Failures`, until a call works, the key changes, or 6 hours): its models
+show as not working, the Automatic jobs on it move to what still works ("Switched from …: why"), and running out
+of credit counts as the provider being down, so a chat turn falls back to the Backup model.
+
+A key added (wizard, Models page, or found
+in `config/.env` at start) is checked with a free model-list call; when it works, a card asks "Use its
+models?": "Use" (the person's choice), "Let the app choose", "Use all", "Not now".
+Nothing is chosen without a click, and Automatic jobs do not move to a key added later until one of the first
 three is clicked (`modelroles.State.Allowed`); the keys already there when an older install is migrated count
-as answered. Only a role with nothing that can run (the first key on a fresh install) is filled from the new
-key at once, and the card says so with an Undo. A key removed or rejected moves the roles that used it to what
-still works, and the Roles card says why.
+as answered. Only a job with nothing that can run (the first key on a fresh install) is filled from the new
+key at once, and the card says so with an Undo. A key removed or rejected moves the jobs that used it to what
+still works, and the row says why.
 
 **Local model downloads.** Download in the wizard and on System > Models, and Add for a GGUF file, call
 `web.AdoptLocalModel` when the file is in: the model is available, and the Automatic roles are picked again,
@@ -247,11 +277,12 @@ fields. The download is not built yet.
    - Silero VAD: 0.9 MB, optional
 
    Each download is checked against its sha256 pin. The whisper pins are the files' LFS oids on Hugging Face.
-4. **Run models on this computer?** (optional) One chat model from the catalog is recommended for the
+4. **Models on this computer** (optional) One chat model from the catalog is recommended for the
    detected GPU and memory (`localmodels.Recommend`), with its download size and licence; Download fetches it
-   and makes it available to the roles. Model servers already running here (Ollama, LM Studio, llama.cpp,
-   vLLM, Jan) and LM Studio's and Ollama's GGUF files are listed with Add. Nothing is added without a click.
-   Then **Your models**: what each role uses, with Change links, and the suggestions for keys just added.
+   and makes it available to the jobs. Model servers already running here (Ollama, LM Studio, llama.cpp,
+   vLLM, Jan) and LM Studio's and Ollama's GGUF files are listed as found: they are offered in the next step's
+   pickers as they are.
+   Then **Which model does what**: the same rows and picker as System > Models, and the suggestions for keys just added.
 5. **Starter collection** (optional, skippable). A pack bundled in `Resources/starter/*.zip` or
    `config/starter/*.zip` is installed as before. Otherwise the wizard reads the signed index `starter.json`
    (`starter.FeedURL`: `DIXIE_STARTER_FEED`, else `config/starter.json` `{"feed": URL | "off"}`, else

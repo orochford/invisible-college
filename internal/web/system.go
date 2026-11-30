@@ -299,18 +299,23 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	def := s.getSetting(ctx, "default_model", "")
 	snap := Roles.Snap(ctx)
+	if s.refreshFailed(ctx, snap) {
+		snap = Roles.Snap(ctx)
+	}
 	var b strings.Builder
-	b.WriteString(`<main class="sys">` + head("Models", "Which model does each job, every model this install can use, the models on this computer, and the aliases the code calls them by.", "") + flashHTML(r))
-	b.WriteString(s.offersCard(ctx, t, snap))
-	b.WriteString(s.rolesCard(ctx, t, snap))
+	b.WriteString(`<main class="sys mx">` + modelsCSS + head("Models", "Which model does what, and the models you have.", "") + flashHTML(r))
+	b.WriteString(s.offersCard(ctx, t, snap, ""))
+	b.WriteString(`<section class="card" id="roles"><h2>Which model does what</h2>` + s.jobsSection(ctx, t, snap, "") + `</section>`)
+	if !s.workerMode() {
+		b.WriteString(s.localSection(ctx, t, snap))
+	}
+	b.WriteString(s.keysSection(t, snap))
+	b.WriteString(`<details class="card mx-adv" id="advanced"><summary><b>Advanced</b> <span class="mx-note">every model, the hardware, the search models and the model aliases</span></summary>`)
 	b.WriteString(s.availableCard(ctx, t, snap))
 	if !s.workerMode() {
 		b.WriteString(s.localMachineCard(ctx)) // where the local models run, with the GPU plan
 	} else {
 		b.WriteString(localDeviceHTML())
-	}
-	if !s.workerMode() {
-		b.WriteString(s.localChatSections(ctx, r, t))
 	}
 	b.WriteString(`<h2 style="margin:6px 0 0">Aliases</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Alias</th><th>Model</th><th>Runs at</th><th>Tool calls</th><th class="num">$ in / 1M</th><th class="num">$ out / 1M</th><th></th></tr></thead><tbody>`)
 	for _, a := range list {
@@ -343,7 +348,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	if !s.workerMode() {
 		b.WriteString(s.searchModelsCard(ctx, t, "/system/models"))
 	}
-	b.WriteString(`</main>`)
+	b.WriteString(`</details>` + modelsJS + `</main>`)
 	s.Page(w, r, "Models", "Models", "models", sysCSS, b.String())
 }
 

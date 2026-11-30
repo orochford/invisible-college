@@ -1,6 +1,8 @@
 package llm
 
 import (
+	"dixie/internal/httperr"
+
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -362,8 +364,14 @@ func (c *Client) anthropicStream(ctx context.Context, ep endpoint, ref ModelRef,
 				gotUsage = true
 			}
 		case "error":
-			return &APIError{Provider: ep.name, Model: ref.Model, Status: anthropicErrorStatus(e.Error.Type),
+			ae := &APIError{Provider: ep.name, Model: ref.Model, Status: anthropicErrorStatus(e.Error.Type),
 				Type: e.Error.Type, Message: e.Error.Message}
+			if ae.Message == "" {
+				ae.Message = httperr.Reason(0, []byte(ev.data))
+			}
+			ae.Hint = httperr.Hint(ep.name, ae.Status, ae.Type, ae.Message)
+			Failures.record(ae)
+			return ae
 		}
 	}
 	finishCalls(acc.calls)

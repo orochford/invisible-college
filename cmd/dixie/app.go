@@ -375,6 +375,12 @@ func runServe(cfg config.Config, name string, args []string) error {
 			}
 			return map[string]any{}
 		},
+		RolesHTML: func(rctx context.Context, t string) string {
+			if s := servedServers(cur.Load()); len(s) > 0 {
+				return s[0].RolesPanelHTML(rctx, t)
+			}
+			return ""
+		},
 		RoleAction: func(rctx context.Context, do, role, id, provider, hash string) error {
 			s := servedServers(cur.Load())
 			if len(s) == 0 {

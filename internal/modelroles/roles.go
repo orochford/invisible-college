@@ -26,17 +26,13 @@ type Role struct {
 
 // Roles in the order the pages show them.
 var Roles = []Role{
-	{ID: "chat", Label: "Chat", What: "Chat and the agents", Aliases: []string{"chat", "big"}, Needs: "tools"},
-	{ID: "small", Label: "Small jobs", What: "cheap, quick jobs: news scoring, naming, summaries, helpers",
-		Aliases: []string{"small", "phi"}, Needs: "tools"},
-	{ID: "vision", Label: "Vision", What: "reading scans (OCR) and describing images and video frames", Aliases: []string{"vision"},
-		Needs: "vision"},
-	{ID: "extraction", Label: "Extraction", What: "sightings and graph extraction from documents", Aliases: []string{"extraction"},
+	{ID: "chat", Label: "Chat", What: "answers your questions", Aliases: []string{"chat", "big"}, Needs: "tools"},
+	{ID: "small", Label: "Quick jobs", What: "scores news, names things", Aliases: []string{"small", "phi"}, Needs: "tools"},
+	{ID: "vision", Label: "Reading images", What: "scans and photos", Aliases: []string{"vision"}, Needs: "vision"},
+	{ID: "extraction", Label: "Extraction", What: "pulls sightings and facts from documents", Aliases: []string{"extraction"},
 		Needs: "tools"},
-	{ID: "offline", Label: "Offline fallback", What: "answers from the library when the hosted model fails",
-		Aliases: []string{"offline", "local"}},
-	{ID: "decision", Label: "Decisions", What: "choosing, ranking and scoring options with calibrated probabilities (decide)",
-		Aliases: []string{"jev", "decider"}, Needs: "logprobs"},
+	{ID: "offline", Label: "Backup", What: "when the internet or your provider fails", Aliases: []string{"offline", "local"}},
+	{ID: "decision", Label: "Decisions", What: "OpenJEV-style choices", Aliases: []string{"jev", "decider"}, Needs: "logprobs"},
 }
 
 // RoleByID finds a role.

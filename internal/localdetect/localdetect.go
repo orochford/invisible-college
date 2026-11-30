@@ -7,7 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -71,6 +74,8 @@ func Detect(ctx context.Context, bases map[string]string) []Server {
 		k := k
 		if b, ok := bases[k.ID]; ok {
 			k.Base = b
+		} else if b := envBase(k.ID); b != "" {
+			k.Base = b
 		}
 		if k.Base == "" {
 			continue
@@ -88,6 +93,33 @@ func Detect(ctx context.Context, bases map[string]string) []Server {
 	wg.Wait()
 	sort.Slice(out, func(i, j int) bool { return order(out[i].Kind) < order(out[j].Kind) })
 	return out
+}
+
+// envBase is a server's address from its own setting: Ollama's OLLAMA_HOST ("0.0.0.0:11500", "http://127.0.0.1:11500"),
+// or DIXIE_<KIND>_URL (DIXIE_LMSTUDIO_URL=http://127.0.0.1:1235) for a server moved off its default port.
+func envBase(id string) string {
+	v := strings.TrimSpace(os.Getenv("DIXIE_" + strings.ToUpper(id) + "_URL"))
+	if v == "" && id == "ollama" {
+		v = strings.TrimSpace(os.Getenv("OLLAMA_HOST"))
+	}
+	if v == "" {
+		return ""
+	}
+	if !strings.Contains(v, "://") {
+		v = "http://" + v
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	host, port := u.Hostname(), u.Port()
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	if port == "" {
+		return ""
+	}
+	return u.Scheme + "://" + net.JoinHostPort(host, port)
 }
 
 func order(id string) int {

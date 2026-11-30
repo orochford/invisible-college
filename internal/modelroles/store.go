@@ -344,9 +344,22 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, snap Snapshot, o Options) ([
 					}
 				}
 			}
+			if c.Model != nil && c.Model.File != "" {
+				// an LM Studio or Ollama file: into the library (by reference) before an alias points at it
+				m, err := Adopt(*c.Model)
+				if err != nil {
+					c = Choice{Why: "could not add " + c.Model.Name + ": " + err.Error()}
+				} else {
+					c.Model = &m
+				}
+			}
 			if c.Model != nil && curOK && curProblem != "" && cur.id() != c.Model.ID() {
-				// a key removed or rejected, a model gone: picked again so the role keeps working
-				c.Why += "; picked again because " + cur.Model + " can no longer run (" + curProblem + ")"
+				// a key removed or rejected, out of credit, a model gone: picked again so the role keeps working
+				was := cur.Model
+				if m, ok := snap.Find(cur.id()); ok && m.Name != "" {
+					was = m.Name
+				}
+				c.Why = SwitchedPrefix + was + ": " + curProblem
 			}
 			st.Why[r.ID] = c.Why
 			if f, ok := st.Filled[r.ID]; ok && (c.Model == nil || f.Model != c.Model.ID()) && fill == nil {
@@ -537,6 +550,9 @@ func migrate(ctx context.Context, tx pgx.Tx, st *State, snap Snapshot, o Options
 	return nil
 }
 
+// SwitchedPrefix starts the Why of a role Automatic moved off a model that stopped working.
+const SwitchedPrefix = "switched from "
+
 // placeholderDesc marks the chat alias the migration writes before anything is picked.
 const placeholderDesc = "Chat role, picked automatically"
 
@@ -545,6 +561,10 @@ func Pin(ctx context.Context, pool *pgxpool.Pool, role string, m Model) error {
 	r, ok := RoleByID(role)
 	if !ok {
 		return fmt.Errorf("no role %q", role)
+	}
+	m, err := Adopt(m)
+	if err != nil {
+		return err
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		st := loadTx(ctx, tx)
@@ -794,6 +814,24 @@ func Undo(ctx context.Context, pool *pgxpool.Pool, role string) error {
 		st.Why[role] = "you undid " + f.Name + ": choose a model for it, or let Automatic decide"
 		return save(ctx, tx, st)
 	})
+}
+
+// Adopt makes a model found on disk (an LM Studio or Ollama file, Model.File) part of the library, by
+// reference, so an alias can point at it; any other model is returned as it is.
+func Adopt(m Model) (Model, error) {
+	if m.File == "" {
+		return m, nil
+	}
+	id := strings.TrimPrefix(m.Model, "local/")
+	lm, ok := localmodels.LibraryModel(id)
+	if !ok {
+		var err error
+		if lm, err = localmodels.AddChatFile(m.File, id, m.Name, m.Source); err != nil {
+			return m, err
+		}
+	}
+	m.Model, m.ToolMode, m.Tools, m.Name, m.File = lm.Ref(), lm.ToolMode(), lm.Tools, lm.Label, ""
+	return m, nil
 }
 
 // ErrNoModel: the model is not in the list of available models.

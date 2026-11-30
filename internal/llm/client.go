@@ -69,6 +69,7 @@ func (c *Client) post(ctx context.Context, ep endpoint, ref ModelRef, url string
 		resp.Body.Close()
 		return nil, apiErrorFromBody(ep, ref, resp.StatusCode, b)
 	}
+	Failures.Clear(ep.name)
 	return resp, nil
 }
 

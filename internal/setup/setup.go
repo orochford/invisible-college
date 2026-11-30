@@ -239,6 +239,10 @@ type Deps struct {
 	// (web.Server.RolesSummary); RoleAction answers its buttons (use, auto, all, dismiss).
 	Roles      func(ctx context.Context) map[string]any
 	RoleAction func(ctx context.Context, do, role, id, provider, hash string) error
+	// RolesHTML is the same step as System → Models shows it ("Which model does what", its pickers and the key
+	// suggestions: web.Server.RolesPanelHTML), for the access token t; its forms come back to /setup. nil = the
+	// step is drawn from Roles.
+	RolesHTML func(ctx context.Context, t string) string
 	// KeysChanged follows a key's saving: the keys are checked again and the Automatic roles picked again.
 	KeysChanged func(ctx context.Context)
 	// Satisfied reports that what a step sets up is there already (a chat model that works, feeds, the starter
@@ -457,8 +461,13 @@ func (w *wizard) state(rw http.ResponseWriter, r *http.Request) {
 	if w.d.Roles != nil {
 		roles = w.d.Roles(r.Context())
 	}
+	rolesHTML := ""
+	if w.d.RolesHTML != nil {
+		rolesHTML = w.d.RolesHTML(r.Context(), r.URL.Query().Get("t"))
+	}
 	writeJSON(rw, map[string]any{"done": st.Done, "areas": areas, "keys": keys, "models": ms, "progress": prog, "roles": roles,
-		"starter": starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile(),
+		"roles_html": rolesHTML,
+		"starter":    starterSt, "machine": w.machine(r.Context()), "free": free, "data": paths.Root(), "env_file": paths.EnvFile(),
 		"steps": Steps, "pending": pending, "upgrade": st.Done && len(pending) > 0, "feeds": feeds, "chat_note": note})
 }
 

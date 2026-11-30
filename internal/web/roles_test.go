@@ -97,13 +97,29 @@ func postForm(t *testing.T, ts *httptest.Server, path string, form url.Values) s
 	return loc
 }
 
+// roleRow is a job's row of "Which model does what".
 func roleRow(page, role string) string {
-	i := strings.Index(page, `<tr data-role="`+role+`">`)
+	i := strings.Index(page, `<div class="mx-row" data-role="`+role+`">`)
 	if i < 0 {
 		return ""
 	}
-	j := strings.Index(page[i:], "</tr>")
-	return page[i : i+j]
+	rest := page[i+10:]
+	j := len(rest)
+	for _, end := range []string{`<div class="mx-row"`, `<dialog`} {
+		if k := strings.Index(rest, end); k >= 0 && k < j {
+			j = k
+		}
+	}
+	return page[i : i+10+j]
+}
+
+// picker is a job's picker dialog.
+func picker(page, id string) string {
+	i := strings.Index(page, `<dialog class="mx-pick" id="pick-`+id+`"`)
+	if i < 0 {
+		return ""
+	}
+	return page[i : i+strings.Index(page[i:], "</dialog>")]
 }
 
 // System > Models: the Roles card, the available models with the reasons, pinning a role, adding a key and
@@ -114,8 +130,16 @@ func TestModelsPageRoles(t *testing.T) {
 	installLocal(t, localmodels.ChatModel{ID: "qwen-test", Label: "Qwen Test 4B", ParamsB: 4, Size: 2700 << 20, Tools: true, Source: "catalog"})
 	ctx := context.Background()
 	page := startGet(t, ts, "/system/models?t=tok")
-	if !strings.Contains(page, `id="roles"`) || strings.Contains(page, "Roles for small models") {
-		t.Fatal("no Roles card, or the old one")
+	if !strings.Contains(page, `<h2>Which model does what</h2>`) || !strings.Contains(page, `<h2>Models on this computer</h2>`) ||
+		!strings.Contains(page, `<h2>Online services</h2>`) || !strings.Contains(page, `<details class="card mx-adv" id="advanced">`) {
+		t.Fatal("not the page's sections")
+	}
+	// no jargon outside Advanced
+	main := page[:strings.Index(page, `id="advanced"`)]
+	for _, w := range []string{"alias", "role:", "Pinned", "tool mode", "logprobs"} {
+		if strings.Contains(main, w) {
+			t.Errorf("the main page says %q", w)
+		}
 	}
 	// the start: the roles are filled from what there is (the local model)
 	if _, err := ApplyRoles(ctx, []*Server{s}); err != nil {
@@ -124,7 +148,7 @@ func TestModelsPageRoles(t *testing.T) {
 	// a key added on the page is only suggested: the roles that work keep their models; vision, which had
 	// nothing, is filled from it and the card says so (with Undo)
 	loc := postForm(t, ts, "/system/models", url.Values{"do": {"key_add"}, "provider": {"anthropic"}, "key": {"good-anthropic-test"}})
-	if !strings.Contains(loc, "Anthropic key saved; Vision had nothing that could run and now use it") {
+	if !strings.Contains(loc, "Anthropic key saved; Reading images had nothing that worked and now use it") {
 		t.Fatalf("key_add: %s", loc)
 	}
 	b, _ := os.ReadFile(paths.EnvFile())
@@ -133,11 +157,11 @@ func TestModelsPageRoles(t *testing.T) {
 	}
 	page = startGet(t, ts, "/system/models?t=tok")
 	for role, want := range map[string]string{"chat": "Qwen Test 4B", "small": "Qwen Test 4B", "offline": "Qwen Test 4B", "vision": "Claude Sonnet 5.5"} {
-		if row := roleRow(page, role); !strings.Contains(row, "<b>"+want+"</b>") || !strings.Contains(row, "Automatic") {
+		if row := roleRow(page, role); !strings.Contains(row, `<span class="mx-name">`+want+`</span>`) || !strings.Contains(row, "chosen by the app") {
 			t.Errorf("%s row: %s", role, row)
 		}
 	}
-	if !strings.Contains(page, "Chosen for you: <b>Vision</b> had no model that could run, so it now uses <b>Claude Sonnet 5.5</b>.") {
+	if !strings.Contains(page, "<b>Reading images</b> had nothing that worked, so it now uses <b>Claude Sonnet 5.5</b>.") {
 		t.Error("the card does not say what was filled")
 	}
 	// Undo: vision back to nothing, and not filled again
@@ -151,26 +175,30 @@ func TestModelsPageRoles(t *testing.T) {
 	// "Let Automatic decide" for chat: now it moves to the key's model
 	hash := modelroles.KeyHash("good-anthropic-test")
 	loc = postForm(t, ts, "/system/models", url.Values{"do": {"offer_auto"}, "role": {"chat"}, "provider": {"anthropic"}, "hash": {hash}})
-	if !strings.Contains(loc, "chat: Automatic (now Claude Sonnet 5.5)") {
+	if !strings.Contains(loc, "Chat: the app chooses (now Claude Sonnet 5.5)") {
 		t.Errorf("offer_auto: %s", loc)
 	}
-	if !strings.Contains(roleRow(page, "decision"), "not set") {
+	if !strings.Contains(roleRow(page, "decision"), "Not set") {
 		t.Errorf("decision row: %s", roleRow(page, "decision"))
 	}
-	// every model is listed; unavailable ones disabled, with the reason
-	for _, want := range []string{`disabled>GPT-6.2 Sol · $$ (needs an OpenAI key (OPENAI_API_KEY))`, `Qwen3-VL 30B · $ (needs a Hugging Face key (HF_TOKEN))`,
-		`Qwen Test 4B · free (this computer) · fits your GPU (does not read images)`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("menus lack %q", want)
+	// the pickers: the local model (greyed out for images, with the reason), only the services with a key
+	vp := picker(page, "vision")
+	for _, want := range []string{`value="auto"`, `<h4>On this computer</h4>`, `<label class="mx-opt off"><input type="radio" name="choice" value="local/qwen-test"`,
+		`<small class="mx-why">does not read images</small>`, `fits your graphics card`, `<h4>Online services</h4>`, `<h5>Anthropic</h5>`, `Add a key</a>`} {
+		if !strings.Contains(vp, want) {
+			t.Errorf("vision picker lacks %q", want)
 		}
 	}
+	if strings.Contains(vp, "GPT-6.2 Sol") || strings.Contains(vp, "<h5>OpenAI</h5>") {
+		t.Error("a service without a key is in the picker")
+	}
 	// the suggestions for the new key; nothing pinned until a click
-	if !strings.Contains(page, "Anthropic key works. Suggested models for your roles:") {
+	if !strings.Contains(page, "Your Anthropic key works. Use its models?") {
 		t.Fatal("no suggestions after the key")
 	}
 	// pin small to the local model; then "Not now" for the suggestions changes nothing more
 	loc = postForm(t, ts, "/system/models", url.Values{"do": {"role_set"}, "role": {"small"}, "choice": {"local/qwen-test"}})
-	if !strings.Contains(loc, "small now uses Qwen Test 4B (pinned)") {
+	if !strings.Contains(loc, "Quick jobs now uses Qwen Test 4B") {
 		t.Errorf("pin: %s", loc)
 	}
 	var small string
@@ -180,10 +208,10 @@ func TestModelsPageRoles(t *testing.T) {
 	}
 	postForm(t, ts, "/system/models", url.Values{"do": {"offer_dismiss"}, "provider": {"anthropic"}, "hash": {hash}})
 	page = startGet(t, ts, "/system/models?t=tok")
-	if strings.Contains(page, "Suggested models for your roles") {
+	if strings.Contains(page, "Use its models?") {
 		t.Error("the suggestions are still there after Not now")
 	}
-	if row := roleRow(page, "small"); !strings.Contains(row, "Pinned") || !strings.Contains(row, "Qwen Test 4B") {
+	if row := roleRow(page, "small"); !strings.Contains(row, "your choice") || !strings.Contains(row, "Qwen Test 4B") {
 		t.Errorf("small after pin and dismiss: %s", row)
 	}
 	// a rejected key is refused with a clear message
@@ -230,13 +258,16 @@ func TestAgentEditorModelMenu(t *testing.T) {
 		t.Errorf("a seeded agent's model %q", model)
 	}
 	page := startGet(t, ts, "/system/agents/"+strconv.FormatInt(id, 10)+"?t=tok&tab=model")
-	i := strings.Index(page, `id="f-model"`)
-	menu := page[i : i+strings.Index(page[i:], "</select>")]
-	order := []string{`<optgroup label="Roles">`, `value="role:chat" selected>Chat role (currently GLM-5.3)`,
-		`value="role:small">Small jobs role (currently GLM-5.3 Flash (Baseten))`, `<optgroup label="Anthropic">`,
-		`disabled>Claude Sonnet 5.5 · $$ (needs an Anthropic key (ANTHROPIC_API_KEY))`, `<optgroup label="Hugging Face">`,
-		`value="huggingface/zai-org/GLM-5.3">GLM-5.3`, `disabled>Qwen3-VL 30B · $ (no tool calls on this route)`,
-		`<optgroup label="This computer (app library)">`, `value="local/qwen-test">Qwen Test 4B`, `<optgroup label="Aliases">`}
+	if !strings.Contains(page, `<input type="hidden" name="model" id="f-model" value="role:chat">`) ||
+		!strings.Contains(page, `<span id="f-model-label" class="mx-name">Use the Chat model (GLM-5.3, Hugging Face)</span>`) {
+		t.Error("the model field does not show the choice")
+	}
+	menu := picker(page, "agent")
+	order := []string{`<h4>Use a job's model</h4>`, `value="role:chat" data-label="Use the Chat model (GLM-5.3, Hugging Face)" checked`,
+		`value="role:small" data-label="Use the Quick jobs model (GLM-5.3 Flash (Baseten), Hugging Face)"`, `<h4>On this computer</h4>`,
+		`value="local/qwen-test"`, `<h4>Online services</h4>`, `<h5>Hugging Face</h5>`, `value="huggingface/zai-org/GLM-5.3"`,
+		`<label class="mx-opt off"><input type="radio" name="pick_f-model" value="huggingface/Qwen/Qwen3-VL-30B-A3B-Instruct"`,
+		`cannot use the app&#x27;s tools`, `Advanced: a model alias`}
 	at := 0
 	for _, w := range order {
 		j := strings.Index(menu[at:], w)
@@ -245,6 +276,9 @@ func TestAgentEditorModelMenu(t *testing.T) {
 			continue
 		}
 		at += j
+	}
+	if strings.Contains(menu, "<h5>Anthropic</h5>") {
+		t.Error("a service without a key is in the agent picker")
 	}
 	if t.Failed() {
 		t.Logf("menu: %s", menu)
@@ -272,7 +306,7 @@ func TestAdoptLocalModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	note, err := AdoptLocalModel(ctx, []*Server{s}, m)
-	if err != nil || note != "Qwen Test 4B is installed and now used for: Offline fallback" {
+	if err != nil || note != "Qwen Test 4B is installed and now used for: Backup" {
 		t.Fatalf("with a key: %q %v", note, err)
 	}
 	var chat, off string
@@ -288,7 +322,7 @@ func TestAdoptLocalModel(t *testing.T) {
 		t.Errorf("default %+v", st)
 	}
 	page := startGet(t, ts, "/system/models?t=tok")
-	if row := roleRow(page, "chat"); !strings.Contains(row, "<b>Qwen Test 4B</b>") || !strings.Contains(row, "ready") {
+	if row := roleRow(page, "chat"); !strings.Contains(row, `<span class="mx-name">Qwen Test 4B</span>`) || !strings.Contains(row, "works") {
 		t.Errorf("Models page chat row: %s", row)
 	}
 }
