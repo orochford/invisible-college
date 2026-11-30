@@ -13,6 +13,10 @@
 # workflow downloads the pack there; the step is skipped without it). A new UAP area must have its default news
 # feeds, and an upgrade from a setup.json without step versions must send the front page to the new steps only.
 set -euo pipefail
+
+# contains PATTERN: like grep -q, but reads all of its input, so the command feeding it never gets SIGPIPE when the
+# match comes early (with pipefail that made a found match look like a failure: flaky on fast runners)
+contains() { local r=0; grep -q "$@" || r=$?; cat >/dev/null; return $r; }
 BIN=$1
 EXE=dixie; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=dixie.exe; WIN=1 ;; *) WIN=0 ;; esac
 DIXIE="$BIN/$EXE"
@@ -27,7 +31,7 @@ step() { echo; echo "== $*"; }
 step "layout"
 "$DIXIE" version
 "$DIXIE" paths
-"$DIXIE" paths | grep -q "pg binaries .*pgsql" || { echo "bundled Postgres not found" >&2; exit 1; }
+"$DIXIE" paths | contains "pg binaries .*pgsql" || { echo "bundled Postgres not found" >&2; exit 1; }
 
 start() {
   "$DIXIE" serve --port "$PORT" >>"$HOME_DIR/serve.log" 2>&1 &
@@ -105,7 +109,7 @@ echo "models and retrieval pages: local"
 step "form posts as a browser makes them (System > Retrieval)"
 # pages are served with Referrer-Policy same-origin: under no-referrer browsers post "Origin: null" and every
 # System form answered "forbidden"
-curl -sfI "$B/system/rag?t=$TOKEN" | tr -d '\r' | grep -qi '^referrer-policy: same-origin' || { echo "pages are not served with Referrer-Policy same-origin" >&2; exit 1; }
+curl -sfI "$B/system/rag?t=$TOKEN" | tr -d '\r' | contains -i '^referrer-policy: same-origin' || { echo "pages are not served with Referrer-Policy same-origin" >&2; exit 1; }
 ragpost() { # ORIGIN SEC-FETCH-SITE
   curl -s -o /dev/null -w "%{http_code}" -XPOST -H "Origin: $1" -H "Sec-Fetch-Site: $2" \
     --data-urlencode "t=$TOKEN" -d do=save -d rag_top_k=5 -d rag_candidates=20 -d max_tool_steps=30 -d rag_hybrid=1 \
@@ -134,7 +138,7 @@ if [ -n "${SMOKE_STARTER_DIR:-}" ] && ls "$SMOKE_STARTER_DIR"/*.zip >/dev/null 2
   for i in $(seq 1 600); do
     st=$(curl -sf "$B/setup/api/state?t=$TOKEN" | grep -o '"installed":"[^"]*"' | head -1 || true)
     case "$st" in *'"installed":"installed'*) echo "starter: $st after ${i}s"; break ;; esac
-    if curl -sf "$B/setup/api/state?t=$TOKEN" | grep -q '"failed: '; then curl -sf "$B/setup/api/state?t=$TOKEN" | head -c 3000 >&2; echo "starter install failed" >&2; exit 1; fi
+    if curl -sf "$B/setup/api/state?t=$TOKEN" | contains '"failed: '; then curl -sf "$B/setup/api/state?t=$TOKEN" | head -c 3000 >&2; echo "starter install failed" >&2; exit 1; fi
     sleep 1
   done
   kill $FEED_PID 2>/dev/null || true
@@ -153,7 +157,7 @@ start
 "$DIXIE" status
 curl -sf "$B/_go/health" >/dev/null
 # the System menu links the wizard (app only) and Backups
-curl -sf "$B/library?t=$TOKEN" | grep -q 'href="/setup?t=' || { echo "no setup wizard link in the System menu" >&2; exit 1; }
+curl -sf "$B/library?t=$TOKEN" | contains 'href="/setup?t=' || { echo "no setup wizard link in the System menu" >&2; exit 1; }
 
 step "backups"
 "$DIXIE" backups settings
@@ -163,17 +167,17 @@ NAME=$("$DIXIE" backups list | grep -o '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]_[0-9]\{
 ls -la "$HOME_DIR/Backups/$NAME"
 for f in manifest.json config.tar.gz; do [ -f "$HOME_DIR/Backups/$NAME/$f" ] || { echo "backup lacks $f" >&2; exit 1; }; done
 [ "$(ls "$HOME_DIR/Backups/$NAME"/*.dump | wc -l | tr -d ' ')" = 3 ] || { echo "want 3 database dumps" >&2; exit 1; }
-curl -sf "$B/system/backups?t=$TOKEN" | grep -q "$NAME" || { echo "System > Backups does not list $NAME" >&2; exit 1; }
+curl -sf "$B/system/backups?t=$TOKEN" | contains "$NAME" || { echo "System > Backups does not list $NAME" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/system/backups/restore?t=$TOKEN&name=$NAME"); [ "$code" = 200 ] || { echo "restore confirmation page: $code" >&2; exit 1; }
 stop
-"$DIXIE" backups restore "$NAME" | grep -q -- "--yes" || { echo "restore without --yes did not ask" >&2; exit 1; }
+"$DIXIE" backups restore "$NAME" | contains -- "--yes" || { echo "restore without --yes did not ask" >&2; exit 1; }
 "$DIXIE" backups restore "$NAME" --yes | tee "$HOME_DIR/restore.txt"
 [ "$(grep -c "^  .* restored; paths" "$HOME_DIR/restore.txt")" = 3 ] || { echo "want 3 areas restored" >&2; exit 1; }
 start
 for a in invisible-college esoteric cryptozoology; do
-  "$DIXIE" -p $a migrate --status | grep -q "pending \[\]" || { echo "$a is not migrated after the restore" >&2; exit 1; }
+  "$DIXIE" -p $a migrate --status | contains "pending \[\]" || { echo "$a is not migrated after the restore" >&2; exit 1; }
 done
-bestiary | grep -q "Bigfoot" || { echo "the Bestiary's register is missing after the restore" >&2; exit 1; }
+bestiary | contains "Bigfoot" || { echo "the Bestiary's register is missing after the restore" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); [ "$code" = 200 ] || { echo "library after the restore: $code" >&2; exit 1; }
 stop
 
@@ -193,6 +197,6 @@ case "$pending" in *'"chatmodel"'*) ;; *) echo "the chat model step is not offer
 case "$pending" in *'"areas"'*|*'"keys"'*|*'"models"'*) echo "steps of the earlier wizard are offered again" >&2; exit 1 ;; esac
 curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/later?t=$TOKEN"; echo
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after Do it later: $code" >&2; exit 1; }
-curl -sf "$B/?t=$TOKEN" | grep -q 'Choose a chat model' || { echo "the dashboard does not offer to choose a chat model" >&2; exit 1; }
+curl -sf "$B/?t=$TOKEN" | contains 'Choose a chat model' || { echo "the dashboard does not offer to choose a chat model" >&2; exit 1; }
 stop
 echo; echo "SMOKE TEST PASSED"
