@@ -98,7 +98,7 @@ code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); echo "libr
 
 step "System > Models and Retrieval show the local models, not the worker"
 curl -sf "$B/system/models?t=$TOKEN" > "$HOME_DIR/models.html"
-for want in "This computer" "llama-server" "Local models" "Download a model" "Found on this machine" "Search and speech models"; do
+for want in "This computer" "llama-server" "Local models" "Download a model" "Models on this computer" "Which model does what" "Online services" "Search and speech models"; do
   grep -q "$want" "$HOME_DIR/models.html" || { echo "System > Models lacks '$want'" >&2; exit 1; }
 done
 curl -sf "$B/system/rag?t=$TOKEN" > "$HOME_DIR/rag.html"

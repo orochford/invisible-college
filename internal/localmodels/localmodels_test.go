@@ -254,6 +254,13 @@ func TestServerSharedTakenOverAndIdle(t *testing.T) {
 	if pidAlive(st.ServerPID) {
 		t.Fatal("idle server not stopped")
 	}
+	// the reaper removes the lock just after the process exits: give it a moment
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(sb.lockPath()); os.IsNotExist(err) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if _, err := os.Stat(sb.lockPath()); !os.IsNotExist(err) {
 		t.Fatalf("lock left behind: %v", err)
 	}
