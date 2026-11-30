@@ -7,7 +7,27 @@ citations.
 It runs on your own computer. Your library stays there, and you choose which AI models it uses: online
 services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run on your computer.
 
-**[See everything it does →](docs/features.md)**
+## What it does
+
+- **Builds your own research library.** Import PDFs (including scans), books, Office files, images, web pages,
+  and audio and video, which it transcribes. It never imports the same file twice.
+- **Answers questions from your sources,** citing the document and page, through research agents such as a
+  curator, an archivist, a statistician and a skeptic.
+- **Pulls the sightings out of every document:** date, place, shape, witnesses and outcome, with a review queue
+  to check them.
+- **Maps and analyses them.** A world atlas with a timeline, sky checks (Sun, Moon and planets), trends, flaps,
+  and report families.
+- **Builds case dossiers:** every report of an incident, the official verdicts side by side, and where the
+  sources disagree.
+- **Traces claims to their source:** who said it first, who disputes it, and how many accounts are one story
+  retold.
+- **Reads the UAP news for you.** Feeds scored for relevance, sightings flagged, and official sources such as
+  AARO watched for new files.
+- **Uses the AI you choose:** Hugging Face, OpenAI, Anthropic, or models on your own computer (including LM
+  Studio and Ollama), with graphics-card acceleration.
+- **Keeps it private.** Everything stays on your computer, with daily backups and no telemetry.
+
+**[See the full feature list →](docs/features.md)**
 
 > **Test builds.** The app is in testing. The installers are not signed yet, so Windows and macOS will warn
 > you the first time you open it. The steps below show how to get past that.
