@@ -21,8 +21,10 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
   sources disagree.
 - **Traces claims to their source:** who said it first, who disputes it, and how many accounts are one story
   retold.
-- **Reads the UAP news for you.** Feeds scored for relevance, sightings flagged, and official sources such as
-  AARO watched for new files.
+- **Reads the UAP news for you.** It comes with 11 UAP news feeds (The Black Vault, Liberation Times, The
+  Debrief and others; add any RSS feed), scores each item for relevance and flags reported sightings.
+- **Catches new government releases.** It watches the Department of War's PURSUE page and AARO's imagery page
+  daily, imports new files as they appear, and writes a short report on each new release.
 - **Uses the AI you choose:** Hugging Face, OpenAI, Anthropic, or models on your own computer (including LM
   Studio and Ollama), with graphics-card acceleration.
 - **Keeps it private.** Everything stays on your computer, with daily backups and no telemetry.
