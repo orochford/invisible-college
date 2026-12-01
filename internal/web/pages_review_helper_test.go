@@ -288,6 +288,13 @@ func TestReviewHelperRoutes(t *testing.T) {
 		res["suggestion"].(map[string]any)["page_label"] != "2" || !strings.Contains(res["suggestion"].(map[string]any)["note"].(string), "No page is recorded") {
 		t.Errorf("guessed page: %d %v", code, res)
 	}
+	// on a guessed page, "it isn't here" is not a reason to drop the sighting: the helper says it isn't sure
+	e.reply = `{"verdict": "drop", "confidence": 0.9, "reason": "The page does not mention this sighting.", "changes": []}`
+	if code, res := e.do("POST", "/review/s/3/suggest", "tok", map[string]any{"refresh": true}, own); code != 200 ||
+		res["suggestion"].(map[string]any)["verdict"] != "unsure" ||
+		!strings.Contains(res["suggestion"].(map[string]any)["note"].(string), "Open the document to find where it comes from") {
+		t.Errorf("guessed page, drop: %d %v", code, res)
+	}
 
 	// accepting: the fix goes through the review's save path and records the model, what was taken as suggested
 	// and what the person changed first

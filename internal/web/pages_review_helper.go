@@ -968,7 +968,12 @@ func (s *Server) rhSuggest(ctx context.Context, sid int64, refresh bool) (*rhSug
 	} else if note != "" {
 		sug.Note = note + " " + sug.Note
 	}
-	if in.guessed && sug.Note == "" {
+	if in.guessed && sug.Verdict == "drop" {
+		// the page was only a guess: "it isn't on this page" says nothing about the sighting itself
+		sug.Verdict, sug.Changes = "unsure", []rhChange{}
+		sug.Note = "No page is recorded for this sighting, and it isn't on p. " + in.label + ", the page the helper " +
+			"guessed from its words. Open the document to find where it comes from before you decide."
+	} else if in.guessed && sug.Note == "" {
 		sug.Note = "No page is recorded for this sighting; the helper read p. " + in.label + ", where its words were found."
 	}
 	sug.Model, sug.UsedVision, sug.PageIdx, sug.PageLabel = ref.Model, viaImage, in.page, in.label
