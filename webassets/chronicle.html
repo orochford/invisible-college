@@ -1,0 +1,612 @@
+<style>
+.ch { max-width: 1400px; margin: 0 auto; padding: 16px }
+.ch h1 { margin: 0 0 4px }
+.ch .lead { color: var(--ink-2); margin: 0 0 12px; max-width: 70ch }
+.ch-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px }
+.ch-bar select, .ch input[type=text], .ch input[type=search], .ch input[type=date], .ch select, .ch textarea {
+  height: 34px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px;
+  font: inherit; font-size: 14px; min-width: 0; max-width: 100% }
+.ch textarea { height: 64px; padding: 6px 8px; width: 100% }
+.ch-bar select#ch-scope { flex: 1 1 260px; max-width: 520px }
+.ch-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start }
+.ch-main > .card, .ch-side > .card { margin-bottom: 14px }
+.ch-side h3, .ch-main h3 { margin: 0 0 8px; font-size: 15px }
+.ch-state p { margin: 0 0 6px; line-height: 1.5 }
+.ch-state .meta { font-size: 12.5px; color: var(--ink-2) }
+.ch-tlbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px }
+.ch-tlbar .sp { flex: 1 }
+.ch-seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden }
+.ch-seg button { border: 0; background: var(--surface); color: var(--ink); padding: 4px 9px; font: inherit; font-size: 12.5px; cursor: pointer }
+.ch-seg button + button { border-left: 1px solid var(--rule) }
+.ch-seg button.on { background: var(--accent); color: #fff }
+.ch-stage { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper);
+  touch-action: none; user-select: none; cursor: grab }
+.ch-stage svg { display: block; width: 100% }
+.ch-stage text { fill: var(--ink-2); font-size: 11px }
+.ch-stage .lane { fill: var(--ink); font-size: 11.5px; font-weight: 600 }
+.ch-stage .grid { stroke: var(--rule); stroke-width: 1 }
+.ch-stage .mk { cursor: pointer }
+.ch-stage .mk.sel { stroke: var(--ink); stroke-width: 2 }
+.ch-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  padding: 5px 9px; font-size: 12.5px; max-width: 300px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; z-index: 3 }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ink-2); margin-top: 6px }
+.ch-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px }
+.ch-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px }
+.ch-chip { border: 1px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 2px 10px;
+  font: inherit; font-size: 12.5px; cursor: pointer }
+.ch-chip.off { opacity: .45; text-decoration: line-through }
+.ch-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px }
+.ch-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; border-bottom: 1px solid var(--rule) }
+.ch-tabs button { border: 0; background: none; color: var(--ink-2); padding: 8px 10px; font: inherit; font-size: 14px; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px }
+.ch-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600 }
+.ch-tabs b { font-weight: 400; color: var(--ink-2); font-size: 12px }
+.ch-day { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .03em }
+.ch-ev { border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--accent)); border-radius: 10px; background: var(--surface);
+  padding: 10px 12px; margin-bottom: 8px }
+.ch-ev.sel { outline: 2px solid var(--accent) }
+.ch-ev .top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2) }
+.ch-ev h4 { margin: 4px 0; font-size: 15px; line-height: 1.35 }
+.ch-ev p { margin: 0 0 6px; line-height: 1.45; font-size: 14px }
+.ch-ev .ev a { display: block; font-size: 13px; overflow-wrap: anywhere; padding: 2px 0 }
+.ch-ev .acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap }
+.ch-ev .acts button, .ch-sm { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+  border-radius: 7px; padding: 2px 9px; cursor: pointer }
+.ch-ev.absorbed { opacity: .78 }
+.ch-sig { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11.5px; border: 1px solid currentColor }
+.ch-runs { width: 100%; font-size: 12px; border-collapse: collapse }
+.ch-runs td { padding: 3px 4px; border-top: 1px solid var(--rule); vertical-align: top }
+.ch-note { font-size: 12.5px; color: var(--ink-2) }
+.ch-warn { color: var(--warn) }
+.ch-bad { color: var(--bad) }
+.ch-add .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px }
+.ch-add .row > label { font-size: 13px; color: var(--ink-2); min-width: 90px }
+.ch-cands { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; margin-bottom: 8px }
+.ch-cands button { text-align: left; font: inherit; font-size: 13.5px; border: 1px solid var(--rule); background: var(--paper);
+  color: var(--ink); border-radius: 8px; padding: 5px 8px; cursor: pointer }
+.ch-cands button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.ch-empty { color: var(--ink-2); padding: 18px 4px }
+@media (max-width: 900px) { .ch-grid { grid-template-columns: minmax(0, 1fr) } .ch { padding: 10px } }
+</style>
+<main class="ch">
+  <h1>Chronicle</h1>
+  <p class="lead">What happened, day by day: built every night from the news, new documents and new reports, with
+  weekly and monthly summaries. Every entry links to the items it came from. Entries written by a model only use
+  what those items say.</p>
+  __FLASH__
+  <div class="ch-bar">
+    <label for="ch-scope" class="ch-note">Scope</label>
+    <select id="ch-scope" aria-label="Scope"></select>
+    <button class="btn ghost" type="button" id="ch-addbtn">Add scope</button>
+    <button class="btn ghost" type="button" id="ch-delscope" hidden>Remove scope</button>
+  </div>
+  <div class="card ch-add" id="ch-add" hidden>
+    <h3>Add a scope</h3>
+    <div class="row"><label for="ch-kind">Keep a chronicle of</label>
+      <select id="ch-kind"><option value="keywords">words (a keyword group)</option><option value="entity">a graph entity: person, programme, case</option><option value="dossier">a dossier</option></select></div>
+    <div class="row" id="ch-findrow" hidden><label for="ch-find">Find</label><input type="search" id="ch-find" placeholder="Name, e.g. AARO" style="flex:1"></div>
+    <div class="ch-cands" id="ch-cands" hidden></div>
+    <div class="row"><label for="ch-terms" id="ch-termslbl">Words</label><textarea id="ch-terms" placeholder="One per line or separated by commas, e.g. Skinwalker Ranch, Uinta Basin"></textarea></div>
+    <div class="row"><label for="ch-label">Name</label><input type="text" id="ch-label" placeholder="(made from the above)" style="flex:1"></div>
+    <div class="row"><button class="btn" type="button" id="ch-addgo">Add</button><button class="btn ghost" type="button" id="ch-addcancel">Cancel</button><span class="ch-note" id="ch-addmsg"></span></div>
+  </div>
+  <div class="ch-grid">
+    <section class="ch-main">
+      <div class="card ch-state" id="ch-state"><span class="ch-note">Loading…</span></div>
+      <div class="card">
+        <div class="ch-tlbar">
+          <b>Timeline</b>
+          <span class="ch-seg" id="ch-lanes"><button type="button" data-v="type" class="on">by type</button><button type="button" data-v="sig">by significance</button></span>
+          <span class="sp"></span>
+          <span class="ch-seg" id="ch-zoom"><button type="button" data-v="all" class="on">All</button><button type="button" data-v="3650">10 y</button><button type="button" data-v="365">Year</button><button type="button" data-v="90">3 mo</button><button type="button" data-v="30">Month</button></span>
+          <span class="ch-seg"><button type="button" id="ch-zin" aria-label="Zoom in">+</button><button type="button" id="ch-zout" aria-label="Zoom out">−</button></span>
+        </div>
+        <div class="ch-stage" id="ch-stage"><svg id="ch-svg" role="img" aria-label="Timeline of the chronicle's entries"></svg><div class="ch-tip" id="ch-tip"></div></div>
+        <div class="ch-legend" id="ch-legend"></div>
+        <p class="ch-note" style="margin:6px 0 0">Drag to move along the time axis, scroll or use + and − to zoom. Click an entry to see it below.</p>
+      </div>
+      <div class="card">
+        <div class="ch-filters" id="ch-types"></div>
+        <div class="ch-filters" id="ch-sigs" style="margin-top:6px"></div>
+        <div class="ch-filters" style="margin-top:8px">
+          <input type="search" id="ch-q" placeholder="Search titles, text, names" style="flex:1 1 200px">
+          <label class="ch-note">from <input type="date" id="ch-from"></label>
+          <label class="ch-note">to <input type="date" id="ch-to"></label>
+          <button class="ch-sm" type="button" id="ch-clear">Clear</button>
+        </div>
+      </div>
+      <div class="ch-tabs" id="ch-tabs" role="tablist"></div>
+      <div id="ch-list"></div>
+    </section>
+    <aside class="ch-side">
+      <div class="card">
+        <h3>Generate now</h3>
+        <div class="ch-filters"><label class="ch-note" for="ch-days">Days back</label>
+          <select id="ch-days"><option>1</option><option>3</option><option selected>7</option><option>14</option><option>__MAXDAYS__</option></select>
+          <button class="btn" type="button" id="ch-gen">Generate</button></div>
+        <p class="ch-note" id="ch-genest"></p>
+        <p class="ch-note" id="ch-genmsg"></p>
+      </div>
+      <div class="card">
+        <h3>Status</h3>
+        <div id="ch-status" class="ch-note">Loading…</div>
+      </div>
+      <div class="card">
+        <h3>Build the past</h3>
+        <p class="ch-note">The daily pass only looks forward. This builds yearly entries (and this year's past months) for the whole area from the reports, incidents, flaps, documents and news the library already holds.</p>
+        __BACKFILL__
+      </div>
+    </aside>
+  </div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var T = __TJS__, SIGHTINGS = "__SIGHTINGS__" === "1";
+  var TYPES = [
+    ["development", "Developments", "#3b6fb6"], ["release", "Releases", "#c4572e"], ["report_spike", "Report spikes", "#b0306a"],
+    ["news_spike", "News spikes", "#8a5bb0"], ["flap", "Flaps", "#d08a1a"], ["claims", "Claims and disputes", "#4f8a3c"],
+    ["library", "Added to the library", "#8a8f98"], ["rollup", "Weekly and monthly summaries", "#2a9d8f"], ["period", "Past periods", "#8c7a3a"]];
+  var SIGS = [["critical", "Critical", "#c0392b"], ["high", "High", "#e67e22"], ["medium", "Medium", "#3b6fb6"], ["low", "Low", "#95a5a6"]];
+  var typeOf = {}, sigOf = {};
+  TYPES.forEach(function (t) { typeOf[t[0]] = t; });
+  SIGS.forEach(function (t) { sigOf[t[0]] = t; });
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function api(path, params) {
+    var q = new URLSearchParams(params || {}); q.set("t", T);
+    return fetch(path + "?" + q.toString(), {credentials: "same-origin"}).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j; });
+    });
+  }
+  function post(path, form) {
+    var b = new URLSearchParams(form || {}); b.set("t", T);
+    return fetch(path + "?t=" + encodeURIComponent(T), {method: "POST", body: b, credentials: "same-origin"}).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j; });
+    });
+  }
+  function withToken(href) {
+    if (!href || /^https?:/i.test(href)) return href;
+    return href + (href.indexOf("?") >= 0 ? "&" : "?") + "t=" + encodeURIComponent(T);
+  }
+  function day(s) { var p = String(s).split("-"); return new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1).getTime(); }
+  var DAY = 864e5;
+  function fmtDate(e) {
+    var d = e.event_date;
+    if (e.granularity === "yearly" && e.event_type === "period") return d.slice(0, 4);
+    if (e.end_date && e.end_date !== d) return d + " to " + e.end_date;
+    return d;
+  }
+
+  var S = {scope: 0, scopes: [], events: [], state: null, lanes: store("ch-lanes") || "type", tab: store("ch-tab") || "days",
+    offTypes: {}, offSigs: {}, q: "", from: "", to: "", view: null, sel: 0};
+  var qs = new URLSearchParams(location.search);
+  S.scope = +(qs.get("scope") || store("ch-scope") || 0);
+
+  // ── scopes ──
+  function loadScopes(pick) {
+    return api("/chronicle/scopes.json").then(function (j) {
+      S.scopes = j.scopes || [];
+      if (pick) S.scope = pick;
+      if (!S.scopes.some(function (s) { return s.id === S.scope; })) S.scope = S.scopes.length ? S.scopes[0].id : 0;
+      $("ch-scope").innerHTML = S.scopes.map(function (s) {
+        var kind = {area: "", dossier: "dossier · ", entity: "entity · ", keywords: "words · "}[s.kind] || "";
+        return '<option value="' + s.id + '"' + (s.id === S.scope ? " selected" : "") + ">" + esc(kind + s.label) +
+          " (" + s.n_events + (s.latest ? ", latest " + s.latest : "") + ")</option>";
+      }).join("");
+      var cur = S.scopes.filter(function (s) { return s.id === S.scope; })[0];
+      $("ch-delscope").hidden = !cur || cur.kind === "area";
+    });
+  }
+  $("ch-scope").addEventListener("change", function () {
+    S.scope = +this.value; store("ch-scope", String(S.scope));
+    var u = new URL(location.href); u.searchParams.set("scope", S.scope); history.replaceState(null, "", u);
+    var cur = S.scopes.filter(function (s) { return s.id === S.scope; })[0];
+    $("ch-delscope").hidden = !cur || cur.kind === "area";
+    S.view = null; S.sel = 0; loadData(); loadStatus();
+  });
+  $("ch-delscope").addEventListener("click", function () {
+    var cur = S.scopes.filter(function (s) { return s.id === S.scope; })[0];
+    if (!cur || !confirm("Remove the scope “" + cur.label + "” and its chronicle?")) return;
+    post("/chronicle/scopes", {"do": "delete", id: cur.id}).then(function () { S.scope = 0; return loadScopes(); })
+      .then(function () { loadData(); loadStatus(); }).catch(function (e) { alert(e.message); });
+  });
+
+  // add a scope
+  var pickRef = "";
+  function kindUI() {
+    var k = $("ch-kind").value;
+    $("ch-findrow").hidden = k === "keywords"; $("ch-cands").hidden = k === "keywords";
+    $("ch-termslbl").textContent = k === "keywords" ? "Words" : "Extra words";
+    $("ch-terms").placeholder = k === "keywords" ? "One per line or separated by commas, e.g. Skinwalker Ranch, Uinta Basin" : "(optional) more words to match, e.g. a place name";
+    $("ch-find").placeholder = k === "entity" ? "Name, e.g. AARO" : "Title words, e.g. Socorro";
+    pickRef = ""; $("ch-cands").innerHTML = "";
+    if (k === "dossier") find();
+  }
+  var findTimer = 0;
+  function find() {
+    var k = $("ch-kind").value, q = $("ch-find").value.trim();
+    api("/chronicle/pick.json", {kind: k, q: q}).then(function (j) {
+      var c = j.candidates || [];
+      $("ch-cands").innerHTML = c.length ? c.map(function (x) {
+        return '<button type="button" data-ref="' + esc(x.ref) + '" data-label="' + esc(x.label) + '">' + esc(x.label) +
+          (x.note ? ' <span class="ch-note">' + esc(x.note) + "</span>" : "") + "</button>";
+      }).join("") : '<span class="ch-note">' + (k === "entity" && q.length < 2 ? "Type at least two letters." : "Nothing found.") + "</span>";
+    }).catch(function (e) { $("ch-cands").textContent = e.message; });
+  }
+  $("ch-addbtn").addEventListener("click", function () { $("ch-add").hidden = !$("ch-add").hidden; kindUI(); });
+  $("ch-addcancel").addEventListener("click", function () { $("ch-add").hidden = true; });
+  $("ch-kind").addEventListener("change", kindUI);
+  $("ch-find").addEventListener("input", function () { clearTimeout(findTimer); findTimer = setTimeout(find, 250); });
+  $("ch-cands").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-ref]"); if (!b) return;
+    pickRef = b.getAttribute("data-ref");
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+  });
+  $("ch-addgo").addEventListener("click", function () {
+    var k = $("ch-kind").value;
+    if (k !== "keywords" && !pickRef) { $("ch-addmsg").textContent = "Pick one from the list first."; return; }
+    $("ch-addmsg").textContent = "Adding…";
+    post("/chronicle/scopes", {"do": "add", kind: k, ref: pickRef, terms: $("ch-terms").value, label: $("ch-label").value})
+      .then(function (j) {
+        $("ch-add").hidden = true; $("ch-addmsg").textContent = ""; $("ch-terms").value = ""; $("ch-label").value = "";
+        return loadScopes(j.id).then(function () {
+          store("ch-scope", String(S.scope)); loadData(); loadStatus();
+          $("ch-genmsg").textContent = "The new scope has no entries yet: use Generate now to build its last days.";
+        });
+      }).catch(function (e) { $("ch-addmsg").textContent = e.message; });
+  });
+
+  // ── data ──
+  function loadData() {
+    $("ch-list").innerHTML = '<p class="ch-empty">Loading…</p>';
+    return api("/chronicle/data.json", {scope: S.scope}).then(function (j) {
+      S.events = j.events || []; S.state = j.state;
+      renderState(j); renderFilters(); render();
+    }).catch(function (e) { $("ch-list").innerHTML = '<p class="ch-empty ch-bad">' + esc(e.message) + "</p>"; });
+  }
+  function renderState(j) {
+    var st = j.state, el = $("ch-state");
+    if (!st) {
+      el.innerHTML = "<h3>State of things</h3><p class=\"ch-note\">No summary yet. It is written by a model from the weekly and monthly summaries " +
+        "(or the latest days) and kept up to date once a week.</p>";
+      return;
+    }
+    el.innerHTML = "<h3>State of things</h3><p>" + esc(st.summary) + "</p><div class=\"meta\">" +
+      (st.trend ? "Trend: " + esc(st.trend) + " · " : "") +
+      (st.key_entities && st.key_entities.length ? "Names: " + esc(st.key_entities.join(", ")) + " · " : "") +
+      "written " + esc(String(st.generated_at).slice(0, 10)) + " by " + esc(st.model) + " from " + st.n_events + " entries</div>";
+  }
+  function renderFilters() {
+    var present = {};
+    S.events.forEach(function (e) { present[e.event_type] = (present[e.event_type] || 0) + 1; });
+    $("ch-types").innerHTML = TYPES.filter(function (t) { return present[t[0]]; }).map(function (t) {
+      return '<button type="button" class="ch-chip' + (S.offTypes[t[0]] ? " off" : "") + '" data-type="' + t[0] + '"><i style="background:' + t[2] + '"></i>' +
+        esc(t[1]) + " " + present[t[0]] + "</button>";
+    }).join("") || '<span class="ch-note">No entries yet.</span>';
+    $("ch-sigs").innerHTML = SIGS.map(function (t) {
+      return '<button type="button" class="ch-chip' + (S.offSigs[t[0]] ? " off" : "") + '" data-sig="' + t[0] + '"><i style="background:' + t[2] + '"></i>' + esc(t[1]) + "</button>";
+    }).join("");
+  }
+  $("ch-types").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-type]"); if (!b) return;
+    var k = b.getAttribute("data-type"); S.offTypes[k] = !S.offTypes[k]; b.classList.toggle("off", S.offTypes[k]); render();
+  });
+  $("ch-sigs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-sig]"); if (!b) return;
+    var k = b.getAttribute("data-sig"); S.offSigs[k] = !S.offSigs[k]; b.classList.toggle("off", S.offSigs[k]); render();
+  });
+  var qTimer = 0;
+  $("ch-q").addEventListener("input", function () { clearTimeout(qTimer); var v = this.value; qTimer = setTimeout(function () { S.q = v.trim().toLowerCase(); render(); }, 200); });
+  $("ch-from").addEventListener("change", function () { S.from = this.value; S.view = null; render(); });
+  $("ch-to").addEventListener("change", function () { S.to = this.value; S.view = null; render(); });
+  $("ch-clear").addEventListener("click", function () {
+    S.offTypes = {}; S.offSigs = {}; S.q = S.from = S.to = ""; S.view = null;
+    $("ch-q").value = $("ch-from").value = $("ch-to").value = ""; renderFilters(); render();
+  });
+  function visible() {
+    return S.events.filter(function (e) {
+      if (S.offTypes[e.event_type] || S.offSigs[e.significance]) return false;
+      var last = e.end_date || e.last_seen || e.event_date;
+      if (S.from && last < S.from) return false;
+      if (S.to && e.event_date > S.to) return false;
+      if (S.q) {
+        var hay = (e.title + " " + e.description + " " + (e.entities || []).join(" ")).toLowerCase();
+        if (hay.indexOf(S.q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  // ── buckets ──
+  var TABS = [["days", "Days"], ["weeks", "Weeks"], ["months", "Months"], ["past", "Past years"], ["pinned", "Pinned"]];
+  function inTab(e, tab) {
+    switch (tab) {
+      case "days": return e.granularity === "daily";
+      case "weeks": return e.granularity === "weekly";
+      case "months": return e.granularity === "monthly" && e.event_type === "rollup";
+      case "past": return e.granularity === "yearly" || (e.granularity === "monthly" && e.event_type !== "rollup");
+      case "pinned": return e.pinned;
+    }
+    return true;
+  }
+  function renderTabs(vis) {
+    $("ch-tabs").innerHTML = TABS.map(function (t) {
+      var n = vis.filter(function (e) { return inTab(e, t[0]); }).length;
+      return '<button type="button" role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '">' + t[1] + " <b>" + n + "</b></button>";
+    }).join("");
+  }
+  $("ch-tabs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-tab]"); if (!b) return;
+    S.tab = b.getAttribute("data-tab"); store("ch-tab", S.tab); render();
+  });
+  function evidenceHTML(e) {
+    if (!e.evidence || !e.evidence.length) return "";
+    var label = {news: "News", doc: "Document", report: "Report", incident: "Incident", flap: "Flap", claim: "Claim thread", dispute: "Dispute"};
+    var items = e.evidence.map(function (v) {
+      var t = v.t || (label[v.k] || v.k) + " " + v.id;
+      var pg = v.k === "doc" && v.p != null && v.p > 0 ? ", page " + (v.p + 1) : "";
+      var href = withToken(v.href);
+      var txt = (label[v.k] || v.k) + ": " + t + pg + (v.d ? " (" + v.d + ")" : "");
+      return href ? '<a href="' + esc(href) + '"' + (/^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + esc(txt) + "</a>" :
+        "<span>" + esc(txt) + "</span>";
+    }).join("");
+    return '<details class="ev"><summary class="ch-note">Sources (' + e.evidence.length + (e.n_items > e.evidence.length ? " of " + e.n_items + " items" : "") + ")</summary>" + items + "</details>";
+  }
+  function cardHTML(e) {
+    var ty = typeOf[e.event_type] || [e.event_type, e.event_type, "#888"], sg = sigOf[e.significance] || SIGS[2];
+    var who = e.model ? "written by " + esc(e.model) : (e.source === "detector" || e.source === "backfill" ? "counted from the data (no model)" : esc(e.source));
+    var occ = e.occurrences > 1 ? " · seen on " + e.occurrences + " days, last " + esc(e.last_seen) : "";
+    var abs = e.superseded_by ? " · in a summary" : "";
+    return '<article class="ch-ev' + (e.superseded_by ? " absorbed" : "") + (S.sel === e.id ? " sel" : "") + '" id="ev' + e.id + '" style="--c:' + ty[2] + '">' +
+      '<div class="top"><span>' + esc(fmtDate(e)) + "</span><span>· " + esc(ty[1].replace(/s$/, "")) + '</span><span class="ch-sig" style="color:' + sg[2] + '">' + esc(e.significance) + "</span>" +
+      (e.pinned ? "<span>· pinned</span>" : "") + "<span>· " + who + occ + abs + "</span></div>" +
+      "<h4>" + esc(e.title) + "</h4>" + (e.description ? "<p>" + esc(e.description) + "</p>" : "") +
+      (e.data && e.data.key_developments && e.data.key_developments.length ? "<p class=\"ch-note\">" + esc(e.data.key_developments.join(" · ")) + "</p>" : "") +
+      evidenceHTML(e) +
+      '<div class="acts"><button type="button" data-act="' + (e.pinned ? "unpin" : "pin") + '" data-id="' + e.id + '">' + (e.pinned ? "Unpin" : "Pin") + "</button>" +
+      '<button type="button" data-act="delete" data-id="' + e.id + '">Delete</button></div></article>';
+  }
+  function renderList(vis) {
+    var rows = vis.filter(function (e) { return inTab(e, S.tab); });
+    if (!rows.length) {
+      var why = {days: "No daily entries" + (S.events.length ? " match the filters." : " yet: they are written each night after 01:00, or use Generate now."),
+        weeks: "No weekly summaries yet: one is written each Monday for a week with three or more entries (it needs a model).",
+        months: "No monthly summaries yet: one is written on the 1st for the month before (it needs a model).",
+        past: "Nothing for past years yet: use Build the past.", pinned: "Nothing pinned. Pin an entry to keep it at hand and in the chat agent's view."}[S.tab];
+      $("ch-list").innerHTML = '<p class="ch-empty">' + esc(why) + "</p>";
+      return;
+    }
+    var out = [], last = "", shown = rows.slice(0, 300);
+    shown.forEach(function (e) {
+      var head = S.tab === "days" ? e.event_date : S.tab === "past" ? e.event_date.slice(0, 4) : "";
+      if (head && head !== last) { out.push('<div class="ch-day">' + esc(head) + "</div>"); last = head; }
+      out.push(cardHTML(e));
+    });
+    if (rows.length > shown.length) out.push('<p class="ch-note">Showing 300 of ' + rows.length + ". Narrow the filters or zoom the timeline to see others.</p>");
+    $("ch-list").innerHTML = out.join("");
+  }
+  $("ch-list").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-act]"); if (!b) return;
+    var act = b.getAttribute("data-act"), id = +b.getAttribute("data-id");
+    if (act === "delete" && !confirm("Delete this entry? It will not be written again.")) return;
+    post("/chronicle/event", {id: id, "do": act}).then(function () {
+      S.events = S.events.filter(function (e) {
+        if (e.id !== id) return true;
+        if (act === "delete") return false;
+        e.pinned = act === "pin"; return true;
+      });
+      render();
+    }).catch(function (e) { alert(e.message); });
+  });
+
+  // ── the visual timeline ──
+  var svg = $("ch-svg"), stage = $("ch-stage"), tip = $("ch-tip");
+  var drawn = [], geo = null;
+  function laneList(vis) {
+    if (S.lanes === "sig") return SIGS.map(function (s) { return {key: s[0], label: s[1], color: s[2]}; });
+    var present = {};
+    vis.forEach(function (e) { present[e.event_type] = 1; });
+    return TYPES.filter(function (t) { return present[t[0]]; }).map(function (t) { return {key: t[0], label: t[1], color: t[2]}; });
+  }
+  function domain(vis) {
+    var lo = Infinity, hi = -Infinity;
+    vis.forEach(function (e) { var a = day(e.event_date), b = e.end_date ? day(e.end_date) + DAY : a + DAY; if (a < lo) lo = a; if (b > hi) hi = b; });
+    if (!isFinite(lo)) { hi = Date.now(); lo = hi - 30 * DAY; }
+    if (hi - lo < 14 * DAY) { var mid = (lo + hi) / 2; lo = mid - 7 * DAY; hi = mid + 7 * DAY; }
+    var pad = (hi - lo) * 0.03;
+    return [lo - pad, hi + pad];
+  }
+  function ticks(lo, hi) {
+    var span = (hi - lo) / DAY, out = [], d, y;
+    var a = new Date(lo), step, fmt;
+    if (span > 365 * 60) { step = 20; } else if (span > 365 * 25) { step = 10; } else if (span > 365 * 10) { step = 5; } else if (span > 365 * 3) { step = 1; }
+    if (step) {
+      for (y = Math.ceil(a.getFullYear() / step) * step; ; y += step) { d = new Date(y, 0, 1).getTime(); if (d > hi) break; if (d >= lo) out.push([d, String(y)]); }
+      return out;
+    }
+    var months = span > 365 ? 3 : span > 120 ? 1 : 0;
+    var names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    if (months) {
+      for (var m = new Date(a.getFullYear(), a.getMonth(), 1); m.getTime() <= hi; m = new Date(m.getFullYear(), m.getMonth() + months, 1)) {
+        if (m.getTime() >= lo) out.push([m.getTime(), names[m.getMonth()] + (m.getMonth() === 0 || out.length === 0 ? " " + m.getFullYear() : "")]);
+      }
+      return out;
+    }
+    step = span > 60 ? 14 : span > 20 ? 7 : span > 8 ? 2 : 1;
+    for (d = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime(); d <= hi; d += step * DAY) {
+      if (d >= lo) { var x = new Date(d); out.push([d, x.getDate() + " " + names[x.getMonth()]]); }
+    }
+    return out;
+  }
+  var NS = "http://www.w3.org/2000/svg";
+  function el(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function drawTimeline(vis) {
+    var W = stage.clientWidth || 600, narrow = W < 560, L = narrow ? 70 : 150, laneH = 26, top = 6;
+    var lanes = laneList(vis), H = top + Math.max(lanes.length, 1) * laneH + 26;
+    if (!S.view) S.view = domain(vis);
+    var lo = S.view[0], hi = S.view[1];
+    var x = function (t) { return L + (t - lo) / (hi - lo) * (W - L - 8); };
+    geo = {L: L, W: W, lo: lo, hi: hi};
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("height", H);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    ticks(lo, hi).forEach(function (tk) {
+      var px = x(tk[0]);
+      svg.appendChild(el("line", {x1: px, x2: px, y1: top, y2: H - 20, "class": "grid"}));
+      svg.appendChild(el("text", {x: px + 2, y: H - 6}, tk[1]));
+    });
+    var idx = {};
+    lanes.forEach(function (ln, i) {
+      idx[ln.key] = i;
+      var y = top + i * laneH;
+      if (i % 2 === 0) svg.appendChild(el("rect", {x: 0, y: y, width: W, height: laneH, fill: "currentColor", opacity: "0.03"}));
+      var lab = narrow ? ln.label.split(" ")[0] : ln.label;
+      svg.appendChild(el("text", {x: 6, y: y + laneH / 2 + 4, "class": "lane"}, lab.length > 22 ? lab.slice(0, 21) + "…" : lab));
+    });
+    if (!vis.length) svg.appendChild(el("text", {x: L + 10, y: top + 18}, "No entries to show."));
+    drawn = [];
+    var R = {critical: 6.5, high: 5.5, medium: 4.5, low: 3.5};
+    vis.slice().sort(function (a, b) { return (R[a.significance] || 4) - (R[b.significance] || 4); }).forEach(function (e) {
+      var lane = S.lanes === "sig" ? e.significance : e.event_type;
+      if (!(lane in idx)) return;
+      var a = day(e.event_date), b = e.end_date ? day(e.end_date) + DAY : null;
+      if ((b || a) < lo || a > hi) return;
+      var cy = top + idx[lane] * laneH + laneH / 2, color = S.lanes === "sig" ? (sigOf[e.significance] || SIGS[2])[2] : (typeOf[e.event_type] || [0, 0, "#888"])[2];
+      var node;
+      if (b && (x(b) - x(a)) > 6) {
+        node = el("rect", {x: Math.max(x(a), L), y: cy - 5, width: Math.max(x(Math.min(b, hi)) - Math.max(x(a), L), 3), height: 10, rx: 3, fill: color,
+          "fill-opacity": e.superseded_by ? 0.35 : 0.7, "class": "mk" + (S.sel === e.id ? " sel" : "")});
+      } else {
+        node = el("circle", {cx: x(a + DAY / 2), cy: cy, r: R[e.significance] || 4.5, fill: color, "fill-opacity": e.superseded_by ? 0.45 : 0.9,
+          "class": "mk" + (S.sel === e.id ? " sel" : "")});
+      }
+      node.setAttribute("data-id", e.id);
+      svg.appendChild(node);
+      drawn.push(e);
+    });
+    $("ch-legend").innerHTML = lanes.map(function (ln) { return "<span><i style=\"background:" + ln.color + "\"></i>" + esc(ln.label) + "</span>"; }).join("") +
+      '<span class="ch-note">' + drawn.length + " of " + vis.length + " shown · " + esc(new Date(lo).toISOString().slice(0, 10)) + " to " + esc(new Date(hi).toISOString().slice(0, 10)) + "</span>";
+  }
+  var byId = function (id) { for (var i = 0; i < S.events.length; i++) if (S.events[i].id === id) return S.events[i]; return null; };
+  svg.addEventListener("mousemove", function (ev) {
+    var t = ev.target.getAttribute && ev.target.getAttribute("data-id");
+    if (!t) { tip.style.display = "none"; return; }
+    var e = byId(+t); if (!e) return;
+    var r = stage.getBoundingClientRect();
+    tip.innerHTML = "<b>" + esc(e.title) + "</b><br>" + esc(fmtDate(e)) + " · " + esc(e.significance);
+    tip.style.display = "block";
+    tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - 300) + "px"; tip.style.top = (ev.clientY - r.top + 12) + "px";
+  });
+  svg.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  var drag = null, moved = false;
+  stage.addEventListener("pointerdown", function (ev) { if (!S.view) return; drag = {x: ev.clientX, view: S.view.slice()}; moved = false; stage.setPointerCapture(ev.pointerId); });
+  stage.addEventListener("pointermove", function (ev) {
+    if (!drag || !geo) return;
+    var dx = ev.clientX - drag.x; if (Math.abs(dx) > 3) moved = true;
+    if (!moved) return;
+    var per = (drag.view[1] - drag.view[0]) / (geo.W - geo.L - 8);
+    S.view = [drag.view[0] - dx * per, drag.view[1] - dx * per]; drawTimeline(visible());
+  });
+  stage.addEventListener("pointerup", function (ev) {
+    var was = drag; drag = null;
+    if (!was || moved) return;
+    var hit = document.elementFromPoint(ev.clientX, ev.clientY), id = hit && hit.getAttribute && hit.getAttribute("data-id");
+    if (!id) return;
+    var e = byId(+id); if (!e) return;
+    S.sel = e.id;
+    TABS.some(function (t) { if (inTab(e, t[0]) && t[0] !== "pinned") { S.tab = t[0]; return true; } return false; });
+    render();
+    var card = $("ev" + e.id); if (card) card.scrollIntoView({behavior: "smooth", block: "center"});
+  });
+  function zoomBy(f, at) {
+    if (!S.view) return;
+    var lo = S.view[0], hi = S.view[1], c = at == null ? (lo + hi) / 2 : at;
+    var span = Math.max((hi - lo) * f, 7 * DAY);
+    var k = (c - lo) / (hi - lo);
+    S.view = [c - span * k, c + span * (1 - k)];
+    setZoomBtn(""); drawTimeline(visible());
+  }
+  stage.addEventListener("wheel", function (ev) {
+    if (!geo) return;
+    ev.preventDefault();
+    var r = stage.getBoundingClientRect(), px = ev.clientX - r.left;
+    var at = geo.lo + (px - geo.L) / (geo.W - geo.L - 8) * (geo.hi - geo.lo);
+    zoomBy(ev.deltaY > 0 ? 1.25 : 0.8, at);
+  }, {passive: false});
+  $("ch-zin").addEventListener("click", function () { zoomBy(0.6); });
+  $("ch-zout").addEventListener("click", function () { zoomBy(1.6); });
+  function setZoomBtn(v) { Array.prototype.forEach.call($("ch-zoom").querySelectorAll("button"), function (b) { b.classList.toggle("on", b.getAttribute("data-v") === v); }); }
+  $("ch-zoom").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    var v = b.getAttribute("data-v"); setZoomBtn(v);
+    var vis = visible(), d = domain(vis);
+    if (v === "all") S.view = d;
+    else { var hi = Math.min(d[1], Date.now() + DAY); S.view = [hi - (+v) * DAY, hi]; }
+    drawTimeline(vis);
+  });
+  $("ch-lanes").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    S.lanes = b.getAttribute("data-v"); store("ch-lanes", S.lanes);
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+    drawTimeline(visible());
+  });
+  Array.prototype.forEach.call($("ch-lanes").querySelectorAll("button"), function (x) { x.classList.toggle("on", x.getAttribute("data-v") === S.lanes); });
+  var rsz = 0;
+  window.addEventListener("resize", function () { clearTimeout(rsz); rsz = setTimeout(function () { drawTimeline(visible()); }, 150); });
+
+  function render() { var vis = visible(); drawTimeline(vis); renderTabs(vis); renderList(vis); }
+
+  // ── generate and status ──
+  var polling = 0;
+  function loadStatus() {
+    return api("/chronicle/status.json", {scope: S.scope, days: $("ch-days").value}).then(function (j) {
+      var m = j.model || {}, h = [];
+      h.push("<p>Model (" + esc(m.role) + " role): " + (m.problem ? '<span class="ch-warn">' + esc(m.problem) +
+        "</span>. Summaries need a model: choose one in System → Models. The counts, spikes, flaps and releases are still recorded." : esc(m.label)) + "</p>");
+      h.push("<p>Nightly pass: " + (j.schedule ? "on (yesterday is built after 0" + j.daily_after_hour + ":00; weekly summaries on Mondays, monthly on the 1st)" :
+        '<span class="ch-warn">off</span> (switch it on in System → Jobs)') + "</p>");
+      var c = j.counts || {};
+      h.push("<p>Entries here: " + ["daily", "weekly", "monthly", "yearly"].map(function (g) { return (c[g] || 0) + " " + g; }).join(", ") + "</p>");
+      var active = false;
+      if (j.jobs && j.jobs.length) {
+        h.push("<p><b>Recent jobs</b></p><table class=\"ch-runs\">" + j.jobs.map(function (x) {
+          if (x.status === "queued" || x.status === "running") active = true;
+          return "<tr><td><a href=\"" + esc(withToken("/system/jobs?id=" + x.id)) + "\">" + x.id + "</a></td><td>" + esc(x.kind) + "</td><td>" + esc(x.status) +
+            "</td><td>" + esc(x.progress || x.summary || x.error) + "</td></tr>";
+        }).join("") + "</table>");
+      }
+      if (j.runs && j.runs.length) {
+        h.push("<p><b>Recent runs</b></p><table class=\"ch-runs\">" + j.runs.slice(0, 12).map(function (r) {
+          var cls = r.status === "failed" ? "ch-bad" : r.status === "no_model" ? "ch-warn" : "";
+          return "<tr><td>" + esc(r.run_date) + "</td><td>" + esc(r.run_type) + "<br><span class=\"ch-note\">" + esc(r.scope) + "</span></td><td class=\"" + cls + "\">" +
+            esc(r.status) + "</td><td>" + r.created + " new" + (r.deduped ? ", " + r.deduped + " seen" : "") + (r.note ? "<br><span class=\"ch-note\">" + esc(r.note) + "</span>" : "") + "</td></tr>";
+        }).join("") + "</table>");
+      } else h.push("<p>No runs yet.</p>");
+      $("ch-status").innerHTML = h.join("");
+      var g = j.generate || {};
+      $("ch-genest").textContent = m.problem ? "No model is ready: Generate records the counts and spikes only." :
+        "About " + g.model_calls + " model call(s) for the " + g.days + " day(s) not yet built with the model, and the summary.";
+      clearTimeout(polling);
+      if (active) polling = setTimeout(function () { loadStatus().then(function (a) { if (!a) loadData(); }); }, 4000);
+      return active;
+    }).catch(function (e) { $("ch-status").textContent = e.message; });
+  }
+  $("ch-days").addEventListener("change", loadStatus);
+  $("ch-gen").addEventListener("click", function () {
+    $("ch-genmsg").textContent = "Queuing…";
+    post("/chronicle/generate", {scope: S.scope, days: $("ch-days").value}).then(function (j) {
+      $("ch-genmsg").innerHTML = (j.already ? "Already running: " : "Queued: ") + '<a href="' + esc(withToken("/system/jobs?id=" + j.job)) + '">job ' + j.job +
+        "</a>. The page updates when it is done.";
+      loadStatus();
+    }).catch(function (e) { $("ch-genmsg").textContent = e.message; });
+  });
+
+  loadScopes().then(function () { loadData(); loadStatus(); }).catch(function (e) { $("ch-list").innerHTML = '<p class="ch-empty ch-bad">' + esc(e.message) + "</p>"; });
+})();
+</script>

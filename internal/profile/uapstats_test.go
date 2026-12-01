@@ -41,10 +41,15 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 	added := map[string]bool{"route /system/analyses": true, "route /system/analyses/download": true, "route /add/source": true,
 		"kind analyses.nightly": true, "schedule analyses.nightly": true,
 		"preset sources": true, // the Source builder's tools
+		// the Chronicle (internal/chronicle): its page, command, hourly job and schedule
+		"route /chronicle": true, "route /chronicle/": true, "command chronicle": true, "kind chronicle.cycle": true,
+		"schedule chronicle.cycle": true,
 		// research notes: the dossier's own additions, /notes, and entering a sighting by hand (sightings module)
 		"route /dossier/items/": true, "route /notes": true, "route /notes/": true, "tool sighting_add_manual": true,
 		// System → Data sets and its sky-context download
-		"route /system/datasets": true, "command skydata": true}
+		"route /system/datasets": true, "command skydata": true,
+		// the graph explorer and the embedding map (with its embed-map analysis)
+		"route /graph/explore": true, "route /graph/explore/": true, "route /map": true, "route /map/": true, "command embed-map": true}
 	var kept []string
 	for _, l := range strings.Split(v, "\n") {
 		if added[l] {

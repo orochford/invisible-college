@@ -1,0 +1,46 @@
+[
+ {
+  "name": "chronicle",
+  "group": "library",
+  "description": "What happened, from the Chronicle: the dated record of developments the app keeps from the news, new documents and new reports (government releases, report and news spikes, new flaps, new claim threads and disputes, and up to four developments a day written by a model from that day's items), with weekly, monthly and past-year summaries and a short state paragraph. Use it for questions like 'what happened on AARO this month' or 'what changed since 1 November'. Each entry lists its sources (doc N p. P, news N, report N, flap N): read those before quoting. 'scope' is a chronicle the person keeps (a dossier, an entity such as AARO, a keyword group) or any words, which then filter the whole area's chronicle.",
+  "approval_default": false,
+  "source": "built-in",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "scope": {
+     "type": "string",
+     "description": "A chronicle scope's name, an entity or a topic, e.g. 'AARO' or 'Skinwalker Ranch' (default: the whole research area)"
+    },
+    "days": {
+     "type": "integer",
+     "description": "Entries from the last N days (default 30)"
+    },
+    "since": {
+     "type": "string",
+     "description": "Entries from this date on (YYYY-MM-DD, YYYY-MM or YYYY), instead of days"
+    },
+    "until": {
+     "type": "string",
+     "description": "Entries up to this date (YYYY-MM-DD, YYYY-MM or YYYY)"
+    },
+    "query": {
+     "type": "string",
+     "description": "Only entries whose title, text or names contain these words"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "How many entries to list (default 40, max 120)"
+    }
+   },
+   "required": []
+  },
+  "summary_keys": [
+   "scope",
+   "days",
+   "since",
+   "query"
+  ],
+  "self_approves": false
+ }
+]

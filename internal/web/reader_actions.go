@@ -129,6 +129,10 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 		b += form("graph", "Build graph", "")
 	}
 	b += `</p>`
+	if nEnt+nRel > 0 {
+		b += `<p><a href="` + H(Q(t, "/graph/explore", "doc", strconv.FormatInt(id, 10))) + `">Explore this document's graph</a></p>`
+	}
+	b += `<p><b>Map.</b> <a href="` + H(Q(t, "/map", "doc", strconv.FormatInt(id, 10))) + `">Show its passages on the embedding map</a>, among similar text.</p>`
 	if s.Profile.Features.Has(profile.Sightings) {
 		s.Pool.QueryRow(ctx, "SELECT count(*) FROM sightings WHERE document_id=$1", id).Scan(&nSig)
 		b += `<p><b>Sightings.</b> ` + N(nSig) + ` reported sighting(s) from this document.` + job("sightings") + `</p><p>`

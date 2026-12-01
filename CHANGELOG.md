@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Chronicle (Explore → Chronicle):** a dated record of what happened in the research area. Each night it writes
+  entries from what arrived the day before: government releases from watched pages, report and news spikes
+  against the usual rate, new flaps, new claim threads and disputes, what was added to the library, and up to
+  four developments a day written by the extraction model from that day's top items. A story that goes on for days
+  keeps one entry ("seen on N days"). Every entry links to the news items, documents (at the page) and reports it
+  came from; model entries that cite nothing, or have numbers or words their sources do not, are dropped. Weekly
+  and monthly summaries, a "state of things" paragraph, a zoomable timeline in lanes by type or significance,
+  filters, pin and delete, Generate now (1 to 30 days, with the model calls it needs), and your own scopes: a
+  dossier, a graph entity such as AARO, or keywords. Without a model the counted entries are still written and
+  the page says summaries need one. **Build the past** (also in System → Analyses) writes entries for past years
+  from the reports, incidents, flaps and documents already in the library, at most 40 model calls a run. The chat
+  agents that read the news get a **chronicle** tool. The idea follows the timeline of AuNoo AI; the code is new.
+- **Graph explorer and embedding map:** Graph → Explorer grows a network from any entity, community, search or
+  document (click to open out neighbours, filters by type, colour by community, the quotes behind each link). The
+  embedding map shows every passage of the library in 3-D (or flat), placed by meaning: colour by collection,
+  year or report family, hover for a snippet, click to read, box select, and type a question to see where it
+  lands. Build it from System → Analyses ("Embedding map", about 4 minutes on 65,000 passages).
+
 ## 0.3.2 (1 December 2026)
 
 - **Report families:** every family in one list, with a filter box, kind, verdict-mix and decade filters, sorting

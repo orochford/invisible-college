@@ -300,6 +300,8 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 			}
 			return res, nil
 		}})
+		// chronicle.cycle: the Chronicle's scheduled pass (internal/chronicle), in a lane of its own (model calls)
+		execute(map[string]jobs.Handler{"chronicle.cycle": clijobs.ChronicleCycleJob(cs)})
 	}
 	if schedule {
 		q.Run(ctx, areaSchedules(f, jobs.Default))

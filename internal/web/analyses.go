@@ -137,6 +137,9 @@ func (s *Server) anButton(ctx context.Context, t string, a *analyses.Analysis, b
 // anCovers is what a first run would work on ("12,345 reports").
 func (s *Server) anCovers(ctx context.Context, a *analyses.Analysis) string {
 	q, unit := "SELECT count(*) FROM entities", "graph entities"
+	if a.ID == "embed-map" {
+		q, unit = "SELECT count(*) FROM chunks WHERE embedding IS NOT NULL", "passages"
+	}
 	for _, m := range a.Modules {
 		if m == "sightings" {
 			q, unit = "SELECT count(*) FROM sightings WHERE coalesce(review,'') <> 'dropped'", "reports"
@@ -159,6 +162,7 @@ var anPages = map[string][2]string{
 	"graph-communities": {"Not built yet.", "Who clusters with whom in the graph, and who brokers between clusters."},
 	"claims":            {"Not built yet.", "Claim threads join the graph's claims that state the same thing, with who asserts and who disputes them."},
 	"disputes":          {"Not built yet.", "Disputes are found among the graph's claims and the incidents whose verdicts disagree."},
+	"embed-map":         {"Not built yet.", "The map then shows every passage of the library as a point, placed by meaning: nearby points are similar text."},
 	"events":            {"Not built yet.", "Incidents group the reports of the same event across documents; Trends counts them and the Atlas maps them."},
 }
 

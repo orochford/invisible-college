@@ -58,9 +58,11 @@ var Routes = map[string]string{
 	"/library": Core, "/doc/": Core,
 	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/source": Core, "/add/url/list": Core, "/add/url/import": Core,
 	"/chat": Core, "/chat/": Core,
-	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core,
+	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core, "/graph/explore": Core, "/graph/explore/": Core,
+	"/map": Core, "/map/": Core,
 	"/timelines": Core,
-	"/claims":    Sightings, "/claims/": Sightings,
+	"/chronicle": Core, "/chronicle/": Core,
+	"/claims": Sightings, "/claims/": Sightings,
 	"/disputes": Sightings, "/disputes/": Sightings,
 	"/dossier": Core, "/dossier/view/": Core, "/dossier/resolve": Core, "/dossier/build": Core, "/dossier/status": Core, "/dossier/chats/": Core,
 	"/dossier/items/": Core, "/notes": Core, "/notes/": Core,
@@ -96,8 +98,8 @@ var NavSlugs = map[string]string{
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
 var Commands = map[string]string{
 	"import": Core, "fetch": Core, "urlimport": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
-	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core,
-	"timeline": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
+	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core, "embed-map": Core,
+	"timeline": Core, "chronicle": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
 	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": UAPStats, "families": UAPStats,
 	"resemblance": UAPStats, "retellings": Sightings,
 	// graph, sightings, places, sky checks and events on a collection: the sightings pipeline after an import
@@ -114,12 +116,12 @@ var JobKinds = map[string]string{
 	"news.fetch": Core, "news.process": Core, "news.sightings": Core, "news.save": Core, "news.refresh": Core,
 	"news.images": Core,
 	"feeds.check": Core, "agent.run": Core, "backup.graph": Core, "dossier.build": Core, "cli": Core,
-	"analyses.nightly": Core,
+	"analyses.nightly": Core, "chronicle.cycle": Core,
 }
 
 // Schedules maps the scheduled kinds (jobs.Default) and the trigger loop to modules.
 var Schedules = map[string]string{"feeds.check": Core, "news.fetch": Core, "backup.graph": Core, "triggers": Core,
-	"analyses.nightly": Core}
+	"analyses.nightly": Core, "chronicle.cycle": Core}
 
 // Presets maps the agent tool presets (dixie/tools.py PRESETS) to modules.
 var Presets = map[string]string{

@@ -75,7 +75,14 @@ reports and news, and answers questions from that library with citations.
 - **Retellings:** how many "independent" accounts are one account retold.
 - **Research graph:** the people, organisations, programmes, places and cases in your documents, with the
   quote behind every link.
+- **Graph explorer and embedding map:** grow a network from any entity, community, search or document, with
+  filters and the quotes behind each link; and a 3-D (or flat) map of every passage placed by meaning, with
+  query placement and box select.
 - **Timelines:** who was where and when, side by side on one time axis.
+- **Chronicle:** a dated record of what happened, written each night from the news, new documents and new
+  reports (releases, report and news spikes, new flaps, up to four developments a day), each entry linked to its
+  sources, with weekly and monthly summaries, a zoomable timeline, your own scopes (a dossier, an entity such as
+  AARO, or keywords), the past years built from the library, and a chat tool for "what happened on X this month".
 - **What's new:** what arrived in the last day, week, month or year.
 - **Case catalogues:** GEIPAN (France), the Project Blue Book index and NUFORC reports.
 - **Data sets page:** download and import third-party data (the case catalogues, the US National Archives

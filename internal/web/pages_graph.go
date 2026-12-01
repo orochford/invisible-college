@@ -52,6 +52,8 @@ func (s *Server) registerGraph() {
 	s.Handle("/graph", http.HandlerFunc(s.graphIndex))
 	s.Handle("/graph/communities", http.HandlerFunc(s.graphCommunities))
 	s.Handle("/graph/entity/", http.HandlerFunc(s.graphEntityRoutes))
+	s.registerGraphExplore()
+	s.registerEmbedMap()
 	s.registerTimelines()
 }
 
@@ -1519,6 +1521,8 @@ func (s *Server) grShell(w http.ResponseWriter, title, body, token, here string)
 	active := ""
 	if here == "Graph" || here == "Communities" {
 		active = "graph"
+	} else if here == "Map" {
+		active = "map"
 	}
 	page := "<title>" + H(title) + " · " + H(s.Title) + "</title><style>" + webassets.Get("style.css") +
 		webassets.Get("graph.css") + "</style>" + webassets.Get("topbar.html") + s.Nav(token, here, active, "") +
@@ -1604,7 +1608,8 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<div class="phead"><div><h1>Graph</h1><p>` + N(total) + ` people, organisations, places and cases, with the quotes ` +
 		`behind every link</p></div><nav class="seg" aria-label="Views"><a href="` + grGQ(token, "type", typ) + `"` + on(v == "" && !searched) +
 		`>Most connected</a><a href="` + grGQ(token, "view", "outliers", "type", typ) + `"` + on(v != "") + `>Outliers</a>` +
-		`<a href="/graph/communities?t=` + H(token) + `">Communities</a></nav></div>`)
+		`<a href="/graph/communities?t=` + H(token) + `">Communities</a><a href="/graph/explore?t=` + H(token) + `">Explorer</a>` +
+		`<a href="/map?t=` + H(token) + `">Map</a></nav></div>`)
 	b.WriteString(`<div class="statgrid"><a class="stat" href="` + grGQ(token, "view", v) + `"><span class="lab">Entities</span>` +
 		`<span class="val">` + N(total) + `</span><span class="sub">` + strconv.Itoa(len(types)) + ` types</span></a>`)
 	for _, st := range grStatTypes {
@@ -2397,7 +2402,8 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="phead"><div><h1>` + H(e.Name) + ` ` + grType(e.Type) + `</h1><p>` + desc + `</p></div>` +
-		`<div class="acts"><a class="btn ghost" href="/timelines?t=` + H(token) + `&amp;e=` + id + `">Timeline</a>`)
+		`<div class="acts"><a class="btn ghost" href="/graph/explore?t=` + H(token) + `&amp;entity=` + id + `">Explore around this</a>` +
+		`<a class="btn ghost" href="/timelines?t=` + H(token) + `&amp;e=` + id + `">Timeline</a>`)
 	if len(e.Aliases) > 0 {
 		b.WriteString(`<a class="btn ghost" href="#split">Split</a>`)
 	}
@@ -2704,7 +2710,7 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 		`clusters · run ` + strconv.FormatInt(run.id, 10) + `, ` + run.at.UTC().Format("2006-01-02 15:04") + `</p></div>` +
 		`<nav class="seg" aria-label="Views"><a href="/graph?t=` + H(token) + `">Most connected</a>` +
 		`<a href="/graph?t=` + H(token) + `&amp;view=outliers">Outliers</a><a class="on" href="/graph/communities?t=` + H(token) + `">` +
-		`Communities</a></nav></div>` +
+		`Communities</a><a href="/graph/explore?t=` + H(token) + `">Explorer</a><a href="/map?t=` + H(token) + `">Map</a></nav></div>` +
 		`<div class="statgrid">` +
 		`<a class="stat g3" href="#list"><span class="lab">Communities</span><span class="val">` + N(int64(len(names))) + `</span>` +
 		`<span class="sub">largest first below</span></a>` +
@@ -2803,7 +2809,8 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 			lc := grInt(grObjOf(lv).get("cid"))
 			tied = append(tied, `<a href="#c`+strconv.FormatInt(lc, 10)+`">`+H(nameOr(lc))+`</a>`)
 		}
-		b.WriteString(`<div class="grp" id="c` + cid + `"><h3>` + H(grLabel(c)) + ` <span class="pill h3">` + N(grInt(c.get("size"))) + ` members</span>`)
+		b.WriteString(`<div class="grp" id="c` + cid + `"><h3>` + H(grLabel(c)) + ` <span class="pill h3">` + N(grInt(c.get("size"))) + ` members</span>` +
+			` <a class="k" href="/graph/explore?t=` + H(token) + `&amp;community=` + cid + `">explore</a>`)
 		if st := c.get("stability"); st != nil {
 			v := grFloatOf(st)
 			cls, uns := "muted", ""

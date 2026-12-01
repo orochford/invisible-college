@@ -30,6 +30,9 @@ var Default = []Schedule{
 	{Kind: "backup.graph", Every: time.Hour, First: 2 * time.Minute, Switch: "backup_schedule"},
 	// the analyses switched on for a nightly run (System → Analyses): checked hourly, run once a night when stale
 	{Kind: "analyses.nightly", Every: time.Hour, First: 10 * time.Minute, Switch: "analyses_nightly_schedule"},
+	// the Chronicle (internal/chronicle): yesterday's entries after 01:00, the due rollups, stale state paragraphs;
+	// each unit runs once, so the hourly check is cheap
+	{Kind: "chronicle.cycle", Every: time.Hour, First: 15 * time.Minute, Switch: "chronicle_schedule"},
 }
 
 func lockKey(kind string) int64 {

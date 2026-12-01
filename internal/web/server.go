@@ -70,6 +70,7 @@ func New(pool *pgxpool.Pool, title string, version, worker string) *Server {
 	s.registerReview()
 	s.registerAdd()
 	s.registerTrends()
+	s.registerChronicle()
 	s.registerAtlas()
 	s.registerMCP()
 	s.registerChat() // after registerReader: it fronts /doc/<id>/chat and /doc/<id>/note
