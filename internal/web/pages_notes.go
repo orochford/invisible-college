@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"dixie/internal/dossierchat"
+	"dixie/webassets"
 )
 
 func (s *Server) registerNotes() {
@@ -184,6 +185,11 @@ func (s *Server) notesQuery(ctx context.Context, f notesFilter) ([]noteRow, int6
 	return out, total, rows.Err()
 }
 
+// noteToDossier: a reader highlight, or a reader note with a quote, which "Add to dossier" can add as a passage.
+func noteToDossier(x noteRow) bool {
+	return x.Kind == "highlight" || (x.Kind == "reader-note" && x.Quote != "")
+}
+
 func noteByYou(by string) bool { return by == "you" || by == "web" || by == "web upload" || by == "" }
 
 func noteWhere(x noteRow, labels map[string]string) string {
@@ -251,6 +257,18 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	labels := s.notesLabels()
 	tq := "t=" + url.QueryEscape(t)
+	// the reader highlights (and notes with a quote) shown can go to a dossier: which dossiers each is in already
+	var hlIDs []int64
+	for _, x := range list {
+		if noteToDossier(x) {
+			hlIDs = append(hlIDs, x.ID)
+		}
+	}
+	inDos, err := s.notesInDossiers(ctx, hlIDs)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
 	// the filters' choices
 	var kindCounts = map[string]int64{}
 	var tags [][2]string
@@ -343,15 +361,36 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(`<p class="empty card">Nothing here yet. Press “New note”, highlight or note a passage in the reader, add a note or a sighting on a ` +
 			`dossier's page (Add), or use “Add to dossier” on a news item, a passage, a sighting or a chat answer.</p>`)
 	}
+	if len(hlIDs) > 0 {
+		b.WriteString(`<div class="nbulk" id="nt-bulk"><label><input type="checkbox" id="nt-all"> Select all highlights shown</label>` +
+			`<span class="k" id="nt-selc" aria-live="polite">None selected</span>` +
+			`<button type="button" class="btn sm" id="nt-bulkadd" disabled>Add selected to dossier</button></div>`)
+	}
 	b.WriteString(`<ol class="nl">`)
 	for _, x := range list {
 		editable := x.Kind == "note" || x.Kind == "dossier-note"
-		if editable {
+		toDos := noteToDossier(x)
+		switch {
+		case editable:
 			fmt.Fprintf(&b, `<li class="card n-%s" id="note-%d" data-id="%d">`, H(x.Kind), x.ID, x.ID)
-		} else {
+		case toDos:
+			meta := ""
+			if x.DocTitle != nil {
+				meta = *x.DocTitle
+			}
+			if x.PageLabel != nil && *x.PageLabel != "" {
+				meta += " · p. " + *x.PageLabel
+			}
+			fmt.Fprintf(&b, `<li class="card n-%s" id="hl-%d" data-ann="%d" data-quote="%s" data-meta="%s">`, H(x.Kind), x.ID, x.ID,
+				H(cutRunes(x.Quote, 300)), H(meta))
+		default:
 			b.WriteString(`<li class="card n-` + H(x.Kind) + `">`)
 		}
-		fmt.Fprintf(&b, `<div class="nh"><span class="pill kind">%s</span>`, H(noteKindLabel(x.Kind)))
+		b.WriteString(`<div class="nh">`)
+		if toDos {
+			b.WriteString(`<input type="checkbox" class="npick" aria-label="Select this highlight">`)
+		}
+		fmt.Fprintf(&b, `<span class="pill kind">%s</span>`, H(noteKindLabel(x.Kind)))
 		if noteByYou(x.By) {
 			b.WriteString(`<span class="pill ok">by you</span>`)
 		} else {
@@ -424,8 +463,14 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		if x.URL != nil && dossierchat.ValidURL(*x.URL) && (x.Kind == "news" || x.Kind == "saved-news") {
 			fmt.Fprintf(&b, `<a href="%s" rel="noreferrer" target="_blank">Read the article</a>`, H(*x.URL))
 		}
+		if toDos {
+			b.WriteString(ntInHTML(inDos[x.ID], labels, tq))
+		}
 		if editable {
 			b.WriteString(`<button type="button" class="btn ghost sm" data-act="edit">Edit</button>`)
+		}
+		if toDos {
+			b.WriteString(`<button type="button" class="btn ghost sm" data-act="dos" title="Add this highlight to a case dossier, with a link back to the page">Add to dossier</button>`)
 		}
 		if href != "" {
 			fmt.Fprintf(&b, `<a class="go" href="%s">Open →</a>`, H(href))
@@ -438,6 +483,9 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(`</main>`)
 	b.WriteString(s.noteEditorHTML(t))
+	if len(hlIDs) > 0 {
+		b.WriteString(webassets.Get("dossierpick.html") + notesDossierJS)
+	}
 	b.WriteString(`<script>(() => {
   const E = window.noteEditor; if (!E) return;
   document.querySelectorAll("ol.nl [data-md]").forEach(d => { d.innerHTML = E.render(d.textContent); d.classList.remove("raw"); });
@@ -475,6 +523,9 @@ ol.nl .tag { font-size: 12px; text-decoration: none } ol.nl .where { flex: 1 1 a
 ol.nl .md.raw { white-space: pre-wrap } ol.nl li.n-note { border-left: 3px solid var(--accent) } ol.nl li.hl { outline: 2px solid var(--accent) }
 ol.nl .md > :first-child { margin-top: 0 } ol.nl .md > :last-child { margin-bottom: 0 } ol.nl .md h2, ol.nl .md h3, ol.nl .md h4 { margin: 8px 0 4px; font-size: 15px }
 ol.nl .npic { float: right; width: 112px; height: 72px; object-fit: cover; border-radius: 6px; margin: 0 0 4px 12px }
+.notes .nbulk { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13.5px }
+.notes .nbulk label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer }
+ol.nl .npick { margin: 0; width: 18px; height: 18px; cursor: pointer } ol.nl .indos { overflow-wrap: anywhere }
 ol.nl audio { width: 100%; max-width: 420px; height: 32px } ol.nl .btn.sm { padding: 2px 10px; font-size: 12.5px }
 @media (max-width: 600px) { main.notes { padding: 14px 16px 40px } ol.nl li.card { padding: 10px 12px }
   .notes form.nf select, .notes form.nf .btn { flex: 1 1 45% } }

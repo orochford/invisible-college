@@ -58,7 +58,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 		"collections": colls, "cbs": cbs, "cb": cb})
 	data := strings.ReplaceAll(string(meta), "</", `<\/`)
 	site := strings.TrimSuffix(title, " Atlas")
-	page := webassets.Get("atlas.html")
+	page := strings.Replace(webassets.Get("atlas.html"), "__THEME__", webassets.Theme(), 1) // the shared tokens and fonts
 	page = strings.ReplaceAll(page, "__TITLE__", title)
 	page = strings.ReplaceAll(page, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(atlasTokenSlot, "Atlas", "atlas", ""))
 	page = strings.ReplaceAll(page, "__SITE__", strings.ReplaceAll(strings.ReplaceAll(site, "&", "&amp;"), "<", "&lt;"))

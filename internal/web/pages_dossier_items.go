@@ -6,7 +6,7 @@ package web
 //	POST /dossier/items/add       {slug | new_title | loose: true, kind, ...} -> {slug, label, created, id, url, item}
 //	                              (loose: kept in Notes only, in no dossier; slug "" in the answer)
 //	                              kind note {text, title?}; news {news_item_id}; passage {annotation_id | document_id,
-//	                              page?, quote}; sighting {sighting_id}; link {url, title?, text?, import?: bool};
+//	                              page?, quote} (or annotation_ids: several highlights, see pages_notes_dossier.go); sighting {sighting_id}; link {url, title?, text?, import?: bool};
 //	                              file {document_id | job_id, title?}; manual_sighting {date, date_precision?, time,
 //	                              place, country?, lat?, lon?, description, witnesses, shape?, duration?, source,
 //	                              confidence?}; every kind takes note? and tags?
@@ -197,6 +197,10 @@ func (s *Server) dossierItemAdd(w http.ResponseWriter, r *http.Request) {
 			nwBad(w, r, http.StatusBadRequest, "no such dossier")
 			return
 		}
+	}
+	if dcStr(data, "kind") == "passage" && data.Has("annotation_ids") && !loose { // several highlights (Notes)
+		s.dossierPassagesAdd(w, r, data, to)
+		return
 	}
 	var it *dossierchat.Item
 	if dcStr(data, "kind") == "manual_sighting" {

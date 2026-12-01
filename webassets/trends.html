@@ -1,14 +1,14 @@
 <title>Patterns in reported UFO sightings · __TITLE__</title>
 <style>__STYLE__
-.viz-root { color-scheme: light; --surface-1: #ffffff; --text-1: #1b1d24; --text-2: #4a4f5c; --muted: #737887;
-  --grid: #e1e0d9; --axis: #c3c2b7; --other: #b9b8b1; --small: #a7a59c;
+.viz-root { color-scheme: light; --surface-1: var(--surface); --text-1: var(--ink); --text-2: var(--ink-2); --muted: var(--ink-3);
+  --grid: var(--rule); --axis: #c9bc9f; --other: #b9b8b1; --small: #a7a59c;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948 }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
-  --surface-1: #1a1f29; --text-1: #ebe7df; --text-2: #b2b6c2; --muted: #8a8f9c; --grid: #2a303c; --axis: #3a4650;
+  --surface-1: var(--surface); --text-1: var(--ink); --text-2: var(--ink-2); --muted: var(--ink-3); --grid: var(--rule); --axis: #34475f;
   --other: #5d6468; --small: #56606a;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 } }
 :root[data-theme="dark"] .viz-root { color-scheme: dark;
-  --surface-1: #1a1f29; --text-1: #ebe7df; --text-2: #b2b6c2; --muted: #8a8f9c; --grid: #2a303c; --axis: #3a4650;
+  --surface-1: var(--surface); --text-1: var(--ink); --text-2: var(--ink-2); --muted: var(--ink-3); --grid: var(--rule); --axis: #34475f;
   --other: #5d6468; --small: #56606a;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2e9b2e; --s7: #9085e9; --s8: #e66767 }
 main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 60px; display: grid; grid-template-columns: minmax(0, 1fr);

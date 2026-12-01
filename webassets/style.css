@@ -1,21 +1,43 @@
-
-:root { --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887; --rule: #e2ddd2;
-  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --mark: #ffe08a; --mark-2: #cfe0ff;
-  --box: rgba(255, 196, 0, .38); --band: #1c2a3a; --band-ink: #f3efe6;
-  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2;
-  --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #12151c; --surface: #1a1f29;
-  --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44;
-  --accent-2: #f0a54a; --mark: #6b5310; --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14;
-  --band-ink: #ebe7df; --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0;
-  --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c } }
-:root[data-theme="dark"] { color-scheme: dark; --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2;
-  --ink-3: #8a8f9c; --rule: #2a303c; --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --mark: #6b5310;
-  --mark-2: #1d3a6b; --box: rgba(255, 196, 0, .32); --band: #0b0e14; --band-ink: #ebe7df; --hue-1: #f0a54a;
-  --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c }
+/* ── theme ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Light: "vellum" (esoteric, contemplative): parchment and ink-indigo, muted gold and verdigris, a serif for headings
+   and a faint chain of circles in the top bar. Dark: "console" (space, instruments): deep navy, cyan and signal amber,
+   a grotesk for headings and a faint star field and grid on the page. Body text keeps its sans in both. Every text
+   colour here holds WCAG AA (4.5:1) on --paper and --surface. The fonts are served by the app (webassets/fonts, SIL
+   OFL 1.1). Pages read the tokens at runtime too (graph explorer, embedding map, geomap): keep the names. */
+@font-face { font-family: "EB Garamond"; src: url(/assets/fonts/eb-garamond.woff2) format("woff2"); font-weight: 400 800;
+  font-style: normal; font-display: swap }
+@font-face { font-family: "Space Grotesk"; src: url(/assets/fonts/space-grotesk.woff2) format("woff2"); font-weight: 300 700;
+  font-style: normal; font-display: swap }
+:root { --paper: #f4efe3; --surface: #fffdf8; --ink: #1f1b33; --ink-2: #4a4560; --ink-3: #696479; --rule: #e3d9c4;
+  --accent: #3a3589; --accent-soft: #e8e5f3; --accent-2: #8a5d0c; --mark: #f2dd94; --mark-2: #dcd8f0;
+  --box: rgba(214, 168, 50, .38); --band: #211d36; --band-ink: #f4efe3;
+  --hue-1: #8a5d0c; --hue-2: #2b7366; --hue-3: #3a3589; --hue-4: #76407a;
+  --ok: #2c6e48; --warn: #94600f; --bad: #a3352a;
+  --font-head: "EB Garamond", Garamond, Georgia, "Times New Roman", serif; --head-adjust: .46; --head-track: 0;
+  --motif-head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='52'%3E%3Cdefs%3E%3ClinearGradient id='f'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='.7' stop-color='white'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='440' height='52' fill='url(%23f)'/%3E%3C/mask%3E%3C/defs%3E%3Cg mask='url(%23m)' fill='none' stroke='%238a5d0c' stroke-opacity='.2' stroke-width='.7'%3E%3Cline x1='0' y1='26' x2='440' y2='26'/%3E%3Ccircle cx='0' cy='26' r='22'/%3E%3Ccircle cx='22' cy='26' r='22'/%3E%3Ccircle cx='44' cy='26' r='22'/%3E%3Ccircle cx='66' cy='26' r='22'/%3E%3Ccircle cx='88' cy='26' r='22'/%3E%3Ccircle cx='110' cy='26' r='22'/%3E%3Ccircle cx='132' cy='26' r='22'/%3E%3Ccircle cx='154' cy='26' r='22'/%3E%3Ccircle cx='176' cy='26' r='22'/%3E%3Ccircle cx='198' cy='26' r='22'/%3E%3Ccircle cx='220' cy='26' r='22'/%3E%3Ccircle cx='242' cy='26' r='22'/%3E%3Ccircle cx='264' cy='26' r='22'/%3E%3Ccircle cx='286' cy='26' r='22'/%3E%3Ccircle cx='308' cy='26' r='22'/%3E%3Ccircle cx='330' cy='26' r='22'/%3E%3Ccircle cx='352' cy='26' r='22'/%3E%3Ccircle cx='374' cy='26' r='22'/%3E%3Ccircle cx='396' cy='26' r='22'/%3E%3Ccircle cx='418' cy='26' r='22'/%3E%3Ccircle cx='440' cy='26' r='22'/%3E%3C/g%3E%3C/svg%3E");
+  --motif-page: none; --motif-page-size: auto }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #070b14; --surface: #0e1522; --ink: #e2ebf4;
+  --ink-2: #a3b3c6; --ink-3: #8495aa; --rule: #1f2c3f; --accent: #4fd1e0; --accent-soft: #0e2a35; --accent-2: #ffb547;
+  --mark: #5b4613; --mark-2: #12384a; --box: rgba(255, 181, 71, .3); --band: #03060b; --band-ink: #e2ebf4;
+  --hue-1: #ffb547; --hue-2: #3dd6a8; --hue-3: #7fa8ff; --hue-4: #c49bff; --ok: #4fd48a; --warn: #f2c14e; --bad: #ff7f70;
+  --font-head: "Space Grotesk", "Helvetica Neue", Arial, sans-serif; --head-adjust: none; --head-track: -.01em;
+  --motif-head: none; --motif-page: var(--stars), var(--grid-x), var(--grid-y); --motif-page-size: 240px 240px, 48px 48px, 48px 48px } }
+:root[data-theme="dark"] { color-scheme: dark; --paper: #070b14; --surface: #0e1522; --ink: #e2ebf4;
+  --ink-2: #a3b3c6; --ink-3: #8495aa; --rule: #1f2c3f; --accent: #4fd1e0; --accent-soft: #0e2a35; --accent-2: #ffb547;
+  --mark: #5b4613; --mark-2: #12384a; --box: rgba(255, 181, 71, .3); --band: #03060b; --band-ink: #e2ebf4;
+  --hue-1: #ffb547; --hue-2: #3dd6a8; --hue-3: #7fa8ff; --hue-4: #c49bff; --ok: #4fd48a; --warn: #f2c14e; --bad: #ff7f70;
+  --font-head: "Space Grotesk", "Helvetica Neue", Arial, sans-serif; --head-adjust: none; --head-track: -.01em;
+  --motif-head: none; --motif-page: var(--stars), var(--grid-x), var(--grid-y); --motif-page-size: 240px 240px, 48px 48px, 48px 48px }
 :root[data-theme="light"] { color-scheme: light }
+/* the dark theme's page texture: a sparse star field over a faint instrument grid (static) */
+:root { --stars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='%23cfe6ff'%3E%3Ccircle cx='84' cy='40' r='0.9' fill-opacity='0.25'/%3E%3Ccircle cx='20' cy='212' r='1.1' fill-opacity='0.25'/%3E%3Ccircle cx='95' cy='151' r='0.5' fill-opacity='0.35'/%3E%3Ccircle cx='11' cy='24' r='0.9' fill-opacity='0.6'/%3E%3Ccircle cx='19' cy='63' r='0.5' fill-opacity='0.6'/%3E%3Ccircle cx='17' cy='213' r='1.1' fill-opacity='0.25'/%3E%3Ccircle cx='59' cy='163' r='1.1' fill-opacity='0.25'/%3E%3Ccircle cx='149' cy='151' r='0.9' fill-opacity='0.25'/%3E%3Ccircle cx='58' cy='13' r='1.1' fill-opacity='0.35'/%3E%3Ccircle cx='76' cy='109' r='0.6' fill-opacity='0.25'/%3E%3Ccircle cx='148' cy='80' r='1.1' fill-opacity='0.35'/%3E%3Ccircle cx='28' cy='150' r='1.1' fill-opacity='0.35'/%3E%3Ccircle cx='97' cy='26' r='1.1' fill-opacity='0.25'/%3E%3Ccircle cx='146' cy='17' r='1.1' fill-opacity='0.35'/%3E%3Ccircle cx='129' cy='176' r='1.1' fill-opacity='0.6'/%3E%3Ccircle cx='200' cy='82' r='0.9' fill-opacity='0.6'/%3E%3Ccircle cx='94' cy='78' r='0.6' fill-opacity='0.35'/%3E%3Ccircle cx='180' cy='201' r='0.6' fill-opacity='0.25'/%3E%3C/g%3E%3C/svg%3E");
+  --grid-x: linear-gradient(rgb(79 209 224 / .035) 1px, transparent 1px);
+  --grid-y: linear-gradient(90deg, rgb(79 209 224 / .035) 1px, transparent 1px) }
+h1, h2, h3, .dx-here, .dx-brand, .dx-cur-t { font-family: var(--font-head); font-size-adjust: var(--head-adjust);
+  letter-spacing: var(--head-track) }
+/* ── end of theme ── */
 * { box-sizing: border-box }
-body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; margin: 0 }
+body { background: var(--paper); background-image: var(--motif-page); background-size: var(--motif-page-size); color: var(--ink); font: 15px/1.5 "Helvetica Neue", Arial, sans-serif; margin: 0 }
 a { color: var(--accent) }
 .mono { font: 12px/1.45 ui-monospace, Menlo, monospace }
 button, input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule);

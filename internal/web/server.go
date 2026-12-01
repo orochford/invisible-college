@@ -113,6 +113,10 @@ func (s *Server) match(path string) (string, http.Handler) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, fontsPrefix) { // the themes' fonts (fonts.go): public, no token
+		serveFont(w, r)
+		return
+	}
 	if h := s.installPage(r.URL.Path); h != nil { // the install's own pages (backups.go): no module, token only
 		if !s.Authorized(r) {
 			http.Error(w, "forbidden: this page needs the link's token (?t=...)", http.StatusForbidden)

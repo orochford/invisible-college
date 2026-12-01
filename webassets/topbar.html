@@ -50,7 +50,7 @@ html.dx-side-mini .dx-side .dx-menu { position: fixed; left: calc(var(--side-w) 
 .dx-side svg, .topbar svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round }
 .dx-side .dx-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: none;
-  place-items: center; font: 600 11px/20px "Helvetica Neue", Arial, sans-serif; color: #fff; background: var(--accent-2) }
+  place-items: center; font: 600 11px/20px "Helvetica Neue", Arial, sans-serif; color: var(--paper); background: var(--accent-2) }
 .dx-side .dx-badge.on { display: inline-grid }
 .dx-side .dx-foot { display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid var(--rule);
   margin-top: 6px; white-space: nowrap; font-size: 13px }
@@ -61,6 +61,7 @@ html.dx-side-mini .dx-side .dx-grp { display: block; height: 1px; padding: 0; ma
 html.dx-side-mini .dx-side nav a, html.dx-side-mini .dx-side .dx-brand, html.dx-side-mini .dx-side .dx-foot { justify-content: center; padding-left: 0; padding-right: 0 }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; min-height: var(--bar-h);
   padding: 6px 16px; background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(6px);
+  background-image: var(--motif-head, none); background-repeat: no-repeat; background-position: right center;
   border-bottom: 1px solid var(--rule); font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: var(--ink) }
 .topbar a { color: var(--ink); text-decoration: none }
 .topbar .dx-iconbtn { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; padding: 0;

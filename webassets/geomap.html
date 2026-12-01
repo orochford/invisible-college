@@ -1,19 +1,19 @@
 <style>
 /* GeoMap: the shared map of every map page (Atlas, flaps, a flap, report families, a creature). Base maps are
    shipped with the app (/geo/base/*.json, Natural Earth); no tiles, nothing from the network. */
-.gm { --gm-ocean: #edf2f5; --gm-land: #e6e3db; --gm-border: #b3ad9f; --gm-admin: #cdc7b9; --gm-water: #cbdde8;
-  --gm-river: #9fc0d6; --gm-grat: #dbe3e8; --gm-label: #2f3440; --gm-halo: rgb(255 255 255 / .85); --gm-ring: #ffffff;
+.gm { --gm-ocean: #f3eee2; --gm-land: #e7dfcb; --gm-border: #b4a582; --gm-admin: #d1c5aa; --gm-water: #d3dfdc;
+  --gm-river: #a9c4c0; --gm-grat: #e6dcc6; --gm-label: #2b2740; --gm-halo: rgb(255 255 255 / .85); --gm-ring: #ffffff;
   --gm-ink: var(--ink, #1b1d24); --gm-ink-2: var(--ink-2, #4a4f5c); --gm-ink-3: var(--ink-3, #737887);
   --gm-surface: var(--surface, #fff); --gm-rule: var(--rule, #e2ddd2); --gm-accent: var(--accent, #2b59c3);
   --gm-area: #d6304f; --gm-none: #9aa4ab; --gm-other: #6f7a82;
   position: relative; display: grid; gap: 0; min-width: 0; font-family: var(--body, system-ui, sans-serif) }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gm {
-  --gm-ocean: #0c1317; --gm-land: #27313a; --gm-border: #46535d; --gm-admin: #34414a; --gm-water: #17303f;
-  --gm-river: #23465a; --gm-grat: #19232a; --gm-label: #d4d8de; --gm-halo: rgb(10 14 20 / .8); --gm-ring: #12161d;
+  --gm-ocean: #060a12; --gm-land: #16202f; --gm-border: #2f4259; --gm-admin: #223148; --gm-water: #0b1a28;
+  --gm-river: #16344a; --gm-grat: #0f1a29; --gm-label: #d3dde9; --gm-halo: rgb(4 7 13 / .8); --gm-ring: #0e1522;
   --gm-none: #6c7880; --gm-other: #8b969d } }
 :root[data-theme="dark"] .gm {
-  --gm-ocean: #0c1317; --gm-land: #27313a; --gm-border: #46535d; --gm-admin: #34414a; --gm-water: #17303f;
-  --gm-river: #23465a; --gm-grat: #19232a; --gm-label: #d4d8de; --gm-halo: rgb(10 14 20 / .8); --gm-ring: #12161d;
+  --gm-ocean: #060a12; --gm-land: #16202f; --gm-border: #2f4259; --gm-admin: #223148; --gm-water: #0b1a28;
+  --gm-river: #16344a; --gm-grat: #0f1a29; --gm-label: #d3dde9; --gm-halo: rgb(4 7 13 / .8); --gm-ring: #0e1522;
   --gm-none: #6c7880; --gm-other: #8b969d }
 .gm-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--gm-rule);
   font-size: 12.5px; color: var(--gm-ink-2) }

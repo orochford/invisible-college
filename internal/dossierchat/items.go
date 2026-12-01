@@ -704,6 +704,58 @@ func AddItem(ctx context.Context, env Env, to Target, it *Item, by string) (*Add
 	return res, nil
 }
 
+// AddItems adds several prepared items to one dossier (made once when to.NewTitle is given) in one transaction,
+// and rewrites the dossier's files once (the Notes page's "Add selected to dossier").
+func AddItems(ctx context.Context, env Env, to Target, items []*Item, by string) (*Added, error) {
+	if len(items) == 0 {
+		return nil, bad("nothing to add")
+	}
+	res := &Added{}
+	if strings.TrimSpace(to.NewTitle) != "" {
+		slug, err := CreateChatOnly(env.Workspace, to.NewTitle)
+		if err != nil {
+			return nil, err
+		}
+		res.Slug, res.Created = slug, true
+	} else {
+		if _, ok := ReadDossier(env.Workspace, to.Slug); !ok {
+			return nil, ErrNoDossier
+		}
+		res.Slug = to.Slug
+	}
+	d, _ := ReadDossier(env.Workspace, res.Slug)
+	res.Label = d.Label
+	if by == "" {
+		by = "you"
+	}
+	fail := func(err error) (*Added, error) {
+		if res.Created {
+			removeDossierJSON(env.Workspace, res.Slug)
+		}
+		return nil, err
+	}
+	tx, err := env.Pool.Begin(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, it := range items {
+		it.Slug, it.AddedBy = res.Slug, by
+		if err := InsertItem(ctx, tx, it); err != nil {
+			return fail(err)
+		}
+		res.IDs = append(res.IDs, it.ID)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
+	}
+	if env.By == "" {
+		env.By = by
+	}
+	res.Refresh = DoRefresh(ctx, env, res.Slug)
+	return res, nil
+}
+
 // AddLoose stores a prepared item outside any dossier (a note on the Notes page, a news item saved to Notes):
 // dossier_slug stays NULL (migration 0018) and no dossier's files are rewritten.
 func AddLoose(ctx context.Context, q Querier, it *Item, by string) error {

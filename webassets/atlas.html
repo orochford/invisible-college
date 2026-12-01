@@ -3,36 +3,28 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>__THEME__</style>
 <style>
 /* Layout: a plotting-room table. Header strip, filters in one row, the map beside a case card and list,
    the year strip underneath. */
 :root {
-  --paper: #f5f2eb; --surface: #ffffff; --ink: #1b1d24; --ink-2: #4a4f5c; --ink-3: #737887;
-  --rule: #e2ddd2; --land: #dfe5e3; --land-edge: #c3ccc9; --ocean: #f6f8f9; --grat: #e4e9eb;
-  --accent: #2b59c3; --accent-soft: #e6ecfa; --accent-2: #c8761b; --band: #1c2a3a; --band-ink: #f3efe6;
-  --hue-1: #c8761b; --hue-2: #1f8a70; --hue-3: #2b59c3; --hue-4: #7a4cc2; --ok: #2e7d4f; --warn: #b7791f; --bad: #b03a2e;
+  --land: #e9e1cf; --land-edge: #cbbd9f; --ocean: #f7f3ea; --grat: #e8e0cf;
   --g-unexplained: #2a78d6; --g-explained: #eb6834; --g-insufficient: #1baf7a; --g-unstated: #9aa4ab;
-  --ring: #ffffff; --bar: #8f9ba4; --bar-on: #2b59c3;
+  --ring: #ffffff; --bar: #8f9ba4; --bar-on: var(--accent);
   --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c;
-  --rule: #2a303c; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
-  --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --band: #0b0e14; --band-ink: #ebe7df;
-  --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c;
+  --land: #142033; --land-edge: #263850; --ocean: #070b14; --grat: #101a2a;
   --g-unexplained: #3987e5; --g-explained: #d95926; --g-insufficient: #199e70; --g-unstated: #6c7880;
-  --ring: #1a1f29; --bar: #56636d; --bar-on: #7ea2ff; color-scheme: dark } }
+  --ring: #0e1522; --bar: #4a5a6e; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --paper: #12151c; --surface: #1a1f29; --ink: #ebe7df; --ink-2: #b2b6c2; --ink-3: #8a8f9c;
-  --rule: #2a303c; --land: #202b33; --land-edge: #33414b; --ocean: #131b21; --grat: #1b252c;
-  --accent: #7ea2ff; --accent-soft: #1f2a44; --accent-2: #f0a54a; --band: #0b0e14; --band-ink: #ebe7df;
-  --hue-1: #f0a54a; --hue-2: #4fc3a1; --hue-3: #7ea2ff; --hue-4: #b493f0; --ok: #5cc28a; --warn: #e0b34f; --bad: #ef7a6c;
+  --land: #142033; --land-edge: #263850; --ocean: #070b14; --grat: #101a2a;
   --g-unexplained: #3987e5; --g-explained: #d95926; --g-insufficient: #199e70; --g-unstated: #6c7880;
-  --ring: #1a1f29; --bar: #56636d; --bar-on: #7ea2ff; color-scheme: dark }
+  --ring: #0e1522; --bar: #4a5a6e; color-scheme: dark }
 * { box-sizing: border-box }
-body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; margin: 0 }
+body { background: var(--paper); background-image: var(--motif-page); background-size: var(--motif-page-size); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; margin: 0 }
 .wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr);
   padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px));
   padding-block: 24px 40px }
@@ -46,7 +38,7 @@ html:has(body.standalone) { padding-left: 0 }
    the atlas is also written as a standalone file with its own tokens */
 body.served .phead h1 .site { display: none }
 .phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap }
-.phead h1 { margin: 0; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 22px; line-height: 1.25; font-weight: 700 }
+.phead h1 { margin: 0; font-family: var(--font-head); font-size: 22px; line-height: 1.25; font-weight: 700 }
 .phead p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px }
 .built { font-size: 13px; color: var(--ink-2) }
 .statgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) }

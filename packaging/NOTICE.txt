@@ -46,3 +46,12 @@ Data and code from other projects inside Invisible College:
                                  USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
                                  TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
                                  THIS SOFTWARE.
+  Fonts (the themes' headings, shipped inside the app and served from it at /assets/fonts/; Latin subsets as
+  published by Fontsource) ... SIL Open Font License 1.1:
+                                 EB Garamond, Copyright 2017 The EB Garamond Project Authors
+                                 (https://github.com/octaviopardo/EBGaramond12);
+                                 Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
+                                 (https://github.com/floriankarsten/space-grotesk).
+                                 Full licence texts: webassets/fonts/OFL-EB-Garamond.txt and OFL-Space-Grotesk.txt
+                                 in the source, and /assets/fonts/OFL-EB-Garamond.txt, /assets/fonts/OFL-Space-Grotesk.txt
+                                 in the running app.

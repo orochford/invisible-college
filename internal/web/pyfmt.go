@@ -286,7 +286,7 @@ func (s *Server) notServed(w http.ResponseWriter, r *http.Request) {
 // pyCSP is the Content-Security-Policy the Python web UI sends with every response (webui.py headers).
 const pyCSP = "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; " +
 	"style-src 'unsafe-inline' https://fonts.googleapis.com; " +
-	"font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; " +
+	"font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; " +
 	"connect-src 'self'"
 
 // pyTimeFmt chooses how a timestamp becomes text: dt.isoformat() (the pages' _jsonable) or str(dt)
