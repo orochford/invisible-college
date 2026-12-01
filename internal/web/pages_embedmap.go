@@ -9,7 +9,8 @@ package web
 //	/map/items.json      ?ids=1,2,…: up to 200 passages: document, page, the first words
 //	/map/query.json      ?q=: the query embedded with the library's model and its nearest passages (pgvector)
 //	/map/clusters.json   ?run=: the map's labelled regions (k-means centres and their distinctive words), from the
-//	                     run (the embed-map job stores them) or, for a run made before that, worked out here once
+//	                     run (the embed-map job stores them) or, for a run made before that, worked out here once;
+//	                     with the names and descriptions a model wrote (embed-map-describe), and who wrote them
 //	/map/terms           POST {"a": [chunk ids], "b": [chunk ids]}: the words that set a apart from b and b from a
 //	                     (b empty: from an even sample of the whole map)
 //
@@ -20,6 +21,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -31,6 +33,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/analyses"
 	"dixie/internal/embedmap"
 	"dixie/internal/rag"
 	"dixie/webassets"
@@ -233,10 +236,99 @@ func (s *Server) embedMapAPI(w http.ResponseWriter, r *http.Request) {
 			grxErr(w, 500, err.Error())
 			return
 		}
-		grxJSON(w, map[string]any{"run": run.ID, "clusters": cl, "from": from})
+		out := map[string]any{"run": run.ID, "clusters": cl, "from": from}
+		if d := emDescribed(run); d != nil {
+			out["described"] = d
+		}
+		grxJSON(w, out)
 	default:
 		s.notServed(w, r)
 	}
+}
+
+// emDescribedInfo is who named the run's regions (the method's "described").
+type emDescribedInfo struct {
+	Model   string `json:"model"`
+	Label   string `json:"label"`
+	At      string `json:"at"`
+	Regions int    `json:"regions"`
+	Named   int    `json:"named"`
+}
+
+// emDescribed is who named the run's regions, nil = nobody yet.
+func emDescribed(run *emRun) *emDescribedInfo {
+	var m struct {
+		Described *emDescribedInfo `json:"described"`
+	}
+	if json.Unmarshal(run.methodRaw, &m) != nil || m.Described == nil || m.Described.Named == 0 {
+		return nil
+	}
+	return m.Described
+}
+
+// emDescBar is the line above the map about the region names: who wrote them, or that a model can, with the
+// number of calls it takes; the button queues the embed-map-describe analysis.
+func (s *Server) emDescBar(ctx context.Context, t string, run *emRun) string {
+	a := analyses.Get("embed-map-describe")
+	if a == nil || !a.On(s.Profile.Features) {
+		return ""
+	}
+	var m struct {
+		Clusters []json.RawMessage `json:"clusters"`
+	}
+	json.Unmarshal(run.methodRaw, &m)
+	k := len(m.Clusters)
+	if k == 0 {
+		k = embedmap.ClusterCount(int(run.NPoints))
+	}
+	d := emDescribed(run)
+	var lead string
+	switch {
+	case d != nil:
+		when := d.At
+		if at, err := time.Parse(time.RFC3339, d.At); err == nil {
+			when = at.Local().Format("2 January 2006")
+		}
+		model := d.Model
+		if i := strings.LastIndex(model, "/"); i >= 0 {
+			model = model[i+1:]
+		}
+		lead = fmt.Sprintf("A language model (%s) named the regions from sample passages on %s; hover a name to read its description.", model, when)
+		if left := d.Regions - d.Named; left == 1 {
+			lead += " One region keeps its word label."
+		} else if left > 1 {
+			lead += fmt.Sprintf(" %d regions keep their word labels.", left)
+		}
+	default:
+		lead = "The regions are labelled with their distinctive words."
+	}
+	if p := a.ModelState(ctx, s.Pool); p != "" {
+		if d != nil {
+			return `<p class="k em-descbar">` + H(lead) + `</p>`
+		}
+		return `<p class="k em-descbar">` + H(lead) + ` Names and descriptions need a language model: choose one for Quick jobs in ` +
+			`<a href="` + H(Q(t, "/system/models")) + `">System → Models</a>.</p>`
+	}
+	calls := fmt.Sprintf("%d model calls, one per region", k)
+	var btn string
+	if r := a.Last(ctx, s.Pool); r.Active() {
+		btn = `<button class="btn ghost" disabled>Naming the regions…</button> ` + anJobLink(t, r.ID)
+	} else {
+		label, ask := "Name the regions", "A language model will read sample passages from each region and name it: about "+calls+
+			" (a few cents). Go on?"
+		if d != nil {
+			label, ask = "Name them again", "This replaces the current names: about "+calls+" (a few cents). Go on?"
+		}
+		btn = `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `" onsubmit="return confirm(` + H(strconv.Quote(ask)) + `)">` +
+			`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="run">` +
+			`<input type="hidden" name="id" value="` + H(a.ID) + `"><input type="hidden" name="back" value="/map">` +
+			`<button class="btn ghost" type="submit">` + H(label) + `</button></form>`
+	}
+	more := ""
+	if d == nil {
+		more = " A language model can name each region and describe it from sample passages: about " + calls + "."
+	}
+	return `<p class="k em-descbar">` + H(lead+more) + ` ` + btn + `</p>`
 }
 
 // the regions of a run made before the job labelled them, worked out once per run
@@ -568,7 +660,7 @@ func (s *Server) embedMapPage(w http.ResponseWriter, r *http.Request) {
 			start["q"] = grCut(q, 300)
 		}
 		body = strings.NewReplacer("__T__", H(token), "__TJS__", jsStr(token), "__START__", grJS(start),
-			"__RUNBAR__", anBar("embed-map")).Replace(webassets.Get("embed_map.html")) + webassets.Get("dossierpick.html")
+			"__RUNBAR__", anBar("embed-map"), "__DESCBAR__", s.emDescBar(ctx, token, run)).Replace(webassets.Get("embed_map.html")) + webassets.Get("dossierpick.html")
 	}
 	body = s.anMarkers(ctx, token, "/map", body)
 	s.grShell(w, "Embedding map", body, token, "Map")

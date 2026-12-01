@@ -44,6 +44,10 @@
   box-shadow: 0 1px 4px rgba(0,0,0,.12); line-height: 1.35 }
 .em-labels button:hover { background: var(--surface); color: var(--accent); z-index: 2 }
 .em-labels button small { display: block; font-weight: 400; color: var(--ink-3); font-size: 10.5px }
+.em-labels button.noise { font-weight: 500; font-style: italic; color: var(--ink-3) }
+.em-descbar { margin: -4px 0 10px; font-size: 13px } .em-descbar form { display: inline } .em-descbar .btn { height: 28px; padding: 0 10px; font-size: 12.5px }
+.em-tip .d { color: var(--ink); margin: 2px 0 3px } .em-tip .w { color: var(--ink-3); font-size: 11.5px }
+.em-rdesc { margin: 4px 0 8px } .em-rdesc + .em-terms { margin-bottom: 6px }
 .em-mini { position: absolute; right: 8px; bottom: 8px; width: 150px; height: 110px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface);
   z-index: 4; cursor: pointer; display: none }
 .em-axes { position: absolute; right: 10px; bottom: 10px; width: 64px; height: 64px; z-index: 4; pointer-events: none }
@@ -67,10 +71,11 @@
 <div class="phead"><div><h1>Embedding map</h1><p>Every passage of the library as a point, placed by meaning: nearby points are similar text.</p></div>
 <nav class="seg" aria-label="Views"><a href="/graph?t=__T__">Most connected</a><a href="/graph?t=__T__&amp;view=outliers">Outliers</a><a href="/graph/communities?t=__T__">Communities</a><a href="/graph/explore?t=__T__">Explorer</a><a class="on" href="/map?t=__T__">Map</a></nav></div>
 __RUNBAR__
+__DESCBAR__
 <form class="panel em-bar" id="em-form" autocomplete="off">
   <details class="em-explain" id="em-explain"><summary><b>How to read this map:</b> each dot is a passage; dots close together say similar things. The directions and axes mean nothing, only closeness does.</summary>
     <ul><li>A computer model turned every passage into a long list of numbers (an “embedding”) so that passages about the same thing get similar numbers. The map squeezes those lists down to three dimensions, keeping neighbours together.</li>
-    <li>Dense patches are topics the library has a lot about; the labels are the words that set each patch apart from the rest (worked out from the text, no model). Islands are passages unlike everything else, often a single source or language.</li>
+    <li>Dense patches are topics the library has a lot about. Each patch is labelled with a name that a language model wrote after reading some of its passages; hover a name for its description. Without a model, or after pressing <b>Words</b>, the labels are the words that set each patch apart from the rest, counted from the text. Islands are passages unlike everything else, often a single source or language.</li>
     <li>Distances between far-apart patches are only rough: two patches being far apart means “different”, not “twice as different”.</li>
     <li>Type a question to see where it would land and which passages are nearest to it; box-select a patch to read it, see its distinctive words, compare it with another, chat about it or add it to a dossier.</li></ul>
     <p class="em-note" id="em-about"></p></details>
@@ -88,6 +93,7 @@ __RUNBAR__
     <div class="em-labels" id="em-labels"></div><div class="em-legend" id="em-legend"></div>
     <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true">3-D</button><button type="button" id="em-v2" aria-pressed="false">2-D</button></div>
       <button type="button" id="em-lab" aria-pressed="true" title="Region labels (L)">Labels</button>
+      <button type="button" id="em-words" aria-pressed="false" title="Label the regions with their distinctive words instead of their names (W)" hidden>Words</button>
       <button type="button" id="em-dens" aria-pressed="false" title="Show how crowded each part is (2-D, D)">Density</button>
       <button type="button" id="em-box" aria-pressed="false" title="Drag a box to select the passages inside (B)">Box select</button>
       <button type="button" id="em-focus" disabled title="Fly to the selection (F)">Focus</button>
@@ -105,9 +111,9 @@ const T = __TJS__, START = __START__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const side = $("em-side"), stage = $("em-stage");
-const HELP = '<p class="k">Hover a point for its passage; click it to read it here with its nearest neighbours on the map. Click a region label to select that region.</p>' +
+const HELP = '<p class="k">Hover a point for its passage; click it to read it here with its nearest neighbours on the map. Hover a region label for its description; click it to select the region and see the passages its name was written from.</p>' +
   '<p class="em-help">3-D: drag to turn, right-drag (or Shift-drag) to move, scroll or pinch to zoom. 2-D: drag to move. <b>Box select</b>, then drag over a patch to list its passages and the words that set it apart; keep it as A and select another to compare. Click a colour chip above to hide that group, double-click it to show only that group.</p>' +
-  '<p class="em-help">Keys: <kbd>2</kbd>/<kbd>3</kbd> view · arrows turn or move · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>F</kbd> focus · <kbd>R</kbd> reset · <kbd>L</kbd> labels · <kbd>B</kbd> box · <kbd>D</kbd> density · <kbd>Esc</kbd> clear</p>';
+  '<p class="em-help">Keys: <kbd>2</kbd>/<kbd>3</kbd> view · arrows turn or move · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>F</kbd> focus · <kbd>R</kbd> reset · <kbd>L</kbd> labels · <kbd>W</kbd> words or names · <kbd>B</kbd> box · <kbd>D</kbd> density · <kbd>Esc</kbd> clear</p>';
 side.innerHTML = HELP;
 let C = {};
 function theme() { const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
@@ -128,7 +134,11 @@ async function getJSON(u, opt) { try { const r = await fetch(u, opt); const j = 
 let META, N = 0, CHUNK, DOC, POS, YEAR, docRow = new Map(), chunkIdx = new Map();
 let cat = null, cats = [], catColour = [], catN = [], hidden = new Set(), VIS = null, visible = null;
 let hl = new Map(); // index -> colour (query hits, selections, a document)
-let qpos = null, qhits = [], mode3d = true, boxMode = false, gl = null, labelsOn = true, density = false;
+let qpos = null, qhits = [], mode3d = true, boxMode = false, gl = null, labelsOn = true, density = false, wordsOn = false;
+try { wordsOn = localStorage.getItem("dixie-map-words") === "1"; } catch (e) {}
+// a region's label: the name a model wrote, or (no name, or Words pressed) its distinctive words
+const rname = c => !c ? "" : (!wordsOn && c.name) ? c.name : (c.label || "region " + c.id);
+const KIND_NOTE = {ocr_noise: "Mostly garbled scanning output.", boilerplate: "Mostly page furniture: copyright pages, contents, indexes and the like."};
 let CLUSTERS = [], REGION = null, yearLo = 0, yearHi = 0, tFilter = null;
 let selA = null, selB = null, selCur = null; // selections: {title, idx}
 const item = new Map();
@@ -172,7 +182,7 @@ function colourBy(how) {
     for (let i = 0; i < N; i++) { const y = YEAR[i]; cat[i] = !y ? cats.length - 1 : Math.max(0, Math.min(cats.length - 2, Math.floor((y - lo) / step))); }
   } else if (how === "region") {
     if (!REGION) { cats = ["regions are loading"]; catColour = [GREY]; }
-    else { cats = CLUSTERS.map(c => c.label || "region " + c.id); catColour = cats.map((_, i) => PAL[i % PAL.length]); for (let i = 0; i < N; i++) cat[i] = REGION[i]; }
+    else { cats = CLUSTERS.map(rname); catColour = cats.map((_, i) => PAL[i % PAL.length]); for (let i = 0; i < N; i++) cat[i] = REGION[i]; }
   } else {
     const col = {collection: 3, kind: 2, family: 4}[how], names = {collection: META.collections, kind: META.kinds, family: META.families}[how];
     const count = new Map();
@@ -364,9 +374,13 @@ function overlay() {
 function placeLabels() {
   const box = $("em-labels");
   if (!labelsOn || !CLUSTERS.length) { box.innerHTML = ""; box.dataset.n = ""; return; }
-  if (box.dataset.n !== String(CLUSTERS.length)) { box.dataset.n = String(CLUSTERS.length);
-    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" title="' + esc(c.terms.join(", ")) + " · " + c.n.toLocaleString() + ' passages: click to select">' + esc(c.label || "region " + c.id) + "</button>").join("");
-    box.querySelectorAll("button").forEach(b => b.onclick = () => selectRegion(+b.dataset.j)); }
+  const key = CLUSTERS.length + (wordsOn ? "w" : "n");
+  if (box.dataset.n !== key) { box.dataset.n = key;
+    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" aria-label="' + esc(rname(c)) + ": " + c.n.toLocaleString() + ' passages; select the region"' +
+      (c.kind === "ocr_noise" || c.kind === "boilerplate" ? ' class="noise"' : "") + ">" + esc(rname(c)) + "</button>").join("");
+    box.querySelectorAll("button").forEach(b => { const j = +b.dataset.j;
+      b.onclick = () => { $("em-tip").style.display = "none"; selectRegion(j); };
+      b.onmouseenter = b.onfocus = () => regionTip(j, b); b.onmouseleave = b.onblur = () => { $("em-tip").style.display = "none"; }; }); }
   const e = mode3d && gl ? gl.matrix() : null, w = stage.clientWidth, h = stage.clientHeight, taken = [];
   const maxN = CLUSTERS[0]?.n || 1, small = w < 640;
   // the biggest regions claim their space first; a label that would overlap one already placed is hidden
@@ -381,6 +395,17 @@ function placeLabels() {
     el.style.opacity = e ? Math.max(0.45, Math.min(1, 1.6 - (p[2] - gl.orb.r) / Math.max(0.5, extent))) : 1; });
 }
 let REGION_VIS = null; // regions with any visible passage
+function regionTip(j, el) { // a region label's description, shown while the pointer is on it
+  const c = CLUSTERS[j], tip = $("em-tip"); if (!c) return; hoverI = -1;
+  const named = c.name && !wordsOn;
+  tip.innerHTML = "<b>" + esc(rname(c)) + '</b><div class="m">' + c.n.toLocaleString() + " passages" + (KIND_NOTE[c.kind] ? " · " + KIND_NOTE[c.kind] : "") + "</div>" +
+    (c.desc ? '<div class="d">' + esc(c.desc) + "</div>" : "") +
+    '<div class="w">' + (named ? "Distinctive words: " : "Its words: ") + esc(c.terms.join(", ")) + (c.name && wordsOn ? " · Name: " + esc(c.name) : "") + "</div>" +
+    '<div class="w">Click to select the region' + (c.samples && c.samples.length ? " and read the passages the name was written from" : "") + ".</div>";
+  tip.style.display = "block";
+  const x = parseFloat(el.style.left) || 0, y = parseFloat(el.style.top) || 0;
+  tip.style.left = Math.max(4, Math.min(x - 40, stage.clientWidth - 350)) + "px"; tip.style.top = Math.min(y + el.offsetHeight / 2 + 6, stage.clientHeight - 160) + "px";
+}
 function drawAxes() { // which way is which, in 3-D: x, y, z of the layout (they carry no meaning, but help you keep your bearings)
   const svg = $("em-axes"); if (!(mode3d && gl)) { svg.style.display = "none"; return; } svg.style.display = "block";
   const m = gl.cam.matrixWorldInverse.elements, ax = [[1, 0, 0, "#e15759"], [0, 1, 0, "#59a14f"], [0, 0, 1, "#4e79a7"]];
@@ -464,7 +489,7 @@ for (const c of [$("em-gl"), c2]) {
 // ── hover, a passage and its neighbours ──
 let hoverT = 0, hoverI = -1;
 function metaLine(i) { const d = docOf(i); if (!d) return "";
-  return [d[5] || "", META.collections[d[3]], META.kinds[d[2]], d[4] >= 0 ? META.families[d[4]] : "", REGION ? CLUSTERS[REGION[i]]?.label : ""].filter(Boolean).map(esc).join(" · "); }
+  return [d[5] || "", META.collections[d[3]], META.kinds[d[2]], d[4] >= 0 ? META.families[d[4]] : "", REGION ? rname(CLUSTERS[REGION[i]]) : ""].filter(Boolean).map(esc).join(" · "); }
 function hoverAt(x, y) {
   const i = nearest(x, y), tip = $("em-tip");
   if (i < 0) { tip.style.display = "none"; hoverI = -1; return; }
@@ -504,12 +529,12 @@ async function showPassage(i) {
 // ── selections: list, distinctive words, compare, act ──
 function refreshHL() { if (gl) gl.update(); if (!gl || !mode3d) draw2d(); redraw(); }
 function focusBtn() { $("em-focus").disabled = !selCur && !qhits.length; }
-async function listPassages(title, idx, note, colour) {
+async function listPassages(title, idx, note, extra) {
   selCur = {title, idx}; focusBtn();
   const docsN = new Map(); idx.forEach(i => docsN.set(DOC[i], (docsN.get(DOC[i]) || 0) + 1));
   const top = [...docsN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
   const pill = (c, t) => '<span class="em-pill" style="background:' + c + '">' + t + "</span> ";
-  let h = "<h3>" + (selA && selA !== selCur ? "" : "") + esc(title) + "</h3>" + (note ? '<p class="k">' + note + "</p>" : "") +
+  let h = "<h3>" + esc(title) + "</h3>" + (extra || "") + (note ? '<p class="k">' + note + "</p>" : "") +
     '<div class="acts"><button type="button" id="em-terms">What sets it apart</button>' +
     (selA ? '<button type="button" id="em-cmp">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection, then select another to compare">Keep as A</button>') +
     '<button type="button" id="em-chat">Chat about these</button><button type="button" id="em-dos">Add to a dossier</button><button type="button" id="em-csv">CSV</button><button type="button" id="em-clear">Clear</button></div>' +
@@ -523,7 +548,7 @@ async function listPassages(title, idx, note, colour) {
   if ($("em-keep")) $("em-keep").onclick = () => { selA = selCur; hl = new Map(selA.idx.slice(0, 5000).map(i => [i, SEL])); refreshHL();
     side.insertAdjacentHTML("afterbegin", '<p class="em-note">Kept as <b>A</b>. Now select another patch (box select or a region label) to compare.</p>'); $("em-keep").disabled = true; };
   if ($("em-cmp")) $("em-cmp").onclick = () => terms(selA, selCur);
-  if ($("em-dropa")) $("em-dropa").onclick = () => { selA = null; listPassages(title, idx, note); };
+  if ($("em-dropa")) $("em-dropa").onclick = () => { selA = null; listPassages(title, idx, note, extra); };
   $("em-chat").onclick = () => chatAbout(selCur); $("em-dos").onclick = () => toDossier(selCur); $("em-csv").onclick = () => csvOf(selCur);
   const first = idx.slice(0, 50).map(i => CHUNK[i]); await fetchItems(first);
   if (selCur?.idx !== idx) return;
@@ -564,16 +589,16 @@ async function csvOf(sel) {
   const cell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = [["chunk", "document", "title", "year", "collection", "kind", "region", "x", "y", "z"]];
   for (const i of sel.idx) { const d = docOf(i); rows.push([CHUNK[i], DOC[i], d ? d[1] : "", YEAR[i] || "", d ? META.collections[d[3]] : "", d ? META.kinds[d[2]] : "",
-    REGION ? CLUSTERS[REGION[i]]?.label : "", POS[i * 3].toFixed(4), POS[i * 3 + 1].toFixed(4), POS[i * 3 + 2].toFixed(4)]); }
+    REGION ? rname(CLUSTERS[REGION[i]]) : "", POS[i * 3].toFixed(4), POS[i * 3 + 1].toFixed(4), POS[i * 3 + 2].toFixed(4)]); }
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(",")).join("\n") + "\n"], {type: "text/csv"}));
   a.download = "map-selection.csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 function clearAll() { hl = new Map(); qpos = null; qhits = []; selCur = null; selA = null; focusBtn(); refreshHL(); side.innerHTML = HELP; setUrl({q: null}); }
-function selectByIdx(title, idx, note) {
+function selectByIdx(title, idx, note, extra) {
   const col = selA && selA !== selCur ? SELB : SEL;
   hl = new Map(idx.slice(0, 5000).map(i => [i, col])); if (selA && col === SELB) for (const i of selA.idx.slice(0, 3000)) if (!hl.has(i)) hl.set(i, SEL);
   qpos = null; qhits = []; refreshHL();
-  listPassages(title, idx, (note || "") + (idx.length > 5000 ? " The first 5,000 are highlighted." : ""));
+  listPassages(title, idx, (note || "") + (idx.length > 5000 ? " The first 5,000 are highlighted." : ""), extra);
 }
 function boxSelect(x0, y0, x1, y1) {
   screen(); const got = [];
@@ -582,14 +607,23 @@ function boxSelect(x0, y0, x1, y1) {
   // name the box after its commonest region
   let name = "";
   if (REGION) { const cnt = new Map(); for (const i of got) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
-    const [r] = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]; name = " around “" + (CLUSTERS[r]?.label || "") + "”"; }
+    const [r] = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]; name = " around “" + rname(CLUSTERS[r]) + "”"; }
   selectByIdx(got.length.toLocaleString() + " passages" + name, got);
 }
 function selectRegion(j) {
   const c = CLUSTERS[j]; if (!c || !REGION) return;
   const idx = []; for (let i = 0; i < N; i++) if (REGION[i] === j && VIS[i]) idx.push(i);
-  selectByIdx("Region “" + (c.label || "region " + c.id) + "”", idx, "Its words: " + esc(c.terms.join(", ")) + ". ");
+  let extra = "";
+  if (c.name) {
+    extra = (c.desc ? '<p class="em-rdesc">' + esc(c.desc) + "</p>" : "") + (KIND_NOTE[c.kind] ? '<p class="em-note warn">' + esc(KIND_NOTE[c.kind]) + "</p>" : "") +
+      '<div class="em-terms one"><div><b>Distinctive words</b>' + c.terms.map(w => "<span>" + esc(w) + "</span>").join("") + "</div></div>";
+    if (c.samples && c.samples.length) extra += '<details class="em-rsamp"><summary>The ' + c.samples.length + ' sample passages the name was written from</summary><ol id="em-rsamp"><li class=k>Loading…</li></ol></details>';
+  }
+  selectByIdx("Region “" + rname(c) + "”", idx, c.name ? "Named by a language model from sample passages." : "Its words: " + esc(c.terms.join(", ")) + ".", extra);
   fit(idx);
+  if (c.name && c.samples && c.samples.length) fetchItems(c.samples).then(() => { const ol = $("em-rsamp"); if (!ol) return;
+    ol.innerHTML = c.samples.map(ch => { const it = item.get(ch); return it ? '<li><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) +
+      (it.page != null ? ", page " + (it.page + 1) : "") + '</a><div class="snip">' + esc(it.snippet) + "</div></li>" : ""; }).join("") || '<li class="k">These passages are gone from the library.</li>'; });
 }
 async function place(q) {
   status("Placing “" + esc(q) + "”…"); setUrl({q});
@@ -604,7 +638,7 @@ async function place(q) {
   status("The query (star) lands among its " + idx.length + " most similar passages (lines).");
   let where = "";
   if (REGION) { const cnt = new Map(); for (const i of idx) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
-    where = " Mostly in: " + [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r, n]) => "“" + esc(CLUSTERS[r]?.label || "") + "” (" + n + ")").join(", ") + "."; }
+    where = " Mostly in: " + [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r, n]) => "“" + esc(rname(CLUSTERS[r])) + "” (" + n + ")").join(", ") + "."; }
   listPassages("Nearest passages to “" + q + "”", idx, "Embedded with " + esc(j.model) + "; the star sits at the centre of the closest passages, weighted by similarity." + where);
 }
 
@@ -613,6 +647,7 @@ async function loadRegions() {
   const j = await getJSON("/map/clusters.json?t=" + encodeURIComponent(T));
   if (j.error || !j.clusters || !j.clusters.length) return;
   CLUSTERS = j.clusters; REGION = new Int16Array(N);
+  if (CLUSTERS.some(c => c.name)) { $("em-words").hidden = false; $("em-words").setAttribute("aria-pressed", String(wordsOn)); }
   const cent = CLUSTERS.flatMap(c => [c.x, c.y, c.z]);
   for (let i = 0; i < N; i++) { let bj = 0, bd = Infinity; const x = POS[i * 3], y = POS[i * 3 + 1], z = POS[i * 3 + 2];
     for (let k = 0; k < CLUSTERS.length; k++) { const dx = x - cent[k * 3], dy = y - cent[k * 3 + 1], dz = z - cent[k * 3 + 2], d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; bj = k; } }
@@ -657,6 +692,8 @@ function setMode(three) {
 }
 $("em-v3").onclick = () => setMode(true); $("em-v2").onclick = () => setMode(false);
 $("em-lab").onclick = () => { labelsOn = !labelsOn; $("em-lab").setAttribute("aria-pressed", String(labelsOn)); overlay(); };
+$("em-words").onclick = () => { wordsOn = !wordsOn; $("em-words").setAttribute("aria-pressed", String(wordsOn)); try { localStorage.setItem("dixie-map-words", wordsOn ? "1" : "0"); } catch (e) {}
+  if (CLUSTERS.length && $("em-colour").value === "region") { cats = CLUSTERS.map(rname); legend(); } overlay(); };
 $("em-dens").onclick = () => { density = !density; $("em-dens").setAttribute("aria-pressed", String(density)); redraw(); };
 $("em-box").onclick = () => { boxMode = !boxMode; $("em-box").setAttribute("aria-pressed", String(boxMode)); stage.classList.toggle("box", boxMode); };
 $("em-reset").onclick = () => { if (gl) Object.assign(gl.orb, {theta: 0.6, phi: 1.15}); fit(visible); };
@@ -674,6 +711,7 @@ document.addEventListener("keydown", e => {
     else { v2.cx += dx * 40 / v2.k; v2.cy -= dy * 40 / v2.k; redraw(); } }
   else if (k === "f" || k === "F") $("em-focus").click(); else if (k === "r" || k === "R") $("em-reset").click();
   else if (k === "l" || k === "L") $("em-lab").click(); else if (k === "b" || k === "B") $("em-box").click();
+  else if ((k === "w" || k === "W") && !$("em-words").hidden) $("em-words").click();
   else if ((k === "d" || k === "D") && !mode3d) $("em-dens").click(); else if (k === "Escape") clearAll();
   else return; e.preventDefault(); });
 new ResizeObserver(() => { if (gl) gl.size(); size2d(); miniDirty = true; redraw(); }).observe(stage);

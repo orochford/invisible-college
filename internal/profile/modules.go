@@ -98,7 +98,7 @@ var NavSlugs = map[string]string{
 // Commands maps the shell commands (dixie/cli.py build_parser; the Go ports in internal/clijobs) to modules.
 var Commands = map[string]string{
 	"import": Core, "fetch": Core, "urlimport": Core, "research": Core, "books": Core, "watch": Core, "news": Core, "export": Core,
-	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core, "embed-map": Core,
+	"backup": Core, "graph": Core, "graph-clean": Core, "graph-communities": Core, "graph-audit": Core, "embed-map": Core, "embed-map-describe": Core,
 	"timeline": Core, "chronicle": Core, "claims": Sightings, "disputes": Sightings, "dossier": Core,
 	"sightings": Sightings, "geocode": Sightings, "events": Sightings, "flaps": UAPStats, "families": UAPStats,
 	"resemblance": UAPStats, "retellings": Sightings,

@@ -13,6 +13,7 @@
     "disputes": "sightings",
     "dossier": "core",
     "embed-map": "core",
+    "embed-map-describe": "core",
     "events": "sightings",
     "export": "core",
     "families": "uap-stats",

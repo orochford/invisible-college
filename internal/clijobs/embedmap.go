@@ -5,7 +5,7 @@ package clijobs
 // finds every chunk's nearest neighbours after PCA, lays them out UMAP-style (internal/embedmap), and stores a new
 // run in embed_map_runs / embed_map_points with the embedding model named in settings.embedding_model. Older
 // runs are dropped. Options: --max N (at most N chunks, an even sample by id; default 100,000), --k, --epochs,
-// --seed.
+// --seed, --no-describe (do not ask a model to name the regions; see embedmap_describe.go).
 
 import (
 	"context"
@@ -28,7 +28,7 @@ import (
 func init() {
 	register(&Command{
 		Name: "embed-map",
-		Opts: []Opt{Int("--max", 100000), Int("--k", 15), Int("--epochs", 0), Int("--seed", 1)},
+		Opts: []Opt{Int("--max", 100000), Int("--k", 15), Int("--epochs", 0), Int("--seed", 1), Bool("--no-describe")},
 		Run:  runEmbedMap,
 	})
 }
@@ -63,7 +63,27 @@ func runEmbedMap(ctx context.Context, env *Env, a Args) (any, error) {
 	if err := emLabel(ctx, env, m, p.Seed); err != nil {
 		return nil, err
 	}
-	return emStore(ctx, env, m, model, total, time.Since(t0).Seconds())
+	out, err := emStore(ctx, env, m, model, total, time.Since(t0).Seconds())
+	if err != nil || a.Bool("no_describe") {
+		return out, err
+	}
+	// name the regions with a model, when one can run; the map is stored already, so a failure here keeps it
+	ref, problem := env.describeModel(ctx)
+	if problem != "" {
+		env.Sayf("%s.", emNoModel)
+		return out, nil
+	}
+	d, err := emDescribe(ctx, env, out["run"].(int64), ref)
+	if err != nil {
+		if env.Stopped() {
+			return nil, err
+		}
+		env.Sayf("the regions were not named: %v", err)
+		out["described"] = map[string]any{"error": err.Error()}
+		return out, nil
+	}
+	out["described"] = d
+	return out, nil
 }
 
 // emMap is a computed layout: chunk and document ids, n×3 positions, the vector size and how it was made.
@@ -201,7 +221,7 @@ func emLabel(ctx context.Context, env *Env, m *emMap, seed uint64) error {
 }
 
 // emStore saves the layout as a new run and drops the older ones.
-func emStore(ctx context.Context, env *Env, m *emMap, model string, total int, secs float64) (any, error) {
+func emStore(ctx context.Context, env *Env, m *emMap, model string, total int, secs float64) (map[string]any, error) {
 	ids, docs, pos, n, method := m.ids, m.docs, m.pos, len(m.ids), m.method
 	mj, _ := json.Marshal(method)
 	tx, err := env.Pool.Begin(ctx)

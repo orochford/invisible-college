@@ -316,6 +316,9 @@ func TestEmbedMapPage(t *testing.T) {
 		i := bytes.Index(page, []byte("START ="))
 		t.Fatalf("map page: %d %q", code, page[i:min(len(page), i+80)])
 	}
+	if !bytes.Contains(page, []byte("Names and descriptions need a language model")) { // no model here
+		t.Error("map page: no word on naming the regions without a model")
+	}
 	meta := e.getJSON("/map/meta.json?t=tok")
 	if meta["model_ok"] != true || len(meta["docs"].([]any)) != 2 {
 		t.Fatalf("meta: %v", meta)
@@ -373,6 +376,19 @@ func TestEmbedMapPage(t *testing.T) {
 	e.exec(`UPDATE embed_map_runs SET method = '{"name": "test", "clusters": [{"id": 0, "x": 1, "y": 2, "z": 3, "n": 4, "label": "lights · lake", "terms": ["lights", "lake"], "r": 0.5}]}'`)
 	if cl := e.getJSON("/map/clusters.json?t=tok"); cl["from"] != "run" || cl["clusters"].([]any)[0].(map[string]any)["label"] != "lights · lake" {
 		t.Errorf("stored clusters: %v", cl)
+	}
+	// named by a model (embed-map-describe): the names, descriptions and samples, and who wrote them
+	e.exec(`UPDATE embed_map_runs SET method = '{"name": "test", "described": {"model": "hf/GLM-Flash", "at": "2026-12-01T12:00:00Z", "regions": 1, "named": 1},
+		"clusters": [{"id": 0, "x": 1, "y": 2, "z": 3, "n": 4, "label": "lights · lake", "terms": ["lights", "lake"], "r": 0.5,
+		"name": "Lights over the lake", "desc": "Passages about lights over a lake.", "kind": "topic", "samples": [1, 2]}]}'`)
+	cl = e.getJSON("/map/clusters.json?t=tok")
+	c0 := cl["clusters"].([]any)[0].(map[string]any)
+	if c0["name"] != "Lights over the lake" || c0["desc"] == nil || len(c0["samples"].([]any)) != 2 ||
+		cl["described"].(map[string]any)["model"] != "hf/GLM-Flash" {
+		t.Errorf("named clusters: %v", cl)
+	}
+	if _, pg := e.get("/map?t=tok"); !bytes.Contains(pg, []byte("A language model (GLM-Flash) named the regions from sample passages on 1 December 2026")) {
+		t.Error("map page: no word on who named the regions")
 	}
 	// distinctive words of a selection: only from this page
 	post := func(body string, origin bool) (int, map[string]any) {

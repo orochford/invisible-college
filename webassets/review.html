@@ -47,6 +47,28 @@ mark { background: var(--mark); color: inherit }
   border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--ink-2) }
 .emptyq { padding: 40px 20px; text-align: center; color: var(--band-ink); display: grid; gap: 8px; justify-items: center }
 .emptyq b { font-size: 18px; color: var(--ok) }
+#helper { display: grid; gap: 10px }
+.hhead { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap } .hhead h3 { margin: 0 auto 0 0 }
+.hhead button { height: 32px; border-radius: 8px; padding: 0 12px } .hhead button b { font-family: ui-monospace, monospace; opacity: .7; font-weight: 400; margin-left: 3px }
+.hhead select { height: 32px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); font-size: 13px; padding: 0 6px; max-width: 100% }
+#h-note { margin: 0; font-size: 13px; color: var(--ink-2) } #h-note.err { color: var(--bad) }
+.sugg { display: grid; gap: 8px; border-left: 3px solid var(--rule); padding-left: 12px; min-width: 0 }
+.sugg.v-keep { border-color: var(--ok) } .sugg.v-fix { border-color: var(--accent) } .sugg.v-drop { border-color: var(--bad) }
+.shead { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--ink-2) }
+.shead b { font-size: 14px; color: var(--ink) }
+.sugg p { margin: 0 } .reason { font: 14px/1.5 Georgia, serif }
+.ev { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--paper); border: 1px solid var(--rule); font: 13.5px/1.5 Georgia, serif; overflow-wrap: anywhere }
+.warn-line { font-size: 13px; color: var(--bad) }
+.chg { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--rule) }
+.chg input { margin: 3px 0 0 } .chg .f { font-size: 13px; color: var(--ink-2) } .chg .vals { overflow-wrap: anywhere; font-size: 14px }
+.chg del { color: var(--ink-2); text-decoration: line-through } .chg ins { text-decoration: none; background: var(--accent-soft); border-radius: 3px; padding: 0 3px }
+.chg .why { grid-column: 2; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere } .chg.bad ins { background: none; text-decoration: line-through wavy var(--bad) }
+.chg.bad .why { color: var(--bad) }
+.hacts { display: flex; flex-wrap: wrap; gap: 8px } .hacts button { height: 32px; border-radius: 8px; padding: 0 12px }
+.hacts button b { font-family: ui-monospace, monospace; opacity: .7; font-weight: 400; margin-left: 3px }
+.hacts button.accept { color: #fff; font-weight: 600; border: 0; background: var(--accent) }
+:root[data-theme="dark"] .hacts button.accept { color: #10131a }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hacts button.accept { color: #10131a } }
 @media (max-width: 1000px) { #split { grid-template-columns: 1fr } #left { position: static; max-height: 60vh } }
 @media (max-width: 900px) { .wrap { padding: 16px 16px 32px } }
 @media (max-width: 560px) { form { grid-template-columns: 1fr; gap: 2px } form label { text-align: left; margin-top: 6px }
@@ -70,6 +92,7 @@ __TOPBAR__
         <button type="button" data-v="unplaced" aria-pressed="false">Not on the map</button>
         <button type="button" data-v="both" aria-pressed="false">Either</button></span>
       <label class="inc"><input type="checkbox" id="all"> Include reviewed</label>
+      <label class="inc" title="Puts the sightings the helper has already looked at first: likely drops, then fixes, then keeps. Nothing is changed."><input type="checkbox" id="hsort"> Helper's likely drops first</label>
     </div>
     <div id="prog"><span id="progt"></span><div id="bar"><i class="ok"></i><i class="fx"></i><i class="dr"></i></div></div>
     <div class="grp nav"><button id="prev" title="previous (←)" aria-label="previous">←</button><button id="next" title="next / skip (→)" aria-label="next">→</button></div>
@@ -86,6 +109,12 @@ __TOPBAR__
           <label for="f-location">place</label><input id="f-location" name="location">
           <label for="f-region">region</label><input id="f-region" name="region">
           <label for="f-country">country</label><input id="f-country" name="country">
+          <label for="f-duration">duration</label><input id="f-duration" name="duration">
+          <label for="f-shape">shape</label><input id="f-shape" name="shape">
+          <label for="f-color">colour</label><input id="f-color" name="color">
+          <label for="f-witnesses">witnesses</label><input id="f-witnesses" name="witnesses">
+          <label for="f-outcome">outcome</label><input id="f-outcome" name="outcome" list="outcomes">
+          <datalist id="outcomes"><option value="unresolved"><option value="resolved"><option value="insufficient data"><option value="under analysis"><option value="hoax"></datalist>
           <label for="f-page">page</label><span class="pg"><button type="button" id="pg-prev" title="previous page ([)">‹</button>
             <input id="f-page" name="page" placeholder="page label, e.g. 12"><button type="button" id="pg-next" title="next page (])">›</button>
             <span id="pg-note" class="mono"></span></span>
@@ -103,10 +132,18 @@ __TOPBAR__
         </div>
         <div id="msg" role="status"></div>
       </div>
+      <div class="card" id="helper">
+        <div class="hhead"><h3>Helper</h3>
+          <select id="ahead" aria-label="Prepare suggestions ahead" title="Ask the helper about the next sightings in the queue while you work, so their suggestions are ready when you get to them">
+            <option value="0">Don't prepare ahead</option><option value="3">Prepare the next 3</option><option value="20">Prepare the next 20</option></select>
+          <button type="button" id="b-ask">Suggest <b>h</b></button></div>
+        <p id="h-note">The helper reads this sighting beside its page and suggests whether to keep, fix or drop it. Nothing changes until you accept.</p>
+        <div id="h-out"></div>
+      </div>
       <div class="card"><h3>The page as stored</h3><pre id="pagetext"></pre></div>
       <div class="keys"><kbd>k</kbd> keep · <kbd>f</kbd> save fix (<kbd>ctrl</kbd>+<kbd>enter</kbd> in a field) · <kbd>d</kbd> drop ·
         <kbd>s</kbd> or <kbd>→</kbd> skip · <kbd>←</kbd> back · <kbd>q</kbd> selection → quote · <kbd>u</kbd> undo fix ·
-        <kbd>[</kbd> <kbd>]</kbd> page. Dropped rows stay in the table but leave searches, the atlas and events.</div>
+        <kbd>[</kbd> <kbd>]</kbd> page · <kbd>h</kbd> ask the helper · <kbd>a</kbd> accept its suggestion. Dropped rows stay in the table but leave searches, the atlas and events.</div>
     </div>
   </div>
 </div>
@@ -115,8 +152,8 @@ const T = __TOKEN__;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const q = (p, extra = {}) => `${p}?${new URLSearchParams({t: T, ...extra})}`;
-const FIELDS = ["date", "time_of_day", "location", "region", "country", "summary", "quote"];
-let ids = [], pos = 0, cur = null, counts = {}, done = 0;
+const FIELDS = ["date", "time_of_day", "location", "region", "country", "duration", "shape", "color", "witnesses", "outcome", "summary", "quote"];
+let ids = [], pos = 0, cur = null, counts = {}, done = 0, hints = {};
 let SCOPE = __SCOPE__;
 function setScope(v) { SCOPE = v; document.querySelectorAll("#scope button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v))); }
 setScope(SCOPE);
@@ -130,8 +167,8 @@ async function post(url, data) {
   return j;
 }
 async function load() {
-  const r = await fetch(q("/review/queue", {scope: SCOPE, all: $("#all").checked ? "1" : "0"}));
-  const j = await r.json(); ids = j.ids; counts = j.counts; pos = 0; done = 0;
+  const r = await fetch(q("/review/queue", {scope: SCOPE, all: $("#all").checked ? "1" : "0", ...($("#hsort").checked ? {order: "helper"} : {})}));
+  const j = await r.json(); ids = j.ids; counts = j.counts; hints = j.helper || {}; pos = 0; done = 0; aheadRun++;
   if (START) { ids = [START, ...ids.filter(x => x !== START)]; START = 0; }
   if (!ids.length) { cur = null; $("#eyebrow").textContent = "nothing left in this queue"; $("#coll").innerHTML = "";
     $("#state").innerHTML = ""; $("#doc").textContent = "";
@@ -226,6 +263,8 @@ async function show(i, keepMsg = false) {
   $("#b-undo").disabled = !(cur.review_prev && cur.review_prev.length);
   $("#b-open").href = q(`/doc/${cur.document_id}`, {s: cur.id, ...(cur.page_idx != null ? {p: cur.page_idx} : {})});
   showPage(cur.page_idx);
+  helperShow(cur.id);
+  prepareAhead();
 }
 $("#f").addEventListener("input", e => { e.target.classList.toggle("changed", e.target.value !== e.target.dataset.orig);
   if (e.target.name === "page") { const idx = pageIdxFromLabel(e.target.value); if (idx !== undefined) showPage(idx); }
@@ -238,16 +277,19 @@ function fixFields() {
     if (idx === undefined) throw new Error(`no page '${pg.value}' in this document`); out.page_idx = idx; }
   return out;
 }
-async function act(action) {
+async function act(action, ai = false) {
   if (!cur) return;
   try {
     const fields = action === "fix" ? fixFields() : {};
-    const res = await post(`/review/s/${cur.id}/act`, {action, fields});
+    ai = ai || (action === "fix" && aiFilled);
+    const res = await post(`/review/s/${cur.id}/act`, {action, fields, ...(ai ? {ai: true} : {})});
     const was = cur.review || "open"; const now = res.sighting.review || "open";
     counts[was] = (counts[was] || 1) - 1; counts[now] = (counts[now] || 0) + 1;
     let note = {ok: "kept", fix: res.changed.length ? `fixed: ${res.changed.join(", ")}` : "nothing changed: kept",
       drop: "dropped (kept in the table, left out of results)", undo: `undone: ${res.changed.join(", ")}`}[action] || action;
     if (res.rerun.length) note += ` · run ${res.rerun.join(", ")} to update the map, sky check and events`;
+    if (ai) note += " · on the helper's suggestion";
+    delete hints[cur.id];
     say(note);
     if (action === "undo") return show(pos, true);
     if (!$("#all").checked) { ids.splice(pos, 1); if (!ids.length) return load(); return show(pos, true); }
@@ -262,7 +304,7 @@ $("#b-sel").onclick = () => { const s = String(getSelection()).trim();
   const el = $("#f-quote"); el.value = s; el.classList.toggle("changed", el.value !== el.dataset.orig);
   showPage(pageIdxFromLabel($("#f-page").value) ?? cur.page_idx); };
 document.querySelectorAll("#scope button").forEach(b => b.onclick = () => { if (b.dataset.v !== SCOPE) { setScope(b.dataset.v); load(); } });
-$("#all").onchange = load;
+$("#all").onchange = load; $("#hsort").onchange = load;
 $("#pg-prev").onclick = () => stepPage(-1); $("#pg-next").onclick = () => stepPage(1);
 addEventListener("keydown", e => {
   if (e.target.closest && e.target.closest("dialog.dxdp")) return;   // typing in the "Add to dossier" picker
@@ -274,8 +316,106 @@ addEventListener("keydown", e => {
   const k = e.key;
   if (k === "k") act("ok"); else if (k === "f") act("fix"); else if (k === "d") act("drop"); else if (k === "u") act("undo");
   else if (k === "s" || k === "ArrowRight") show(pos + 1); else if (k === "ArrowLeft") show(pos - 1);
-  else if (k === "q") $("#b-sel").click(); else if (k === "[") stepPage(-1); else if (k === "]") stepPage(1); else return;
+  else if (k === "q") $("#b-sel").click(); else if (k === "[") stepPage(-1); else if (k === "]") stepPage(1);
+  else if (k === "h") { if (!$("#b-ask").disabled) ask(false); } else if (k === "a") { const b = $("#h-accept"); if (b) b.click(); } else return;
   e.preventDefault();
 });
-load();
+
+// ── the helper: a model's suggestion for the sighting shown (pages_review_helper.go) ──
+let helper = {ready: false}, sugg = null, aiFilled = false, aheadRun = 0, asking = 0;
+const VERDICT = {keep: "Suggests keeping it as it is", drop: "Suggests dropping it", unsure: "Not sure what to suggest"};
+const sure = c => c >= 0.8 ? "high confidence" : c >= 0.5 ? "medium confidence" : "low confidence";
+const shortModel = m => String(m || "").split("/").pop();
+function hnote(text, err = false) { $("#h-note").textContent = text; $("#h-note").className = err ? "err" : ""; }
+async function helperStatus() {
+  try { helper = await (await fetch(q("/review/s/helper"))).json(); } catch (e) { helper = {ready: false, reason: "The helper's status couldn't be loaded."}; }
+  $("#b-ask").disabled = !helper.ready; $("#ahead").disabled = !helper.ready;
+  if (!helper.ready) hnote(helper.reason || "The helper can't run.", true);
+  else $("#b-ask").title = `Ask ${shortModel(helper.model)} to check this sighting against its page`;
+  try { const a = localStorage.getItem("review.ahead"); if (a && helper.ready) $("#ahead").value = a; } catch (e) {}
+}
+function fval(k) { const el = $(`#f [name=${k}]`); return el ? el.value : ""; }
+function render(s) {
+  sugg = s; const out = $("#h-out");
+  if (!s) { out.innerHTML = ""; return; }
+  const nOk = s.changes.filter(c => c.supported).length;
+  const head = s.verdict === "fix" ? `Suggests fixing ${nOk} field${nOk === 1 ? "" : "s"}` : VERDICT[s.verdict] || s.verdict;
+  let h = `<div class="sugg v-${esc(s.verdict)}"><div class="shead"><b>${esc(head)}</b><span>· ${sure(s.confidence)}</span>` +
+    `<span class="mono">· ${esc(shortModel(s.model))}${s.used_vision ? " + page image" : ""}${s.page_label ? ` · read p. ${esc(s.page_label)}` : ""}</span></div>`;
+  if (s.reason) h += `<p class="reason">${esc(s.reason)}</p>`;
+  if (s.evidence && s.evidence_found) h += `<blockquote class="ev">“${esc(s.evidence)}”</blockquote>`;
+  else if (s.evidence) h += `<p class="warn-line">The words it quotes (“${esc(s.evidence)}”) aren't on the page, so treat its reason with care.</p>`;
+  else h += `<p class="warn-line">It quoted nothing from the page for its reason, so treat it with care.</p>`;
+  for (const [i, c] of s.changes.entries()) {
+    h += `<div class="chg${c.supported ? "" : " bad"}"><input type="checkbox" data-i="${i}" ${c.supported ? "checked" : "disabled"} aria-label="use the suggested ${esc(c.label)}">` +
+      `<div><span class="f">${esc(c.label)}</span> <span class="vals">${c.current ? `<del>${esc(c.current)}</del> → ` : ""}<ins>${esc(c.value)}</ins></span></div>` +
+      `<div class="why">${c.supported ? (c.evidence ? `page: “${esc(c.evidence)}”` : "found on the page") : `Not used: ${esc(c.note || "the page doesn't support it")}.`}</div></div>`;
+  }
+  if (s.note) h += `<p class="warn-line" style="color:var(--ink-2)">${esc(s.note)}</p>`;
+  h += `<div class="hacts">`;
+  if (s.verdict === "keep") h += `<button class="accept" id="h-accept" type="button">Accept: keep <b>a</b></button>`;
+  if (s.verdict === "drop") h += `<button class="accept" id="h-accept" type="button">Accept: drop <b>a</b></button>`;
+  if (s.verdict === "fix") h += `<button class="accept" id="h-accept" type="button">Accept and save <b>a</b></button>` +
+    `<button id="h-fill" type="button" title="put the ticked values in the form, to check or edit them before you save">Put in the form</button>`;
+  h += `<button id="h-again" type="button">Ask again</button><button id="h-ignore" type="button">Ignore</button></div></div>`;
+  out.innerHTML = h;
+  const acc = $("#h-accept");
+  if (acc) acc.onclick = () => {
+    if (s.verdict === "keep") return act("ok", true);
+    if (s.verdict === "drop") return act("drop", true);
+    if (!fill()) return say("tick at least one suggested value first", true);
+    act("fix", true);
+  };
+  const f = $("#h-fill"); if (f) f.onclick = () => { if (fill()) { aiFilled = true; say("The suggested values are in the form. Check them, then save the fix (f)."); } };
+  $("#h-again").onclick = () => ask(true);
+  $("#h-ignore").onclick = () => { render(null); hnote("Suggestion ignored. Nothing was changed."); };
+}
+function fill() {
+  let n = 0;
+  for (const box of document.querySelectorAll("#h-out .chg input:checked")) {
+    const c = sugg.changes[+box.dataset.i], el = $(`#f [name=${c.field}]`);
+    if (!el) continue; el.value = c.value; el.classList.toggle("changed", el.value !== el.dataset.orig); n++;
+  }
+  if (n) showPage(pageIdxFromLabel($("#f-page").value) ?? cur.page_idx ?? shownIdx);
+  return n;
+}
+async function helperShow(id) {
+  aiFilled = false; render(null);
+  if (!helper.ready) return;
+  hnote("The helper reads this sighting beside its page and suggests whether to keep, fix or drop it. Nothing changes until you accept.");
+  try {
+    const j = await (await fetch(q(`/review/s/${id}/suggest`))).json();
+    if (cur && cur.id === id && j.suggestion) { render(j.suggestion); hnote("Ready from earlier. Nothing changes until you accept."); }
+    else if (cur && cur.id === id && j.stale) hnote("The sighting or its page has changed since the helper last looked. Ask it again for a fresh suggestion.");
+  } catch (e) {}
+}
+async function suggestFor(id, refresh) {
+  const r = await fetch(q(`/review/s/${id}/suggest`), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({refresh})});
+  const j = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  hints[id] = {verdict: j.suggestion.verdict, confidence: j.suggestion.confidence};
+  return j.suggestion;
+}
+async function ask(refresh) {
+  if (!cur || !helper.ready) return;
+  const id = cur.id, mine = ++asking; $("#b-ask").disabled = true; render(null);
+  hnote(`Reading the page with ${shortModel(helper.model)}… this can take up to a minute.`);
+  try { const s = await suggestFor(id, refresh); if (cur && cur.id === id) { render(s); hnote("Nothing changes until you accept."); } }
+  catch (e) { if (cur && cur.id === id) hnote(e.message, true); }
+  finally { if (mine === asking) $("#b-ask").disabled = !helper.ready; }
+}
+async function prepareAhead() {
+  const n = +$("#ahead").value; if (!n || !helper.ready) return;
+  const run = ++aheadRun, todo = ids.slice(pos + 1, pos + 1 + n).filter(id => !hints[id]);
+  let done = 0;
+  for (const id of todo) {
+    if (run !== aheadRun) return;
+    try { await suggestFor(id, false); } catch (e) { if (run === aheadRun) hnote(`Preparing ahead stopped: ${e.message}`, true); return; }
+    done++;
+    if (run === aheadRun && !sugg) hnote(`Preparing ahead: ${done} of ${todo.length} ready.`);
+  }
+}
+$("#b-ask").onclick = () => ask(false);
+$("#ahead").onchange = () => { try { localStorage.setItem("review.ahead", $("#ahead").value); } catch (e) {} prepareAhead(); };
+helperStatus().then(load);
 </script>

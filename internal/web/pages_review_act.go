@@ -5,6 +5,11 @@ package web
 // changes the given fields (the old values go to review_prev, newest last, so undo can put them back); a
 // changed quote or page is looked up again on the document's pages, and a changed place clears the map
 // position. The answer is {sighting, changed, rerun}.
+//
+// With "ai": true the person is accepting the review helper's suggestion (pages_review_helper.go) for ok, fix or
+// drop: the suggestion must be there, and the model that made it, the fields taken as suggested, the ones the
+// person changed first and the person's approval are recorded on the suggestion row and, for a fix, in its
+// review_prev entry (as "ai"). Undoing that fix clears the decision again.
 
 import (
 	"context"
@@ -18,14 +23,16 @@ import (
 )
 
 // reviewFields are sightings.REVIEW_FIELDS, in order.
+// duration, color and witnesses were added for the review helper (the Python review never changed them).
 var reviewFields = []string{"date", "year", "time_of_day", "location", "region", "country", "summary", "quote",
-	"page_idx", "shape", "outcome", "explanation"}
+	"page_idx", "shape", "outcome", "explanation", "duration", "color", "witnesses"}
 
 // reviewColTypes: the columns a fix or an undo writes, and their types (anything else is text).
 var reviewColTypes = map[string]string{"year": "int", "page_idx": "int", "lat": "real", "lon": "real",
 	"quote_located": "bool", "date": "text", "time_of_day": "text", "location": "text", "region": "text",
 	"country": "text", "summary": "text", "quote": "text", "shape": "text", "outcome": "text",
-	"explanation": "text", "geo_label": "text", "geo_precision": "text", "geo_source": "text"}
+	"explanation": "text", "geo_label": "text", "geo_precision": "text", "geo_source": "text", "duration": "text",
+	"color": "text", "witnesses": "text"}
 
 // reviewBadRequest is a ValueError/TypeError the route answers with 400.
 type reviewBadRequest struct{ msg string }
@@ -212,7 +219,7 @@ func reviewHas(o grObj, k string) bool {
 }
 
 // reviewAct is sightings.review_sighting.
-func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fieldsV any) (grObj, error) {
+func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fieldsV any, ai bool) (grObj, error) {
 	sg, err := s.reviewSighting(ctx, sid)
 	if err != nil {
 		return nil, err
@@ -221,6 +228,21 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 		return nil, reviewBad("no sighting %d", sid)
 	}
 	now := time.Now().UTC()
+	var aiSugg *rhStored
+	if ai {
+		if action != "ok" && action != "fix" && action != "drop" {
+			return nil, reviewBad("only keep, fix or drop can follow the helper's suggestion")
+		}
+		if s.rhTable(ctx) {
+			if aiSugg, err = s.rhGet(ctx, sid); err != nil {
+				return nil, err
+			}
+		}
+		if aiSugg == nil {
+			return nil, reviewBad("sighting %d has no helper suggestion to accept", sid)
+		}
+	}
+	var decision grObj // what the person did with the helper's suggestion
 	prev, _ := sg.get("review_prev").([]any)
 	prev = append([]any{}, prev...)
 	changed := []any{}
@@ -233,6 +255,9 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 		}
 		if _, err := s.Pool.Exec(ctx, "UPDATE sightings SET review=$2, reviewed_at=$3 WHERE id=$1", sid, state, at); err != nil {
 			return nil, err
+		}
+		if aiSugg != nil {
+			decision = rhDecision(aiSugg, action, nil, now)
 		}
 	case "fix":
 		fields := &anObj{Vals: map[string]any{}}
@@ -252,6 +277,9 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 			if !reviewEq(sg.get(kv.K), kv.V) {
 				fix = append(fix, kv)
 			}
+		}
+		if aiSugg != nil {
+			decision = rhDecision(aiSugg, action, fix, now)
 		}
 		if len(fix) == 0 {
 			if _, err := s.Pool.Exec(ctx, "UPDATE sightings SET review='ok', reviewed_at=$2 WHERE id=$1", sid, now); err != nil {
@@ -300,8 +328,12 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 		for _, kv := range fix {
 			values = append(values, grKV{kv.K, sg.get(kv.K)})
 		}
-		prev = append(prev, grObj{{"at", now.Format("2006-01-02T15:04:05") + "+00:00"}, {"review", sg.get("review")},
-			{"values", values}, {"fields", userCols}})
+		entry := grObj{{"at", now.Format("2006-01-02T15:04:05") + "+00:00"}, {"review", sg.get("review")},
+			{"values", values}, {"fields", userCols}}
+		if decision != nil {
+			entry = append(entry, grKV{"ai", decision})
+		}
+		prev = append(prev, entry)
 		var sets []string
 		args := []any{sid}
 		for i, kv := range fix {
@@ -355,6 +387,11 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 			strconv.Itoa(n+3)+"::jsonb WHERE id=$1", args...); err != nil {
 			return nil, err
 		}
+		if last.get("ai") != nil && s.rhTable(ctx) {
+			if _, err := s.Pool.Exec(ctx, "UPDATE review_suggestions SET decided_at=NULL, decided_action=NULL, decided_fields=NULL WHERE sighting_id=$1", sid); err != nil {
+				return nil, err
+			}
+		}
 		if f, ok := last.get("fields").([]any); ok && len(f) > 0 {
 			changed = f
 		} else {
@@ -365,6 +402,11 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 		}
 	default:
 		return nil, reviewBad("action must be ok, fix, drop, reopen or undo")
+	}
+	if decision != nil {
+		if err := s.rhRecordDecision(ctx, sid, decision, now); err != nil {
+			return nil, err
+		}
 	}
 	has := func(names ...string) bool {
 		for _, c := range changed {
@@ -463,7 +505,7 @@ func (s *Server) reviewActRoute(w http.ResponseWriter, r *http.Request, sid int6
 	if data.Has("action") {
 		action = anPyStr(data.Get("action"))
 	}
-	res, err := s.reviewAct(r.Context(), sid, action, data.Get("fields"))
+	res, err := s.reviewAct(r.Context(), sid, action, data.Get("fields"), anJtruthy(data.Get("ai")))
 	var bad *reviewBadRequest
 	if errors.As(err, &bad) {
 		nwBad(w, r, http.StatusBadRequest, bad.msg)

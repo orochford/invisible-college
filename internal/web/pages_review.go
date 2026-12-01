@@ -50,7 +50,9 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	nwHTML(w, pyCSP, html+webassets.Get("dossierpick.html"))
 }
 
-// reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts.
+// reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts. With order=helper the
+// sightings the review helper has looked at come first, likely drops first, then fixes, then the unsure, then
+// keeps, each by the helper's confidence; "helper" gives each such sighting's {verdict, confidence}.
 func (s *Server) reviewQueue(w http.ResponseWriter, r *http.Request) {
 	if !newsIsGet(r) {
 		s.notServed(w, r)
@@ -67,21 +69,41 @@ func (s *Server) reviewQueue(w http.ResponseWriter, r *http.Request) {
 		qcond += " AND s.review IS NULL"
 	}
 	ctx := r.Context()
-	rows, err := s.Pool.Query(ctx, "SELECT s.id "+reviewBase+" WHERE "+qcond+
-		" ORDER BY (c.name ILIKE 'PURSUE%') DESC, c.name NULLS LAST, s.document_id, s.page_idx NULLS LAST, s.id LIMIT 2000")
+	helper := s.rhTable(ctx)
+	join, order, cols := "", "", ", NULL::text, NULL::real"
+	if helper {
+		join = " LEFT JOIN review_suggestions rs ON rs.sighting_id = s.id"
+		cols = ", rs.verdict, rs.confidence"
+		if pyLastQ(r, "order", "") == "helper" {
+			order = "CASE rs.verdict WHEN 'drop' THEN 0 WHEN 'fix' THEN 1 WHEN 'unsure' THEN 2 WHEN 'keep' THEN 3 ELSE 4 END, " +
+				"rs.confidence DESC NULLS LAST, "
+		}
+	}
+	rows, err := s.Pool.Query(ctx, "SELECT s.id"+cols+" "+reviewBase+join+" WHERE "+qcond+
+		" ORDER BY "+order+"(c.name ILIKE 'PURSUE%') DESC, c.name NULLS LAST, s.document_id, s.page_idx NULLS LAST, s.id LIMIT 2000")
 	if err != nil {
 		anServerErr(w, err)
 		return
 	}
 	ids := []any{}
+	hints := grObj{}
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var verdict *string
+		var conf *float32
+		if err := rows.Scan(&id, &verdict, &conf); err != nil {
 			rows.Close()
 			anServerErr(w, err)
 			return
 		}
 		ids = append(ids, id)
+		if verdict != nil {
+			c := 0.0
+			if conf != nil {
+				c = float64(int(*conf*100+0.5)) / 100 // real: two places, not 0.8999999761581421
+			}
+			hints = append(hints, grKV{strconv.FormatInt(id, 10), grObj{{"verdict", *verdict}, {"confidence", c}}})
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -106,7 +128,7 @@ func (s *Server) reviewQueue(w http.ResponseWriter, r *http.Request) {
 		counts = append(counts, grKV{k, n})
 	}
 	crows.Close()
-	nwWriteJSON(w, r, http.StatusOK, grObj{{"ids", ids}, {"counts", counts}})
+	nwWriteJSON(w, r, http.StatusOK, grObj{{"ids", ids}, {"counts", counts}, {"helper", hints}})
 }
 
 // pySuffix is pathlib's Path(p).suffix.
@@ -168,9 +190,19 @@ func (s *Server) reviewDocView(ctx context.Context, docID int64) (string, []any,
 // as json.loads(json.dumps(s, default=str)) gives it (timestamps as str()).
 func (s *Server) reviewOne(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/review/s/")
+	if rest == "helper" { // the review helper's status (under /review/s/ so the Sightings module gates it)
+		s.reviewHelperStatus(w, r)
+		return
+	}
 	if n, ok := strings.CutSuffix(rest, "/act"); ok {
 		if sid, ok := pyPathInt(n); ok {
 			s.reviewActRoute(w, r, sid)
+			return
+		}
+	}
+	if n, ok := strings.CutSuffix(rest, "/suggest"); ok {
+		if sid, ok := pyPathInt(n); ok {
+			s.reviewSuggestRoute(w, r, sid)
 			return
 		}
 	}

@@ -23,6 +23,11 @@ type Cluster struct {
 	Terms []string  `json:"terms"`
 	R     float32   `json:"r"` // the median distance of its points from the centre
 	Score []float64 `json:"-"`
+	// Written by a language model from sample passages (describe.go); empty until then.
+	Name    string  `json:"name,omitempty"`
+	Desc    string  `json:"desc,omitempty"`
+	Kind    string  `json:"kind,omitempty"`    // topic, ocr_noise or boilerplate
+	Samples []int32 `json:"samples,omitempty"` // the chunks the model was shown
 }
 
 // ClusterCount is how many regions a map of n points gets: about √n/8, between 6 and 36.

@@ -2,11 +2,13 @@ package clijobs
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"math/rand/v2"
 	"strings"
 	"testing"
 
+	"dixie/internal/embedmap"
 	"dixie/internal/rag"
 )
 
@@ -19,33 +21,8 @@ func TestEmbedMapCommand(t *testing.T) {
 	if err := RunInline(ctx, s, []string{"embed-map"}); err != nil { // nothing embedded: nothing to do
 		t.Fatalf("empty library: %v", err)
 	}
-	rng := rand.New(rand.NewPCG(5, 5))
-	centres := make([][]float64, 3)
-	for i := range centres {
-		centres[i] = make([]float64, 1024)
-		for j := range centres[i] {
-			centres[i][j] = rng.NormFloat64()
-		}
-	}
-	var docs [3]int64
-	for i := range docs {
-		d.Pool.QueryRow(ctx, "INSERT INTO documents(title, source) VALUES($1, 'x') RETURNING id", "topic "+string(rune('A'+i))).Scan(&docs[i])
-	}
 	const n = 90
-	for i := 0; i < n; i++ {
-		l := i % 3
-		v := make([]float32, 1024)
-		norm := 0.0
-		for j := range v {
-			x := centres[l][j] + 0.3*rng.NormFloat64()
-			v[j], norm = float32(x), norm+x*x
-		}
-		for j := range v {
-			v[j] /= float32(math.Sqrt(norm))
-		}
-		text := []string{"a glowing orb hovered over the lake", "the triangular craft crossed the airbase radar", "bigfoot tracks found near the creek"}[l]
-		d.exec(t, "INSERT INTO chunks(document_id, idx, content, embedding) VALUES($1, $2, $3, $4::text::vector)", docs[l], i, text, rag.VectorLiteral(v))
-	}
+	emSeed(t, d, n)
 	err := RunInline(ctx, s, []string{"embed-map"})
 	if err == nil || !strings.Contains(err.Error(), "embedding model is not recorded") {
 		t.Fatalf("no model tag: %v", err)
@@ -113,6 +90,37 @@ func TestEmbedMapCommand(t *testing.T) {
 	}
 }
 
+// emSeed fills the library with n passages on three topics (1024-d vectors around three centres).
+func emSeed(t *testing.T, d *tdb, n int) {
+	ctx := context.Background()
+	rng := rand.New(rand.NewPCG(5, 5))
+	centres := make([][]float64, 3)
+	for i := range centres {
+		centres[i] = make([]float64, 1024)
+		for j := range centres[i] {
+			centres[i][j] = rng.NormFloat64()
+		}
+	}
+	var docs [3]int64
+	for i := range docs {
+		d.Pool.QueryRow(ctx, "INSERT INTO documents(title, source) VALUES($1, 'x') RETURNING id", "topic "+string(rune('A'+i))).Scan(&docs[i])
+	}
+	for i := 0; i < n; i++ {
+		l := i % 3
+		v := make([]float32, 1024)
+		norm := 0.0
+		for j := range v {
+			x := centres[l][j] + 0.3*rng.NormFloat64()
+			v[j], norm = float32(x), norm+x*x
+		}
+		for j := range v {
+			v[j] /= float32(math.Sqrt(norm))
+		}
+		text := []string{"a glowing orb hovered over the lake", "the triangular craft crossed the airbase radar", "bigfoot tracks found near the creek"}[l]
+		d.exec(t, "INSERT INTO chunks(document_id, idx, content, embedding) VALUES($1, $2, $3, $4::text::vector)", docs[l], i, text, rag.VectorLiteral(v))
+	}
+}
+
 func TestEmVector(t *testing.T) {
 	v, err := emVector([]byte("[1,-2.5,3e-2]"))
 	if err != nil || len(v) != 3 || v[1] != -2.5 {
@@ -153,5 +161,116 @@ func TestEmbedMapMigration(t *testing.T) {
 	d.Pool.QueryRow(ctx, "SELECT count(*) FROM embed_map_points").Scan(&n)
 	if n != 0 {
 		t.Fatalf("points after deleting the run: %d", n)
+	}
+}
+
+// embed-map-describe on a map made before regions were stored: it works the regions out as the page does, asks
+// the fake model once per region, asks again when an answer names something the samples do not show, drops an
+// answer that still does (that region keeps its word label), and stores the names, the samples and the model in
+// the run's method, with llm_usage rows of kind embedmap_describe. Without a model it refuses plainly.
+func TestEmbedMapDescribe(t *testing.T) {
+	d := newDB(t)
+	ctx := context.Background()
+	s := Setup{Pool: d.Pool, Workspace: d.WS, DSN: d.DSN}
+	if err := RunInline(ctx, s, []string{"embed-map-describe"}); err == nil || !strings.Contains(err.Error(), "not built yet") {
+		t.Fatalf("no map: %v", err)
+	}
+	emSeed(t, d, 90)
+	d.exec(t, "INSERT INTO settings(key, value) VALUES('embedding_model', 'test/model')")
+	if err := RunInline(ctx, s, []string{"embed-map", "--epochs", "100"}); err != nil { // no model: word labels only
+		t.Fatal(err)
+	}
+	if err := RunInline(ctx, s, []string{"embed-map-describe"}); err == nil || !strings.Contains(err.Error(), "needs a language model") {
+		t.Fatalf("no model: %v", err)
+	}
+	d.exec(t, "UPDATE embed_map_runs SET method = method - 'clusters'") // as run 1 on a real install
+	old := emDescPause
+	emDescPause = 0
+	t.Cleanup(func() { emDescPause = old })
+	f := newFakeModel(t, d, []canned{
+		{Needle: "“Roswell”", Reply: `{"name": "Triangular craft over an airbase", "description": "Reports of a triangular craft crossing the airbase radar.", "kind": "topic"}`},
+		{Needle: "triangular craft crossed", Reply: `{"name": "Roswell triangle sightings, 1947", "description": "Triangular craft seen near Roswell.", "kind": "topic"}`},
+		{Needle: "bigfoot tracks found", Reply: `{"name": "Patterson film analysis", "description": "Discussion of the Patterson film.", "kind": "topic"}`},
+		{Needle: "glowing orb hovered", Reply: `<think>short</think>{"name": "Glowing orb over the lake", "description": "Accounts of a glowing orb that hovered over the lake.", "kind": "topic"}`},
+	})
+	var lines []string
+	env := f.env(d, &lines)
+	c := commands["embed-map-describe"]
+	a, err := parse(c.Name, c.Opts, c.Pos, []string{"--estimate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Run(ctx, env, a); err != nil || len(f.requests()) != 0 || !strings.Contains(lines[len(lines)-1], "about 6 model calls") {
+		t.Fatalf("estimate: %v %q", err, lines)
+	}
+	a, _ = parse(c.Name, c.Opts, c.Pos, nil)
+	res, err := c.Run(ctx, env, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := res.(map[string]any)
+	var named []string
+	var raw []byte
+	d.Pool.QueryRow(ctx, "SELECT method FROM embed_map_runs").Scan(&raw)
+	var m struct {
+		Clusters  []embedmap.Cluster `json:"clusters"`
+		Described map[string]any     `json:"described"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	// the orb's regions take one call each, the triangle's two (asked again), bigfoot's two (dropped)
+	orb, tri, big := 0, 0, 0
+	for _, cl := range m.Clusters {
+		terms := strings.Join(cl.Terms, " ")
+		switch {
+		case strings.Contains(terms, "orb"):
+			orb++
+		case strings.Contains(terms, "triangular"):
+			tri++
+		case strings.Contains(terms, "bigfoot"):
+			big++
+		}
+	}
+	if len(m.Clusters) != 6 || orb+tri+big != 6 || out["regions"] != 6 || out["named"] != orb+tri || out["dropped"] != big ||
+		out["calls"] != orb+2*tri+2*big {
+		t.Fatalf("result %v (regions: %d orb, %d triangle, %d bigfoot)\n%q", out, orb, tri, big, lines)
+	}
+	for _, cl := range m.Clusters {
+		if cl.Name != "" {
+			named = append(named, cl.Name)
+			if len(cl.Samples) == 0 || cl.Desc == "" || cl.Kind != "topic" {
+				t.Errorf("region %q: samples %v desc %q kind %q", cl.Name, cl.Samples, cl.Desc, cl.Kind)
+			}
+		} else if cl.Label == "" || len(cl.Samples) != 0 {
+			t.Errorf("an unnamed region lost its word label or kept samples: %+v", cl)
+		}
+	}
+	got := strings.Join(named, " | ")
+	if strings.Contains(got, "Roswell") || strings.Contains(got, "Patterson") || strings.Count(got, "Glowing orb") != orb ||
+		strings.Count(got, "Triangular craft over an airbase") != tri {
+		t.Errorf("names: %s", got)
+	}
+	if m.Described["model"] != "openai/fake-small" || m.Described["named"] != float64(orb+tri) {
+		t.Errorf("described: %v", m.Described)
+	}
+	var usage int
+	d.Pool.QueryRow(ctx, "SELECT count(*) FROM llm_usage WHERE kind='embedmap_describe'").Scan(&usage)
+	if usage != out["calls"] {
+		t.Errorf("usage rows: %d", usage)
+	}
+	for _, r := range f.requests() {
+		if !strings.Contains(r.Prompt, "Samples:") || r.Temperature == nil || *r.Temperature != 0.2 {
+			t.Fatalf("request: %+v", r)
+		}
+	}
+	// a new map is named as part of the build when a model can run
+	if err := RunInline(ctx, s, []string{"embed-map", "--epochs", "50"}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	d.Pool.QueryRow(ctx, "SELECT count(*) FROM embed_map_runs r, jsonb_array_elements(r.method->'clusters') c WHERE c->>'name' <> ''").Scan(&n)
+	if n == 0 {
+		t.Error("the rebuilt map's regions were not named")
 	}
 }
