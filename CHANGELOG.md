@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.5 (1 December 2026)
+
+- **Themes.** The light theme has an esoteric feel (parchment, indigo and gold, EB Garamond headings) and the dark
+  theme a space feel (deep navy, cyan and amber, Space Grotesk headings), each with one faint background motif.
+  Layout and text are unchanged, and the fonts ship with the app.
+- **Review helper.** On the Review page, **Suggest** asks the model to check the sighting against its page and
+  propose keeping, fixing or dropping it. Every proposed value must be quoted from the page; values the page
+  doesn't support are shown struck through and can't be accepted. Nothing is applied without you, and an
+  accepted suggestion records which model made it. When the sighting's page is not recorded and the helper had
+  to guess it, "not on this page" is reported as "not sure" rather than a reason to drop.
+- **Embedding map region names.** A model names each region of the map and describes what its passages have in
+  common, from sample passages; regions that are mostly scanning debris or boilerplate are marked as such.
+  **W** switches back to the word labels.
+- **Highlights to a dossier from the Notes page,** one at a time or several at once. Highlights already in that
+  dossier are skipped, and each highlight shows which dossiers it is in.
+- **News scoring.** Items were sometimes left "Not scored" because the model used its whole allowance thinking
+  and returned no answer. Background jobs now ask for a short thinking step, and items whose scoring failed are
+  retried on later runs. The Google News search no longer picks up the Association of Americans Resident
+  Overseas (also "AARO").
+
 ## 0.3.4 (1 December 2026)
 
 - **Plain error messages.** When a feed, page or download fails, the app now says what happened in one sentence,
