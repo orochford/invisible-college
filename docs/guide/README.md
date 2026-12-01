@@ -11,6 +11,7 @@ or see the [feature list](../features.md) for everything the app does.
 | [Chat and agents](chat.md) | Asking questions of your library |
 | [Notes and dossiers](notes.md) | Your notes, adding news, passages and sightings to a dossier, sightings entered by hand |
 | [Exploring](exploring.md) | Maps, timelines, the graph, dossiers and the other analysis pages |
+| [Data sets](data-sets.md) | Downloading third-party catalogues and records, and keeping them up to date |
 | [Backups and updates](backups-and-updates.md) | Keeping your research safe and the app up to date |
 | [Troubleshooting](troubleshooting.md) | When something doesn't work |
 
@@ -23,8 +24,8 @@ The menu on the left has four groups:
 - **Explore**: the analysis pages: **Atlas**, **Trends**, **Graph**, **Timelines**, **Report families** and
   **Flaps**.
 - **Evidence**: **Dossiers**, **Claims**, **Disputes**, **Retellings** and **Resembles explained**.
-- **System**: settings: **Agents**, **Models**, **Tools**, **Jobs**, **Analyses**, **Backups**, **Research
-  areas** and the rest.
+- **System**: settings: **Agents**, **Models**, **Tools**, **Jobs**, **Analyses**, **Data sets**, **Backups**,
+  **Research areas** and the rest.
 
 The search box at the top (press **/**) searches your whole library.
 

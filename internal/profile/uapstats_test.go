@@ -42,7 +42,9 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 		"kind analyses.nightly": true, "schedule analyses.nightly": true,
 		"preset sources": true, // the Source builder's tools
 		// research notes: the dossier's own additions, /notes, and entering a sighting by hand (sightings module)
-		"route /dossier/items/": true, "route /notes": true, "route /notes/": true, "tool sighting_add_manual": true}
+		"route /dossier/items/": true, "route /notes": true, "route /notes/": true, "tool sighting_add_manual": true,
+		// System → Data sets and its sky-context download
+		"route /system/datasets": true, "command skydata": true}
 	var kept []string
 	for _, l := range strings.Split(v, "\n") {
 		if added[l] {

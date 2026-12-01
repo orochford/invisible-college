@@ -56,7 +56,7 @@ func (it *Item) IsManual() bool { return it.Kind == "sighting" && it.Meta["manua
 // ByYou: added on the web pages (not by an agent).
 func ByYou(by string) bool { return by == "" || by == "you" }
 
-const itemCols = `i.id, i.dossier_slug, i.kind, i.title, i.body, coalesce(i.url, ''), coalesce(i.source, ''), coalesce(i.item_date, ''),
+const itemCols = `i.id, coalesce(i.dossier_slug, ''), i.kind, i.title, i.body, coalesce(i.url, ''), coalesce(i.source, ''), coalesce(i.item_date, ''),
 	i.document_id, i.page_idx, coalesce(i.page_label, ''), i.annotation_id, i.news_item_id, i.sighting_id, i.tags, i.note, i.meta,
 	i.added_by, i.added_at, coalesce(i.updated_by, ''), i.updated_at, coalesce(d.title, '')`
 
@@ -130,7 +130,7 @@ func fillManual(ctx context.Context, q Querier, items []*Item) error {
 // ItemCounts is the number of items of every dossier that has any.
 func ItemCounts(ctx context.Context, q Querier) (map[string]int, error) {
 	out := map[string]int{}
-	rows, err := q.Query(ctx, "SELECT dossier_slug, count(*) FROM dossier_items GROUP BY 1")
+	rows, err := q.Query(ctx, "SELECT dossier_slug, count(*) FROM dossier_items WHERE dossier_slug IS NOT NULL GROUP BY 1")
 	if missingTable(err) {
 		return out, nil
 	}
@@ -248,16 +248,32 @@ func Prepare(ctx context.Context, q Querier, in ItemInput) (*Item, error) {
 			return nil, bad("write the note")
 		}
 		it.Body, it.Title = cutRunes(text, 20000), title
+		if in.NewsItemID > 0 { // a note about a news item (News: "Add note"), shown on the item
+			var nt string
+			err := q.QueryRow(ctx, "SELECT title FROM rss_items WHERE id=$1", in.NewsItemID).Scan(&nt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, bad("no news item %d", in.NewsItemID)
+			}
+			if err != nil {
+				return nil, err
+			}
+			id := in.NewsItemID
+			it.NewsItemID = &id
+			it.Meta["news_title"] = cutRunes(strings.TrimSpace(nt), 300)
+			if it.Title == "" {
+				it.Title = cutRunes("About: "+strings.Join(strings.Fields(nt), " "), 300)
+			}
+		}
 	case "news":
 		if in.NewsItemID <= 0 {
 			return nil, bad("say which news item (news_item_id)")
 		}
-		var t, link, feed, summary string
+		var t, link, feed, summary, image string
 		var resolved, author *string
 		var pub *time.Time
 		err := q.QueryRow(ctx, `SELECT i.title, coalesce(i.link, ''), i.resolved_link, i.author, i.published, i.summary,
-			coalesce(nullif(f.title, ''), f.site, '') FROM rss_items i JOIN rss_feeds f ON f.id = i.feed_id WHERE i.id=$1`,
-			in.NewsItemID).Scan(&t, &link, &resolved, &author, &pub, &summary, &feed)
+			coalesce(nullif(f.title, ''), f.site, ''), coalesce(i.image, '') FROM rss_items i JOIN rss_feeds f ON f.id = i.feed_id WHERE i.id=$1`,
+			in.NewsItemID).Scan(&t, &link, &resolved, &author, &pub, &summary, &feed, &image)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, bad("no news item %d", in.NewsItemID)
 		}
@@ -278,6 +294,9 @@ func Prepare(ctx context.Context, q Querier, in ItemInput) (*Item, error) {
 		it.Body = cutRunes(PlainText(summary), 4000)
 		if author != nil && *author != "" {
 			it.Meta["author"] = *author
+		}
+		if ValidURL(image) {
+			it.Meta["image"] = image // the item's picture (shown from this server's cache: /news/img/<id>)
 		}
 	case "passage":
 		if in.AnnotationID > 0 {
@@ -516,7 +535,7 @@ func InsertItem(ctx context.Context, q Querier, it *Item) error {
 	}
 	err := q.QueryRow(ctx, `INSERT INTO dossier_items(dossier_slug, kind, title, body, url, source, item_date, document_id, page_idx,
 		page_label, annotation_id, news_item_id, sighting_id, tags, note, meta, added_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
-		$13,$14,$15,$16::jsonb,$17) RETURNING id, added_at`, it.Slug, it.Kind, it.Title, it.Body, nz(it.URL), nz(it.Source), nz(it.Date),
+		$13,$14,$15,$16::jsonb,$17) RETURNING id, added_at`, nz(it.Slug), it.Kind, it.Title, it.Body, nz(it.URL), nz(it.Source), nz(it.Date),
 		it.DocumentID, it.PageIdx, nz(it.PageLabel), it.AnnotationID, it.NewsItemID, it.SightingID, it.Tags, it.Note, string(meta),
 		it.AddedBy).Scan(&it.ID, &it.AddedAt)
 	if err != nil {
@@ -683,6 +702,40 @@ func AddItem(ctx context.Context, env Env, to Target, it *Item, by string) (*Add
 	}
 	res.Refresh = DoRefresh(ctx, env, res.Slug)
 	return res, nil
+}
+
+// AddLoose stores a prepared item outside any dossier (a note on the Notes page, a news item saved to Notes):
+// dossier_slug stays NULL (migration 0018) and no dossier's files are rewritten.
+func AddLoose(ctx context.Context, q Querier, it *Item, by string) error {
+	if by == "" {
+		by = "you"
+	}
+	it.Slug, it.AddedBy = "", by
+	return InsertItem(ctx, q, it)
+}
+
+// MoveItem puts an item in another dossier, or in none (slug ""), and logs it; it answers the dossier it was in.
+// The caller rewrites both dossiers' files.
+func MoveItem(ctx context.Context, q Querier, id int64, slug, by string) (string, error) {
+	var old *string
+	if err := q.QueryRow(ctx, "SELECT dossier_slug FROM dossier_items WHERE id=$1", id).Scan(&old); err != nil {
+		return "", err
+	}
+	was := deref(old)
+	if was == slug {
+		return was, nil
+	}
+	var to any
+	if slug != "" {
+		to = slug
+	}
+	if by == "" {
+		by = "you"
+	}
+	if _, err := q.Exec(ctx, "UPDATE dossier_items SET dossier_slug=$2, updated_by=$3, updated_at=now() WHERE id=$1", id, to, by); err != nil {
+		return "", err
+	}
+	return was, LogEdit(ctx, q, "item", id, slug, "updated", by, map[string]any{"dossier": was}, map[string]any{"dossier": slug})
 }
 
 // ---------------------------------------------------------------- the section in the dossier's files

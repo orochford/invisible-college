@@ -21,6 +21,7 @@ import (
 	"dixie/internal/clijobs"
 	"dixie/internal/config"
 	"dixie/internal/creatures"
+	"dixie/internal/datasets"
 	"dixie/internal/feedpack"
 	"dixie/internal/jobs"
 	"dixie/internal/paths"
@@ -110,6 +111,13 @@ func openAreas(ctx context.Context, cfg config.Config, o serveOpts) ([]*area, er
 				log.Printf("research area %s: the drop desk's trigger: %v", n, err)
 			} else if msg != "" {
 				log.Printf("research area %s: %s", n, msg)
+			}
+			if a.p.Features.Has(profile.Sky) { // the official report counts, once per version of the built-in list
+				if k, err := clijobs.SeedRefcounts(ctx, a.pool); err != nil {
+					log.Printf("research area %s: loading the official report counts: %v", n, err)
+				} else if k > 0 {
+					log.Printf("research area %s: %d official report count(s) loaded", n, k)
+				}
 			}
 			if a.p.Features.Has(profile.Creatures) { // the starter creature register, once per seed version
 				if k, err := creatures.Seed(ctx, a.pool); err != nil {
@@ -274,9 +282,23 @@ func startJobs(ctx context.Context, cfg config.Config, a *area, runJobs, schedul
 		// they never hold up news fetches or trigger turns
 		execute(map[string]jobs.Handler{"cli": clijobs.Handler(cs), "backup.graph": clijobs.BackupGraphJob(cs),
 			"dossier.build": clijobs.DossierBuildJob(cs)})
-		// analyses.nightly: the stale analyses switched on for the night queued as cli jobs (System → Analyses)
+		// analyses.nightly: the stale analyses switched on for the night queued as cli jobs (System → Analyses),
+		// then the data sets set to keep up to date that are due (System → Data sets)
 		execute(map[string]jobs.Handler{"analyses.nightly": func(jctx context.Context, _ json.RawMessage) (any, error) {
-			return analyses.Nightly(jctx, a.pool, f, a.p.Workspace, time.Now())
+			now := time.Now()
+			res, err := analyses.Nightly(jctx, a.pool, f, a.p.Workspace, now)
+			if err != nil {
+				return nil, err
+			}
+			ds, err := datasets.Auto(jctx, a.pool, f, a.p.Name, now)
+			if err != nil {
+				return nil, err
+			}
+			if ds != "" {
+				res["datasets"] = ds
+				res["summary"] = fmt.Sprint(res["summary"]) + "; data sets: " + ds
+			}
+			return res, nil
 		}})
 	}
 	if schedule {

@@ -11,7 +11,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-DATA = Path(__file__).parent / "data" / "reference_counts.json"
+DATA = Path(__file__).resolve().parent.parent / "internal" / "clijobs" / "data" / "reference_counts.json"
 REQUIRED = ("source", "year", "count", "kind")
 
 

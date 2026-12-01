@@ -25,7 +25,7 @@ import (
 type Env struct {
 	Pool      *pgxpool.Pool
 	Workspace string // the profile's workspace (graph backups, exports)
-	Repo      string // the checkout (dixie/data/reference_counts.json)
+	Repo      string // the checkout
 	DSN       string // for pg_dump
 	HTTP      *http.Client
 	LLM       Completer // model calls (nil = an llm.Client recording usage in llm_usage)

@@ -96,6 +96,10 @@ curl -sf -XPOST -H 'X-Setup: 1' "$B/setup/api/finish?t=$TOKEN"; echo
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/?t=$TOKEN"); [ "$code" = 200 ] || { echo "front page after setup: $code" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w "%{http_code}" "$B/library?t=$TOKEN"); echo "library page: $code"; [ "$code" = 200 ]
 
+step "The UAP area has the official report counts on first start, and the job runs without a source checkout"
+"$DIXIE" -p invisible-college job refcounts --list | contains "AARO" || { echo "official report counts not loaded on first start" >&2; exit 1; }
+"$DIXIE" -p invisible-college job refcounts | contains "loaded from the built-in list" || { echo "refcounts job failed in the installed app" >&2; exit 1; }
+
 step "System > Models and Retrieval show the local models, not the worker"
 curl -sf "$B/system/models?t=$TOKEN" > "$HOME_DIR/models.html"
 for want in "This computer" "llama-server" "Local models" "Download a model" "Models on this computer" "Which model does what" "Online services" "Search and speech models"; do

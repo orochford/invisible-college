@@ -41,9 +41,10 @@ dialog.dxdp .row .go:disabled { opacity: .45; cursor: default }
   <div id="dxdp-done" hidden><h3>Added to the dossier</h3><p id="dxdp-msg"></p><p class="st" id="dxdp-warn"></p>
   <div class="row"><button type="button" id="dxdp-close">Close</button><a class="go" id="dxdp-link">Open the dossier</a></div></div></dialog>
 <script>
-// dossierPick({heading, sub, what: {title, meta}, body, path?, busy?, done?}): pick a dossier (or start one), add a note,
-// and post body + {slug | new_title, note} to path (default /dossier/items/add); the answer's anchor (or #item-<id>) is
-// where "Open the dossier" goes.
+// dossierPick({heading, sub, what: {title, meta}, body, path?, busy?, done?, loose?}): pick a dossier (or start one), add a
+// note, and post body + {slug | new_title, note} to path (default /dossier/items/add); the answer's anchor (or #item-<id>)
+// is where "Open the dossier" goes. loose: true offers "No dossier: Notes only" first (posts loose: true; News'
+// "Add to notes").
 window.dossierPick = (() => {
   const $ = s => document.getElementById(s);
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -70,6 +71,12 @@ window.dossierPick = (() => {
       let r; try { r = await call("/dossier/chats/find?q=" + encodeURIComponent(q.value.trim())); }
       catch (e) { st.textContent = "Could not list the dossiers: " + e.message; return; }
       list.innerHTML = "";
+      if (o.loose && !q.value.trim()) {
+        const b = document.createElement("button"); b.type = "button"; b.dataset.slug = "-";
+        b.onclick = () => { pick = "-"; nt.value = ""; mark(); sync(); };
+        b.innerHTML = `<span>No dossier: keep it in Notes only</span><small>you can move it to a dossier later</small>`;
+        list.append(b);
+      }
       if (!r.dossiers.length) { const e = document.createElement("div"); e.className = "empty";
         e.textContent = q.value.trim() ? "No dossier matches." : "No dossiers yet: start one below."; list.append(e); }
       for (const x of r.dossiers) {
@@ -87,13 +94,17 @@ window.dossierPick = (() => {
       e.preventDefault(); if (go.disabled) return;
       go.disabled = true; st.className = "st"; st.textContent = o.busy || "Adding…";
       try {
-        const r = await call(o.path || "/dossier/items/add", {...o.body, ...(pick ? {slug: pick} : {new_title: nt.value.trim()}),
+        const r = await call(o.path || "/dossier/items/add", {...o.body, ...(pick === "-" ? {loose: true} : pick ? {slug: pick} : {new_title: nt.value.trim()}),
           note: $("dxdp-note").value.trim()});
         $("dxdp-f").hidden = true; $("dxdp-done").hidden = false;
-        $("dxdp-msg").textContent = (o.done ? o.done(r) : "Added") + ` to ${r.created ? "the new dossier " : ""}“${r.label}”.`;
+        $("dxdp-msg").textContent = (o.done ? o.done(r) : "Added") + (r.loose ? " to Notes." : ` to ${r.created ? "the new dossier " : ""}“${r.label}”.`);
         $("dxdp-warn").textContent = r.warning || "";
+        $("dxdp-done").querySelector("h3").textContent = r.loose ? "Saved to Notes" : "Added to the dossier";
         const anchor = r.anchor || (r.ids && r.ids.length ? (o.anchor ? o.anchor(r) : "#item-" + r.ids[0]) : "");
-        $("dxdp-link").href = `/dossier/view/${encodeURIComponent(r.slug)}?t=${encodeURIComponent(tok())}${anchor}`; $("dxdp-link").focus();
+        $("dxdp-link").href = r.loose ? `/notes?t=${encodeURIComponent(tok())}${anchor}`
+          : `/dossier/view/${encodeURIComponent(r.slug)}?t=${encodeURIComponent(tok())}${anchor}`;
+        $("dxdp-link").textContent = r.loose ? "Open Notes" : "Open the dossier"; $("dxdp-link").focus();
+        if (o.after) o.after(r);
       } catch (err) { st.textContent = "Not added: " + err.message; st.className = "st bad"; go.disabled = false; }
     };
     search(); d.showModal(); q.focus();

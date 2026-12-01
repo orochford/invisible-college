@@ -132,12 +132,25 @@ func (s *Server) newsList(ctx context.Context, view string, feed *int64, offset,
 	if err != nil {
 		return nil, err
 	}
+	var ids []int64
+	for i, o := range objs {
+		if int64(i) < limit {
+			var id int64
+			if _, err := fmt.Sscan(fmt.Sprint(o.get("id")), &id); err == nil {
+				ids = append(ids, id)
+			}
+		}
+	}
+	notes := s.newsNoteCounts(ctx, ids) // notes written about each item, and whether it was saved to Notes
 	items := []any{}
 	for i, o := range objs {
 		if int64(i) >= limit {
 			break
 		}
-		items = append(items, newsWithThumb(newsPick(o, newsItemKeys, map[string]string{"summary": "summary_head"}), o))
+		var id int64
+		fmt.Sscan(fmt.Sprint(o.get("id")), &id)
+		items = append(items, append(newsWithThumb(newsPick(o, newsItemKeys, map[string]string{"summary": "summary_head"}), o),
+			grKV{"notes", notes[id][0]}, grKV{"kept", notes[id][1]}))
 	}
 	return grObj{{"view", view}, {"items", items}, {"offset", offset}, {"more", int64(len(objs)) > limit},
 		{"counts", counts[0]}}, nil
@@ -153,7 +166,7 @@ func (s *Server) newsGet(ctx context.Context, id int64) (grObj, error) {
 	if err != nil || len(objs) == 0 {
 		return nil, err
 	}
-	return newsWithThumb(newsPick(objs[0], newsDetailKeys, nil), objs[0]), nil
+	return append(newsWithThumb(newsPick(objs[0], newsDetailKeys, nil), objs[0]), grKV{"notes", s.newsNotes(ctx, id)}), nil
 }
 
 // newsWithThumb adds "thumb", always a picture on this server: the item's cached card picture (/news/img/<id>),
@@ -180,7 +193,7 @@ func (s *Server) newsPage(w http.ResponseWriter, r *http.Request) {
 	html = strings.ReplaceAll(html, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(t, "News", "news", ""))
 	html = strings.ReplaceAll(html, "__CFG__", cfg)
 	html = strings.ReplaceAll(html, "__SOURCEBUILDER__", s.sourceBuilderHTML(r.Context(), t, "sb-news-url"))
-	nwHTML(w, newsCSP, html+webassets.Get("dossierpick.html"))
+	nwHTML(w, newsCSP, html+webassets.Get("dossierpick.html")+s.noteEditorHTML(t))
 }
 
 func (s *Server) newsFeeds(w http.ResponseWriter, r *http.Request) {
@@ -240,6 +253,15 @@ func (s *Server) newsItems(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) newsItem(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/news/item/")
+	if seg, ok := strings.CutSuffix(rest, "/chat"); ok { // "Chat about this" (pages_notes_write.go)
+		id, ok := pyPathInt(seg)
+		if !ok {
+			stNotFound(w)
+			return
+		}
+		s.newsChat(w, r, id)
+		return
+	}
 	if seg, ok := strings.CutSuffix(rest, "/save"); ok {
 		id, ok := pyPathInt(seg)
 		if !ok {

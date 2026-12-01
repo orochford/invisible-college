@@ -53,6 +53,7 @@ func New(pool *pgxpool.Pool, title string, version, worker string) *Server {
 	s.Handle("/_go/nav", http.HandlerFunc(s.navCounts))
 	s.registerSystem()
 	s.registerAnalyses()
+	s.registerDatasets()
 	s.registerHome()
 	s.registerFamilies()
 	s.registerFlaps()

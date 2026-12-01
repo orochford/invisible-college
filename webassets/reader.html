@@ -85,6 +85,7 @@ details.docact .box p { margin: 0 0 8px } details.docact form { display: inline 
 .imgwrap img { display: block; max-width: none; background: #fff }
 .box { position: absolute; background: var(--box); mix-blend-mode: multiply; pointer-events: none; border-radius: 2px }
 .none { color: var(--band-ink); padding: 30px; text-align: center } .none p { color: var(--band-ink); opacity: .8 }
+.none.missing p { max-width: 60ch; margin: 8px auto; overflow-wrap: anywhere } .none code { font-size: 12px }
 video { display: block; max-width: 100%; margin: 0 auto; background: #000 }
 .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px }
 .frames img { width: 100%; display: block; cursor: zoom-in; border: 1px solid #0006 }
@@ -282,8 +283,14 @@ async function left(page) {
     let html = `<video id="vid" controls preload="metadata" src="${q(`/doc/${DOC.id}/file`)}${t != null ? "#t=" + t : ""}"></video>`;
     if (DOC.frames) html += `<div class="frames">` + Array.from({length: DOC.frames}, (_, k) =>
       `<img loading="lazy" src="${q(`/doc/${DOC.id}/frame/${k}`)}" alt="keyframe ${k + 1}">`).join("") + `</div>`;
+    html += `<div class="none" id="vidfail" hidden><b>The video could not be played here.</b><p>This window may not play this ` +
+      `format (${esc((DOC.file || "").split(".").pop().toUpperCase())}). <a style="color:#bfe0ff" href="${q(`/doc/${DOC.id}/file`)}" download>Save the file</a> ` +
+      `to play it in another player. The transcript is on the right.</p></div>`;
     L.innerHTML = html;
+    $("#vid").addEventListener("error", () => { $("#vidfail").hidden = false; });
     L.querySelectorAll(".frames img").forEach(im => im.onclick = () => { $("#zoomimg img").src = im.src; $("#zoomimg").style.display = "grid"; });
+  } else if (DOC.missing_file && DOC.expect && DOC.expect !== "text") {
+    missingFile(L);
   } else {
     L.innerHTML = `<div class="none"><b>No page image for this document.</b><p>${
       DOC.missing_file ? "The source file is no longer at the path recorded when it was imported." :
@@ -291,6 +298,34 @@ async function left(page) {
       DOC.url ? `It came from the web: <a style="color:#bfe0ff" href="${esc(DOC.url)}" rel="noreferrer" target="_blank">open the original page</a>.` :
       "It was stored as text."}</p></div>`;
   }
+}
+// The document's file is not on this computer (a starter-pack document, or a file moved since the import):
+// say so, keep the text on the right, point to the source and let the user link the file again.
+function missingFile(L) {
+  const what = {video: "video", image: "image", pdf: "PDF"}[DOC.expect] || "file";
+  const ext = (DOC.expect_name || "").includes(".") ? "." + DOC.expect_name.split(".").pop().toLowerCase() : "";
+  let h = `<div class="none missing"><b>The ${what} file is not on this computer.</b>` +
+    `<p>${DOC.expect === "video" ? "The transcript is on the right." : "The text read from it is on the right."} ` +
+    `Documents from the starter collection come without their files; other files may have been moved or deleted.</p>` +
+    (DOC.expect_name ? `<p>File: <code>${esc(DOC.expect_name)}</code></p>` : "");
+  if (DOC.source_url) h += `<p>Get it from the source: <a style="color:#bfe0ff" href="${esc(DOC.source_url)}" rel="noreferrer" target="_blank">${esc(DOC.source_url)}</a></p>`;
+  if (DOC.save_to) h += `<p><label>Link the file: <input type="file" id="relink"${ext ? ` accept="${esc(ext)}"` : ""}></label></p>` +
+    `<p class="k">It is copied to <code>${esc(DOC.save_to)}</code>` +
+    (DOC.checked ? " after a check that it is the same file as at import." : ".") + `</p><p id="relink-msg" aria-live="polite"></p>`;
+  L.innerHTML = h + `</div>`;
+  const inp = $("#relink"); if (!inp) return;
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const msg = $("#relink-msg"); msg.textContent = `Copying ${f.name}…`; inp.disabled = true;
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const r = await fetch(q(`/doc/${DOC.id}/relink`), {method: "POST", body: fd});
+      const j = await r.json().catch(() => ({error: `HTTP ${r.status}`}));
+      if (r.ok && j.ok) { msg.textContent = "Linked. Reloading…"; location.reload(); return; }
+      msg.textContent = j.error || `HTTP ${r.status}`;
+    } catch (e) { msg.textContent = "The upload failed: " + e.message; }
+    inp.disabled = false;
+  };
 }
 function size() {
   const img = $("#pimg"); if (!img) return;

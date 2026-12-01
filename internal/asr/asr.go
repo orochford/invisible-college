@@ -465,7 +465,8 @@ const maxCompression = 2.4
 // CompressionRatio is len(text)/len(zlib(text)), as Whisper computes it.
 func CompressionRatio(text string) float64 {
 	var b bytes.Buffer
-	w := zlib.NewWriter(&b)
+	// an explicit level: Go 1.27's default level stores short inputs nearly uncompressed, which hid repetition
+	w, _ := zlib.NewWriterLevel(&b, zlib.BestCompression)
 	_, _ = w.Write([]byte(text))
 	_ = w.Close()
 	return float64(len(text)) / float64(b.Len())

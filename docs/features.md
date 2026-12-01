@@ -78,6 +78,8 @@ reports and news, and answers questions from that library with citations.
 - **Timelines:** who was where and when, side by side on one time axis.
 - **What's new:** what arrived in the last day, week, month or year.
 - **Case catalogues:** GEIPAN (France), the Project Blue Book index and NUFORC reports.
+- **Data sets page:** download and import third-party data (the case catalogues, the US National Archives
+  UAP records, fireball and launch data) with its licence shown, and keep it up to date automatically.
 
 ## News
 

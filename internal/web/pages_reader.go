@@ -138,6 +138,13 @@ func (s *Server) readerWrite(w http.ResponseWriter, r *http.Request, parts []str
 		}
 		s.pageFix(w, r, parts[1], id, idx)
 		return true
+	case len(parts) == 2 && parts[1] == "relink":
+		if !post {
+			fxMethodNotAllowed(w, "POST")
+		} else {
+			s.readerRelink(w, r, id)
+		}
+		return true
 	case len(parts) == 2 && parts[1] == "annotations" && !newsIsGet(r):
 		if !post {
 			fxMethodNotAllowed(w, "GET, HEAD, POST")
@@ -221,7 +228,9 @@ func rdAllowedFile(p string, roots []string) bool {
 		return false
 	}
 	for _, root := range roots {
-		if rel, err := filepath.Rel(root, real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		// filepath.Rel's separator is the OS's: on Windows an outside file is `..\x`, not `../x`
+		if rel, err := filepath.Rel(root, real); err == nil && !filepath.IsAbs(rel) && rel != ".." &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
 		}
 	}
@@ -329,14 +338,15 @@ type rdPageRef struct {
 func (s *Server) readerPage(w http.ResponseWriter, r *http.Request, id int64) {
 	ctx := r.Context()
 	var (
-		title, kind                        string
+		title, kind, collURL               string
 		author, published, url, collection *string
 		metaRaw                            []byte
 		tags                               []string
 	)
 	err := s.Pool.QueryRow(ctx, "SELECT d.title, d.kind, d.author, d.published, d.url, d.meta, d.tags, "+
-		"c.name AS collection FROM documents d LEFT JOIN collections c ON c.id=d.collection_id WHERE d.id=$1", id).
-		Scan(&title, &kind, &author, &published, &url, &metaRaw, &tags, &collection)
+		"c.name AS collection, coalesce(c.source_url, '') FROM documents d LEFT JOIN collections c ON c.id=d.collection_id "+
+		"WHERE d.id=$1", id).
+		Scan(&title, &kind, &author, &published, &url, &metaRaw, &tags, &collection, &collURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		rdPlain(w, http.StatusNotFound, fmt.Sprintf("no document %d", id))
 		return
@@ -373,9 +383,10 @@ func (s *Server) readerPage(w http.ResponseWriter, r *http.Request, id int64) {
 		pageList[i] = grObj{{"idx", p.Idx}, {"label", p.Label}}
 	}
 	info := grObj{{"id", id}, {"title", title}, {"kind", kind}, {"author", author}, {"published", published},
-		{"url", url}, {"collection", collection}, {"tags", tags}, {"view", rdViewKind(path)}, {"file", file},
-		{"missing_file", rdTruthy(meta.o.get("original_path")) && path == ""},
+		{"url", url}, {"collection", collection}, {"tags", tags}, {"view", rdView(path, kind)}, {"file", file},
+		{"missing_file", rdMissingFile(meta, path)},
 		{"frames", int64(len(s.rdFrames(meta, roots)))}, {"pages", pageList}}
+	info = append(info, rdMissingInfo(id, kind, meta, path, rdDeref(url), collURL)...)
 
 	// highlights: ?q= find words, ?hq= a passage, ?s= a sighting's quote; ?p= / ?label= / the sighting's page
 	q := pyLastQ(r, "q", "")
@@ -772,11 +783,7 @@ func (s *Server) readerFile(w http.ResponseWriter, r *http.Request, id int64) {
 		rdPlain(w, http.StatusNotFound, "the source file is not on disk")
 		return
 	}
-	ext := strings.ToLower(filepath.Ext(path))
-	media := rdImageTypes[ext]
-	if media == "" {
-		media = rdVideoTypes[ext]
-	}
+	media := rdMediaType(path)
 	if media == "" {
 		rdPlain(w, http.StatusNotFound, "only images and videos are served whole")
 		return

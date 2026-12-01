@@ -35,7 +35,7 @@ var Modules = []Module{
 	{Core, "Core", "library and reader, add documents, search and dashboard, what's new, chat and agents, graph, timelines, dossiers, news feeds, System"},
 	{Sightings, "Sightings", "the sightings table and its pages: review queue, atlas, trends, retellings; claims and disputes; events and geocoding"},
 	{UAPStats, "UAP statistics", "statistics trained or tuned on UAP reports: report families, resemblance to explained families, flaps (needs sightings)"},
-	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)"},
+	{Sky, "Sky", "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, the National Archives UAP records, official reference counts (AARO)"},
 	{Texts, "Texts", "tools for esoteric texts: gematria and isopsephy"},
 	{Creatures, "Creatures", "cryptozoology: the creature register and its pages, creature reports in the sighting extraction and news, the known-animal check and habitat context, the creature tools"},
 	{OSINT, "OSINT", "reconnaissance tools for agents: subdomains, IP and reverse-IP lookups, web fingerprint, JavaScript secrets, leak check, email headers, username search, DNS and RDAP lookups, and the osint agent (web search, archives, Reddit and source checks stay in core)"},
@@ -70,7 +70,7 @@ var Routes = map[string]string{
 	"/news/sources": Core, "/news/source": Core, "/news/source/": Core, "/news/pack": Core,
 	"/system/agents": Core, "/system/agents/": Core, "/system/models": Core, "/system/tools": Core,
 	"/system/rag": Core, "/system/jobs": Core, "/system/usage": Core,
-	"/system/analyses": Core, "/system/analyses/download": Core,
+	"/system/analyses": Core, "/system/analyses/download": Core, "/system/datasets": Core,
 	"/system/mcp": Core, "/system/mcp/": Core,
 	"/_go/health": Core, "/_go/nav": Core,
 	// the review queue is the sightings whose quote wasn't found on its page (or that have no place)
@@ -102,7 +102,7 @@ var Commands = map[string]string{
 	"resemblance": UAPStats, "retellings": Sightings,
 	// graph, sightings, places, sky checks and events on a collection: the sightings pipeline after an import
 	"process":  Sightings,
-	"skycheck": Sky, "catalog": Sky, "geipan": Sky, "refcounts": Sky,
+	"skycheck": Sky, "catalog": Sky, "geipan": Sky, "refcounts": Sky, "skydata": Sky,
 	// the creature register's own commands (Go only): the known-animal check, habitat context, graph merge
 	"knownanimals": Creatures, "habitat": Creatures, "creature-graph": Creatures,
 }

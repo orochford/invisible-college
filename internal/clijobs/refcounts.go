@@ -2,26 +2,34 @@ package clijobs
 
 import (
 	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // dixie refcounts (dixie/refcounts.py): load the official and survey report totals from
-// dixie/data/reference_counts.json (in git, every figure cited) into reference_counts; --list only shows them.
+// data/reference_counts.json (in git, every figure cited, built into the program) into reference_counts; --list
+// only shows them. SeedRefcounts loads them by itself when an area with the sky module starts.
+
+//go:embed data/reference_counts.json
+var refcountsData []byte
+
+// refcountsSource names the list in the job's log line.
+const refcountsSource = "the built-in list (internal/clijobs/data/reference_counts.json)"
 
 func init() {
 	register(&Command{Name: "refcounts", Opts: []Opt{Bool("--list")}, Run: runRefcounts})
 }
-
-func refcountsPath(repo string) string { return filepath.Join(repo, "dixie", "data", "reference_counts.json") }
 
 type refFile struct {
 	Counts      []map[string]any `json:"counts"`
@@ -66,14 +74,10 @@ func pyStrOf(v any) string {
 	return fmt.Sprint(v)
 }
 
-// readRefcounts is refcounts.read: the file, checked.
-func readRefcounts(path string) (refFile, error) {
+// readRefcounts is refcounts.read: the built-in list, checked.
+func readRefcounts() (refFile, error) {
 	var f refFile
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return f, &PyError{"FileNotFoundError", fmt.Sprintf("[Errno 2] No such file or directory: %s", PyRepr(path))}
-	}
-	d := json.NewDecoder(strings.NewReader(string(b)))
+	d := json.NewDecoder(strings.NewReader(string(refcountsData)))
 	d.UseNumber()
 	if err := d.Decode(&f); err != nil {
 		return f, &PyError{"JSONDecodeError", err.Error()}
@@ -120,8 +124,8 @@ func orEmpty(v any) string {
 	return pyStrOf(v)
 }
 
-func loadRefcounts(ctx context.Context, env *Env, path string) (int, error) {
-	f, err := readRefcounts(path)
+func loadRefcounts(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	f, err := readRefcounts()
 	if err != nil {
 		return 0, err
 	}
@@ -143,7 +147,7 @@ func loadRefcounts(ctx context.Context, env *Env, path string) (int, error) {
 		rows = append(rows, []any{pyStrOf(c["source"]), year, count, orEmpty(c["scope"]), pyStrOf(c["kind"]),
 			pyStrOf(c["url"]), orEmpty(c["note"]), retrieved})
 	}
-	err = pgx.BeginFunc(ctx, env.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "DELETE FROM reference_counts"); err != nil {
 			return err
 		}
@@ -217,22 +221,56 @@ func describeRefcounts(rows []refRow, notIncluded []map[string]any) string {
 }
 
 func runRefcounts(ctx context.Context, env *Env, a Args) (any, error) {
-	path := refcountsPath(env.Repo)
 	if !a.Bool("list") {
-		n, err := loadRefcounts(ctx, env, path)
+		n, err := loadRefcounts(ctx, env.Pool)
 		if err != nil {
 			return nil, err
 		}
-		env.Sayf("%d reference figure(s) loaded from %s", n, path)
+		if err := markRefcounts(ctx, env.Pool); err != nil {
+			return nil, err
+		}
+		env.Sayf("%d reference figure(s) loaded from %s", n, refcountsSource)
 	}
 	rows, err := listRefcounts(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	f, err := readRefcounts(path)
+	f, err := readRefcounts()
 	if err != nil {
 		return nil, err
 	}
 	env.Say(describeRefcounts(rows, f.NotIncluded))
 	return rows, nil
+}
+
+const refcountsKey = "refcounts_loaded_sha"
+
+func refcountsSHA() string {
+	h := sha256.Sum256(refcountsData)
+	return hex.EncodeToString(h[:])
+}
+
+func markRefcounts(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, `INSERT INTO settings(key, value) VALUES($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, refcountsKey, refcountsSHA())
+	return err
+}
+
+// SeedRefcounts loads the built-in figures when this area has not loaded this version of them yet (a new install,
+// or an update that changed the list), so the Trends timeline has them without anyone running the job. It returns
+// how many figures it loaded (0 = already current).
+func SeedRefcounts(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	var done string
+	err := pool.QueryRow(ctx, "SELECT value FROM settings WHERE key=$1", refcountsKey).Scan(&done)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
+	if done == refcountsSHA() {
+		return 0, nil
+	}
+	n, err := loadRefcounts(ctx, pool)
+	if err != nil {
+		return 0, err
+	}
+	return n, markRefcounts(ctx, pool)
 }

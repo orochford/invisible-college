@@ -117,7 +117,8 @@ func TestRefcountsParity(t *testing.T) {
 		t.Fatalf("only %d figures loaded", len(py))
 	}
 	sameRows(t, "reference_counts", py, gol, key)
-	sameLines(t, "refcounts", pyOut, goOut)
+	// the first line names where the list came from (a path for Python, the built-in list for Go)
+	sameLines(t, "refcounts", dropFirstLine(pyOut), dropFirstLine(goOut))
 	pyList := runPython(t, d, "refcounts", "--list")
 	goList, res := runGo(t, d, "refcounts", "--list")
 	sameLines(t, "refcounts --list", pyList, goList)
@@ -205,4 +206,11 @@ func TestBackupRestoreParity(t *testing.T) {
 		err.Error() != "ValueError: "+bad+" is not a graph backup (missing relations, evidence)" {
 		t.Errorf("bad file: %v", err)
 	}
+}
+
+func dropFirstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	return ""
 }

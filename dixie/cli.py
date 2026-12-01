@@ -432,7 +432,7 @@ def build_parser(cls=argparse.ArgumentParser) -> argparse.ArgumentParser:
     p.add_argument("--in-order", action="store_true", help="--verdicts with --limit: the first N cases by date "
                                                           "instead of N spread over the years")
     p = sub.add_parser("refcounts", help="load official and survey report totals (reference points, not rows) "
-                                         "from dixie/data/reference_counts.json")
+                                         "from internal/clijobs/data/reference_counts.json")
     p.add_argument("--list", action="store_true", help="show what's loaded instead of loading")
     p = sub.add_parser("geipan", help="import GEIPAN's 'All cases' CSV (downloaded from cnes-geipan.fr)")
     p.add_argument("file")

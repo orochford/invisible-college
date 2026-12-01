@@ -1202,12 +1202,45 @@ github.com/rfordatascience/tidytuesday). It fills the decades after 1970 that th
 - **Re-running** replaces the earlier import. Sky checks and `events` can run on the new rows afterwards. Both take
   a while over 96,000 rows; try a sample first.
 
+### National Archives UAP Records Collection
+
+    dixie job catalog nara-uap [FOLDER] [--dry-run]
+
+Imports Record Group 615, the US National Archives' Unidentified Anomalous Phenomena Records Collection (2024
+NDAA), from the National Archives Catalog dataset on the AWS Registry of Open Data (bucket
+`nara-national-archives-catalog`, `descriptions/record-groups/rg_615/`, about 340 JSON Lines files, 13 MB).
+
+- **Licence:** US Government work. The bulk dataset is the route NARA publishes for downloads; the Catalog API
+  (which needs a key and asks clients not to store its answers) is not used.
+- **Stored as:** the collection "NARA UAP Records Collection (RG 615)", one document per item (source
+  `nara:<naId>`, linked to catalog.archives.gov): a first page with NARA's description, series, creating agency
+  and UAP record identifier, then one page per digital file with NARA's extracted text. `meta.nara` keeps the
+  bucket file, the files' URLs and the use restriction. Items marked as possibly under copyright keep the
+  description only.
+- **Updates:** a re-run lists the bucket and downloads only files whose ETag changed (kept with a manifest in
+  `<workspace>/catalogs/nara-uap/`); only items whose record changed are replaced; items no longer listed are
+  kept and counted. FOLDER reads saved files without fetching.
+- **Afterwards:** the documents wait for graph extraction (`graph`, or System → Analyses → Graph of waiting
+  documents); `process -c "NARA UAP Records Collection (RG 615)"` finds the sightings.
+
+### Sky reference files
+
+    dixie job skydata [--dry-run]
+
+Downloads again the files the sky checks read into the shared sky cache: NASA/JPL CNEOS fireballs (US Government
+work) and the GCAT launch log and sites (J. McDowell, CC BY 4.0). The checks fetch the launch log only when it is
+missing, so without this they never see launches after the first check. Each file is checked before it replaces
+the old copy.
+
+Both are on System → Data sets, with a weekly "Keep up to date" switch (run by the hourly `analyses.nightly`
+job, at night, when no import is running).
+
 ### Reference counts
 
     dixie job refcounts [--list]
 
 Official and survey report totals as reference points: counts, not report rows. Each figure is in
-`dixie/data/reference_counts.json` with the URL it was read from, its period, and the date it was read, so it can
+`internal/clijobs/data/reference_counts.json` with the URL it was read from, its period, and the date it was read, so it can
 be reviewed in git. The command loads them into the `reference_counts` table, replacing what was there.
 
 - **Canadian UFO Survey (Ufology Research):** cases per year, 1989–2024, about 25,200 in all. Counted from the

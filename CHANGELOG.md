@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.2 (1 December 2026)
+
+- **Report families:** every family in one list, with a filter box, kind, verdict-mix and decade filters, sorting
+  and grouping by kind, in place of the long dropdown. Tick several families to see them on the map together,
+  each in its own colour; click one to zoom to it and open its card. Works at phone width.
+- **Notes:** "New note" on the Notes page, with a Markdown editor (write, preview or both; toolbar; draft kept
+  until saved) and an optional dossier. **Voice notes:** record in the browser and the app's own speech-to-text
+  writes the text at the cursor (nothing goes online; on the computer running the app only, as browsers allow
+  the microphone only there). The recording can be kept with the note.
+- **News:** "Add note" (a note about the item, shown on it), "Add to notes" (save the item itself, with or
+  without a dossier) and "Chat about this" (a new chat with the article filled in) on every item.
+- **Videos in the reader:** documents whose video file isn't on this computer (the starter pack ships the
+  transcripts, not the files) now say so, link the source page, and offer **Link the file** to add a downloaded
+  copy (checked against the original's fingerprint). Videos the app's window can't play offer a download.
+
+- **System → Data sets:** the third-party data the app can download, per research area, with publisher, licence,
+  size, what you already have and a Download & import / Update button: the Blue Book index, GEIPAN (upload),
+  NUFORC, the official report counts, and two new ones: the US National Archives' UAP Records Collection (RG 615,
+  from NARA's open bulk dataset) and fresh fireball and launch files for the sky checks. Those two can be kept up
+  to date weekly, at night (off until switched on).
+- **Official report counts are there from the first start.** The cited AARO, ODNI and survey totals are now built
+  into the program and load by themselves when the UAP area starts (and again when an update changes them). The
+  installed app's "Official report counts" job failed with "No such file or directory" because it looked for the
+  list in the source code folder, which installers don't include.
+- **Windows:** the reader could serve a file outside the app's folders when given a Windows-style relative path;
+  fixed.
+- **Speech to text:** the check that drops whisper's repeated-word garbage didn't work when built with Go 1.27;
+  fixed (release builds used Go 1.26 and weren't affected).
+- **Tests:** every analysis on System → Analyses is now run the way the installed app runs it, without the source
+  folder; the installer smoke test checks the report counts; a test stops anyone editing a migration that has
+  already shipped (installed apps refuse to migrate when one changes).
+
 ## 0.3.1 (30 November 2026)
 
 - **Claims:** an entity's claims link always opens that entity. It could open an unrelated thread when the

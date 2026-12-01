@@ -4,7 +4,7 @@ package clijobs
 // per case. bluebook: the Project Blue Book index from the Internet Archive's zip listings (read by ranged
 // requests on each zip's table of contents, or from saved listing pages), one document per year with a page per
 // month; --verdicts and --dates read the record cards (bluebook_verdicts.go). nuforc: catalog_nuforc.go. geipan:
-// geipan.go's import.
+// geipan.go's import. nara-uap: catalog_nara.go.
 
 import (
 	"archive/zip"
@@ -29,7 +29,7 @@ func init() {
 		Name: "catalog",
 		Opts: []Opt{Bool("--dry-run"), Bool("--no-embed"), Bool("--embed-missing"), Bool("--verdicts"), Int("--limit", nil),
 			Int("--concurrency", 3), Bool("--redo"), Bool("--dates"), Bool("--in-order")},
-		Pos: []Pos{{Dest: "source", Choices: []string{"bluebook", "geipan", "nuforc"}}, {Dest: "file", Optional: true}},
+		Pos: []Pos{{Dest: "source", Choices: []string{"bluebook", "geipan", "nuforc", "nara-uap"}}, {Dest: "file", Optional: true}},
 		Run: runCatalog,
 	})
 }
@@ -627,6 +627,8 @@ func runCatalog(ctx context.Context, env *Env, a Args) (any, error) {
 		return env.importGeipan(ctx, path, "GEIPAN")
 	case "nuforc":
 		return env.runNuforc(ctx, a)
+	case "nara-uap":
+		return env.runNara(ctx, a)
 	}
 	if a.Bool("dates") {
 		res, err := env.bbReadDates(ctx, a.IntPtr("limit"), a.Int("concurrency"))

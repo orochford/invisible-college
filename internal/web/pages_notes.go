@@ -8,6 +8,7 @@ package web
 //	GET /notes?kind=&tag=&dossier=&doc=&by=&q=&n=   the page (filters, text search, "show more")
 //	GET /notes/export.md?…same filters              the list as Markdown
 //	GET /notes/sightings.csv                        every sighting entered by hand, as CSV
+//	… and the editor's routes (New note, Edit, voice notes): pages_notes_write.go
 
 import (
 	"context"
@@ -29,7 +30,7 @@ func (s *Server) registerNotes() {
 
 // noteKinds are the kinds the list knows, in the filter's order, with their labels.
 var noteKinds = [][2]string{
-	{"highlight", "Reader highlight"}, {"reader-note", "Reader note"}, {"saved-note", "Saved note (save_note)"},
+	{"note", "Your note"}, {"saved-news", "News item saved to Notes"}, {"highlight", "Reader highlight"}, {"reader-note", "Reader note"}, {"saved-note", "Saved note (save_note)"},
 	{"dossier-note", "Dossier note"}, {"manual-sighting", "Sighting entered by hand"}, {"news", "News item in a dossier"},
 	{"passage", "Passage in a dossier"}, {"sighting", "Sighting in a dossier"}, {"link", "Link in a dossier"},
 	{"file", "File in a dossier"}, {"chat-answer", "Chat answer in a dossier"},
@@ -50,30 +51,35 @@ SELECT CASE WHEN a.kind = 'highlight' AND a.note = '' THEN 'highlight' ELSE 'rea
 	CASE WHEN a.updated_at > a.created_at + interval '1 second' THEN a.updated_at END AS updated, a.created_by AS by_name,
 	d.title AS title, a.quote AS quote, a.note AS body, '' AS note, coalesce(a.tags, '{}') AS tags, NULL::text AS dossier,
 	a.document_id AS document_id, d.title AS doc_title, pg.label AS page_label,
-	'/doc/' || a.document_id || '?p=' || a.page_idx AS href, NULL::text AS url
+	'/doc/' || a.document_id || '?p=' || a.page_idx AS href, NULL::text AS url, NULL::jsonb AS meta, NULL::text AS pic
 FROM annotations a JOIN documents d ON d.id = a.document_id
 	LEFT JOIN doc_pages pg ON pg.document_id = a.document_id AND pg.idx = a.page_idx
 UNION ALL
 SELECT 'saved-note', d.id, d.created_at, CASE WHEN d.updated_at > d.created_at + interval '1 second' THEN d.updated_at END,
 	coalesce(d.created_by, 'you'), d.title, '',
 	coalesce((SELECT string_agg(p.text, E'\n\n' ORDER BY p.idx) FROM doc_pages p WHERE p.document_id = d.id), ''), '',
-	coalesce(d.tags, '{}'), NULL, d.id, d.title, NULL, '/doc/' || d.id, NULL
+	coalesce(d.tags, '{}'), NULL, d.id, d.title, NULL, '/doc/' || d.id, NULL, NULL, NULL
 FROM documents d WHERE d.source LIKE 'note://%'
 UNION ALL
-SELECT CASE WHEN i.kind = 'note' THEN 'dossier-note'
+SELECT CASE WHEN i.kind = 'note' AND i.dossier_slug IS NULL THEN 'note' WHEN i.kind = 'note' THEN 'dossier-note'
+		WHEN i.kind = 'news' AND i.dossier_slug IS NULL THEN 'saved-news'
 		WHEN i.kind = 'sighting' AND coalesce((i.meta->>'manual')::boolean, false) THEN 'manual-sighting' ELSE i.kind END,
 	i.id, i.added_at, i.updated_at, i.added_by, i.title, CASE WHEN i.kind = 'passage' THEN i.body ELSE '' END,
 	CASE WHEN i.kind = 'passage' THEN '' ELSE i.body END, i.note, i.tags, i.dossier_slug, i.document_id, d.title, i.page_label,
-	'/dossier/view/' || i.dossier_slug || '#item-' || i.id, i.url
-FROM dossier_items i LEFT JOIN documents d ON d.id = i.document_id
+	CASE WHEN i.dossier_slug IS NOT NULL THEN '/dossier/view/' || i.dossier_slug || '#item-' || i.id
+		WHEN i.news_item_id IS NOT NULL THEN '/news?item=' || i.news_item_id
+		WHEN i.sighting_id IS NOT NULL THEN '/atlas?s=' || i.sighting_id
+		WHEN i.document_id IS NOT NULL THEN '/doc/' || i.document_id END, i.url, i.meta,
+	CASE WHEN i.kind = 'news' AND r.id IS NOT NULL THEN CASE WHEN coalesce(r.image_thumb, '') <> '' THEN '/news/img/' ELSE '/news/tile/' END || r.id END
+FROM dossier_items i LEFT JOIN documents d ON d.id = i.document_id LEFT JOIN rss_items r ON r.id = i.news_item_id
 UNION ALL
 SELECT 'chat-answer', c.id, c.added_at, c.updated_at, c.added_by, c.question, '', c.answer, c.note, '{}'::text[], c.dossier_slug,
-	c.document_id, d.title, NULL, '/dossier/view/' || c.dossier_slug || '#chat-' || c.id, NULL
+	c.document_id, d.title, NULL, '/dossier/view/' || c.dossier_slug || '#chat-' || c.id, NULL, NULL, NULL
 FROM dossier_attachments c LEFT JOIN documents d ON d.id = c.document_id
 UNION ALL
 SELECT 'manual-sighting', s.id, m.added_at, m.updated_at, m.added_by,
 	coalesce(s.date, 'undated') || coalesce(' · ' || s.location, ''), '', s.summary, '', '{}'::text[], m.dossier_slug, s.document_id,
-	NULL, NULL, '/atlas?s=' || s.id, NULL
+	NULL, NULL, '/atlas?s=' || s.id, NULL, NULL, NULL
 FROM manual_sightings m JOIN sightings s ON s.id = m.sighting_id
 WHERE NOT EXISTS (SELECT 1 FROM dossier_items i WHERE i.sighting_id = m.sighting_id)
 )`
@@ -88,6 +94,8 @@ type noteRow struct {
 	Dossier                        *string
 	DocumentID                     *int64
 	DocTitle, PageLabel, Href, URL *string
+	Meta                           map[string]any // dossier_items.meta (audio kept with a note, the news item's title)
+	Pic                            *string        // a news item's picture on this server
 }
 
 type notesFilter struct {
@@ -153,7 +161,7 @@ func (s *Server) notesQuery(ctx context.Context, f notesFilter) ([]noteRow, int6
 	}
 	args = append(args, f.limit, f.offset)
 	rows, err := s.Pool.Query(ctx, notesSQL+` SELECT kind, id, at, updated, by_name, coalesce(title, ''), coalesce(quote, ''),
-		coalesce(body, ''), coalesce(note, ''), tags, dossier, document_id, doc_title, page_label, href, url FROM n`+where+
+		coalesce(body, ''), coalesce(note, ''), tags, dossier, document_id, doc_title, page_label, href, url, meta, pic FROM n`+where+
 		fmt.Sprintf(" ORDER BY coalesce(updated, at) DESC, at DESC, kind, id DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
@@ -164,7 +172,7 @@ func (s *Server) notesQuery(ctx context.Context, f notesFilter) ([]noteRow, int6
 		var x noteRow
 		var doc *int32
 		if err := rows.Scan(&x.Kind, &x.ID, &x.At, &x.Updated, &x.By, &x.Title, &x.Quote, &x.Body, &x.Note, &x.Tags, &x.Dossier, &doc,
-			&x.DocTitle, &x.PageLabel, &x.Href, &x.URL); err != nil {
+			&x.DocTitle, &x.PageLabel, &x.Href, &x.URL, &x.Meta, &x.Pic); err != nil {
 			return nil, 0, err
 		}
 		if doc != nil {
@@ -289,6 +297,7 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<main class="notes"><div class="phead"><div><h1>Research notes</h1><p>Everything you (and your agents) wrote or ` +
 		`added, newest first: reader highlights and notes, notes saved to the library, what was added to dossiers, and sightings ` +
 		`entered by hand. Each links to where it lives.</p></div><div class="exp">`)
+	b.WriteString(`<button type="button" class="btn" id="nt-new">New note</button>`)
 	fmt.Fprintf(&b, `<a class="btn ghost" href="/notes/export.md?%s">Export Markdown</a><a class="btn ghost" href="/notes/sightings.csv?%s">Manual sightings (CSV)</a></div></div>`,
 		H(notesQS(f, t)), H(tq))
 	// the filter bar
@@ -331,12 +340,17 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`</form>`)
 	fmt.Fprintf(&b, `<p class="k count">%s of %s shown</p>`, N(int64(len(list))), N(total))
 	if len(list) == 0 {
-		b.WriteString(`<p class="empty card">Nothing here yet. Highlight or note a passage in the reader, add a note or a sighting on a ` +
+		b.WriteString(`<p class="empty card">Nothing here yet. Press “New note”, highlight or note a passage in the reader, add a note or a sighting on a ` +
 			`dossier's page (Add), or use “Add to dossier” on a news item, a passage, a sighting or a chat answer.</p>`)
 	}
 	b.WriteString(`<ol class="nl">`)
 	for _, x := range list {
-		b.WriteString(`<li class="card n-` + H(x.Kind) + `">`)
+		editable := x.Kind == "note" || x.Kind == "dossier-note"
+		if editable {
+			fmt.Fprintf(&b, `<li class="card n-%s" id="note-%d" data-id="%d">`, H(x.Kind), x.ID, x.ID)
+		} else {
+			b.WriteString(`<li class="card n-` + H(x.Kind) + `">`)
+		}
 		fmt.Fprintf(&b, `<div class="nh"><span class="pill kind">%s</span>`, H(noteKindLabel(x.Kind)))
 		if noteByYou(x.By) {
 			b.WriteString(`<span class="pill ok">by you</span>`)
@@ -373,13 +387,18 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		if x.Kind == "highlight" || x.Kind == "reader-note" {
 			title = ""
 		}
+		if x.Pic != nil {
+			fmt.Fprintf(&b, `<img class="npic" src="%s?%s" alt="" loading="lazy" referrerpolicy="no-referrer">`, H(*x.Pic), H(tq))
+		}
 		if title != "" {
 			fmt.Fprintf(&b, `<h3><a href="%s">%s</a></h3>`, H(href), H(cutRunes(title, 200)))
 		}
 		if x.Quote != "" {
 			fmt.Fprintf(&b, `<blockquote>%s</blockquote>`, H(cutRunes(x.Quote, 600)))
 		}
-		if x.Body != "" {
+		if x.Body != "" && editable { // Markdown, drawn by the editor's script (plain text without it)
+			fmt.Fprintf(&b, `<div class="body md raw" data-md>%s</div>`, H(cutRunes(x.Body, 4000)))
+		} else if x.Body != "" {
 			body := cutRunes(x.Body, 700)
 			if len([]rune(x.Body)) > 700 {
 				body += "…"
@@ -388,6 +407,9 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if x.Note != "" {
 			fmt.Fprintf(&b, `<p class="nnote"><b>Note:</b> %s</p>`, H(cutRunes(x.Note, 400)))
+		}
+		for _, a := range notesAudioOf(x.Meta) {
+			fmt.Fprintf(&b, `<audio controls preload="none" src="/notes/audio/%s?%s"></audio>`, H(a), H(tq))
 		}
 		b.WriteString(`<div class="nf2">`)
 		for _, tg := range x.Tags {
@@ -399,6 +421,12 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		if w := noteWhere(x, labels); w != "" {
 			fmt.Fprintf(&b, `<span class="k where">%s</span>`, H(w))
 		}
+		if x.URL != nil && dossierchat.ValidURL(*x.URL) && (x.Kind == "news" || x.Kind == "saved-news") {
+			fmt.Fprintf(&b, `<a href="%s" rel="noreferrer" target="_blank">Read the article</a>`, H(*x.URL))
+		}
+		if editable {
+			b.WriteString(`<button type="button" class="btn ghost sm" data-act="edit">Edit</button>`)
+		}
 		if href != "" {
 			fmt.Fprintf(&b, `<a class="go" href="%s">Open →</a>`, H(href))
 		}
@@ -409,6 +437,18 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<p><a class="btn ghost" href="/notes?%s">Show more</a></p>`, H(notesQS(f, t, "n", strconv.Itoa(f.limit+200))))
 	}
 	b.WriteString(`</main>`)
+	b.WriteString(s.noteEditorHTML(t))
+	b.WriteString(`<script>(() => {
+  const E = window.noteEditor; if (!E) return;
+  document.querySelectorAll("ol.nl [data-md]").forEach(d => { d.innerHTML = E.render(d.textContent); d.classList.remove("raw"); });
+  document.getElementById("nt-new").onclick = () => E.open({onSaved: () => location.reload()});
+  document.querySelector("ol.nl").addEventListener("click", e => {
+    const b = e.target.closest("[data-act=edit]"); if (!b) return;
+    E.open({id: +b.closest("li").dataset.id, onSaved: () => location.reload()});
+  });
+  if (/^#note-\d+$/.test(location.hash)) document.querySelector(location.hash)?.classList.add("hl");
+  if (new URLSearchParams(location.search).get("new") === "1") E.open({onSaved: () => location.reload()});
+})();</script>`)
 	s.Page(w, r, "Research notes", "Notes", "notes", notesCSS, b.String())
 }
 
@@ -432,6 +472,10 @@ ol.nl .body, ol.nl .nnote { margin: 0; font-size: 14px; overflow-wrap: anywhere 
 ol.nl .nf2 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px }
 ol.nl .tag { font-size: 12px; text-decoration: none } ol.nl .where { flex: 1 1 auto; overflow-wrap: anywhere } ol.nl .go { margin-left: auto; font-weight: 600 }
 .notes .empty { padding: 16px; margin: 0; color: var(--ink-2) }
+ol.nl .md.raw { white-space: pre-wrap } ol.nl li.n-note { border-left: 3px solid var(--accent) } ol.nl li.hl { outline: 2px solid var(--accent) }
+ol.nl .md > :first-child { margin-top: 0 } ol.nl .md > :last-child { margin-bottom: 0 } ol.nl .md h2, ol.nl .md h3, ol.nl .md h4 { margin: 8px 0 4px; font-size: 15px }
+ol.nl .npic { float: right; width: 112px; height: 72px; object-fit: cover; border-radius: 6px; margin: 0 0 4px 12px }
+ol.nl audio { width: 100%; max-width: 420px; height: 32px } ol.nl .btn.sm { padding: 2px 10px; font-size: 12.5px }
 @media (max-width: 600px) { main.notes { padding: 14px 16px 40px } ol.nl li.card { padding: 10px 12px }
   .notes form.nf select, .notes form.nf .btn { flex: 1 1 45% } }
 `
@@ -442,7 +486,19 @@ func (s *Server) notesSub(w http.ResponseWriter, r *http.Request) {
 		s.notesExport(w, r)
 	case p == "sightings.csv" && newsIsGet(r):
 		s.notesSightingsCSV(w, r)
-	case p == "export.md" || p == "sightings.csv":
+	case p == "item" && newsIsGet(r):
+		s.notesItemGet(w, r)
+	case p == "save" && r.Method == http.MethodPost:
+		s.notesSave(w, r)
+	case p == "asr" && newsIsGet(r):
+		s.notesASRStatus(w, r)
+	case p == "transcribe" && r.Method == http.MethodPost:
+		s.notesTranscribeStart(w, r)
+	case p == "transcribe" && newsIsGet(r):
+		s.notesTranscribeState(w, r)
+	case strings.HasPrefix(p, "audio/") && newsIsGet(r):
+		s.notesAudio(w, r, strings.TrimPrefix(p, "audio/"))
+	case p == "export.md" || p == "sightings.csv" || p == "item" || p == "save" || p == "asr" || p == "transcribe":
 		stNoMethod(w)
 	default:
 		stNotFound(w)

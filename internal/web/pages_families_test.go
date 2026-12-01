@@ -114,11 +114,19 @@ func TestFamiliesPages(t *testing.T) {
 		`<details class="about" data-help="families">`, "What this page shows", "A <b>report family</b> is a group of reports",
 		"How it is built.", "How to use it.", "fewer than 4 describing words", `class="q"`, "Reports in a family",
 		"of 10; 7 say too little", "Look like explained ones", "Fit no family well",
-		`id="fam-map-data"`, `id="map-fam"`, "this family's reports", "all other families", `"bg":[[39,-77,1]]`,
+		`id="fam-map-data"`, `id="mlegend"`, `id="m-all"`, `id="m-clear"`, "grey: all families together", `"bg":[[39,-77,1]]`,
+		// every family is one row of the list: filters, sort headers, a heading row per broad kind
+		`<tr class="frow" id="fam-row-1" data-id="1" data-kind="kind-0" data-size="2" data-expl="-1" data-verd="few" data-y0="1952" data-y1="1954" data-dec="1950"`,
+		`<tbody class="kgroup" id="kind-0"`, `data-kshow="kind-0"`, `id="f-verd"`, `id="f-dec"`, `<option value="1950">1950s</option>`,
+		`id="f-group" checked`, `data-sort="size"`, `data-sort="when"`, `aria-label="Show Orange lights on the map"`,
+		"50% explained (of 2)", `<div id="fstore" hidden>`,
 		`<article class="fcard" id="fam-1"`, "mostly 1952–1954", "(all: 1952–1954)", "France 50% · United States 50%",
 		"50% explained, of 2 with a verdict", "Most typical report", "Orange lights in formation over the capital &lt;b&gt;",
 		"1952-07-19 · Washington, United States", `data-map="1"`, "How to read this", "1 look explained",
 		`<option value="kind-0">`, `id="f-sort"`, `id="fam-world"`, "ic-help:")
+	if strings.Contains(body, `id="map-fam"`) {
+		t.Error("the one-family dropdown is gone")
+	}
 	if strings.Contains(body, "robust") || strings.Contains(body, `<svg class="map"`) {
 		t.Error("the old scatter map and stability words are gone")
 	}
@@ -126,6 +134,18 @@ func TestFamiliesPages(t *testing.T) {
 	code, body = get("/families/map/1")
 	if code != 200 || body != `{"cells":[[38.5,-76.5,1]],"placed":1}`+"\n" {
 		t.Errorf("/families/map/1: %d %q", code, body)
+	}
+	code, body = get("/families/map?ids=2,1,99,1")
+	if code != 200 || body != `{"deg":1,"families":{"1":{"cells":[[38.5,-76.5,1]],"placed":1},"2":{"cells":[],"placed":0}}}`+"\n" {
+		t.Errorf("/families/map?ids: %d %q", code, body)
+	}
+	if code, body = get("/families/map?ids=1&deg=2"); !strings.Contains(body, `"cells":[[39,-77,1]]`) || !strings.Contains(body, `"deg":2`) {
+		t.Errorf("/families/map deg=2: %d %q", code, body)
+	}
+	for _, q := range []string{"/families/map", "/families/map?ids=x", "/families/map?ids=-1"} {
+		if code, _ := get(q); code != 400 {
+			t.Errorf("%s: %d", q, code)
+		}
 	}
 	if code, _ := get("/families/map/x"); code != 404 {
 		t.Errorf("/families/map/x: %d", code)

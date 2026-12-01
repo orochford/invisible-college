@@ -1,16 +1,34 @@
 <script>
-// Report families index: the map of one family's reports (d3 + topojson, the Atlas's outlines) and the card filters.
+// Report families index: the list (filter, sort, group by broad kind), and the map of the ticked families, each in
+// its own colour (d3 + topojson, the Atlas's outlines, all local data). A row click focuses its family: it is drawn
+// on top, the map zooms to it and its card shows under the map. The state is kept in the address (#show=1,2&focus=1).
 (function () {
   var TOKEN = new URLSearchParams(location.search).get("t") || "";
   var D = JSON.parse(document.getElementById("fam-map-data").textContent);
   var WORLD = JSON.parse(document.getElementById("fam-world").textContent);
-  var sel = document.getElementById("map-fam"), note = document.getElementById("map-note");
+  var note = document.getElementById("map-note"), legendEl = document.getElementById("mlegend");
+  var focusEl = document.getElementById("ffocus");
   var byId = {}; D.families.forEach(function (f) { byId[f.id] = f });
   var fmt = function (n) { return Number(n).toLocaleString("en-US") };
+  var qs = function (o) { if (TOKEN) o.t = TOKEN; return "?" + new URLSearchParams(o) };
+  var PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#b03ac2", "#d6304f", "#0fa3b1", "#eda100", "#6250d6", "#7a8c00",
+    "#c2569b", "#4d6b8a", "#a0522d"];
+
+  var rows = Array.prototype.slice.call(document.querySelectorAll("tr.frow"));
+  var rowById = {}; rows.forEach(function (r) { rowById[+r.dataset.id] = r });
+  var shown = [], colour = {}, focus = null;
+
+  function pickColour() {
+    var used = {}; shown.forEach(function (id) { used[colour[id]] = 1 });
+    for (var i = 0; i < PALETTE.length; i++) if (!used[PALETTE[i]]) return PALETTE[i];
+    for (var j = 0; ; j++) { var c = "hsl(" + Math.round((j * 137.508 + 20) % 360) + " 62% 46%)"; if (!used[c]) return c }
+  }
 
   // ---- the map
   var hasD3 = typeof d3 !== "undefined";
-  var W = 960, H = 500, svg, g, bgG, famG, proj, zoom, k = 1, cache = {}, cur = null, curCells = [];
+  var W = 960, H = 500, svg, g, bgG, famG, proj, zoom, k = 1, cache = {}, gen = 0;
+  function rFam(n, top) { return Math.max(1.6, 9 * Math.sqrt(n / top)) / k }
+  var famTop = 1;
   if (hasD3) {
     proj = d3.geoNaturalEarth1().fitExtent([[6, 6], [W - 6, H - 6]], {type: "Sphere"});
     var path = d3.geoPath(proj);
@@ -21,110 +39,240 @@
       g.append("path").attr("class", "land").attr("d", path(topojson.feature(WORLD, WORLD.objects.countries)));
     bgG = g.append("g").attr("class", "bg"); famG = g.append("g").attr("class", "fam");
     var bgMax = d3.max(D.bg, function (c) { return c[2] }) || 1;
+    var rBg = function (n) { return Math.max(1.2, 7 * Math.sqrt(n / bgMax)) / k };
     bgG.selectAll("circle").data(D.bg).join("circle")
       .attr("cx", function (c) { return proj([c[1], c[0]])[0] }).attr("cy", function (c) { return proj([c[1], c[0]])[1] })
       .attr("r", function (c) { return rBg(c[2]) });
-    function rBg(n) { return Math.max(1.2, 7 * Math.sqrt(n / bgMax)) / k }
     zoom = d3.zoom().scaleExtent([1, 30]).translateExtent([[0, 0], [W, H]]).on("zoom", function (e) {
       k = e.transform.k; g.attr("transform", e.transform);
       g.select(".land").attr("stroke-width", .6 / k);
       bgG.selectAll("circle").attr("r", function (c) { return rBg(c[2]) });
-      famG.selectAll("circle").attr("r", function (c) { return rFam(c[2]) }).attr("stroke-width", .8 / k);
+      famG.selectAll("circle").attr("r", function (c) { return rFam(c[2], famTop) }).attr("stroke-width", .7 / k);
     });
     svg.call(zoom);
-    var famMax = 1;
-    function rFam(n) { return Math.max(1.8, 9 * Math.sqrt(n / famMax)) / k }
-    function fit(cells) {
-      if (!cells.length) return world();
-      var tot = d3.sum(cells, function (c) { return c[2] }), sorted, run, q = function (arr, f) {
-        sorted = arr.slice().sort(function (a, b) { return f(a) - f(b) }); run = 0;
-        var lo = null, hi = null;
-        sorted.forEach(function (c) { run += c[2]; if (lo === null && run >= tot * .05) lo = f(c); if (hi === null && run >= tot * .95) hi = f(c) });
-        return [lo, hi];
-      };
-      var la = q(cells, function (c) { return c[0] }), lo = q(cells, function (c) { return c[1] });
-      var a = proj([lo[0] - 3, la[1] + 3]), b = proj([lo[1] + 3, la[0] - 3]);
-      var dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
-      var box = svg.node().getBoundingClientRect(), vw = W, vh = H;   // on a phone the map is cut to 4:3: fit the part shown
-      if (box.width && box.height) { vw = Math.min(W, H * box.width / box.height); vh = Math.min(H, W * box.height / box.width) }
-      var s = Math.max(1, Math.min(30, .9 / Math.max(dx / vw, dy / vh)));
-      var cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
-      svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - s * cx, H / 2 - s * cy).scale(s));
-    }
-    function world() { svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) }
     document.getElementById("m-in").onclick = function () { svg.transition().duration(250).call(zoom.scaleBy, 1.8) };
     document.getElementById("m-out").onclick = function () { svg.transition().duration(250).call(zoom.scaleBy, 1 / 1.8) };
     document.getElementById("m-world").onclick = world;
-    document.getElementById("m-fit").onclick = function () { fit(curCells) };
-    function draw(id, cells, placed) {
-      curCells = cells; famMax = d3.max(cells, function (c) { return c[2] }) || 1;
-      famG.selectAll("circle").data(cells).join("circle")
-        .attr("cx", function (c) { return proj([c[1], c[0]])[0] }).attr("cy", function (c) { return proj([c[1], c[0]])[1] })
-        .attr("r", function (c) { return rFam(c[2]) }).attr("stroke-width", .8 / k)
-        .selectAll("title").data(function (c) { return [c] }).join("title").text(function (c) { return fmt(c[2]) + " report" + (c[2] === 1 ? "" : "s") + " here" });
-      var f = byId[id], q = TOKEN ? "?t=" + encodeURIComponent(TOKEN) : "";
-      note.innerHTML = "";
-      var b = document.createElement("b"); b.textContent = f.name; note.appendChild(b);
-      note.appendChild(document.createTextNode(": " + fmt(placed) + " of its " + fmt(f.size) + " reports have a known town or place and are drawn. "));
-      var a1 = document.createElement("a"); a1.href = "/families/" + id + q; a1.textContent = "Read the reports"; note.appendChild(a1);
-      note.appendChild(document.createTextNode(" · "));
-      var a2 = document.createElement("a"); a2.href = "/atlas?" + new URLSearchParams(TOKEN ? {t: TOKEN, fam: id} : {fam: id}); a2.textContent = "Open on the atlas";
-      note.appendChild(a2);
-      fit(cells);
-    }
-    function show(id) {
-      cur = id;
-      if (cache[id]) return draw(id, cache[id].cells, cache[id].placed);
-      note.textContent = "Loading…";
-      fetch("/families/map/" + id + (TOKEN ? "?t=" + encodeURIComponent(TOKEN) : "")).then(function (r) { return r.ok ? r.json() : null })
-        .then(function (j) { if (!j) { note.textContent = "The map data could not be loaded."; return }
-          cache[id] = j; if (cur === id) draw(id, j.cells, j.placed) })
-        .catch(function () { note.textContent = "The map data could not be loaded." });
-    }
-    sel.addEventListener("change", function () { show(+sel.value) });
-    document.addEventListener("click", function (e) {
-      var b = e.target.closest && e.target.closest("[data-map]"); if (!b) return;
-      sel.value = b.getAttribute("data-map"); show(+sel.value);
-      document.getElementById("map").scrollIntoView({behavior: "smooth", block: "start"});
-    });
-    if (D.first) { sel.value = String(D.first); show(D.first) }
+    document.getElementById("m-fit").onclick = function () { fit(fitCells()) };
   } else {
-    note.textContent = "The map needs its drawing library, which could not be loaded (offline?). The families are listed below.";
-    document.querySelectorAll("[data-map]").forEach(function (b) { b.hidden = true });
+    note.textContent = "The map needs its drawing library, which could not be loaded (offline?). The list below still works.";
+  }
+  function world() { if (hasD3) svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) }
+  function deg() { return shown.length > 12 ? 2 : 1 }
+  function cellsOf(id) { var c = cache[deg() + ":" + id]; return c ? c.cells : [] }
+  function fitCells() {
+    if (focus != null && shown.indexOf(focus) >= 0) return cellsOf(focus);
+    var all = []; shown.forEach(function (id) { all = all.concat(cellsOf(id)) }); return all;
+  }
+  function fit(cells) {
+    if (!hasD3) return;
+    if (!cells.length) return world();
+    var tot = d3.sum(cells, function (c) { return c[2] });
+    var q = function (f) {
+      var sorted = cells.slice().sort(function (a, b) { return f(a) - f(b) }), run = 0, lo = null, hi = null;
+      sorted.forEach(function (c) { run += c[2]; if (lo === null && run >= tot * .05) lo = f(c); if (hi === null && run >= tot * .95) hi = f(c) });
+      return [lo, hi];
+    };
+    var la = q(function (c) { return c[0] }), lo = q(function (c) { return c[1] });
+    var a = proj([lo[0] - 3, la[1] + 3]), b = proj([lo[1] + 3, la[0] - 3]);
+    var dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
+    var box = svg.node().getBoundingClientRect(), vw = W, vh = H;   // on a phone the map is cut to 4:3: fit the part shown
+    if (box.width && box.height) { vw = Math.min(W, H * box.width / box.height); vh = Math.min(H, W * box.height / box.width) }
+    var s = Math.max(1, Math.min(30, .9 / Math.max(dx / vw, dy / vh)));
+    var cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+    svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - s * cx, H / 2 - s * cy).scale(s));
+  }
+  // load what is missing for the shown families (one request), then draw
+  function load(then) {
+    if (!hasD3) return then && then();
+    var d = deg(), need = shown.filter(function (id) { return !cache[d + ":" + id] });
+    if (!need.length) { draw(); return then && then() }
+    var my = ++gen; note.textContent = "Loading…";
+    fetch("/families/map" + qs({ids: need.join(","), deg: d})).then(function (r) { return r.ok ? r.json() : null })
+      .then(function (j) {
+        if (!j) { note.textContent = "The map data could not be loaded."; return }
+        need.forEach(function (id) { cache[d + ":" + id] = j.families[id] || {cells: [], placed: 0} });
+        if (my === gen) { draw(); if (then) then() }
+      }).catch(function () { note.textContent = "The map data could not be loaded." });
+  }
+  function draw() {
+    if (!hasD3) return;
+    // the biggest families at the bottom, the focused one on top
+    var order = shown.slice().sort(function (a, b) { return byId[b].size - byId[a].size });
+    if (focus != null && order.indexOf(focus) >= 0) { order.splice(order.indexOf(focus), 1); order.push(focus) }
+    famTop = 1;
+    order.forEach(function (id) { cellsOf(id).forEach(function (c) { if (c[2] > famTop) famTop = c[2] }) });
+    famG.selectAll("g.f").data(order, function (id) { return id }).join("g").attr("class", "f")
+      .classed("dim", function (id) { return focus != null && id !== focus })
+      .attr("fill", function (id) { return colour[id] }).order()
+      .selectAll("circle").data(function (id) { return cellsOf(id).map(function (c) { return [c[0], c[1], c[2], id] }) }).join("circle")
+      .attr("cx", function (c) { return proj([c[1], c[0]])[0] }).attr("cy", function (c) { return proj([c[1], c[0]])[1] })
+      .attr("r", function (c) { return rFam(c[2], famTop) }).attr("stroke-width", .7 / k)
+      .selectAll("title").data(function (c) { return [c] }).join("title")
+      .text(function (c) { return byId[c[3]].name + ": " + fmt(c[2]) + " report" + (c[2] === 1 ? "" : "s") + " here" });
+    var placed = 0; shown.forEach(function (id) { var c = cache[deg() + ":" + id]; placed += c ? c.placed : 0 });
+    note.textContent = !shown.length ? "No family ticked: tick some in the list, or press Show all listed." :
+      fmt(placed) + " placed report" + (placed === 1 ? "" : "s") + " from " + shown.length + " famil" + (shown.length === 1 ? "y" : "ies") + "." +
+      (deg() === 2 ? " With this many families the dots are grouped coarser (about 200 km)." : "");
   }
 
-  // ---- the cards: filter by words and kind, order
-  var q = document.getElementById("f-q"), kind = document.getElementById("f-kind"), order = document.getElementById("f-sort");
-  var flat = document.getElementById("fflat"), grouped = document.getElementById("fcards"), none = document.getElementById("f-none");
-  var count = document.getElementById("f-count");
-  var cards = Array.prototype.slice.call(document.querySelectorAll("article.fcard"));
-  var home = new Map(cards.map(function (c) { return [c, c.parentNode] }));
-  var keys = {
-    size: function (c) { return -c.dataset.size },
-    expl: function (c) { return c.dataset.expl < 0 ? 2 : -c.dataset.expl },
-    unexpl: function (c) { return c.dataset.expl < 0 ? 2 : +c.dataset.expl },
-    early: function (c) { return +c.dataset.y0 || 9999 },
-    late: function (c) { return -(+c.dataset.y1 || 0) }
-  };
-  function apply() {
-    var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), kv = kind.value, o = order.value, n = 0;
-    cards.forEach(function (c) {
-      var ok = (!kv || c.dataset.kind === kv) && words.every(function (w) { return c.dataset.text.indexOf(w) >= 0 });
-      c.hidden = !ok; if (ok) n++;
+  // ---- the legend, the ticks and the focus card
+  function syncUI() {
+    legendEl.innerHTML = "";
+    shown.forEach(function (id) {
+      var f = byId[id], chip = document.createElement("span");
+      chip.className = "chip" + (focus === id ? " on" : "");
+      var b = document.createElement("button"); b.type = "button"; b.className = "cname"; b.title = "Bring to the front and zoom to it";
+      var sw = document.createElement("i"); sw.className = "sw"; sw.style.background = colour[id]; b.appendChild(sw);
+      b.appendChild(document.createTextNode(f.name + " (" + fmt(f.size) + ")"));
+      b.onclick = function () { setFocus(focus === id ? null : id, true) };
+      var x = document.createElement("button"); x.type = "button"; x.className = "cx"; x.textContent = "×";
+      x.setAttribute("aria-label", "Take " + f.name + " off the map"); x.onclick = function () { remove(id) };
+      chip.appendChild(b); chip.appendChild(x); legendEl.appendChild(chip);
     });
-    if (o === "kind") {
-      cards.forEach(function (c) { home.get(c).appendChild(c) });
-      flat.hidden = true; grouped.hidden = false;
-      document.querySelectorAll("section.kind").forEach(function (s) { s.hidden = !s.querySelector("article.fcard:not([hidden])") });
-    } else {
-      cards.slice().sort(function (a, b) { return keys[o](a) - keys[o](b) }).forEach(function (c) { flat.appendChild(c) });
-      flat.hidden = false; grouped.hidden = true;
+    rows.forEach(function (r) {
+      var id = +r.dataset.id, on = shown.indexOf(id) >= 0, cb = r.querySelector("input[type=checkbox]");
+      cb.checked = on; r.classList.toggle("shown", on); r.classList.toggle("focus", focus === id);
+      r.querySelector(".sw").style.background = on ? colour[id] : "";
+    });
+    focusEl.innerHTML = "";
+    focusEl.hidden = focus == null;
+    if (focus != null) {
+      var card = document.getElementById("fam-" + focus);
+      if (card) {
+        var c = card.cloneNode(true); c.removeAttribute("id");
+        var mb = c.querySelector("[data-map]"); if (mb) mb.remove();
+        var close = document.createElement("button"); close.type = "button"; close.className = "btn ghost fclose";
+        close.textContent = "Close"; close.onclick = function () { setFocus(null) };
+        c.querySelector("footer").appendChild(close);
+        if (colour[focus]) c.style.borderLeft = "4px solid " + colour[focus];
+        focusEl.appendChild(c);
+      }
     }
-    none.hidden = n > 0;
-    count.textContent = n === cards.length ? "" : n + " of " + cards.length + " shown";
+    var h = []; if (shown.length) h.push("show=" + shown.join(",")); if (focus != null) h.push("focus=" + focus);
+    try { history.replaceState(null, "", location.pathname + location.search + (h.length ? "#" + h.join("&") : "")) } catch (e) {}
   }
-  [q, kind, order].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply) });
-  if (location.hash && location.hash.indexOf("#kind-") === 0) { kind.value = location.hash.slice(1); }
+  function add(ids) {
+    ids.forEach(function (id) { if (byId[id] && shown.indexOf(id) < 0) { colour[id] = pickColour(); shown.push(id) } });
+  }
+  function remove(id) {
+    shown = shown.filter(function (x) { return x !== id }); delete colour[id];
+    if (focus === id) focus = null;
+    syncUI(); load();
+  }
+  function setFocus(id, zoomTo) {
+    focus = id;
+    if (id != null && shown.indexOf(id) < 0) add([id]);
+    syncUI(); load(function () { if (zoomTo) fit(fitCells()) });
+  }
+  document.getElementById("m-all").onclick = function () {
+    add(rows.filter(function (r) { return !r.hidden }).map(function (r) { return +r.dataset.id }));
+    syncUI(); load(function () { fit(fitCells()) });
+  };
+  document.getElementById("m-clear").onclick = function () { shown = []; colour = {}; focus = null; syncUI(); load(); world() };
+  document.addEventListener("change", function (e) {
+    var cb = e.target; if (!cb.closest || !cb.closest("tr.frow") || cb.type !== "checkbox") return;
+    var id = +cb.value;
+    if (cb.checked) { add([id]); syncUI(); load() } else remove(id);
+  });
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    var ks = t.closest && t.closest("[data-kshow]");
+    if (ks) {
+      add(rows.filter(function (r) { return r.dataset.kind === ks.dataset.kshow && !r.hidden }).map(function (r) { return +r.dataset.id }));
+      syncUI(); load(function () { fit(fitCells()) });
+      document.getElementById("map").scrollIntoView({behavior: "smooth", block: "start"});
+      return;
+    }
+    var row = t.closest && t.closest("tr.frow");
+    if (row && !t.closest("a, input, label, button")) {
+      var id = +row.dataset.id; setFocus(focus === id ? null : id, true);
+      if (focus === id) document.getElementById("map").scrollIntoView({behavior: "smooth", block: "start"});
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    var row = e.target.closest && e.target.closest("tr.frow");
+    if (row && e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); row.click() }
+  });
+  rows.forEach(function (r) { r.tabIndex = 0; r.title = "Click to see its details and bring it to the front of the map" });
+
+  // ---- the list: filter, sort, group
+  var q = document.getElementById("f-q"), kind = document.getElementById("f-kind"), verd = document.getElementById("f-verd");
+  var dec = document.getElementById("f-dec"), order = document.getElementById("f-sort"), group = document.getElementById("f-group");
+  var none = document.getElementById("f-none"), count = document.getElementById("f-count");
+  var table = document.getElementById("flist"), groups = Array.prototype.slice.call(table.querySelectorAll("tbody.kgroup"));
+  var flat = document.createElement("tbody"); flat.className = "flat"; table.appendChild(flat);
+  var home = new Map(rows.map(function (r) { return [r, r.parentNode] }));
+  var keys = {
+    size: function (r) { return +r.dataset.size },
+    name: function (r) { return r.dataset.name },
+    kind: function (r) { return r.dataset.kname + "\u0000" + (1e9 - r.dataset.size) },
+    when: function (r) { return +r.dataset.y0 || 9999 },
+    expl: function (r) { return +r.dataset.expl }
+  };
+  function cmp(key, dir) {
+    return function (a, b) {
+      if (key === "expl") { var na = a.dataset.expl < 0, nb = b.dataset.expl < 0; if (na !== nb) return na ? 1 : -1 }   // few verdicts last
+      if (key === "when") { var ua = !+a.dataset.y0, ub = !+b.dataset.y0; if (ua !== ub) return ua ? 1 : -1 }
+      var x = keys[key](a), y = keys[key](b);
+      if (key === "when" && dir < 0) { x = +a.dataset.y1; y = +b.dataset.y1 }
+      return (x < y ? -1 : x > y ? 1 : 0) * dir || (+b.dataset.size - +a.dataset.size);
+    };
+  }
+  function apply() {
+    var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+    var parts = order.value.split("-"), key = parts[0], dir = parts[1] === "desc" ? -1 : 1;
+    rows.forEach(function (r) {
+      var ok = (!kind.value || r.dataset.kind === kind.value) && (!verd.value || r.dataset.verd === verd.value) &&
+        (!dec.value || (" " + r.dataset.dec + " ").indexOf(" " + dec.value + " ") >= 0) &&
+        words.every(function (w) { return r.dataset.text.indexOf(w) >= 0 });
+      r.hidden = !ok; if (ok) n++;
+    });
+    var sorted = rows.slice().sort(cmp(key, dir));
+    table.classList.toggle("grouped", group.checked);
+    if (group.checked) {
+      sorted.forEach(function (r) { home.get(r).appendChild(r) });
+      flat.hidden = true;
+      groups.forEach(function (gb) { gb.hidden = !gb.querySelector("tr.frow:not([hidden])") });
+    } else {
+      sorted.forEach(function (r) { flat.appendChild(r) });
+      flat.hidden = false; groups.forEach(function (gb) { gb.hidden = true });
+    }
+    table.querySelectorAll("thead th[data-sort]").forEach(function (th) {
+      var on = th.dataset.sort === key; th.setAttribute("aria-sort", on ? (dir < 0 ? "descending" : "ascending") : "none");
+      th.querySelector(".arr").textContent = on ? (dir < 0 ? " ↓" : " ↑") : "";
+    });
+    none.hidden = n > 0;
+    count.textContent = n === rows.length ? rows.length + " families" : n + " of " + rows.length + " families";
+  }
+  var defaults = {size: "desc", name: "asc", kind: "asc", when: "asc", expl: "desc"};
+  table.querySelectorAll("thead th[data-sort] button").forEach(function (b) {
+    b.onclick = function () {
+      var key = b.parentNode.dataset.sort, cur = order.value.split("-");
+      var dir = cur[0] === key ? (cur[1] === "asc" ? "desc" : "asc") : defaults[key];
+      if (key === "kind") group.checked = false;
+      var v = key + "-" + dir;
+      if (!order.querySelector('option[value="' + v + '"]')) {
+        var o = document.createElement("option"); o.value = v;
+        o.textContent = {kind: "Broad kind", name: "Name"}[key] + (dir === "asc" ? " A–Z" : " Z–A"); order.appendChild(o);
+      }
+      order.value = v; apply();
+    };
+  });
+  [q, kind, verd, dec, order, group].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply) });
+
+  // ---- the start: the address's state, else the five largest families
+  var hash = location.hash.slice(1), start = [], f0 = null;
+  if (hash.indexOf("kind-") === 0 && kind.querySelector('option[value="' + hash + '"]')) kind.value = hash;
+  hash.split("&").forEach(function (kv) {
+    var p = kv.split("=");
+    if (p[0] === "show") start = p[1].split(",").map(Number).filter(function (id) { return byId[id] });
+    if (p[0] === "focus" && byId[+p[1]]) f0 = +p[1];
+  });
   apply();
+  if (!start.length && f0 == null && hash.indexOf("show=") < 0)
+    start = D.families.slice().sort(function (a, b) { return b.size - a.size }).slice(0, 5).map(function (f) { return f.id });
+  add(start); if (f0 != null) add([f0]); focus = f0;
+  syncUI(); load(function () { if (focus != null) fit(fitCells()) });
 })();
 </script>

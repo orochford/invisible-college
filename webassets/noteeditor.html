@@ -1,0 +1,381 @@
+<style>
+/* The note editor (webassets/noteeditor.html, internal/web/pages_notes_write.go): Notes "New note" / "Edit", News "Add note" */
+dialog.dxne { width: min(860px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
+  color: var(--ink, #1b1d24); background: var(--surface, #fff); border: 1px solid var(--rule, #e2ddd2); border-radius: 12px; padding: 16px 18px;
+  font: 14px/1.45 var(--sans, system-ui, sans-serif); box-shadow: 0 20px 60px rgba(0,0,0,.25) }
+dialog.dxne::backdrop { background: rgba(0,0,0,.35) }
+dialog.dxne h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700 }
+dialog.dxne .about { border-left: 3px solid var(--accent-2, #c8761b); padding: 3px 10px; margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere }
+dialog.dxne .about small { display: block; color: var(--ink-3, #737887) }
+dialog.dxne label.l { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2, #4a4f5c); margin: 10px 0 4px }
+dialog.dxne label.l span { font-weight: 400; color: var(--ink-3, #737887) }
+dialog.dxne input[type=text], dialog.dxne input[type=search], dialog.dxne textarea, dialog.dxne select { width: 100%; box-sizing: border-box;
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px; border: 1px solid var(--rule, #e2ddd2); background: var(--surface, #fff);
+  color: var(--ink, #1b1d24); min-width: 0 }
+dialog.dxne .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 8px 0 6px }
+dialog.dxne .bar button, dialog.dxne .row button, dialog.dxne .rec button { border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--rule, #e2ddd2); background: var(--surface, #fff); color: var(--ink, #1b1d24); cursor: pointer; min-height: 30px }
+dialog.dxne .bar button:hover { background: var(--grey, rgba(127,127,127,.12)) }
+dialog.dxne .bar .sep { width: 1px; height: 20px; background: var(--rule, #e2ddd2); margin: 0 4px }
+dialog.dxne .bar .grow { flex: 1 }
+dialog.dxne .tabs button[aria-pressed="true"] { background: var(--ink, #1b1d24); color: var(--surface, #fff); border-color: var(--ink, #1b1d24) }
+dialog.dxne .panes { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) }
+dialog.dxne .panes.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+dialog.dxne textarea { min-height: 260px; resize: vertical; font: 14px/1.5 var(--mono, ui-monospace, monospace) }
+dialog.dxne .pv { min-height: 260px; max-height: 60dvh; overflow: auto; border: 1px dashed var(--rule, #e2ddd2); border-radius: 8px; padding: 8px 12px;
+  overflow-wrap: anywhere }
+dialog.dxne .pv:empty::before { content: "Nothing to preview yet."; color: var(--ink-3, #737887) }
+.nmd h2, .nmd h3, .nmd h4, .nmd h5 { margin: 10px 0 4px; line-height: 1.25 } .nmd p { margin: 6px 0 } .nmd ul, .nmd ol { margin: 6px 0; padding-left: 22px }
+.nmd blockquote { margin: 6px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--rule, #e2ddd2); color: var(--ink-2, #4a4f5c) }
+.nmd pre { background: var(--grey, rgba(127,127,127,.12)); padding: 8px; border-radius: 6px; overflow: auto } .nmd code { font-family: var(--mono, monospace); font-size: 13px }
+.nmd .tag { color: var(--accent, #2b59c3); font-size: .95em }
+dialog.dxne .rec { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+  background: var(--grey, rgba(127,127,127,.08)); font-size: 13px }
+dialog.dxne .rec button.on { background: var(--bad, #b3261e); color: #fff; border-color: var(--bad, #b3261e) }
+dialog.dxne .rec .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad, #b3261e); display: inline-block; animation: dxne-b 1s infinite }
+@keyframes dxne-b { 50% { opacity: .2 } }
+dialog.dxne .rec progress { width: 140px; height: 10px }
+dialog.dxne .rec .why { flex-basis: 100%; color: var(--ink-2, #4a4f5c) }
+dialog.dxne .aud { display: grid; gap: 4px; margin-top: 6px } dialog.dxne .aud div { display: flex; gap: 6px; align-items: center }
+dialog.dxne .aud audio { height: 30px; flex: 1; min-width: 0 }
+dialog.dxne .dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px }
+dialog.dxne .st { font-size: 13px; color: var(--ink-2, #4a4f5c); min-height: 1.3em; margin: 8px 0 } dialog.dxne .st.bad { color: var(--bad, #b3261e) }
+dialog.dxne .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center } dialog.dxne .row .grow { flex: 1 }
+dialog.dxne .row .go { background: var(--ink, #1b1d24); color: var(--surface, #fff); border-color: var(--ink, #1b1d24); font-weight: 600; padding: 6px 16px }
+dialog.dxne .row .go:disabled { opacity: .45; cursor: default } dialog.dxne .row .danger { color: var(--bad, #b3261e) }
+dialog.dxne .k { font-size: 12px; color: var(--ink-3, #737887) } dialog.dxne a.k { color: var(--accent, #2b59c3) }
+@media (max-width: 640px) { dialog.dxne { padding: 12px } dialog.dxne .panes.split { grid-template-columns: minmax(0, 1fr) } dialog.dxne .dos { grid-template-columns: minmax(0, 1fr) } }
+</style>
+<dialog class="dxne" id="dxne" aria-labelledby="dxne-h"><form id="dxne-f" method="dialog">
+  <h3 id="dxne-h">New note</h3>
+  <div class="about" id="dxne-about" hidden></div>
+  <label class="l" for="dxne-title">Title <span>(optional)</span></label>
+  <input type="text" id="dxne-title" maxlength="300" autocomplete="off">
+  <div class="bar" role="toolbar" aria-label="Formatting">
+    <button type="button" data-md="h" title="Heading">H</button>
+    <button type="button" data-md="b" title="Bold (Ctrl+B)"><b>B</b></button>
+    <button type="button" data-md="i" title="Italic (Ctrl+I)"><i>I</i></button>
+    <span class="sep"></span>
+    <button type="button" data-md="ul" title="Bulleted list">• List</button>
+    <button type="button" data-md="ol" title="Numbered list">1. List</button>
+    <button type="button" data-md="q" title="Quote">“ Quote</button>
+    <button type="button" data-md="a" title="Link (Ctrl+K)">Link</button>
+    <button type="button" data-md="tag" title="Tag: #word becomes a tag">#tag</button>
+    <span class="grow"></span>
+    <span class="tabs" role="group" aria-label="View">
+      <button type="button" data-view="write" aria-pressed="true">Write</button>
+      <button type="button" data-view="preview" aria-pressed="false">Preview</button>
+      <button type="button" data-view="split" aria-pressed="false" title="Write and preview side by side">Both</button>
+    </span>
+  </div>
+  <div class="panes" id="dxne-panes">
+    <textarea id="dxne-text" aria-label="Note (Markdown)" placeholder="Write in Markdown: # heading, **bold**, - list, > quote, [text](https://…). #words become tags."></textarea>
+    <div class="pv nmd" id="dxne-pv" hidden aria-live="polite"></div>
+  </div>
+  <div class="rec" id="dxne-rec">
+    <button type="button" id="dxne-mic" title="Record your voice; the text is put where the cursor is">● Record</button>
+    <span id="dxne-recst" aria-live="polite"></span>
+    <progress id="dxne-prog" max="100" hidden></progress>
+    <label class="k"><input type="checkbox" id="dxne-keep"> Keep the recording with the note</label>
+    <span class="why" id="dxne-why" hidden></span>
+  </div>
+  <div class="aud" id="dxne-aud"></div>
+  <div class="dos">
+    <div><label class="l" for="dxne-dos">Dossier <span>(optional)</span></label>
+      <select id="dxne-dos"><option value="">No dossier: keep it in Notes</option></select></div>
+    <div><label class="l" for="dxne-find">Find a dossier</label><input type="search" id="dxne-find" placeholder="Search by title" autocomplete="off"></div>
+  </div>
+  <input type="text" id="dxne-new" placeholder="Title of the new dossier" maxlength="200" hidden autocomplete="off" style="margin-top:6px">
+  <div class="st" id="dxne-st" aria-live="polite"></div>
+  <div class="row">
+    <button type="button" class="danger" id="dxne-del" hidden>Delete note</button>
+    <span class="k" id="dxne-draft"></span><span class="grow"></span>
+    <button type="button" id="dxne-cancel">Cancel</button><button type="submit" class="go" id="dxne-save">Save note</button>
+  </div>
+</form></dialog>
+<script>
+// window.noteEditor: open({id?, news?: {id, title, meta}, slug?, onSaved?(answer)}) and render(markdown) -> safe HTML.
+window.noteEditor = (() => {
+  const $ = s => document.getElementById(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const tok = () => new URLSearchParams(location.search).get("t") || (window.DXDP_TOKEN || "");
+  const withT = p => p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(tok());
+  async function call(path, data) {
+    const r = await fetch(withT(path), data ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)} : {});
+    const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
+    if (!r.ok) { const e = new Error(j.error || "HTTP " + r.status); e.how = j.how; throw e; }
+    return j;
+  }
+  // ---- a small, safe Markdown: everything is escaped first, then a subset becomes tags
+  function inline(s) {
+    const codes = [];
+    s = s.replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    s = esc(s);
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
+    s = s.replace(/\[([^\]\n]+)\]\((\/[a-z][^\s)]*)\)/g, (m, t, u) => `<a href="${u}">${t}</a>`);
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>")
+         .replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, "$1<em>$2</em>");
+    s = s.replace(/(^|[\s(])#([\p{L}\p{N}_-]+)/gu, (m, p, t) => `${p}<span class="tag">#${t}</span>`);
+    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${esc(codes[+i])}</code>`);
+  }
+  const LI = /^\s*([-*+]|\d+[.)])\s+/;
+  function render(src) {
+    const lines = String(src || "").replace(/\r/g, "").split("\n"), out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^```/.test(l)) {
+        const buf = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+        i++; out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`); continue;
+      }
+      let m = l.match(/^(#{1,4})\s+(.*)$/);
+      if (m) { const n = Math.min(5, m[1].length + 1); out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue; }
+      if (/^\s*>/.test(l)) {
+        const buf = []; while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ""));
+        out.push(`<blockquote>${render(buf.join("\n"))}</blockquote>`); continue;
+      }
+      if (LI.test(l)) {
+        const tag = /^\s*\d/.test(l) ? "ol" : "ul", items = [];
+        while (i < lines.length && LI.test(lines[i])) {
+          let item = lines[i++].replace(LI, "");
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !LI.test(lines[i])) item += " " + lines[i++].trim();
+          items.push(`<li>${inline(item)}</li>`);
+        }
+        out.push(`<${tag}>${items.join("")}</${tag}>`); continue;
+      }
+      if (!l.trim()) { i++; continue; }
+      const buf = [];
+      while (i < lines.length && lines[i].trim() && !/^(```|#{1,4}\s|\s*>)/.test(lines[i]) && !LI.test(lines[i])) buf.push(lines[i++]);
+      out.push(`<p>${buf.map(inline).join("<br>")}</p>`);
+    }
+    return out.join("");
+  }
+
+  const d = $("dxne"), ta = $("dxne-text"), pv = $("dxne-pv"), st = $("dxne-st"), sel = $("dxne-dos");
+  let O = {}, cur = null, key = "", saved = null, view = "write", draftT = null, audio = [];
+  const say = (m, bad) => { st.textContent = m || ""; st.className = "st" + (bad ? " bad" : ""); };
+  try { const v = localStorage.getItem("dixie-note-view"); if (["write", "preview", "split"].includes(v)) view = v; } catch (e) {}
+
+  // ---- the toolbar
+  function wrap(before, after, ph) {
+    const a = ta.selectionStart, b = ta.selectionEnd, s = ta.value.slice(a, b) || ph;
+    ta.setRangeText(before + s + after, a, b, "end");
+    ta.setSelectionRange(a + before.length, a + before.length + s.length);
+    changed();
+  }
+  function lines(f) {
+    const v = ta.value, a = v.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+    let b = v.indexOf("\n", Math.max(ta.selectionEnd, a)); if (b < 0) b = v.length;
+    const out = v.slice(a, b).split("\n").map(f).join("\n");
+    ta.setRangeText(out, a, b, "select"); changed();
+  }
+  const ACT = {
+    h: () => lines(l => /^#{1,3}\s/.test(l) ? l.replace(/^(#{1,3})\s/, (m, h) => h.length < 3 ? h + "# " : "") : "## " + l),
+    b: () => wrap("**", "**", "bold text"), i: () => wrap("*", "*", "italic text"),
+    ul: () => lines(l => /^\s*[-*+]\s/.test(l) ? l.replace(/^\s*[-*+]\s/, "") : "- " + l),
+    ol: () => { let n = 0; lines(l => /^\s*\d+[.)]\s/.test(l) ? l.replace(/^\s*\d+[.)]\s/, "") : `${++n}. ` + l); },
+    q: () => lines(l => /^>\s?/.test(l) ? l.replace(/^>\s?/, "") : "> " + l),
+    a: () => {
+      const s = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+      if (/^https?:\/\/\S+$/.test(s)) wrap("[link text](", ")", ""); else {
+        const u = prompt("Address of the link (https://…)", "https://"); if (!u || !/^(https?:\/\/|\/)\S+$/.test(u.trim())) { ta.focus(); return; }
+        wrap("[", "](" + u.trim() + ")", "link text");
+      }
+    },
+    tag: () => wrap("#", "", "tag"),
+  };
+  d.querySelectorAll("[data-md]").forEach(b => b.onclick = () => { ta.focus(); ACT[b.dataset.md](); });
+  ta.addEventListener("keydown", e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === "b" || k === "i" || k === "k") { e.preventDefault(); ACT[k === "k" ? "a" : k](); }
+    else if (k === "enter") { e.preventDefault(); $("dxne-f").requestSubmit(); }
+  });
+  function setView(v) {
+    view = v; try { localStorage.setItem("dixie-note-view", v); } catch (e) {}
+    d.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    ta.hidden = v === "preview"; pv.hidden = v === "write"; $("dxne-panes").classList.toggle("split", v === "split");
+    if (v !== "write") pv.innerHTML = render(ta.value);
+  }
+  d.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+
+  // ---- the draft, kept in this browser until the note is saved
+  const state = () => ({title: $("dxne-title").value, text: ta.value, slug: sel.value === "+" ? "" : sel.value, audio});
+  const same = (a, b) => a && b && a.title === b.title && a.text === b.text && a.slug === b.slug && String(a.audio) === String(b.audio);
+  function changed() {
+    if (view !== "write") pv.innerHTML = render(ta.value);
+    clearTimeout(draftT);
+    draftT = setTimeout(() => {
+      const s = state();
+      try {
+        if (same(s, saved) || (!s.title.trim() && !s.text.trim() && !audio.length)) { localStorage.removeItem(key); $("dxne-draft").textContent = ""; }
+        else { localStorage.setItem(key, JSON.stringify({...s, at: Date.now()})); $("dxne-draft").textContent = "Draft kept in this browser"; }
+      } catch (e) {}
+    }, 400);
+  }
+  ta.addEventListener("input", changed); $("dxne-title").addEventListener("input", changed);
+
+  // ---- dossiers
+  async function dossiers(q, keep) {
+    let r; try { r = await call("/dossier/chats/find?q=" + encodeURIComponent(q || "")); } catch (e) { return; }
+    const was = keep ?? sel.value;
+    sel.innerHTML = `<option value="">No dossier: keep it in Notes</option>`;
+    const seen = new Set();
+    for (const x of r.dossiers) { seen.add(x.slug); sel.insertAdjacentHTML("beforeend", `<option value="${esc(x.slug)}">${esc(x.label)}</option>`); }
+    if (was && was !== "+" && !seen.has(was)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(was)}">${esc(O.label || was)}</option>`);
+    sel.insertAdjacentHTML("beforeend", `<option value="+">New dossier…</option>`);
+    sel.value = was || "";
+  }
+  let findT = null;
+  $("dxne-find").oninput = () => { clearTimeout(findT); findT = setTimeout(() => dossiers($("dxne-find").value.trim()), 200); };
+  sel.onchange = () => { $("dxne-new").hidden = sel.value !== "+"; if (sel.value === "+") $("dxne-new").focus(); changed(); };
+
+  // ---- recordings kept with the note
+  function drawAudio() {
+    $("dxne-aud").innerHTML = audio.map((a, i) => `<div><audio controls preload="none" src="${esc(withT("/notes/audio/" + a))}"></audio>` +
+      `<button type="button" data-rm="${i}" title="Remove this recording from the note">Remove</button></div>`).join("");
+    $("dxne-aud").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { audio.splice(+b.dataset.rm, 1); drawAudio(); changed(); });
+  }
+
+  // ---- voice: record in the browser, transcribe on this computer, put the text at the cursor
+  let rec = null, chunks = [], t0 = 0, tick = null, asr = null, busy = false;
+  const mic = $("dxne-mic"), recst = $("dxne-recst"), prog = $("dxne-prog"), why = $("dxne-why");
+  const whyMsg = (m, how) => { why.hidden = !m; why.textContent = m ? m + (how ? " " + how : "") : ""; };
+  async function checkVoice() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      mic.disabled = true;
+      whyMsg("Recording needs this page opened on this computer (http://127.0.0.1:" + (location.port || "80") + " or http://localhost) or over HTTPS; " +
+        "browsers block the microphone on other addresses.");
+      return;
+    }
+    if (!asr) { try { asr = await call("/notes/asr"); } catch (e) { asr = {ready: false, why: e.message}; } }
+    mic.disabled = !asr.ready;
+    whyMsg(asr.ready ? "" : "Speech to text is not installed: " + (asr.why || ""), asr.how || "");
+  }
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  async function startRec() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+    catch (e) { whyMsg("The microphone could not be opened: " + (e.name === "NotAllowedError" ? "permission was refused (allow it in the address bar)." : e.message)); return; }
+    const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm", "audio/mp4"].find(t => MediaRecorder.isTypeSupported?.(t)) || "";
+    rec = new MediaRecorder(stream, type ? {mimeType: type} : {}); chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); clearInterval(tick); upload(new Blob(chunks, {type: rec.mimeType || type || "audio/webm"})); };
+    rec.start(1000); t0 = Date.now(); whyMsg("");
+    mic.classList.add("on"); mic.textContent = "■ Stop";
+    recst.innerHTML = `<span class="dot"></span> Recording 0:00`;
+    tick = setInterval(() => { recst.innerHTML = `<span class="dot"></span> Recording ${mmss((Date.now() - t0) / 1000)}`; }, 500);
+  }
+  function upload(blob) {
+    rec = null; mic.classList.remove("on"); mic.textContent = "● Record"; mic.disabled = true; busy = true;
+    if (!blob.size) { recst.textContent = "Nothing was recorded."; mic.disabled = false; busy = false; return; }
+    const keep = $("dxne-keep").checked;
+    prog.hidden = false; prog.value = 0; recst.textContent = "Uploading the recording…";
+    const x = new XMLHttpRequest();
+    x.open("POST", withT("/notes/transcribe" + (keep ? "?keep=1" : "")));
+    x.setRequestHeader("Content-Type", blob.type.split(";")[0] || "audio/webm");
+    x.upload.onprogress = e => { if (e.lengthComputable) prog.value = Math.round(100 * e.loaded / e.total); };
+    x.addEventListener("error", () => fail("the upload failed"));
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status !== 200 || !j.task) { fail(j.error || "HTTP " + x.status, j.how); return; }
+      prog.removeAttribute("value"); recst.textContent = "Transcribing on this computer…";
+      poll(j.task, Date.now());
+    };
+    x.send(blob);
+  }
+  function fail(m, how) { prog.hidden = true; recst.textContent = ""; whyMsg("Not transcribed: " + m, how); mic.disabled = false; busy = false; }
+  async function poll(task, t1) {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 800));
+      let j; try { j = await call("/notes/transcribe?task=" + encodeURIComponent(task)); } catch (e) { fail(e.message); return; }
+      if (j.state === "queued") recst.textContent = "Waiting for another transcription to finish…";
+      else if (j.state === "running") {
+        if (j.percent) prog.value = j.percent; else prog.removeAttribute("value");
+        recst.textContent = `Transcribing on this computer… ${j.percent ? j.percent + "% · " : ""}${mmss((Date.now() - t1) / 1000)}` +
+          ((Date.now() - t1) > 20000 ? " (long recordings, or a busy computer, take a while)" : "");
+      }
+      else if (j.state === "failed") { fail(j.error); return; }
+      else if (j.state === "done") {
+        prog.hidden = true; mic.disabled = false; busy = false;
+        if (j.audio) { audio.push(j.audio); drawAudio(); }
+        const text = (j.text || "").trim();
+        if (!text) { recst.textContent = "No speech was heard in the recording."; changed(); return; }
+        insertAtCursor(text); recst.textContent = "Text added where the cursor was."; return;
+      }
+    }
+  }
+  function insertAtCursor(text) {
+    const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+    const pre = a > 0 && !/\s$/.test(v.slice(0, a)) ? " " : "", post = b < v.length && !/^\s/.test(v.slice(b)) ? " " : "";
+    ta.setRangeText(pre + text + post, a, b, "end"); changed();
+    if (view === "preview") setView("split");
+  }
+  mic.onclick = () => { if (rec) rec.stop(); else if (!busy) startRec(); };
+
+  // ---- open, save, delete
+  async function open(o) {
+    O = o || {}; cur = null; audio = []; saved = null; say(""); whyMsg(""); recst.textContent = ""; prog.hidden = true;
+    $("dxne-find").value = ""; $("dxne-new").value = ""; $("dxne-new").hidden = true; $("dxne-draft").textContent = "";
+    $("dxne-del").hidden = !O.id; $("dxne-save").disabled = false; $("dxne-keep").checked = false;
+    key = "dixie-note-draft:" + (O.id ? "id" + O.id : O.news ? "news" + O.news.id : "new");
+    $("dxne-h").textContent = O.id ? "Edit note" : O.news ? "Note about this news item" : "New note";
+    $("dxne-about").hidden = !O.news;
+    if (O.news) $("dxne-about").innerHTML = esc(O.news.title) + (O.news.meta ? `<small>${esc(O.news.meta)}</small>` : "");
+    $("dxne-title").value = ""; ta.value = "";
+    let slug = O.slug || "";
+    if (O.id) {
+      try {
+        const r = await call("/notes/item?id=" + O.id); cur = r.item; O.label = r.label;
+        $("dxne-title").value = cur.title || ""; ta.value = cur.body || ""; slug = cur.slug || ""; audio = r.audio || [];
+        if (cur.news_item_id && !O.news) { $("dxne-about").hidden = false; $("dxne-about").textContent = "About a news item"; }
+      } catch (e) { say("Could not open the note: " + e.message, true); }
+    }
+    saved = {title: $("dxne-title").value, text: ta.value, slug, audio: audio.slice()};
+    await dossiers("", slug);
+    let dr = null; try { dr = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+    if (dr && !same(dr, saved) && (dr.text || dr.title)) {
+      $("dxne-title").value = dr.title || ""; ta.value = dr.text || ""; audio = (dr.audio || []).slice();
+      if (dr.slug !== undefined) { await dossiers("", dr.slug); }
+      $("dxne-draft").innerHTML = `Your unsaved draft was restored · <a href="#" class="k" id="dxne-discard">Discard it</a>`;
+      $("dxne-discard").onclick = e => { e.preventDefault(); try { localStorage.removeItem(key); } catch (x) {}
+        $("dxne-title").value = saved.title; ta.value = saved.text; audio = saved.audio.slice(); sel.value = saved.slug; drawAudio(); setView(view);
+        $("dxne-draft").textContent = ""; };
+    }
+    drawAudio(); setView(view);
+    if (!d.open) d.showModal();
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    checkVoice();
+  }
+  $("dxne-cancel").onclick = () => { if (rec) rec.stop(); d.close(); };
+  d.addEventListener("close", () => { if (rec) rec.stop(); });
+  $("dxne-f").onsubmit = async e => {
+    e.preventDefault();
+    if (busy || rec) { say("Wait for the recording to be transcribed.", true); return; }
+    if (!ta.value.trim()) { say("Write the note first.", true); ta.focus(); return; }
+    if (sel.value === "+" && !$("dxne-new").value.trim()) { say("Give the new dossier a title.", true); $("dxne-new").focus(); return; }
+    const body = {title: $("dxne-title").value.trim(), text: ta.value, audio};
+    if (O.id) body.id = O.id; else if (O.news) body.news_item_id = O.news.id;
+    if (sel.value === "+") body.new_title = $("dxne-new").value.trim(); else body.slug = sel.value;
+    $("dxne-save").disabled = true; say("Saving…");
+    try {
+      const r = await call("/notes/save", body);
+      try { localStorage.removeItem(key); } catch (x) {}
+      clearTimeout(draftT);
+      d.close();
+      if (O.onSaved) O.onSaved(r);
+    } catch (err) { say("Not saved: " + err.message, true); $("dxne-save").disabled = false; }
+  };
+  $("dxne-del").onclick = async () => {
+    if (!O.id || !confirm("Delete this note? Its history is kept.")) return;
+    try {
+      await call("/dossier/items/remove", {id: O.id});
+      try { localStorage.removeItem(key); } catch (x) {}
+      d.close(); if (O.onSaved) O.onSaved({deleted: true});
+    } catch (err) { say("Not deleted: " + err.message, true); }
+  };
+  return {open, render};
+})();
+</script>

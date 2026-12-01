@@ -1,8 +1,9 @@
 package web
 
-// The Report families index (/families): a plain intro, the summary numbers, the map of where one family's
-// reports are, and the families as cards grouped under their broad kinds; plus /families/map/<id>, the map's
-// data for one family. Read-only over the tables the families job builds.
+// The Report families index (/families): a plain intro, the summary numbers, a map that shows several families
+// at once (each its own colour), and every family as one row of a list that filters, sorts and groups by broad
+// kind; a family's full card shows under the map when its row is clicked. Plus /families/map?ids=..., the map
+// data of several families, and /families/map/<id>, of one. Read-only over the tables the families job builds.
 
 import (
 	"context"
@@ -94,6 +95,87 @@ func (s *Server) famMapJSON(w http.ResponseWriter, r *http.Request, fid int64) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"cells": cells, "placed": n})
+}
+
+// famMapMax is the most families one /families/map request may ask for.
+const famMapMax = 500
+
+// famMapManyJSON serves /families/map?ids=1,2,3&deg=1|2: the map data of several families at once,
+// {"deg": d, "families": {"<id>": {"cells": [[lat, lon, n], ...], "placed": n}}}. A family with no placed reports
+// is there with no cells; an id that is not a family is left out.
+func (s *Server) famMapManyJSON(w http.ResponseWriter, r *http.Request) {
+	deg := 1.0
+	if r.URL.Query().Get("deg") == "2" {
+		deg = 2
+	}
+	var ids []int64
+	seen := map[int64]bool{}
+	for _, x := range strings.Split(r.URL.Query().Get("ids"), ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		if err != nil || id <= 0 || id > math.MaxInt32 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 || len(ids) > famMapMax {
+		anPlain(w, http.StatusBadRequest, fmt.Sprintf("ids: 1 to %d family ids, comma-separated", famMapMax))
+		return
+	}
+	type famCells struct {
+		Cells  [][3]float64 `json:"cells"`
+		Placed int64        `json:"placed"`
+	}
+	out := map[string]*famCells{}
+	ctx := r.Context()
+	fr, err := s.Pool.Query(ctx, "SELECT id FROM report_families WHERE id = ANY($1::int[])", ids)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	for fr.Next() {
+		var id int64
+		if err := fr.Scan(&id); err != nil {
+			fr.Close()
+			anServerErr(w, err)
+			return
+		}
+		out[strconv.FormatInt(id, 10)] = &famCells{Cells: [][3]float64{}}
+	}
+	fr.Close()
+	if err := fr.Err(); err != nil {
+		anServerErr(w, err)
+		return
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT f.family_id, (floor(s.lat/$1)+0.5)*$1 AS la, (floor(s.lon/$1)+0.5)*$1 AS lo, count(*)
+		FROM sighting_family f JOIN sightings s ON s.id = f.sighting_id
+		WHERE s.lat IS NOT NULL AND s.lon IS NOT NULL AND `+famPrecise+` AND f.family_id = ANY($2::int[])
+		GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC`, deg, ids)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var fid, c int64
+		var la, lo float64
+		if err := rows.Scan(&fid, &la, &lo, &c); err != nil {
+			anServerErr(w, err)
+			return
+		}
+		fc := out[strconv.FormatInt(fid, 10)]
+		if fc == nil {
+			continue
+		}
+		fc.Cells = append(fc.Cells, [3]float64{math.Round(la*100) / 100, math.Round(lo*100) / 100, float64(c)})
+		fc.Placed += c
+	}
+	if err := rows.Err(); err != nil {
+		anServerErr(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"deg": deg, "families": out})
 }
 
 // famYears is the span holding the middle 80% of a family's dated reports, and the full span.
@@ -222,10 +304,11 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow, d famInde
 	if minTok == "" || minTok == "None" {
 		minTok = "4"
 	}
-	var nOut, nRes int64
+	var nOut, nRes, biggest int64
 	for _, f := range fams {
 		nOut += anJi(f.Stats.Get("n_outliers"))
 		nRes += anJi(f.Stats.Get("n_resembles"))
+		biggest = max(biggest, f.NowSize, f.Size)
 	}
 	// the kinds, largest first
 	const noGroup = math.MinInt64
@@ -272,9 +355,10 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow, d famInde
 		return noGroup
 	}
 
-	// ---- the cards, under their kinds
-	var sections, kindOpts, famOpts strings.Builder
-	for _, g := range order {
+	// ---- the list (one compact row per family, under a heading row per kind) and the full cards the focus panel shows
+	var rows, cards, kindOpts strings.Builder
+	decades := map[int]bool{}
+	for gi, g := range order {
 		var members []famRow
 		var kindSize int64
 		for _, f := range fams {
@@ -292,19 +376,27 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow, d famInde
 		}
 		nf := fmt.Sprintf("%d famil%s", len(members), famPlural(len(members), "y", "ies"))
 		fmt.Fprintf(&kindOpts, `<option value="%s">%s (%s)</option>`, gid, H(kname[g]), nf)
-		famOpts.WriteString(`<optgroup label="` + H(kname[g]) + `">`)
-		sections.WriteString(`<section class="kind" id="` + gid + `" data-kind="` + gid + `"><div class="khead"><h3>` + H(kname[g]) +
-			`</h3><span class="k">` + nf + ` · ` + N(kindSize) + ` reports</span>`)
-		if gi := run.Groups[g]; gi.Description != "" {
-			sections.WriteString(`<p>` + H(gi.Description) + `</p>`)
+		desc := ""
+		if d := run.Groups[g].Description; d != "" {
+			desc = `<span class="kdesc">` + H(d) + `</span>`
 		}
-		sections.WriteString(`</div><div class="fgrid">`)
+		fmt.Fprintf(&rows, `<tbody class="kgroup" id="%s" data-kind="%s" data-ord="%d"><tr class="khead"><th colspan="6" scope="rowgroup">`+
+			`<span class="kname">%s</span> <span class="k">%s · %s reports</span> <button type="button" class="linkbtn" data-kshow="%s">show these on the map</button>%s</th></tr>`,
+			gid, gid, gi, H(kname[g]), nf, N(kindSize), gid, desc)
 		for _, f := range members {
-			famOpts.WriteString(`<option value="` + strconv.FormatInt(f.ID, 10) + `">` + H(anCapFirst(f.Name)) + ` (` + N(max(f.NowSize, f.Size)) + `)</option>`)
-			sections.WriteString(s.famCard(p, f, gid, d.examples))
+			rows.WriteString(s.famRow(p, f, gid, kname[g], biggest, decades))
+			cards.WriteString(s.famCard(p, f, gid, d.examples))
 		}
-		sections.WriteString(`</div></section>`)
-		famOpts.WriteString(`</optgroup>`)
+		rows.WriteString(`</tbody>`)
+	}
+	var decOpts strings.Builder
+	var decs []int
+	for dd := range decades {
+		decs = append(decs, dd)
+	}
+	sort.Ints(decs)
+	for _, dd := range decs {
+		fmt.Fprintf(&decOpts, `<option value="%d">%ds</option>`, dd, dd)
 	}
 
 	// ---- summary numbers
@@ -332,10 +424,11 @@ into a few <b>broad kinds</b>.</p>
 objects and sensors. Reports that use similar words go into the same family. It does not look at the verdict, so a
 family tells you what people saw, not how it was judged. A language model then writes a short name and description
 for each family. Reports with fewer than `+H(minTok)+` describing words are left out.</p>
-<p><b>How to use it.</b> Browse the families to see which kinds of sighting are common, and when and where they
-happen. Pick a family on the map to see where its reports come from, or open it to read them, most typical first.
-The two lists, <i>Fit no family</i> and <i>Look explained</i>, point to reports worth a second read. Nothing on this
-page decides what a report was.</p>`)
+<p><b>How to use it.</b> The list shows every family; filter it by words, broad kind, verdicts or decade, and sort it
+by any column. Tick families to put them on the map together, each in its own colour, to compare where their reports
+come from. Click a family's row to bring it to the front of the map and see its details. Open a family to read its
+reports, most typical first. The two lists, <i>Fit no family</i> and <i>Look explained</i>, point to reports worth a
+second read. Nothing on this page decides what a report was.</p>`)
 
 	// ---- the map
 	type mapFam struct {
@@ -345,59 +438,148 @@ page decides what a report was.</p>`)
 	}
 	var mf []mapFam
 	for _, f := range fams {
-		mf = append(mf, mapFam{f.ID, f.Name, max(f.NowSize, f.Size)})
+		mf = append(mf, mapFam{f.ID, anCapFirst(f.Name), max(f.NowSize, f.Size)})
 	}
-	first := int64(0)
-	if len(fams) > 0 {
-		first = fams[0].ID
-	}
-	mapData, _ := json.Marshal(map[string]any{"families": mf, "bg": d.bg, "first": first})
+	mapData, _ := json.Marshal(map[string]any{"families": mf, "bg": d.bg})
 	world := d.world
 	if world == "" {
 		world = "null"
 	}
-	mapCard := `<div class="card fmap" id="map"><div class="mhead"><div><h2>Where each family's reports are</h2>
-<p class="k">Pick a family to see where its reports were made. Only reports with a known town or exact place are drawn.</p></div>
-<label class="mpick"><span class="k">Family</span><select id="map-fam" aria-label="Family to show on the map">` + famOpts.String() + `</select></label></div>
-<div class="mlegend"><span><i class="d fam"></i>this family's reports</span><span><i class="d all"></i>all other families</span>
-<span class="k">bigger dot: more reports in that area (about 100 km across)</span></div>
-<div class="mbox"><div id="mapsvg" role="img" aria-label="World map of the chosen family's reports"></div>
-<div class="mtools"><button type="button" id="m-fit" title="Zoom to this family's reports">Fit</button><button type="button" id="m-in" aria-label="Zoom in">+</button>
+	mapCard := `<div class="card fmap" id="map"><div class="mhead"><div><h2>Where the families' reports are</h2>
+<p class="k">Tick families in the list below to show them here together, each in its own colour. Only reports with a
+known town or exact place are drawn. Bigger dot: more reports in that area.</p></div>
+<div class="mbtns"><button type="button" class="btn ghost" id="m-all" title="Show every family the list shows now">Show all listed</button>
+<button type="button" class="btn ghost" id="m-clear">Clear</button></div></div>
+<div class="mlegend" id="mlegend" aria-live="polite"></div>
+<div class="mbox"><div id="mapsvg" role="img" aria-label="World map of the chosen families' reports"></div>
+<div class="mtools"><button type="button" id="m-fit" title="Zoom to the families shown">Fit</button><button type="button" id="m-in" aria-label="Zoom in">+</button>
 <button type="button" id="m-out" aria-label="Zoom out">−</button><button type="button" id="m-world">World</button></div></div>
-<p class="k" id="map-note" aria-live="polite"></p>
+<p class="k mkey"><span><i class="d all"></i>grey: all families together</span> <span id="map-note" aria-live="polite"></span></p>
+<div id="ffocus" class="ffocus" hidden></div>
 <script id="fam-map-data" type="application/json">` + jsonForScript(mapData) + `</script>
 <script id="fam-world" type="application/json">` + world + `</script></div>`
 
-	filters := `<div class="filters ffilters" id="families"><input type="search" id="f-q" placeholder="Filter families, e.g. triangle" aria-label="Filter families">
+	filters := `<div class="filters ffilters" id="families"><input type="search" id="f-q" placeholder="Filter by words, e.g. triangle" aria-label="Filter families by words">
 <select id="f-kind" aria-label="Broad kind"><option value="">All broad kinds</option>` + kindOpts.String() + `</select>
-<select id="f-sort" aria-label="Order"><option value="kind">Grouped by kind</option><option value="size">Largest first</option>
-<option value="expl">Most explained first</option><option value="unexpl">Least explained first</option>
-<option value="early">Earliest first</option><option value="late">Latest first</option></select>
-<span class="k" id="f-count"></span></div>`
+<select id="f-verd" aria-label="Verdicts"><option value="">Any verdicts</option><option value="expl">Mostly explained</option>
+<option value="mixed">Mixed</option><option value="unexpl">Mostly not explained</option><option value="few">Few verdicts (under 10)</option></select>
+<select id="f-dec" aria-label="Decade"><option value="">Any decade</option>` + decOpts.String() + `</select>
+<select id="f-sort" aria-label="Order"><option value="size-desc">Largest first</option><option value="size-asc">Smallest first</option>
+<option value="name-asc">Name A–Z</option><option value="when-asc">Earliest first</option><option value="when-desc">Latest first</option>
+<option value="expl-desc">Most explained first</option><option value="expl-asc">Least explained first</option></select>
+<label class="fgroup"><input type="checkbox" id="f-group" checked> Group by broad kind</label>
+<span class="k" id="f-count" aria-live="polite"></span></div>`
 	legend := `<div class="filters flegend"><span class="k">Verdict bar:</span>` + famLegend(famVerdicts, famVerdictColor) +
 		helpQ("The share of the family's reports by the verdict their source gave. Explained includes hoaxes. Not stated: the source gave no verdict.") + `</div>`
+	sortBtn := func(key, label, cls string) string {
+		return `<th class="` + cls + `" data-sort="` + key + `"><button type="button">` + label + `<span class="arr" aria-hidden="true"></span></button></th>`
+	}
+	table := `<div class="tblwrap flistwrap"><table class="flist" id="flist"><thead><tr><th class="sel"><span class="vh">On the map</span></th>` +
+		sortBtn("name", "Family", "") + sortBtn("kind", "Broad kind", "kcol") + sortBtn("size", "Reports", "n") +
+		sortBtn("when", "Mostly when", "") + sortBtn("expl", "Verdicts", "") + `</tr></thead>` + rows.String() + `</table></div>`
 
 	heading := fmt.Sprintf("%d families", len(fams))
 	if nKinds > 0 {
 		heading += fmt.Sprintf(" in %d broad kinds", nKinds)
 	}
 	body := head + about + stats + mapCard +
-		`<div class="lhead"><h2>` + H(heading) + `</h2>` + helpHowto(`<p>Each card is one family. Its name and description
-were written by a language model from the family's reports.</p><ul>
-<li><b>When:</b> “mostly 1990–2015” is where eight in ten of its dated reports fall; “all” is the earliest and latest.</li>
-<li><b>Where:</b> the share of the family's reports from each country.</li>
-<li><b>Sources:</b> which collections its reports come from.</li>
+		`<div class="lhead"><h2>` + H(heading) + `</h2>` + helpHowto(`<p>Each row is one family. Its name and description
+were written by a language model from the family's reports. Tick the box to show it on the map; click the row to see
+its details under the map.</p><ul>
+<li><b>Reports:</b> how many reports the family has; the bar compares it with the largest family.</li>
+<li><b>Mostly when:</b> where eight in ten of its dated reports fall.</li>
 <li><b>Verdicts:</b> the bar splits the reports by the verdict their source gave. The percentage is the share explained
 (hoaxes count as explained) among the reports that got a verdict.</li>
-<li><b>Most typical report:</b> the report nearest the family's middle, the best single example of what it describes.</li>
-<li><b>Fit poorly / look explained:</b> how many of its reports are on the two review lists; the links show them on the atlas.</li></ul>`) + `</div>` +
-		filters + legend + `<div id="fcards">` + sections.String() + `</div><div id="fflat" class="fgrid" hidden></div>` +
-		`<p class="k" id="f-none" hidden>No family matches.</p>` +
+<li><b>Details</b> (under the map): where and from which sources its reports come, its most typical report (the best
+single example of what it describes), and how many of its reports are on the two review lists.</li></ul>`) + `</div>` +
+		filters + legend + table + `<p class="k" id="f-none" hidden>No family matches.</p>` +
+		`<div id="fstore" hidden>` + cards.String() + `</div>` +
 		s.famHow(run) + anBar("families") +
 		`<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>` +
 		`<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>` +
 		webassets.Get("families_index.js.html")
 	return "Report families", body
+}
+
+// famRow is one family in the index's list: data-* carry what the filters and the sort read.
+func (s *Server) famRow(p *famPages, f famRow, gid, kind string, biggest int64, decades map[int]bool) string {
+	st := f.Stats
+	size := max(f.NowSize, f.Size)
+	id := strconv.FormatInt(f.ID, 10)
+	lo, hi, _, _, ny := famYears(st)
+	adj := anJi(st.Get("adjudicated"))
+	share := anJf(st.Get("explained_share"))
+	expl, verd := "-1", "few"
+	if adj >= 10 {
+		expl = anF(share, 3)
+		switch {
+		case share >= .6:
+			verd = "expl"
+		case share < .3:
+			verd = "unexpl"
+		default:
+			verd = "mixed"
+		}
+	}
+	var terms []string
+	for i, t := range f.TopTerms {
+		if i == 6 {
+			break
+		}
+		terms = append(terms, famReadable(anPyStr(t)))
+	}
+	text := strings.ToLower(f.Name + " " + f.Description + " " + strings.Join(terms, " ") + " " + kind)
+	var decs []string
+	if ny > 0 {
+		for dd := lo / 10 * 10; dd <= hi; dd += 10 {
+			decs = append(decs, strconv.Itoa(dd))
+			decades[dd] = true
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<tr class="frow" id="fam-row-%s" data-id="%s" data-kind="%s" data-size="%d" data-expl="%s" data-verd="%s" data-y0="%d" data-y1="%d" data-dec="%s" data-name="%s" data-kname="%s" data-text="%s">`,
+		id, id, gid, size, expl, verd, lo, hi, strings.Join(decs, " "), H(strings.ToLower(f.Name)), H(strings.ToLower(kind)), H(text))
+	b.WriteString(`<td class="sel"><label class="fchk"><input type="checkbox" value="` + id + `" aria-label="Show ` + H(anCapFirst(f.Name)) +
+		` on the map"><i class="sw" aria-hidden="true"></i></label></td>`)
+	var flags []string
+	for _, x := range anJlist(st.Get("signatures")) {
+		if anJtruthy(anJobj(x).Get("notable")) {
+			flags = append(flags, `<span class="pill warn" title="many of its dated reports fall on dates with a known cause (fireworks, launches): a sign to check">dates hint at a known cause</span>`)
+			break
+		}
+	}
+	if f.Stability != nil && *f.Stability < .35 {
+		flags = append(flags, `<span class="pill muted" title="re-running the grouping keeps under 35% of it together">loose</span>`)
+	}
+	b.WriteString(`<td class="fname"><a href="` + H(p.q("/families/"+id)) + `">` + H(anCapFirst(f.Name)) + `</a>` + strings.Join(flags, " "))
+	if f.Description != "" {
+		b.WriteString(`<span class="fd">` + H(f.Description) + `</span>`)
+	}
+	b.WriteString(`<span class="fk">` + H(kind) + `</span></td>`)
+	b.WriteString(`<td class="kcol">` + H(kind) + `</td>`)
+	pc := 100 * float64(size) / math.Max(1, float64(biggest))
+	b.WriteString(`<td class="n"><span class="num">` + N(size) + `</span><span class="sbar" aria-hidden="true"><i style="width:` + anF(math.Max(2, pc), 1) + `%"></i></span></td>`)
+	when := "—"
+	if ny > 0 {
+		when = fmt.Sprintf("%d–%d", lo, hi)
+		if lo == hi {
+			when = strconv.Itoa(lo)
+		}
+	}
+	b.WriteString(`<td class="when">` + when + `</td>`)
+	verdicts := anJobj(st.Get("verdicts"))
+	if verdicts == nil {
+		verdicts = &anObj{Vals: map[string]any{}}
+	}
+	vtxt := "no verdicts"
+	if adj > 0 {
+		vtxt = anF(100*share, 0) + "% explained"
+		if adj < 10 {
+			vtxt += " (of " + N(adj) + ")"
+		}
+	}
+	b.WriteString(`<td class="verd">` + famBar(verdicts, famVerdicts, famVerdictColor, "verdicts") + `<span class="k">` + vtxt + `</span></td></tr>`)
+	return b.String()
 }
 
 // jsonForScript makes JSON safe inside a <script> element.

@@ -599,7 +599,7 @@ var schedules = []struct{ Key, Kind, Label, Every string }{
 	{"news_schedule", "news.fetch", "News feeds", "every 5 minutes (each feed has its own interval)"},
 	{"feeds_schedule", "feeds.check", "Release pages (watch)", "every 10 minutes"},
 	{"backup_schedule", "backup.graph", "Graph backup", "daily"},
-	{"analyses_nightly_schedule", "analyses.nightly", "Nightly analyses", "checked hourly; the analyses switched on in System → Analyses run once a night when stale"},
+	{"analyses_nightly_schedule", "analyses.nightly", "Nightly analyses", "checked hourly; the analyses switched on in System → Analyses run once a night when stale, and the data sets set to keep up to date in System → Data sets when due"},
 }
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {

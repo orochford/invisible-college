@@ -1116,6 +1116,10 @@ func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
 func (s *Server) famSub(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/families/")
 	parts := strings.Split(rest, "/")
+	if rest == "map" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		s.famMapManyJSON(w, r)
+		return
+	}
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || rest == "" || len(parts) > 2 || parts[len(parts)-1] == "" ||
 		(len(parts) == 2 && parts[0] != "list" && parts[0] != "map") {
 		s.notServed(w, r)

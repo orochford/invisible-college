@@ -1,9 +1,14 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +30,8 @@ import (
 // the page cache is too. The worker is a fake that records its calls.
 type readerEnv struct {
 	home, ws string
+	url      string // the test server
+	pool     *pgxpool.Pool
 	get      func(path string) (int, http.Header, string)
 	calls    func() []string
 	worker   map[string]http.HandlerFunc
@@ -109,7 +116,7 @@ over the field. A flying saucer, they said.'), (1, 2, '2', 'Saucer again, on pag
 	}
 	var mu sync.Mutex
 	var calls []string
-	env := readerEnv{home: home, ws: ws, worker: map[string]http.HandlerFunc{}}
+	env := readerEnv{home: home, ws: ws, pool: pool, worker: map[string]http.HandlerFunc{}}
 	wk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
@@ -128,6 +135,7 @@ over the field. A flying saucer, they said.'), (1, 2, '2', 'Saucer again, on pag
 	s.Profile.Workspace = ws
 	ts := httptest.NewServer(s)
 	t.Cleanup(ts.Close)
+	env.url = ts.URL
 	env.get = func(path string) (int, http.Header, string) {
 		resp, err := http.Get(ts.URL + path)
 		if err != nil {
@@ -448,5 +456,130 @@ func TestReaderFamiliesGo(t *testing.T) {
 	e2 := readerFixture(t)
 	if code, _, body := e2.get("/doc/1/xref/1?t=tok"); code != 200 || !strings.Contains(body, `"families":[]`) {
 		t.Errorf("no model: %d %s", code, body)
+	}
+}
+
+// TestReaderMissingFile: a document whose file is not here (the starter pack's videos: only library_path, no
+// original_path, frames or file) says so instead of passing as a text document, names where to get it, and the
+// file can be linked again (checked against the import's sha256); a Windows-recorded path and a video saved
+// without an extension are handled.
+func TestReaderMissingFile(t *testing.T) {
+	e := readerFixture(t)
+	t.Setenv("DIXIE_LIBRARY", e.ws)
+	ctx := context.Background()
+	video := "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + strings.Repeat("v", 600)
+	sum := sha256.Sum256([]byte(video))
+	os.WriteFile(filepath.Join(e.ws, "noext"), []byte(video), 0o644)
+	meta := func(m map[string]any) string { b, _ := json.Marshal(m); return string(b) }
+	for _, q := range []string{
+		"INSERT INTO collections(id, name, slug, source_url) VALUES(2, 'PURSUE releases', 'pursue-releases', 'https://www.war.gov/ufo/')",
+		`INSERT INTO documents(id, title, source, collection_id, kind, meta) VALUES
+			(20, 'DOD 1', 'file:x', 2, 'video', '` + meta(map[string]any{"library_path": "collections/pursue-releases/vids/DOD_1.mp4",
+			"file_name": "DOD_1.mp4", "sha256": hex.EncodeToString(sum[:])}) + `'),
+			(21, 'Windows clip', 'file:y', NULL, 'video', '` + meta(map[string]any{"original_path": `C:\Users\me\Videos\Clip.MP4`}) + `'),
+			(22, 'No extension', 'file:z', NULL, 'video', '` + meta(map[string]any{"original_path": filepath.Join(e.ws, "noext")}) + `')`,
+		"INSERT INTO doc_pages(document_id, idx, label, text) VALUES (20, 0, '00:00:00-00:00:13', 'the transcript')",
+	} {
+		if _, err := e.pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	target := filepath.Join(e.ws, "collections", "pursue-releases", "vids", "DOD_1.mp4")
+	tj, _ := json.Marshal(target)
+	_, _, body := e.get("/doc/20?t=tok")
+	wantAll(t, "starter video", body, `"view": "text", "file": "DOD_1.mp4", "missing_file": true, "frames": 0`,
+		`"expect": "video", "expect_name": "DOD_1.mp4", "source_url": "https://www.war.gov/ufo/", "save_to": `+string(tj)+`, "checked": true`)
+	_, _, body = e.get("/doc/21?t=tok")
+	wantAll(t, "windows path", body, `"missing_file": true`, `"expect": "video", "expect_name": "Clip.MP4", "source_url": "", `+
+		`"save_to": "`+filepath.Join(e.ws, "relinked", "21", "Clip.MP4")+`", "checked": false`)
+	_, _, body = e.get("/doc/22?t=tok")
+	wantAll(t, "no extension", body, `"view": "video", "file": "noext", "missing_file": false`)
+	if strings.Contains(body, `"expect"`) {
+		t.Error("a found file needs no missing-file notice")
+	}
+	if code, h, b := e.get("/doc/22/file?t=tok"); code != 200 || h.Get("Content-Type") != "video/mp4" || b != video {
+		t.Errorf("no-extension video: %d %v", code, h)
+	}
+
+	upload := func(id int, name, content string, auth bool) (int, string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", name)
+		fw.Write([]byte(content))
+		mw.Close()
+		u := fmt.Sprintf("%s/doc/%d/relink", e.url, id)
+		if auth {
+			u += "?t=tok"
+		}
+		req, _ := http.NewRequest("POST", u, &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Origin", e.url)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, _ := upload(20, "DOD_1.mp4", video, false); code != 403 {
+		t.Errorf("relink without the token: %d", code)
+	}
+	if code, b := upload(20, "DOD_1.mov", video, true); code != 400 || !strings.Contains(b, "Choose a .mp4 file") {
+		t.Errorf("wrong extension: %d %s", code, b)
+	}
+	if code, b := upload(20, "DOD_1.mp4", video+"x", true); code != 422 || !strings.Contains(b, "not the same file") {
+		t.Errorf("wrong content: %d %s", code, b)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("a refused upload left a file")
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(target), ".relink-*")); len(left) > 0 {
+		t.Errorf("temp files left: %v", left)
+	}
+	if code, b := upload(20, "dod_1.MP4", video, true); code != 200 || !strings.Contains(b, `"ok": true`) {
+		t.Fatalf("relink: %d %s", code, b)
+	}
+	if got, _ := os.ReadFile(target); string(got) != video {
+		t.Error("relinked file not at its library place")
+	}
+	_, _, body = e.get("/doc/20?t=tok")
+	wantAll(t, "relinked", body, `"view": "video", "file": "DOD_1.mp4", "missing_file": false`)
+	req, _ := http.NewRequest("GET", e.url+"/doc/20/file?t=tok", nil)
+	req.Header.Set("Range", "bytes=0-3")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 206 || resp.Header.Get("Content-Type") != "video/mp4" {
+		t.Errorf("range on the relinked video: %v %v", err, resp)
+	} else {
+		resp.Body.Close()
+	}
+	if code, _ := upload(20, "DOD_1.mp4", video, true); code != 409 {
+		t.Errorf("relink when the file is there: %d", code)
+	}
+	// a Windows-recorded document without a library place goes to a folder of its own, and records it
+	if code, b := upload(21, "clip.mp4", video, true); code != 200 {
+		t.Fatalf("relink windows: %d %s", code, b)
+	}
+	var lp string
+	e.pool.QueryRow(ctx, "SELECT meta->>'library_path' FROM documents WHERE id=21").Scan(&lp)
+	if lp != "relinked/21/Clip.MP4" {
+		t.Errorf("library_path after relink: %q", lp)
+	}
+	_, _, body = e.get("/doc/21?t=tok")
+	wantAll(t, "windows relinked", body, `"view": "video", "file": "Clip.MP4", "missing_file": false`)
+}
+
+func TestReaderPathHelpers(t *testing.T) {
+	for in, want := range map[string]string{`C:\Users\me\a.b\clip.MP4`: "clip.MP4", "/home/me/x.mp4": "x.mp4", "x.mp4": "x.mp4",
+		`collections/p/v.webm`: "v.webm", "": ""} {
+		if got := rdBase(in); got != want {
+			t.Errorf("rdBase(%q) = %q", in, got)
+		}
+	}
+	m := rdParseMeta([]byte(`{"original_path": "C:\\x.y\\noext", "file_name": "noext"}`))
+	if v := rdExpectView(m, "video"); v != "video" {
+		t.Errorf("expect by kind: %s", v)
+	}
+	if v := rdExpectView(rdParseMeta([]byte(`{"file_name": "notes.txt"}`)), "text"); v != "text" {
+		t.Errorf("text: %s", v)
 	}
 }

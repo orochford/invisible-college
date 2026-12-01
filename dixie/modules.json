@@ -33,6 +33,7 @@
     "retellings": "sightings",
     "sightings": "sightings",
     "skycheck": "sky",
+    "skydata": "sky",
     "timeline": "core",
     "urlimport": "core",
     "watch": "core"
@@ -68,7 +69,7 @@
       "name": "uap-stats"
     },
     {
-      "about": "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, official reference counts (AARO)",
+      "about": "sky checks, Project Blue Book verdicts, the GEIPAN and NUFORC catalogues, the National Archives UAP records, official reference counts (AARO)",
       "label": "Sky",
       "name": "sky"
     },
@@ -200,6 +201,7 @@
     "/system/agents/": "core",
     "/system/analyses": "core",
     "/system/analyses/download": "core",
+    "/system/datasets": "core",
     "/system/jobs": "core",
     "/system/mcp": "core",
     "/system/mcp/": "core",

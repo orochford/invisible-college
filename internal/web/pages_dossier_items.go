@@ -3,7 +3,8 @@ package web
 // What a researcher adds to a case dossier by hand or from the pages where they meet material (internal/dossierchat,
 // table dossier_items; sightings entered by hand in sightings + manual_sightings):
 //
-//	POST /dossier/items/add       {slug | new_title, kind, ...} -> {slug, label, created, id, url, item}
+//	POST /dossier/items/add       {slug | new_title | loose: true, kind, ...} -> {slug, label, created, id, url, item}
+//	                              (loose: kept in Notes only, in no dossier; slug "" in the answer)
 //	                              kind note {text, title?}; news {news_item_id}; passage {annotation_id | document_id,
 //	                              page?, quote}; sighting {sighting_id}; link {url, title?, text?, import?: bool};
 //	                              file {document_id | job_id, title?}; manual_sighting {date, date_precision?, time,
@@ -186,11 +187,12 @@ func (s *Server) dossierItemAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	to := dossierchat.Target{Slug: dcStr(data, "slug"), NewTitle: dcStr(data, "new_title")}
-	if to.Slug == "" && to.NewTitle == "" {
+	loose := anJtruthy(data.Get("loose")) && to.Slug == "" && to.NewTitle == "" // Notes only, no dossier (migration 0018)
+	if to.Slug == "" && to.NewTitle == "" && !loose {
 		nwBad(w, r, http.StatusBadRequest, "pick a dossier or give a new one a title")
 		return
 	}
-	if to.NewTitle == "" {
+	if to.NewTitle == "" && !loose {
 		if _, ok := dossierchat.ReadDossier(s.Profile.Workspace, to.Slug); !ok {
 			nwBad(w, r, http.StatusBadRequest, "no such dossier")
 			return
@@ -245,6 +247,19 @@ func (s *Server) dossierItemAdd(w http.ResponseWriter, r *http.Request) {
 			diInputErr(w, r, err)
 			return
 		}
+	}
+	if loose {
+		if err := dossierchat.AddLoose(ctx, s.Pool, it, "you"); err != nil {
+			diInputErr(w, r, err)
+			return
+		}
+		out := grObj{{"slug", ""}, {"label", "Notes"}, {"created", false}, {"loose", true}, {"id", it.ID}, {"ids", []any{it.ID}},
+			{"url", "/notes"}, {"anchor", fmt.Sprintf("#note-%d", it.ID)}}
+		if fresh, err := dossierchat.GetItem(ctx, s.Pool, it.ID); err == nil && fresh != nil {
+			out = append(out, grKV{"item", diItemObj(fresh)})
+		}
+		nwWriteJSON(w, r, http.StatusOK, out)
+		return
 	}
 	res, err := dossierchat.AddItem(ctx, s.dcEnv(), to, it, "you")
 	if err != nil {
@@ -366,7 +381,8 @@ func (s *Server) dossierItemEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := grObj{{"ok", true}, {"slug", it.Slug}, {"item", diItemObj(fresh)}}
-	if err := dossierchat.DoRefresh(ctx, s.dcEnv(), it.Slug); err != nil {
+	if it.Slug == "" { // a note in no dossier: no files to rewrite
+	} else if err := dossierchat.DoRefresh(ctx, s.dcEnv(), it.Slug); err != nil {
 		out = append(out, grKV{"warning", "saved, but the dossier's files or library copy were not updated: " + dcErrText(err)})
 	}
 	nwWriteJSON(w, r, http.StatusOK, out)
@@ -384,6 +400,15 @@ func (s *Server) dossierItemRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	old, err := dossierchat.GetItem(ctx, s.Pool, id)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	if old == nil {
+		nwBad(w, r, http.StatusNotFound, "no such item")
+		return
+	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		anServerErr(w, err)
@@ -395,16 +420,14 @@ func (s *Server) dossierItemRemove(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	if slug == "" {
-		nwBad(w, r, http.StatusNotFound, "no such item")
-		return
-	}
 	if err := tx.Commit(ctx); err != nil {
 		anServerErr(w, err)
 		return
 	}
+	s.notesDropAudio(ctx, old)
 	out := grObj{{"ok", true}, {"slug", slug}}
-	if err := dossierchat.DoRefresh(ctx, s.dcEnv(), slug); err != nil {
+	if slug == "" {
+	} else if err := dossierchat.DoRefresh(ctx, s.dcEnv(), slug); err != nil {
 		out = append(out, grKV{"warning", "removed, but the dossier's files or library copy were not updated: " + dcErrText(err)})
 	}
 	nwWriteJSON(w, r, http.StatusOK, out)

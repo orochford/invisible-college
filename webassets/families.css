@@ -39,31 +39,80 @@ svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3)
 .sig { margin: 4px 0 } .sig b { font-weight: 600 } .sig.notable { color: var(--warn) }
 .nb { margin: 4px 0 0 0; padding-left: 16px; font-size: 12.5px } .nb li { margin: 2px 0 }
 
-/* ---- index: summary, map, family cards */
+/* ---- index: summary, map, the list, the focused family's card */
 .lhead h2 { margin: 6px 0 2px; font-size: 18px } .lhead p { margin: 0 }
 .fmap .mhead { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-end }
-.fmap .mhead p { margin: 0 } .mpick { display: grid; gap: 2px; min-width: 0; flex: 0 1 380px }
-.mpick select { width: 100%; height: 34px; border-radius: 8px; padding: 0 8px }
-.mlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 6px; font-size: 13px; color: var(--ink-2); align-items: center }
-.mlegend span { display: inline-flex; gap: 6px; align-items: center }
-.mlegend .d { width: 11px; height: 11px; border-radius: 50%; display: inline-block }
-.mlegend .d.fam { background: var(--accent-2); border: 1px solid var(--surface) } .mlegend .d.all { background: color-mix(in srgb, var(--ink-3) 40%, transparent) }
+.fmap .mhead p { margin: 0; max-width: 80ch } .mbtns { display: flex; gap: 6px; flex-wrap: wrap }
+.mbtns .btn { height: 30px; padding: 0 11px; font-size: 13px; font-weight: 500 }
+.mlegend { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; min-height: 4px }
+.chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--surface); font-size: 12.5px }
+.chip.on { border-color: var(--ink-2); box-shadow: 0 0 0 1px var(--ink-2) }
+.chip button { background: none; border: 0; height: 28px; font: inherit; color: var(--ink); cursor: pointer; display: inline-flex;
+  gap: 6px; align-items: center; min-width: 0 }
+.chip .cname { padding: 0 4px 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.chip .cx { padding: 0 9px 0 3px; color: var(--ink-3); font-size: 15px } .chip .cx:hover { color: var(--bad, var(--ink)) }
+.sw { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none }
+.mkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; align-items: center }
+.mkey span { display: inline-flex; gap: 6px; align-items: center }
+.mkey .d { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: color-mix(in srgb, var(--ink-3) 40%, transparent) }
 .mbox { position: relative; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--paper) }
 #mapsvg svg { width: 100%; height: auto; display: block; touch-action: none; cursor: grab }
 #mapsvg .sphere { fill: var(--paper) } #mapsvg .land { fill: color-mix(in srgb, var(--ink-3) 16%, var(--surface)); stroke: var(--rule); stroke-width: .6 }
-#mapsvg .bg circle { fill: var(--ink-3); fill-opacity: .3 }
-#mapsvg .fam circle { fill: var(--accent-2); fill-opacity: .8; stroke: var(--surface) }
+#mapsvg .bg circle { fill: var(--ink-3); fill-opacity: .25 }
+#mapsvg .fam circle { fill-opacity: .78; stroke: var(--surface) }
+#mapsvg .fam g.dim circle { fill-opacity: .16; stroke-opacity: .25 }
 .mtools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px }
 .mtools button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; background: var(--surface); font-size: 13px }
-#map-note { margin: 8px 0 0 }
 @media (max-width: 640px) { #mapsvg svg { aspect-ratio: 4 / 3 } }
+.ffocus { margin-top: 12px } .ffocus[hidden] { display: none } .ffocus .fcard { max-width: 820px }
+.fclose { margin-left: auto }
 .ffilters input[type=search] { flex: 1 1 220px; min-width: 0 } .ffilters select { max-width: 100% }
+.fgroup { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; white-space: nowrap }
 .flegend { gap: 6px 10px }
-section.kind { margin: 8px 0 18px; scroll-margin-top: 60px } section.kind[hidden] { display: none }
-.khead { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--rule) }
-.khead h3 { margin: 0; font-size: 16px } .khead p { flex-basis: 100%; margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); max-width: 92ch }
-.fgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)) }
-.fgrid[hidden] { display: none }
+.flistwrap { overflow-x: auto }
+table.flist { width: 100%; border-collapse: collapse; font-size: 13.5px }
+table.flist th, table.flist td { padding: 7px 8px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top }
+table.flist thead th { font-size: 12.5px; color: var(--ink-2); font-weight: 600; white-space: nowrap; vertical-align: bottom }
+table.flist thead th button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer }
+table.flist thead th button:hover { color: var(--ink) } table.flist thead th.n { text-align: right }
+table.flist tbody[hidden], table.flist tr[hidden] { display: none }
+tr.khead th { background: var(--paper); font-weight: 400; padding-top: 12px; scroll-margin-top: 60px }
+.kname { font-weight: 600; font-size: 14.5px; color: var(--ink) }
+.kdesc { display: block; color: var(--ink-2); font-size: 12.5px; max-width: 92ch; margin-top: 2px }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: var(--accent); cursor: pointer; margin-left: 6px }
+.linkbtn:hover { text-decoration: underline }
+tr.frow { cursor: pointer } tr.frow:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent) }
+tr.frow.focus td { background: color-mix(in srgb, var(--accent) 11%, transparent) }
+tr.frow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+td.sel { width: 30px; padding-right: 0 }
+.fchk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; padding: 2px 0 }
+.fchk input { margin: 0; width: 16px; height: 16px } .fchk .sw { width: 9px; height: 9px }
+td.fname a { font-weight: 600; color: var(--ink); text-decoration: none } td.fname a:hover { color: var(--accent); text-decoration: underline }
+td.fname .pill { margin-left: 6px; font-size: 11px; vertical-align: 1px }
+.fd { display: block; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70ch }
+.fk { display: none; color: var(--ink-3); font-size: 12px }
+table.flist td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink) }
+.sbar { display: block; height: 4px; width: 64px; margin: 5px 0 0 auto; background: var(--rule); border-radius: 2px; overflow: hidden }
+.sbar i { display: block; height: 100%; background: var(--ink-3) }
+td.when { white-space: nowrap; font-variant-numeric: tabular-nums }
+td.verd { white-space: nowrap } td.verd .bar { width: 96px; margin: 3px 0 2px }
+td.kcol { color: var(--ink-2); font-size: 12.5px; min-width: 14ch; max-width: 24ch }
+table.flist.grouped .kcol { display: none }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+@media (max-width: 760px) {
+  table.flist thead { display: none }
+  table.flist, table.flist tbody, tr.khead, tr.khead th { display: block }
+  table.flist tbody[hidden], table.flist tr[hidden] { display: none }
+  tr.frow { display: grid; grid-template-columns: 26px auto minmax(0, 1fr) auto; grid-template-areas: "sel name name n" "sel when verd verd";
+    gap: 2px 8px; padding: 9px 4px; border-bottom: 1px solid var(--rule) }
+  tr.frow td { border: 0; padding: 0; background: none }
+  td.sel { grid-area: sel } td.fname { grid-area: name; min-width: 0 } td.n { grid-area: n }
+  td.when { grid-area: when; font-size: 12.5px; color: var(--ink-2) } td.verd { grid-area: verd; text-align: right }
+  td.verd .bar { width: 70px; display: inline-flex; vertical-align: middle; margin: 0 6px 0 0 }
+  td.kcol { display: none } tbody.flat .fk { display: block }
+  .fd { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+}
 .fcard { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; display: flex;
   flex-direction: column; gap: 8px; min-width: 0; scroll-margin-top: 60px } .fcard[hidden] { display: none }
 .fcard header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline }
@@ -82,3 +131,4 @@ section.kind { margin: 8px 0 18px; scroll-margin-top: 60px } section.kind[hidden
 .fflags { flex-basis: 100% } .fflags a { text-decoration: none }
 .fdesc { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
 .fex p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.ffocus .fdesc, .ffocus .fex p { display: block; -webkit-line-clamp: unset; overflow: visible }
