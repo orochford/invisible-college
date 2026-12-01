@@ -8,32 +8,31 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
 
 ## Features
 
-- **Builds your own research library.** Import PDFs (including scans), books, Office files, images, web pages,
-  and audio and video, which it transcribes. It never imports the same file twice.
-- **Answers questions from your sources,** citing the document and page, through research agents such as a
+- **Build your own research library.** Import PDFs (including scans), books, Office files, images, web pages, news,
+  and audio and video fully transcribed.
+- **Answer questions from your sources,** citing the document and page, with assistance of research agents such as a
   curator, an archivist, a statistician and a skeptic.
-- **Pulls the sightings out of every document:** date, place, shape, witnesses and outcome, with a review queue
-  to check them.
-- **Maps and analyses them.** A world atlas with a timeline, sky checks (Sun, Moon and planets), trends, flaps,
+- **Pull the sightings out of any document:** date, place, description, witnesses and official explanation, with a review queue
+  for incomplete or inconclusive incidents.
+- **Maps and analyses.** World atlas with a timeline, sky checks (Sun, Moon and planets), trends, flaps,
   and report families.
-- **Builds case dossiers:** every report of an incident, the official verdicts side by side, and where the
-  sources disagree.
-- **Traces claims to their source:** who said it first, who disputes it, and how many accounts are one story
+- **Build case dossiers:** Compile and annotate reports and evidence into research dossiers.
+- **Trace claims to their source:** Who said it first, who has disputed it, and in how many accounts are the same stories
   retold.
-- **Reads the UAP news for you.** It comes with 11 UAP news feeds (The Black Vault, Liberation Times, The
-  Debrief and others; add any RSS feed), scores each item for relevance and flags reported sightings.
-- **Catches new government releases.** It watches the Department of War's PURSUE page and AARO's imagery page
+- **Read UAP news** Comes with 11 UAP news feeds (The Black Vault, Liberation Times, The
+  Debrief and others). Easily add further RSS feeds, scores each item for relevance and flags reported sightings.
+- **Catch new government releases.** Watches the Department of War's PURSUE page and AARO's imagery page
   daily, imports new files as they appear, and writes a short report on each new release.
-- **Keeps a dated chronicle.** Each night it records what happened: new government releases, surges in reports
-  and news, and the main developments, each linked to its sources. It can also build the past years from your
+- **Keeps a dated chronicle.** Records what is happening: new government releases, surges in reports
+  and news, and any main developments. Build the past years from your
   library.
-- **Lets you explore the connections.** An interactive graph of the people, organisations, places and cases in
-  your documents, and a 3-D map of the library where similar passages sit together.
-- **Downloads public data sets:** the Project Blue Book index, GEIPAN, NUFORC and the US National Archives' UAP
+- **Explore connections and relationships.** Interactive graph of people, organisations, places and cases in
+  your sources; 3-D map of the library based on similarity grouping.
+- **Download public data sets:** Project Blue Book index, GEIPAN, NUFORC and the US National Archives' UAP
   records.
-- **Uses the AI you choose:** Hugging Face, OpenAI, Anthropic, or models on your own computer (including LM
+- **Choose your own AI:** Hugging Face, OpenAI, Anthropic, or local models (including LM
   Studio and Ollama), with graphics-card acceleration.
-- **Keeps it private.** Everything stays on your computer, with daily backups and no telemetry.
+- **Preserve your privacy.** Everything stays on your computer, with daily backups and no telemetry.
 
 **[See the full feature list →](docs/features.md)**
 
@@ -43,8 +42,6 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
 ## Getting started
 
 ### 1. Download
-
-Pick the one. No GitHub account is needed.
 
 | Your computer | Download |
 |---|---|
@@ -88,7 +85,7 @@ xattr -dr com.apple.quarantine "/Applications/Invisible College.app"
 The first start takes about a minute while it sets up its database. Your browser then opens the setup wizard,
 which walks you through seven steps:
 
-1. **Research areas.** Choose UAP, esoteric or cryptozoology research, or more than one.
+1. **Research areas.** Choose UAP.
 2. **API keys** (optional). Paste a key for Hugging Face, OpenAI or Anthropic if you have one.
 3. **Search models.** A one-off download of about 1.2 GB that lets the app search your library.
 4. **Models on this computer** (optional). Download a model that runs on your own computer, free and private.
