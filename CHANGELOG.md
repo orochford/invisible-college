@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 (1 December 2026)
+
+- **Help text:** the Graph, Claims, Disputes, Retellings and System → Analyses explanations are rewritten in
+  plainer English. A broken sentence on System → Analyses ("it runs without, Without a model…") is fixed.
 
 - **Chronicle (Explore → Chronicle):** a dated record of what happened in the research area. Each night it writes
   entries from what arrived the day before: government releases from watched pages, report and news spikes
