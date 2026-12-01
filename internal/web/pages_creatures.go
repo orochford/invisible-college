@@ -331,7 +331,8 @@ func crOneHTML(t string, c *creatures.Creature, reps []creatures.Report, srcs []
 	}
 	b.WriteString(`</td></tr><tr><th>Entry</th><td class="k">by ` + H(c.CreatedBy) + `</td></tr></table></div>`)
 	b.WriteString(`<div class="cols2"><div class="card"><h2>Where</h2><p class="k" style="margin:0">Linked reports with a ` +
-		`place. Click a dot for the case card.</p>` + crMap(t, reps) + `</div><div class="card"><h2>When</h2>` +
+		`place, coloured by the link's tier. Click a dot for the case card; box, lasso or "near here" lists reports ` +
+		`to add to a dossier.</p>` + crGeo(t, c, reps) + `</div><div class="card"><h2>When</h2>` +
 		`<p class="k" style="margin:0 0 8px">Linked reports per year` + crTimelineNote(c) + `.</p>` + crTimeline(c, reps) + `</div></div>`)
 	var rows strings.Builder
 	for _, r := range reps {
@@ -479,6 +480,36 @@ func crMap(t string, reps []creatures.Report) string {
 	}
 	return empty + fmt.Sprintf(`<svg viewBox="%s %s %s %s" role="group" aria-label="Where the reports are">`, anF(vx, 0), anF(vy, 0), anF(vw, 0), anF(vh, 0)) +
 		`<rect class="ocean" width="1100" height="550"/>` + b.String() + land + dots.String() + "</svg>"
+}
+
+// crTiers colour a creature's reports by the link's report tier.
+var crTiers = []geoCat{{"tradition", "Tradition", "#b03ac2"}, {"historical account", "Historical account", "#d08a00"},
+	{"modern sighting", "Modern sighting", "#1baf7a"}, {"_none", "Not graded", "#9aa4ab"}}
+
+// crGeo is the linked reports on the shared map, with the server-drawn map as the fallback.
+func crGeo(t string, c *creatures.Creature, reps []creatures.Report) string {
+	pts := []geoPt{}
+	for _, r := range reps {
+		if r.Lat == nil || r.Lon == nil {
+			continue
+		}
+		tier := "_none"
+		if r.Tier != nil && *r.Tier != "" {
+			tier = *r.Tier
+		}
+		y := 0
+		if r.Year != nil {
+			y = *r.Year
+		}
+		pts = append(pts, geoPt{ID: r.SightingID, Lat: geoR(*r.Lat), Lon: geoR(*r.Lon), Cat: tier, Y: y,
+			Label: anJoinNonEmpty(" · ", anSp(r.Date), anJoinNonEmpty(", ", anSp(r.Location), anSp(r.Country))),
+			Sub:   anCut(r.Summary, 140), Href: Q(t, "/atlas", "s", strconv.FormatInt(r.SightingID, 10)), Date: anSp(r.Date)})
+	}
+	return geoMount("crmap", map[string]any{"points": pts, "cats": crTiers, "unit": "reports", "timeline": true, "minYear": 1000,
+		"timelineTitle": "Linked reports per year", "exportName": "creature-" + strconv.FormatInt(c.ID, 10), "label": "Where the reports are",
+		"sightings": true, "catNoun": "tier", "empty": "No linked report has a place on the map yet (places are found by the geocoding step after extraction).",
+		"csv": [][2]string{{"id", "sighting_id"}, {"date", "date"}, {"label", "place"}, {"cat", "tier"}, {"lat", "lat"}, {"lon", "lon"}, {"sub", "summary"}, {"href", "case_card"}},
+	}, crMap(t, reps)) + webassets.Get("dossierpick.html")
 }
 
 // crTimeline is the linked reports per year as bars, with the first record marked when it falls in the range.

@@ -56,15 +56,9 @@ svg.tl text { font: 10px "Helvetica Neue", Arial, sans-serif; fill: var(--ink-3)
 .mkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; align-items: center }
 .mkey span { display: inline-flex; gap: 6px; align-items: center }
 .mkey .d { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: color-mix(in srgb, var(--ink-3) 40%, transparent) }
-.mbox { position: relative; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--paper) }
-#mapsvg svg { width: 100%; height: auto; display: block; touch-action: none; cursor: grab }
-#mapsvg .sphere { fill: var(--paper) } #mapsvg .land { fill: color-mix(in srgb, var(--ink-3) 16%, var(--surface)); stroke: var(--rule); stroke-width: .6 }
-#mapsvg .bg circle { fill: var(--ink-3); fill-opacity: .25 }
-#mapsvg .fam circle { fill-opacity: .78; stroke: var(--surface) }
-#mapsvg .fam g.dim circle { fill-opacity: .16; stroke-opacity: .25 }
-.mtools { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px }
-.mtools button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: 8px; background: var(--surface); font-size: 13px }
-@media (max-width: 640px) { #mapsvg svg { aspect-ratio: 4 / 3 } }
+.mbox { position: relative; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--surface) }
+.famsel { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; font-size: 13px }
+.famsel ul { margin: 6px 0 0; padding-left: 18px } .famsel .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px }
 .ffocus { margin-top: 12px } .ffocus[hidden] { display: none } .ffocus .fcard { max-width: 820px }
 .fclose { margin-left: auto }
 .ffilters input[type=search] { flex: 1 1 220px; min-width: 0 } .ffilters select { max-width: 100% }

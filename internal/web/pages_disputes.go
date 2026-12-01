@@ -289,9 +289,12 @@ for example “the Michigan lights were swamp gas”.</li>
 <li><span class="pill h4">rival claims</span> two claims that contradict each other, each stated by its own sources.</li>
 <li><span class="pill h1">verdicts disagree</span> one incident that two or more collections judged differently, for
 example one says explained, another unexplained.</li></ul>
-<p>Each dispute shows its sides, the documents on each side, and the quotes. For contested and rival claims, a language
-model may write a neutral title and a short summary of each side using only the quotes; every sentence is then
-checked against them, and unsupported ones are left out. Nothing here says which side is right.</p>`))
+<p>Each dispute lists the opposing sides. Under each side are the documents that support it, with a quote
+from each.</p>
+<p>For contested and rival claims, a language model can write a neutral title and a short summary of each side,
+based only on the quotes. The app checks every sentence of a summary against the quotes and removes any sentence
+that they do not support.</p>
+<p>This page does not judge which side is right.</p>`))
 	body = append(body, `<div class="statgrid">`+
 		resStat("All disputes", N(counts["all"]), "", "built from claims and verdicts", "/disputes?"+H(dpQ(t)))+
 		resStat("Contested claims"+helpQ("One claim that some sources state and others contradict or deny."),

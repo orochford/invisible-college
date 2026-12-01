@@ -289,7 +289,6 @@ func famTopSources(st *anObj) string {
 type famIndexData struct {
 	examples map[int64]famExample
 	bg       [][3]float64
-	world    string
 }
 
 // famIndexHTML is the families index: the page's title and body.
@@ -441,23 +440,18 @@ second read. Nothing on this page decides what a report was.</p>`)
 		mf = append(mf, mapFam{f.ID, anCapFirst(f.Name), max(f.NowSize, f.Size)})
 	}
 	mapData, _ := json.Marshal(map[string]any{"families": mf, "bg": d.bg})
-	world := d.world
-	if world == "" {
-		world = "null"
-	}
 	mapCard := `<div class="card fmap" id="map"><div class="mhead"><div><h2>Where the families' reports are</h2>
 <p class="k">Tick families in the list below to show them here together, each in its own colour. Only reports with a
-known town or exact place are drawn. Bigger dot: more reports in that area.</p></div>
+known town or exact place are drawn. Bigger dot: more reports in that area. Box, lasso or "near here" counts each
+family's reports in an area and lists them in the Atlas.</p></div>
 <div class="mbtns"><button type="button" class="btn ghost" id="m-all" title="Show every family the list shows now">Show all listed</button>
 <button type="button" class="btn ghost" id="m-clear">Clear</button></div></div>
 <div class="mlegend" id="mlegend" aria-live="polite"></div>
-<div class="mbox"><div id="mapsvg" role="img" aria-label="World map of the chosen families' reports"></div>
-<div class="mtools"><button type="button" id="m-fit" title="Zoom to the families shown">Fit</button><button type="button" id="m-in" aria-label="Zoom in">+</button>
-<button type="button" id="m-out" aria-label="Zoom out">−</button><button type="button" id="m-world">World</button></div></div>
+<div class="mbox"><div id="fammap" role="group" aria-label="World map of the chosen families' reports"></div></div>
+<div id="fam-sel" class="famsel" hidden></div>
 <p class="k mkey"><span><i class="d all"></i>grey: all families together</span> <span id="map-note" aria-live="polite"></span></p>
 <div id="ffocus" class="ffocus" hidden></div>
-<script id="fam-map-data" type="application/json">` + jsonForScript(mapData) + `</script>
-<script id="fam-world" type="application/json">` + world + `</script></div>`
+<script id="fam-map-data" type="application/json">` + jsonForScript(mapData) + `</script></div>`
 
 	filters := `<div class="filters ffilters" id="families"><input type="search" id="f-q" placeholder="Filter by words, e.g. triangle" aria-label="Filter families by words">
 <select id="f-kind" aria-label="Broad kind"><option value="">All broad kinds</option>` + kindOpts.String() + `</select>
@@ -495,9 +489,7 @@ single example of what it describes), and how many of its reports are on the two
 		filters + legend + table + `<p class="k" id="f-none" hidden>No family matches.</p>` +
 		`<div id="fstore" hidden>` + cards.String() + `</div>` +
 		s.famHow(run) + anBar("families") +
-		`<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>` +
-		`<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>` +
-		webassets.Get("families_index.js.html")
+		geoMapAssets() + webassets.Get("families_index.js.html")
 	return "Report families", body
 }
 

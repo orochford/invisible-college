@@ -67,7 +67,7 @@ of this year, from what the library already holds:
 
 - with no model: the year's counts (reports dated then, incidents, documents, news), a report spike when the
   year had many more reports than the five years before, and the flaps that started that year;
-- with a model: one call per year that has at least three items, over its main incidents (those told in the most
+- with a model: one call per year that has at least three items, over its main incidents (those described in the most
   documents), the documents published then and the news, writing the year's summary and up to four developments,
   each citing its items.
 

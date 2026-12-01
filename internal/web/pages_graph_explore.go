@@ -3,13 +3,16 @@ package web
 // The graph explorer: an interactive network drawn on a canvas (d3-force), started from an entity, a community,
 // a search or a document, grown by expanding nodes. The page asks for small JSON neighbourhoods:
 //
-//	/graph/explore                    the page (?entity=, ?community=, ?q=, ?doc= pick the start)
+//	/graph/explore                    the page (?entity=, ?community=, ?q=, ?doc= pick the start; ?ids= (and center=,
+//	                                  pin=id:x:y,…, sel=, layout=, colour=, the filters) is a saved view, a=&b= a path)
 //	/graph/explore/seed.json          the start: nodes only (the page then asks for the links among them)
 //	/graph/explore/expand.json        ?id=: the neighbours of one node, most quoted first (?offset= for more)
 //	/graph/explore/links              POST {"ids": [...], "new": [...]}: the links among ids (touching new, if given)
 //	/graph/explore/node.json          ?id=: one node's details and its first quotes
 //	/graph/explore/edge.json          ?a=&b=: the relations between two nodes and their quotes
-//	/graph/explore/facets.json        the entity and relation types, for the filters
+//	/graph/explore/facets.json        the entity and relation types, for the filters; the communities; starting points
+//	/graph/explore/find.json          ?q=: entities by name or alias, for the search boxes
+//	/graph/explore/path.json          ?a=&b=: the shortest paths between two entities (pages_graph_paths.go)
 //
 // Every list takes the filters types= (entity types), rels= (relation types), minw= (at least this many quotes
 // behind a link), from= / to= (years; links dated outside are left out, undated ones only with undated=1). A
@@ -120,7 +123,11 @@ type grxEdge struct {
 	N    int64    `json:"n"` // relations
 	W    int64    `json:"w"` // quotes
 	Rels []string `json:"rels"`
+	Y    *int     `json:"y"` // the earliest year among the relations' dates (nil: undated)
 }
+
+// grxYearSQL is a relation r's year: the first four digits of its start date, else of its end date.
+const grxYearSQL = `coalesce(substring(r.date_from from '\d{4}')::int, substring(r.date_to from '\d{4}')::int)`
 
 // grxNodes loads the nodes of ids (in that order): degree and community of the latest run.
 func (s *Server) grxNodes(ctx context.Context, ids []int64) ([]grxNode, error) {
@@ -145,11 +152,11 @@ func (s *Server) grxNodes(ctx context.Context, ids []int64) ([]grxNode, error) {
 func (s *Server) grxNeighbours(ctx context.Context, id int64, f grxFilter, offset, limit int) ([]int64, []grxEdge, int64, error) {
 	cond, args := f.relCond(6)
 	rows, err := s.Pool.Query(ctx, `WITH r AS (
-			SELECT CASE WHEN r.src_id=$1 THEN r.dst_id ELSE r.src_id END o, r.rel,
+			SELECT CASE WHEN r.src_id=$1 THEN r.dst_id ELSE r.src_id END o, r.rel, `+grxYearSQL+` y,
 				(SELECT count(*) FROM evidence v WHERE v.relation_id=r.id) q
 			FROM relations r WHERE (r.src_id=$1 OR r.dst_id=$1) AND r.src_id <> r.dst_id AND `+cond+`),
-		w AS (SELECT o, count(*) n, sum(q)::bigint q, array_agg(DISTINCT rel) rels FROM r GROUP BY o)
-		SELECT w.o, w.n, w.q, w.rels, count(*) OVER () FROM w JOIN entities e ON e.id=w.o
+		w AS (SELECT o, count(*) n, sum(q)::bigint q, array_agg(DISTINCT rel) rels, min(y) y FROM r GROUP BY o)
+		SELECT w.o, w.n, w.q, w.rels, w.y, count(*) OVER () FROM w JOIN entities e ON e.id=w.o
 		WHERE ($2::text[] IS NULL OR e.type = ANY($2)) AND w.q >= $3
 		ORDER BY w.q DESC, w.n DESC, e.name OFFSET $4 LIMIT $5`,
 		append([]any{id, f.types(), f.MinW, offset, limit}, args...)...)
@@ -162,7 +169,7 @@ func (s *Server) grxNeighbours(ctx context.Context, id int64, f grxFilter, offse
 	var total int64
 	for rows.Next() {
 		var e grxEdge
-		if err := rows.Scan(&e.T, &e.N, &e.W, &e.Rels, &total); err != nil {
+		if err := rows.Scan(&e.T, &e.N, &e.W, &e.Rels, &e.Y, &total); err != nil {
 			return nil, nil, 0, err
 		}
 		e.S = id
@@ -192,7 +199,7 @@ func (s *Server) grxLinks(ctx context.Context, ids, fresh []int64, f grxFilter) 
 		fr = fresh
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT least(r.src_id, r.dst_id), greatest(r.src_id, r.dst_id), count(*),
-			sum((SELECT count(*) FROM evidence v WHERE v.relation_id=r.id))::bigint, (array_agg(DISTINCT r.rel))[1:4]
+			sum((SELECT count(*) FROM evidence v WHERE v.relation_id=r.id))::bigint, (array_agg(DISTINCT r.rel))[1:4], min(`+grxYearSQL+`)
 		FROM relations r WHERE r.src_id = ANY($1::int[]) AND r.dst_id = ANY($1::int[]) AND r.src_id <> r.dst_id
 			AND ($2::int[] IS NULL OR r.src_id = ANY($2) OR r.dst_id = ANY($2)) AND `+cond+`
 		GROUP BY 1, 2 HAVING sum((SELECT count(*) FROM evidence v WHERE v.relation_id=r.id)) >= $3 LIMIT $4`,
@@ -202,7 +209,7 @@ func (s *Server) grxLinks(ctx context.Context, ids, fresh []int64, f grxFilter) 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (grxEdge, error) {
 		var e grxEdge
-		return e, r.Scan(&e.S, &e.T, &e.N, &e.W, &e.Rels)
+		return e, r.Scan(&e.S, &e.T, &e.N, &e.W, &e.Rels, &e.Y)
 	})
 }
 
@@ -263,6 +270,20 @@ func (s *Server) graphExploreAPI(w http.ResponseWriter, r *http.Request) {
 		grxJSON(w, map[string]any{"id": id, "nodes": nodes, "edges": grxOr(edges), "total": total, "offset": offset})
 	case "node.json":
 		s.grxNode(w, r, grxInt(qp.Get("id"), 0))
+	case "path.json":
+		s.grxPath(w, r, f)
+	case "find.json":
+		q := grCut(grStrip(qp.Get("q")), 200)
+		if strings.TrimSpace(q) == "" {
+			grxJSON(w, map[string]any{"hits": []any{}})
+			return
+		}
+		hits, err := searchEntities(ctx, s.Pool, q, "", 12)
+		if err != nil {
+			grxErr(w, 500, err.Error())
+			return
+		}
+		grxJSON(w, map[string]any{"hits": grxOr(hits)})
 	case "edge.json":
 		s.grxEdgeDetail(w, r, grxInt(qp.Get("a"), 0), grxInt(qp.Get("b"), 0))
 	case "facets.json":
@@ -305,6 +326,26 @@ func (s *Server) grxSeed(w http.ResponseWriter, r *http.Request, f grxFilter, li
 			ids, edges, total, err = s.grxNeighbours(ctx, center, f, offset, limit)
 			ids = append([]int64{center}, ids...)
 			title = "Around " + title
+		}
+	case qp.Get("ids") != "": // a saved view: these entities (the page asks for the links among them)
+		title = "Saved view"
+		seen := map[int64]bool{}
+		for _, x := range strings.Split(qp.Get("ids"), ",") {
+			if id := grxInt(x, 0); id > 0 && !seen[id] && len(ids) < grxMaxIDs {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+		total = int64(len(ids))
+		if len(ids) > offset+limit {
+			ids = ids[offset : offset+limit]
+		} else if offset < len(ids) {
+			ids = ids[offset:]
+		} else {
+			ids = nil
+		}
+		if c := grxInt(qp.Get("center"), 0); c > 0 && seen[c] {
+			center = c
 		}
 	case qp.Get("community") != "":
 		cid := grxInt(qp.Get("community"), -1)
@@ -590,7 +631,23 @@ func (s *Server) grxFacets(ctx context.Context) (map[string]any, error) {
 		}
 		crows.Close()
 	}
-	v := map[string]any{"types": grxOr(types), "rels": grxOr(rels), "communities": grxOr(comms)}
+	// starting points: the most connected entities of the main types
+	var top []map[string]any
+	trows, err := s.Pool.Query(ctx, `WITH d AS (SELECT id, count(*) n FROM (SELECT src_id id FROM relations UNION ALL SELECT dst_id FROM relations) x
+			GROUP BY id ORDER BY n DESC LIMIT 400)
+		SELECT e.id, e.name, e.type, d.n FROM d JOIN entities e ON e.id=d.id
+		WHERE e.type IN ('person', 'org', 'program', 'place', 'event') AND e.name !~* '^(unresolved|unknown|unnamed)' ORDER BY d.n DESC LIMIT 12`)
+	if err == nil {
+		for trows.Next() {
+			var id, n int64
+			var name, typ string
+			if trows.Scan(&id, &name, &typ, &n) == nil {
+				top = append(top, map[string]any{"id": id, "name": name, "type": typ, "degree": n})
+			}
+		}
+		trows.Close()
+	}
+	v := map[string]any{"types": grxOr(types), "rels": grxOr(rels), "communities": grxOr(comms), "top": grxOr(top)}
 	grxFacetCache.val[s.Pool], grxFacetCache.at[s.Pool] = v, time.Now()
 	return v, nil
 }
@@ -603,9 +660,10 @@ func (s *Server) graphExplore(w http.ResponseWriter, r *http.Request) {
 	qp := r.URL.Query()
 	token := qp.Get("t")
 	start := map[string]string{}
-	for _, k := range []string{"entity", "community", "q", "doc"} {
+	for _, k := range []string{"entity", "community", "q", "doc", "ids", "center", "pin", "layout", "colour", "sel", "a", "b",
+		"types", "rels", "minw", "from", "to", "undated"} {
 		if v := strings.TrimSpace(qp.Get(k)); v != "" {
-			start[k] = grCut(v, 200)
+			start[k] = grCut(v, map[bool]int{true: 40000, false: 200}[k == "ids" || k == "pin"])
 		}
 	}
 	sj, _ := json.Marshal(start)

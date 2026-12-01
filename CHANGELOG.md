@@ -19,6 +19,32 @@
   embedding map shows every passage of the library in 3-D (or flat), placed by meaning: colour by collection,
   year or report family, hover for a snippet, click to read, box select, and type a question to see where it
   lands. Build it from System → Analyses ("Embedding map", about 4 minutes on 65,000 passages).
+- **Graph explorer, second pass:** shapes by entity type, sizes by links, line weight by quotes, a clickable key,
+  hover to light up a node's neighbours, labels that appear with zoom and never overlap, theme-aware colours.
+  **Radial** and **Timeline** layouts beside Force. **Connect…** finds the shortest chains of links between two
+  entities (optionally avoiding hubs), each step with its quotes. Add any entity by name, expand by one relation
+  type, collapse, pin, undo and redo. The address is the view (nodes, pins, filters, layout), so a link shares
+  it; export PNG, SVG and CSV of nodes and links. Suggested starting points on an empty page.
+- **Embedding map, second pass:** round, softly shaded points that grow as you come closer and fade with
+  distance, halos on highlighted points. Regions labelled with their distinctive words (k-means on the layout
+  and class-based TF-IDF over the passages, computed by the Embedding map analysis, no model; worked out on the
+  page for an older map). Smooth fly-to, a Focus button, a 2-D density view and overview, axes in 3-D. A
+  placed query shows lines to its nearest passages. Click a point to read it with its neighbours; selections
+  show their distinctive words, compare with another selection, open a chat about them, go into a dossier as a
+  note, or download as CSV. A year slider with Play, keyboard controls, a "how to read this map" explainer, and
+  better phone layout.
+- **Maps (Atlas, Flaps, a flap, Report families, a creature):** one shared map for every geographic page, with
+  the same controls everywhere. Better base maps shipped with the app (Natural Earth, public domain; 1.7 MB):
+  1:50m countries when zoomed in, state and province borders, lakes, rivers and city names that appear with
+  zoom; a choice of projection (Equal Earth by default); colours for light and dark themes. Clusters with
+  counts that spread into single reports as you zoom, a heat layer and hexagons; colour by verdict, shape,
+  collection or (Bestiary) creature type, with a key that hides colours; hover cards and click-through to the
+  case card; box, lasso and "near here" selection that lists the reports and adds them to a dossier (up to 100
+  at once); a year histogram with a brush and Play; export as PNG, SVG or CSV; and the view, filters and
+  selection kept in the address, so a link opens the same map. The Atlas no longer sends every report to the
+  browser (9.8 MB for 124,000 reports): the server clusters what is in view (about 10 ms a request) and sends
+  points only when few are in view, so the page is about 40 KB. A flap's page gains a map of its reports and
+  circle; the world outlines no longer come from a CDN on first use.
 
 ## 0.3.2 (1 December 2026)
 

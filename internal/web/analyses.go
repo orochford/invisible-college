@@ -101,7 +101,7 @@ func (s *Server) anModelNote(ctx context.Context, a *analyses.Analysis) string {
 	note := "Uses the configured model (" + label + ") to " + strings.TrimSuffix(a.ModelUse, ".") + "."
 	if problem != "" {
 		if a.NoModel != "" {
-			note += " No chat model is ready (System → Models): it runs without, " + a.NoModel + "."
+			note += " No chat model is ready (System → Models). " + a.NoModel
 		} else {
 			note += " No chat model is ready: choose one in System → Models first."
 		}
@@ -157,13 +157,13 @@ var anPages = map[string][2]string{
 	"families": {"Not built yet.", "Report families group the reports by what they describe (shape, lights, motion, setting); " +
 		"this page then lists the families and their broad kinds, the reports that fit none, and the look-alikes of each report."},
 	"flaps":             {"Not built yet.", "The flaps will then be mapped and listed here."},
-	"resemblance":       {"Not built yet.", "This page then ranks the unexplained reports that look like explained ones, and the explained ones that don't look like their explanation."},
-	"retellings":        {"Not worked out yet.", "The incidents with the most repeated accounts will then be listed here."},
+	"resemblance":       {"Not built yet.", "After the build, this page ranks the unexplained reports that look like explained ones. It also lists the explained reports that do not look like their explanation."},
+	"retellings":        {"Not worked out yet.", "After the run, this page lists the incidents with the most repeated accounts."},
 	"graph-communities": {"Not built yet.", "Who clusters with whom in the graph, and who brokers between clusters."},
-	"claims":            {"Not built yet.", "Claim threads join the graph's claims that state the same thing, with who asserts and who disputes them."},
-	"disputes":          {"Not built yet.", "Disputes are found among the graph's claims and the incidents whose verdicts disagree."},
+	"claims":            {"Not built yet.", "A claim thread groups the claims that say the same thing in different words. For each thread, this page shows who asserts the claim and who disputes it."},
+	"disputes":          {"Not built yet.", "Run it to find two kinds of dispute: claims that the sources disagree about, and incidents that different collections classify differently."},
 	"embed-map":         {"Not built yet.", "The map then shows every passage of the library as a point, placed by meaning: nearby points are similar text."},
-	"events":            {"Not built yet.", "Incidents group the reports of the same event across documents; Trends counts them and the Atlas maps them."},
+	"events":            {"Not built yet.", "An incident groups the reports of one event from different documents. Trends counts the incidents and the Atlas maps them."},
 }
 
 // anEmpty and anBar are markers the page handlers fill with anMarkers (the HTML builders have no context).

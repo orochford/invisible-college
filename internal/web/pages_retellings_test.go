@@ -45,7 +45,7 @@ func TestRetellingsPages(t *testing.T) {
 		"1953 (publication year)", "undated · ", `data-help="retelling"`, "arrows run from the earlier document to the later one", "The glowing oval &lt;b&gt;", `<path class="e shared"`,
 		`<path class="e cites"`, `href="/doc/2?t=tok&p=0">open the page</a>`, `href="/doc/3?t=tok">open the page</a>`,
 		`href="/doc/1?t=tok&p=3"`, "<b>Flying Saucers from Outer Space</b> (1953) → <b>UFO Encyclopedia</b> (1998)")
-	if code, body := get("/retellings/6"); code != 404 || !strings.HasPrefix(body, "incident 6 isn't told") {
+	if code, body := get("/retellings/6"); code != 404 || !strings.HasPrefix(body, "incident 6 isn't described") {
 		t.Errorf("unknown incident: %d %q", code, body)
 	}
 }

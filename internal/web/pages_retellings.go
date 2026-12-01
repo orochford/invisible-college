@@ -50,7 +50,7 @@ func rtIndexHTML(t string, rows []anRow, total [4]int64) string {
 	body += helpAbout("retellings", "", `<p>An <b>incident</b> is one event (a date and a place) that the app has found
 in several reports. Books and files often retell an incident from one another, so five documents can be one account
 told five times. This page counts how many <b>independent accounts</b> are left.</p>
-<p>For each incident told in two or more documents, the computer compares the text around each report. Two documents
+<p>For each incident described in two or more documents, the computer compares the text around each report. Two documents
 are linked when they share a long run of the same words (copied, quoted, or both quoting a common source), or when the
 later one cites the earlier (a reference like “Keyhoe, 1953”, or its title). Documents linked this way count as one
 account. No language model is used.</p>
@@ -60,7 +60,7 @@ account. No language model is used.</p>
 		return body + anEmpty("retellings") + method
 	}
 	body += `<div class="statgrid">` +
-		rtStat("Incidents in 2+ documents"+helpQ("Incidents told in at least two documents: the ones that can be compared."), N(total[0]), "", "compared for shared wording") +
+		rtStat("Incidents in 2+ documents"+helpQ("Incidents described in at least two documents. Only these can be compared."), N(total[0]), "", "compared for shared wording") +
 		rtStat("With retellings"+helpQ("Incidents where at least two documents share wording or cite each other."), N(total[1]), "g3", "some documents repeat or cite each other") +
 		rtStat("Documents telling them"+helpQ("All the documents telling the incidents that have retellings."), N(total[2]), "g1", "in those incidents") +
 		rtStat("Independent accounts"+helpQ("For those same incidents: how many separate accounts are left once linked documents are joined."), N(total[3]), "g2", "what is left once retellings are joined") +
@@ -483,7 +483,7 @@ func (s *Server) rtOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if data == nil {
-		anPlain(w, http.StatusNotFound, fmt.Sprintf("incident %d isn't told in two or more documents, or retellings haven't "+
+		anPlain(w, http.StatusNotFound, fmt.Sprintf("incident %d isn't described in two or more documents, or retellings haven't "+
 			"been built", eid))
 		return
 	}

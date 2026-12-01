@@ -168,7 +168,7 @@ func TestAnalysesRun(t *testing.T) {
 		t.Error("queued a job it should not have")
 	}
 	page := startGet(t, ts, "/system/analyses?t=tok")
-	if !strings.Contains(page, "No chat model is ready (System → Models): it runs without, named from top terms") ||
+	if !strings.Contains(page, "No chat model is ready (System → Models). Without a model, the job names each family from its most common terms.") ||
 		!strings.Contains(page, `<span class="pill dot muted">queued</span>`) {
 		t.Errorf("page lacks the model note or the queued run")
 	}

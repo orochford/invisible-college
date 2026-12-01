@@ -1,0 +1,947 @@
+<style>
+/* GeoMap: the shared map of every map page (Atlas, flaps, a flap, report families, a creature). Base maps are
+   shipped with the app (/geo/base/*.json, Natural Earth); no tiles, nothing from the network. */
+.gm { --gm-ocean: #edf2f5; --gm-land: #e6e3db; --gm-border: #b3ad9f; --gm-admin: #cdc7b9; --gm-water: #cbdde8;
+  --gm-river: #9fc0d6; --gm-grat: #dbe3e8; --gm-label: #2f3440; --gm-halo: rgb(255 255 255 / .85); --gm-ring: #ffffff;
+  --gm-ink: var(--ink, #1b1d24); --gm-ink-2: var(--ink-2, #4a4f5c); --gm-ink-3: var(--ink-3, #737887);
+  --gm-surface: var(--surface, #fff); --gm-rule: var(--rule, #e2ddd2); --gm-accent: var(--accent, #2b59c3);
+  --gm-area: #d6304f; --gm-none: #9aa4ab; --gm-other: #6f7a82;
+  position: relative; display: grid; gap: 0; min-width: 0; font-family: var(--body, system-ui, sans-serif) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gm {
+  --gm-ocean: #0c1317; --gm-land: #27313a; --gm-border: #46535d; --gm-admin: #34414a; --gm-water: #17303f;
+  --gm-river: #23465a; --gm-grat: #19232a; --gm-label: #d4d8de; --gm-halo: rgb(10 14 20 / .8); --gm-ring: #12161d;
+  --gm-none: #6c7880; --gm-other: #8b969d } }
+:root[data-theme="dark"] .gm {
+  --gm-ocean: #0c1317; --gm-land: #27313a; --gm-border: #46535d; --gm-admin: #34414a; --gm-water: #17303f;
+  --gm-river: #23465a; --gm-grat: #19232a; --gm-label: #d4d8de; --gm-halo: rgb(10 14 20 / .8); --gm-ring: #12161d;
+  --gm-none: #6c7880; --gm-other: #8b969d }
+.gm-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--gm-rule);
+  font-size: 12.5px; color: var(--gm-ink-2) }
+.gm-bar .gm-grp { display: inline-flex; border: 1px solid var(--gm-rule); border-radius: 8px; overflow: hidden; background: var(--gm-surface) }
+.gm-bar button, .gm-bar select { font: inherit; font-size: 12.5px; color: var(--gm-ink); background: var(--gm-surface); border: 0;
+  padding: 4px 9px; cursor: pointer; min-height: 30px }
+.gm-bar select { border: 1px solid var(--gm-rule); border-radius: 8px; padding: 4px 6px }
+.gm-bar .gm-grp button + button { border-left: 1px solid var(--gm-rule) }
+.gm-bar button[aria-pressed="true"] { background: var(--gm-ink); color: var(--gm-surface) }
+.gm-bar button:focus-visible, .gm-bar select:focus-visible, .gm-legend button:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 1px }
+.gm-bar .gm-sp { flex: 1 1 auto }
+.gm-menu { position: relative }
+.gm-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--gm-surface); border: 1px solid var(--gm-rule);
+  border-radius: 10px; padding: 6px; display: grid; gap: 2px; min-width: 190px; box-shadow: 0 8px 24px rgb(0 0 0 / .14) }
+.gm-menu > div[hidden] { display: none }
+.gm-menu > div select { border: 1px solid var(--gm-rule); border-radius: 6px; padding: 3px 4px; font: inherit; background: var(--gm-surface); color: var(--gm-ink) }
+.gm-menu > div button, .gm-menu > div label { text-align: left; border-radius: 6px; padding: 6px 8px; display: flex; gap: 8px; align-items: center;
+  font-size: 13px; color: var(--gm-ink); background: none; border: 0; cursor: pointer }
+.gm-menu > div button:hover, .gm-menu > div label:hover { background: var(--gm-rule) }
+.gm-stage { position: relative; overflow: hidden; background: var(--gm-ocean); touch-action: none }
+.gm-stage svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none }
+.gm-stage svg.pan { cursor: grab } .gm-stage svg.pan:active { cursor: grabbing } .gm-stage svg.draw { cursor: crosshair }
+.gm-sphere { fill: var(--gm-ocean) }
+.gm-grat { fill: none; stroke: var(--gm-grat); stroke-width: .6 }
+.gm-land { fill: var(--gm-land); stroke: none }
+.gm-borders { fill: none; stroke: var(--gm-border); stroke-width: .55; stroke-linejoin: round }
+.gm-coast { fill: none; stroke: var(--gm-border); stroke-width: .45; opacity: .7 }
+.gm-admin1 { fill: none; stroke: var(--gm-admin); stroke-width: .5; stroke-dasharray: 2 2 }
+.gm-lakes { fill: var(--gm-water); stroke: none }
+.gm-rivers { fill: none; stroke: var(--gm-river); stroke-width: .6 }
+.gm svg path, .gm svg circle, .gm svg line { vector-effect: non-scaling-stroke }
+.gm-bg circle { fill: var(--gm-ink-3); fill-opacity: .28; stroke: none }
+.gm-pt { stroke: var(--gm-ring); stroke-width: .8; cursor: pointer }
+.gm-pt.sel { stroke: var(--gm-ink); stroke-width: 2.2 }
+.gm-pt.dim, .gm-cl.dim { opacity: .22 }
+.gm-cl { cursor: pointer }
+.gm-cl circle { stroke: var(--gm-ring); stroke-width: 1.2 }
+.gm-cl text { font: 600 10px var(--mono, ui-monospace, monospace); fill: #fff; text-anchor: middle; dominant-baseline: central;
+  paint-order: stroke; stroke: rgb(0 0 0 / .45); stroke-width: 2px; pointer-events: none }
+.gm-hex path { stroke: var(--gm-ring); stroke-width: .5; cursor: pointer }
+.gm-area path { fill: var(--gm-area); fill-opacity: .08; stroke: var(--gm-area); stroke-width: 1.6; stroke-dasharray: 5 3 }
+.gm-draw { fill: var(--gm-accent); fill-opacity: .08; stroke: var(--gm-accent); stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none }
+.gm-extra circle { fill: none; stroke: var(--gm-ink-2); stroke-width: 1.2; stroke-dasharray: 4 3 }
+.gm-extra .ctr { fill: var(--gm-ink); stroke: var(--gm-ring) }
+.gm-labels text { fill: var(--gm-label); paint-order: stroke; stroke: var(--gm-halo); stroke-linejoin: round; pointer-events: none;
+  font-family: var(--body, system-ui, sans-serif) }
+.gm-labels circle { fill: var(--gm-label); stroke: none; pointer-events: none }
+.gm-tip { position: absolute; pointer-events: none; z-index: 4; background: var(--gm-surface); color: var(--gm-ink); border: 1px solid var(--gm-rule);
+  border-radius: 8px; padding: 7px 9px; font-size: 12px; line-height: 1.4; max-width: 300px; box-shadow: 0 4px 14px rgb(0 0 0 / .16) }
+.gm-tip[hidden] { display: none }
+.gm-tip b { font-weight: 600 } .gm-tip .k { color: var(--gm-ink-3) }
+.gm-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px }
+.gm-status { position: absolute; left: 10px; top: 8px; font: 11.5px var(--mono, ui-monospace, monospace); color: var(--gm-ink-2);
+  background: color-mix(in srgb, var(--gm-surface) 80%, transparent); border-radius: 6px; padding: 2px 6px; pointer-events: none }
+.gm-status:empty { display: none }
+.gm-badge { position: absolute; left: 14px; bottom: 10px; pointer-events: none; font-weight: 800; font-size: clamp(32px, 6.5vw, 70px);
+  line-height: .9; color: var(--gm-ink); opacity: .8; text-shadow: 0 0 6px var(--gm-surface), 0 0 14px var(--gm-surface);
+  font-family: var(--display, var(--body, system-ui)); font-stretch: 78% }
+.gm-badge small { display: block; font: 500 12.5px var(--mono, ui-monospace, monospace); margin-top: 4px }
+.gm-badge:empty { display: none }
+.gm-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px }
+.gm-zoom button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--gm-rule); background: var(--gm-surface);
+  color: var(--gm-ink); font: 600 15px/1 var(--body, system-ui); cursor: pointer; box-shadow: 0 1px 3px rgb(0 0 0 / .1) }
+.gm-zoom button.t { font-size: 10.5px; font-weight: 600 }
+.gm-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--gm-rule);
+  font-size: 12.5px; color: var(--gm-ink-2) }
+.gm-legend:empty { display: none }
+.gm-legend button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--gm-rule); background: var(--gm-surface);
+  color: var(--gm-ink); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer }
+.gm-legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through }
+.gm-legend button small { color: var(--gm-ink-3); font-family: var(--mono, ui-monospace, monospace); font-size: 11px }
+.gm-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none }
+.gm-legend .gm-ramp { display: inline-flex; align-items: center; gap: 6px }
+.gm-legend .gm-ramp span { display: inline-block; width: 110px; height: 9px; border-radius: 5px }
+.gm-legend .gm-note { color: var(--gm-ink-3); font-size: 12px }
+.gm-area-bar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 7px 10px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--gm-area) 8%, var(--gm-surface)); border-top: 1px solid var(--gm-rule); color: var(--gm-ink) }
+.gm-area-bar[hidden] { display: none }
+.gm-area-bar button { font: inherit; font-size: 12.5px; border: 1px solid var(--gm-rule); border-radius: 7px; background: var(--gm-surface);
+  color: var(--gm-ink); padding: 3px 9px; cursor: pointer }
+.gm-empty { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--gm-ink-3); border-bottom: 1px solid var(--gm-rule) }
+.gm-mount { margin-top: 8px; border: 1px solid var(--gm-rule, #e2ddd2); border-radius: 12px; overflow: hidden; background: var(--gm-surface, #fff) }
+.gm-share { display: flex; gap: 6px; padding: 4px } .gm-share input { flex: 1 1 auto; min-width: 0; font: 12px var(--mono, monospace);
+  border: 1px solid var(--gm-rule); border-radius: 6px; padding: 4px 6px; background: var(--gm-surface); color: var(--gm-ink) }
+/* the time strip */
+.gmt { display: grid; gap: 4px; min-width: 0 }
+.gmt-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px }
+.gmt-head .gmt-t { font: 11px var(--mono, ui-monospace, monospace); letter-spacing: .05em; text-transform: uppercase; color: var(--gm-ink-3, #737887) }
+.gmt-head .gmt-t b { color: var(--ink, #1b1d24); font-weight: 500 }
+.gmt-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.gmt-tools button, .gmt-tools select { font: 12px var(--mono, ui-monospace, monospace); background: var(--surface, #fff); color: var(--ink, #1b1d24);
+  border: 1px solid var(--rule, #e2ddd2); border-radius: 6px; padding: 3px 8px; cursor: pointer; min-height: 28px }
+.gmt-tools label { font: 12px var(--mono, ui-monospace, monospace); color: var(--ink-2, #4a4f5c); display: inline-flex; gap: 4px; align-items: center }
+.gmt svg { display: block; width: 100%; height: auto; touch-action: pan-y }
+.gmt .bar { fill: var(--bar, #8f9ba4) } .gmt .bar.on { fill: var(--bar-on, var(--accent, #2b59c3)) }
+.gmt .axis text { fill: var(--ink-3, #737887); font: 10px var(--mono, ui-monospace, monospace) }
+.gmt .axis line, .gmt .axis path { stroke: var(--rule, #e2ddd2) }
+.gmt .selection { fill: var(--accent, #2b59c3); fill-opacity: .1; stroke: var(--accent, #2b59c3) }
+@media (max-width: 640px) { .gm-bar { padding: 6px 8px; gap: 6px } .gm-bar .gm-hide-sm { display: none } .gm-zoom button { width: 36px; height: 36px } }
+@media (prefers-reduced-motion: reduce) { .gm * { transition: none !important } }
+</style>
+<script>
+// GeoMap.create(host, options) draws a map in host and answers its controller; GeoMap.timeline(host, options) a
+// histogram of reports per year with a brush and play. The map takes either static points (options.points, for a
+// few thousand at most: clustered on the screen when there are many) or a source (options.source(view), a promise
+// of {mode: "points", points} or {mode: "bins", bins} for the part of the world in view, aggregated on the server).
+// A point is {id, lat, lon, cat, w?, big?, d?}; a bin {lat, lon, n, cats: [count per category]}.
+window.GeoMap = (function () {
+  "use strict";
+  var TOKEN = new URLSearchParams(location.search).get("t") || "";
+  var cache = {};
+  function base(name) {
+    if (!cache[name]) cache[name] = fetch("/geo/base/" + name + ".json" + (TOKEN ? "?t=" + encodeURIComponent(TOKEN) : ""))
+      .then(function (r) { return r.ok ? r.json() : null }).catch(function () { return null });
+    return cache[name];
+  }
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c] }) };
+  var fmt = function (n) { return Number(n).toLocaleString("en-US") };
+  var short = function (n) { return n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(n) };
+  var PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#b03ac2", "#d6304f", "#0fa3b1", "#eda100", "#6250d6", "#7a8c00", "#c2569b", "#4d6b8a", "#a0522d"];
+  var PROJ = {ee: ["Equal Earth", function () { return d3.geoEqualEarth() }],
+              ne: ["Natural Earth", function () { return d3.geoNaturalEarth1() }],
+              merc: ["Mercator", function () { return d3.geoMercator().clipExtent(null) }],
+              eq: ["Plate carrée", function () { return d3.geoEquirectangular() }]};
+  // the admin-1 lines: delta-encoded integers in hundredths of a degree
+  function decodeLines(j) {
+    var s = j.scale || 100;
+    return {type: "MultiLineString", coordinates: j.lines.map(function (q) {
+      var x = 0, y = 0, out = [];
+      for (var i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; out.push([x / s, y / s]) }
+      return out;
+    })};
+  }
+  function hexCorners(r) { var a = []; for (var i = 0; i < 6; i++) { var t = Math.PI / 3 * i + Math.PI / 6; a.push([r * Math.cos(t), r * Math.sin(t)]) } return a }
+  // geographic tests (the same as the server's, internal/web/geo.go)
+  function km(la1, lo1, la2, lo2) {
+    var p1 = la1 * Math.PI / 180, p2 = la2 * Math.PI / 180, dp = (la2 - la1) * Math.PI / 180, dl = (lo2 - lo1) * Math.PI / 180;
+    var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function inArea(a, lat, lon) {
+    if (!a) return true;
+    if (a.type === "radius") return km(a.lat, a.lon, lat, lon) <= a.km;
+    for (var sh = 0; sh < 3; sh++) {
+      var x = lon + [0, 360, -360][sh], ring = a.ring, inside = false;
+      for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+        if ((yi > lat) !== (yj > lat) && x < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  function areaParam(a) {
+    if (!a) return "";
+    if (a.type === "radius") return "r:" + a.lat.toFixed(4) + "," + a.lon.toFixed(4) + "," + Math.round(a.km);
+    return "p:" + a.ring.map(function (p) { return p[0].toFixed(3) + "," + p[1].toFixed(3) }).join(";");
+  }
+  function parseArea(v) {
+    if (!v) return null;
+    var f;
+    if (v.slice(0, 2) === "r:") { f = v.slice(2).split(",").map(Number); if (f.length === 3 && f.every(isFinite)) return {type: "radius", lat: f[0], lon: f[1], km: f[2]} }
+    if (v.slice(0, 2) === "p:") {
+      var ring = v.slice(2).split(";").map(function (p) { return p.split(",").map(Number) });
+      if (ring.length >= 3 && ring.every(function (p) { return p.length === 2 && isFinite(p[0]) && isFinite(p[1]) })) return {type: "poly", ring: ring};
+    }
+    return null;
+  }
+  function areaLabel(a) {
+    if (!a) return "";
+    return a.type === "radius" ? "within " + fmt(Math.round(a.km)) + " km of " + a.lat.toFixed(2) + ", " + a.lon.toFixed(2) : "in the drawn area";
+  }
+  function download(name, href) {
+    var a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function csvText(rows) {
+    return rows.map(function (r) { return r.map(function (v) { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v }).join(",") }).join("\r\n") + "\r\n";
+  }
+  // the address's #fragment as the state of a view (shared links)
+  function readHash() { return new URLSearchParams(location.hash.replace(/^#/, "")) }
+  function writeHash(obj) {
+    var h = readHash();
+    Object.keys(obj).forEach(function (k) { var v = obj[k]; if (v == null || v === "" || v === false) h.delete(k); else h.set(k, v === true ? "1" : v) });
+    var s = [];
+    h.forEach(function (v, k) { s.push(encodeURIComponent(k) + "=" + encodeURIComponent(v).replace(/%2C/g, ",").replace(/%3B/g, ";").replace(/%3A/g, ":")) });
+    s = s.join("&");
+    history.replaceState(null, "", location.pathname + location.search + (s ? "#" + s : ""));
+  }
+
+  function create(host, o) {
+    o = o || {};
+    var narrow = host.clientWidth && host.clientWidth < 600, W = 960, H = Math.round(W * (o.aspect || (narrow ? .8 : .52)));
+    // on a narrow screen the 960-unit map is drawn small: dots, labels and cells grow by f to keep their size on the screen
+    var f = 1;
+    function uiScale() { var w = stage.clientWidth || W; f = Math.max(1, Math.min(3, W / w * .75)); return f }
+    var st = {proj: PROJ[o.projection] ? o.projection : "ee", layer: o.layer || "dots", tool: "pan", area: null,
+              t: d3.zoomIdentity, items: [], hidden: {}, emph: null, sel: null, detail: {}, layers: {grat: true, borders: true, admin1: true, water: true, labels: true},
+              radiusKm: o.radiusKm || 50, seq: 0, cats: o.categories || [], points: o.points || null, bg: o.background || null,
+              extra: o.extra || null, t0: d3.zoomIdentity, mode: "points"};
+    var layers = o.layers || ["dots", "heat", "hex"];
+    var tools = o.tools || ["box", "lasso", "radius"];
+    host.classList.add("gm");
+    host.innerHTML = "";
+    // ---- the toolbar
+    var bar = el("div", "gm-bar", host);
+    var layerGrp = el("span", "gm-grp", bar); layerGrp.setAttribute("role", "group"); layerGrp.setAttribute("aria-label", "How reports are drawn");
+    var LNAMES = {dots: ["Dots", "Points, grouped into clusters with counts when zoomed out"], heat: ["Heat", "A density surface: where reports are thickest"], hex: ["Hexagons", "Reports counted in hexagons of equal size on the screen"]};
+    if (layers.length > 1) layers.forEach(function (k) {
+      var b = el("button", "", layerGrp); b.type = "button"; b.textContent = LNAMES[k][0]; b.title = LNAMES[k][1]; b.dataset.l = k;
+      b.onclick = function () { setLayer(k) };
+    }); else layerGrp.remove();
+    var toolGrp = el("span", "gm-grp", bar); toolGrp.setAttribute("role", "group"); toolGrp.setAttribute("aria-label", "Select reports");
+    var TNAMES = {pan: ["Pan", "Drag to move, wheel or pinch to zoom"], box: ["Box", "Drag a rectangle to select the reports in it"],
+                  lasso: ["Lasso", "Draw round the reports to select them"], radius: ["Near here", "Click a place to select reports within the distance"]};
+    if (tools.length) ["pan"].concat(tools).forEach(function (k) {
+      var b = el("button", "", toolGrp); b.type = "button"; b.textContent = TNAMES[k][0]; b.title = TNAMES[k][1]; b.dataset.t = k;
+      b.onclick = function () { setTool(st.tool === k && k !== "pan" ? "pan" : k) };
+    }); else toolGrp.remove();
+    var kmSel = null;
+    if (tools.indexOf("radius") >= 0) {
+      kmSel = el("select", "gm-km", bar); kmSel.setAttribute("aria-label", "Distance for Near here");
+      [10, 25, 50, 100, 250, 500, 1000].forEach(function (k) { var op = el("option", "", kmSel); op.value = k; op.textContent = k + " km"; if (k === st.radiusKm) op.selected = true });
+      kmSel.onchange = function () { st.radiusKm = +kmSel.value; if (st.area && st.area.type === "radius") setArea({type: "radius", lat: st.area.lat, lon: st.area.lon, km: st.radiusKm}, true) };
+    }
+    el("span", "gm-sp", bar);
+    // the map menu: projection and base layers
+    var lm = menu(bar, "Map", "Projection and base map layers");
+    var plab = el("label", "", lm.box); plab.appendChild(document.createTextNode("Projection "));
+    var projSel = el("select", "", plab); projSel.setAttribute("aria-label", "Projection");
+    Object.keys(PROJ).forEach(function (k) { var op = el("option", "", projSel); op.value = k; op.textContent = PROJ[k][0]; if (k === st.proj) op.selected = true });
+    projSel.onchange = function () { setProjection(projSel.value) };
+    [["grat", "Graticule (10° lines)"], ["borders", "Country borders"], ["admin1", "States and provinces (zoom in)"], ["water", "Lakes and rivers"], ["labels", "City names"]].forEach(function (x) {
+      var lab = el("label", "", lm.box), cb = el("input", "", lab); cb.type = "checkbox"; cb.checked = st.layers[x[0]];
+      lab.appendChild(document.createTextNode(x[1]));
+      cb.onchange = function () { st.layers[x[0]] = cb.checked; baseVisibility(); if (x[0] === "labels") drawLabels() };
+    });
+    // export menu
+    var em = menu(bar, "Export", "Save the map or its data");
+    [["png", "Image (PNG)"], ["svg", "Vector (SVG)"], ["csv", "Data shown (CSV)"], ["link", "Link to this view"]].forEach(function (x) {
+      if (x[0] === "csv" && !o.csv) return;
+      var b = el("button", "", em.box); b.type = "button"; b.textContent = x[1];
+      b.onclick = function () { exportAs(x[0]); if (x[0] !== "link") em.close() };
+    });
+    var shareBox = el("div", "gm-share", em.box); shareBox.hidden = true;
+    var shareIn = el("input", "", shareBox); shareIn.readOnly = true; shareIn.setAttribute("aria-label", "Link to this view");
+    // ---- the stage
+    var stage = el("div", "gm-stage", host);
+    var svg = d3.select(stage).append("svg").attr("viewBox", "0 0 " + W + " " + H).attr("role", "img")
+      .attr("aria-label", o.label || "Map").attr("class", "pan");
+    var zBase = svg.append("g"), sGrp = svg.append("g").attr("class", "gm-screen"), zTop = svg.append("g");
+    var gSphere = zBase.append("path").attr("class", "gm-sphere"), gGrat = zBase.append("path").attr("class", "gm-grat");
+    var gLand = zBase.append("path").attr("class", "gm-land"), gLakes = zBase.append("path").attr("class", "gm-lakes");
+    var gRivers = zBase.append("path").attr("class", "gm-rivers"), gAdmin = zBase.append("path").attr("class", "gm-admin1");
+    var gBorders = zBase.append("path").attr("class", "gm-borders"), gCoast = zBase.append("path").attr("class", "gm-coast");
+    var gBg = zTop.append("g").attr("class", "gm-bg"), gExtra = zTop.append("g").attr("class", "gm-extra");
+    var gPts = zTop.append("g").attr("class", "gm-pts"), gArea = zTop.append("g").attr("class", "gm-area");
+    var gLabels = zTop.append("g").attr("class", "gm-labels");
+    var heatImg = sGrp.append("image").attr("width", W).attr("height", H).attr("preserveAspectRatio", "none").style("pointer-events", "none");
+    var gHex = sGrp.append("g").attr("class", "gm-hex");
+    var drawPath = svg.append("path").attr("class", "gm-draw");
+    var tip = el("div", "gm-tip", stage); tip.hidden = true;
+    var status = el("div", "gm-status", stage);
+    var badge = el("div", "gm-badge", stage);
+    var zb = el("div", "gm-zoom", stage);
+    btn(zb, "+", "Zoom in", function () { svg.transition().duration(250).call(zoom.scaleBy, 2) });
+    btn(zb, "−", "Zoom out", function () { svg.transition().duration(250).call(zoom.scaleBy, .5) });
+    btn(zb, "Fit", "Fit the map to the reports", function () { fit() }).className = "t";
+    btn(zb, "⌂", "The whole world", function () { svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) });
+    var areaBar = el("div", "gm-area-bar", host); areaBar.hidden = true;
+    var legend = el("div", "gm-legend", host);
+    if (o.legend === false) legend.style.display = "none";
+
+    var proj, path;
+    function setupProjection() {
+      proj = PROJ[st.proj][1]().fitExtent([[6, 6], [W - 6, H - 6]], {type: "Sphere"});
+      if (st.proj === "merc") proj = d3.geoMercator().fitExtent([[6, 6], [W - 6, H - 6]], {type: "Polygon", coordinates: [[[-179.9, -60], [179.9, -60], [179.9, 78], [-179.9, 78], [-179.9, -60]]]});
+      path = d3.geoPath(proj);
+      gSphere.attr("d", st.proj === "merc" ? "M0,0H" + W + "V" + H + "H0Z" : path({type: "Sphere"}));
+      gGrat.attr("d", path(d3.geoGraticule10()));
+    }
+    setupProjection();
+    // ---- base layers, more detail as you zoom in
+    var world = null, worldRes = "";
+    function drawWorld() {
+      if (!world) return;
+      var w = world;
+      gLand.attr("d", path(topojson.feature(w, w.objects.land || w.objects.countries)));
+      gBorders.attr("d", path(topojson.mesh(w, w.objects.countries, function (a, b) { return a !== b })));
+      gCoast.attr("d", path(topojson.mesh(w, w.objects.countries, function (a, b) { return a === b })));
+    }
+    function drawDetail() {
+      var d = st.detail;
+      gAdmin.attr("d", d.admin1 ? path(d.admin1) : null);
+      gLakes.attr("d", d.lakes ? path(topojson.feature(d.lakes, d.lakes.objects.lakes)) : null);
+      gRivers.attr("d", d.rivers ? path(topojson.feature(d.rivers, d.rivers.objects.rivers)) : null);
+    }
+    function loadDetail() {
+      var k = st.t.k;
+      var want = k >= 2 ? "world-50m" : "world-110m";
+      if (want !== worldRes && !(want === "world-110m" && worldRes === "world-50m")) {
+        worldRes = want;
+        base(want).then(function (w) { if (w) { world = w; drawWorld() } });
+      }
+      if (k >= 2.5 && !st.detail.admin1 && !st.detail.admin1p) { st.detail.admin1p = 1; base("admin1").then(function (j) { if (j) { st.detail.admin1 = decodeLines(j); drawDetail(); baseVisibility() } }) }
+      if (k >= 1.5 && !st.detail.lakes && !st.detail.lakesp) { st.detail.lakesp = 1; base("lakes").then(function (j) { if (j) { st.detail.lakes = j; drawDetail() } }) }
+      if (k >= 3 && !st.detail.rivers && !st.detail.riversp) { st.detail.riversp = 1; base("rivers").then(function (j) { if (j) { st.detail.rivers = j; drawDetail() } }) }
+      if (st.layers.labels && !st.detail.places && !st.detail.placesp) { st.detail.placesp = 1; base("places").then(function (j) { if (j) { st.detail.places = j.rows; drawLabels() } }) }
+      baseVisibility();
+    }
+    function baseVisibility() {
+      var k = st.t.k, L = st.layers;
+      gGrat.attr("display", L.grat ? null : "none");
+      gBorders.attr("display", L.borders ? null : "none");
+      gAdmin.attr("display", L.admin1 && k >= 2.5 ? null : "none");
+      gLakes.attr("display", L.water && k >= 1.5 ? null : "none");
+      gRivers.attr("display", L.water && k >= 3 ? null : "none");
+      gLabels.attr("display", L.labels ? null : "none");
+    }
+    base("world-110m").then(function (w) { if (w && !world) { world = w; worldRes = worldRes || "world-110m"; drawWorld() } });
+    // ---- zoom and pan
+    var zoom = d3.zoom().scaleExtent([.8, 600]).translateExtent([[-W, -H], [2 * W, 2 * H]])
+      .filter(function (e) { return (e.type === "wheel" || e.type === "dblclick" || st.tool === "pan" || (e.touches && e.touches.length > 1)) && !e.button })
+      .on("start", function () { tip.hidden = true })
+      .on("zoom", function (e) { st.t = e.transform; applyTransform() })
+      .on("end", function () { schedule() });
+    svg.call(zoom).on("dblclick.zoom", null);
+    var raf = 0;
+    function applyTransform() {
+      var t = st.t;
+      zBase.attr("transform", t); zTop.attr("transform", t);
+      var dk = t.k / st.t0.k;
+      sGrp.attr("transform", "translate(" + (t.x - st.t0.x * dk) + "," + (t.y - st.t0.y * dk) + ") scale(" + dk + ")");
+      if (!raf) raf = requestAnimationFrame(function () { raf = 0; resize() });
+    }
+    function resize() {
+      var k = st.t.k;
+      gPts.selectAll("circle.gm-pt").attr("r", function (d) { return d.r * f / k });
+      gPts.selectAll("g.gm-cl").attr("transform", function (d) { return "translate(" + d.x + "," + d.y + ") scale(" + (f / k) + ")" });
+      gBg.selectAll("circle").attr("r", function (d) { return d.r * f / k });
+      gExtra.selectAll("circle.ctr").attr("r", 4 / k);
+      gLabels.selectAll("circle").attr("r", 1.8 * f / k);
+      gLabels.selectAll("text").attr("dx", 4 * f / k).attr("dy", -3 * f / k).style("font-size", (11 * f / k) + "px").style("stroke-width", (3 * f / k) + "px");
+    }
+    var timer = 0;
+    function schedule(now) { clearTimeout(timer); timer = setTimeout(update, now ? 0 : 140) }
+    // the part of the world in view, in degrees (west, south, east, north), or null for all of it
+    function viewBBox() {
+      var t = st.t, pts = [], n = 8, ok = true;
+      for (var i = 0; i <= n; i++) for (var j = 0; j <= n; j++) {
+        var sx = W * i / n, sy = H * j / n, p = proj.invert(t.invert([sx, sy]));
+        if (!p || !isFinite(p[0]) || !isFinite(p[1]) || Math.abs(p[0]) > 180.0001) { ok = false; continue }
+        var back = proj(p); if (!back || Math.abs(t.applyX(back[0]) - sx) > 2 || Math.abs(t.applyY(back[1]) - sy) > 2) { ok = false; continue }
+        pts.push(p);
+      }
+      if (!ok || pts.length < 4 || t.k < 1.6) return null;
+      var lo = d3.extent(pts, function (p) { return p[0] }), la = d3.extent(pts, function (p) { return p[1] });
+      var pw = (lo[1] - lo[0]) * .15, ph = (la[1] - la[0]) * .15;
+      if (lo[1] - lo[0] > 300) return null;
+      return [Math.max(-180, lo[0] - pw), Math.max(-90, la[0] - ph), Math.min(180, lo[1] + pw), Math.min(90, la[1] + ph)];
+    }
+    // the size of a cluster cell in degrees for the current zoom: about cellPx on the screen
+    function cellDeg(px) {
+      var c = proj.invert(st.t.invert([W / 2, H / 2])), d = proj.invert(st.t.invert([W / 2 + px, H / 2]));
+      var deg = c && d ? Math.abs(d[0] - c[0]) : 360 * px / W / st.t.k;
+      if (!isFinite(deg) || deg <= 0) deg = 360 * px / W / st.t.k;
+      var steps = [16, 8, 4, 2, 1, .5, .25, .1, .05, .025, .01];
+      for (var i = 0; i < steps.length; i++) if (deg >= steps[i] * .75) return steps[i];
+      return .01;
+    }
+    function update() {
+      uiScale();
+      loadDetail();
+      drawLabels();
+      if (o.onView) o.onView(view());
+      if (o.source) fetchSource(); else drawStatic();
+    }
+    function fetchSource() {
+      var my = ++st.seq, bbox = viewBBox();
+      var cell = cellDeg((st.layer === "dots" ? 46 : 12) * f);
+      status.textContent = "loading…";
+      Promise.resolve(o.source({bbox: bbox, cell: cell, k: st.t.k, layer: st.layer, area: st.area})).then(function (res) {
+        if (my !== st.seq || !res) return;
+        status.textContent = "";
+        st.mode = res.mode;
+        if (res.mode === "bins") st.items = res.bins.map(function (b) { return {lat: b.lat, lon: b.lon, n: b.n, cats: b.cats} });
+        else st.items = res.points.map(function (p) { return {lat: p.lat, lon: p.lon, n: p.w || 1, cat: p.cat, p: p} });
+        render();
+      }).catch(function (e) { if (my === st.seq) status.textContent = "could not load the map data" + (e && e.message ? ": " + e.message : "") });
+    }
+    function visibleStatic() {
+      return (st.points || []).filter(function (p) { return !st.hidden[p.cat] && (!st.area || inArea(st.area, p.lat, p.lon)) });
+    }
+    function drawStatic() {
+      var pts = visibleStatic(), k = st.t.k, cluster = o.cluster !== false && pts.length > (o.clusterOver || 600) && st.layer === "dots";
+      if (!cluster) { st.items = pts.map(function (p) { return {lat: p.lat, lon: p.lon, n: p.w || 1, cat: p.cat, p: p} }); st.mode = "points" }
+      else {
+        // clusters on the screen: cells of about 34 px, positioned at the mean of their points
+        var cell = 34 * f / k, m = new Map();
+        pts.forEach(function (p) {
+          var xy = proj([p.lon, p.lat]); if (!xy) return;
+          var key = Math.floor(xy[0] / cell) + ":" + Math.floor(xy[1] / cell), c = m.get(key);
+          if (!c) { c = {x: 0, y: 0, n: 0, cats: {}, list: []}; m.set(key, c) }
+          var w = p.w || 1; c.x += xy[0] * w; c.y += xy[1] * w; c.n += w; c.cats[p.cat] = (c.cats[p.cat] || 0) + w; c.list.push(p);
+        });
+        st.items = []; st.mode = "bins";
+        m.forEach(function (c) {
+          if (c.list.length === 1) { var p = c.list[0]; st.items.push({lat: p.lat, lon: p.lon, n: p.w || 1, cat: p.cat, p: p}); return }
+          var ll = proj.invert([c.x / c.n, c.y / c.n]);
+          st.items.push({lat: ll[1], lon: ll[0], n: c.n, catMap: c.cats, list: c.list});
+        });
+      }
+      render();
+    }
+    function catColor(c) {
+      var x = st.cats.find ? st.cats.find(function (q) { return q.k === c }) : null;
+      if (x && x.color) return x.color;
+      if (o.colorOf) return o.colorOf(c);
+      return x ? PALETTE[st.cats.indexOf(x) % PALETTE.length] : "var(--gm-none)";
+    }
+    function catLabel(c) { var x = st.cats.find(function (q) { return q.k === c }); return x ? x.label : String(c) }
+    function itemCats(d) {     // [[catKey, n], ...] biggest first
+      var out = [];
+      if (d.cats) d.cats.forEach(function (n, i) { if (n && st.cats[i]) out.push([st.cats[i].k, n]) });
+      else if (d.catMap) Object.keys(d.catMap).forEach(function (k) { var c = st.cats.find(function (q) { return String(q.k) === k }); out.push([c ? c.k : k, d.catMap[k]]) });
+      return out.sort(function (a, b) { return b[1] - a[1] });
+    }
+    function render() {
+      var k = st.t.k;
+      st.t0 = st.t; sGrp.attr("transform", null);
+      var items = st.items.filter(function (d) { var xy = proj([d.lon, d.lat]); if (!xy) return false; d.x = xy[0]; d.y = xy[1]; return true });
+      var pts = [], cls = [];
+      if (st.layer === "dots") items.forEach(function (d) { (d.p ? pts : cls).push(d) });
+      var maxN = d3.max(cls, function (d) { return d.n }) || 1;
+      // points
+      pts.forEach(function (d) { d.r = o.radius ? o.radius(d.p) : d.p.big ? 5.6 : 3.8 });
+      pts.sort(function (a, b) { return (a.p.big ? 1 : 0) - (b.p.big ? 1 : 0) || (st.emph != null ? (a.p.cat === st.emph) - (b.p.cat === st.emph) : 0) || b.r - a.r });
+      gPts.selectAll("circle.gm-pt").data(pts, function (d) { return d.p.id != null ? "p" + d.p.id : "p" + d.lat + d.lon }).join("circle").attr("class", "gm-pt")
+        .attr("cx", function (d) { return d.x }).attr("cy", function (d) { return d.y }).attr("r", function (d) { return d.r * f / k })
+        .attr("fill", function (d) { return catColor(d.p.cat) }).attr("fill-opacity", function (d) { return d.p.op != null ? d.p.op : .86 })
+        .classed("sel", function (d) { return st.sel != null && d.p.id === st.sel })
+        .classed("dim", function (d) { return st.emph != null && d.p.cat !== st.emph })
+        .on("mouseenter", function (e, d) { showTip(e, o.hover ? o.hover(d.p) : esc(d.p.label || "")) }).on("mousemove", moveTip).on("mouseleave", hideTip)
+        .on("click", function (e, d) { if (st.tool !== "pan") return; e.stopPropagation(); if (o.onPick) o.onPick(d.p) })
+        .order();
+      // clusters, with a ring of their categories when they mix
+      cls.forEach(function (d) { d.r = Math.max(7, 6 + 14 * Math.sqrt(d.n / maxN)); d.parts = itemCats(d) });
+      cls.sort(function (a, b) { return a.n - b.n });
+      var arc = d3.arc(), pie = d3.pie().sort(null).value(function (x) { return x[1] });
+      var g = gPts.selectAll("g.gm-cl").data(cls, function (d) { return d.lat + ":" + d.lon + ":" + d.n }).join(function (en) {
+        var gg = en.append("g").attr("class", "gm-cl"); gg.append("circle"); gg.append("g").attr("class", "ring"); gg.append("text"); return gg });
+      g.attr("transform", function (d) { return "translate(" + d.x + "," + d.y + ") scale(" + (f / k) + ")" })
+        .classed("dim", function (d) { return st.emph != null && !(d.parts[0] && d.parts[0][0] === st.emph) })
+        .on("mouseenter", function (e, d) { showTip(e, clusterTip(d)) }).on("mousemove", moveTip).on("mouseleave", hideTip)
+        .on("click", function (e, d) { if (st.tool !== "pan") return; e.stopPropagation(); zoomTo(d.x, d.y, Math.min(600, Math.max(k * 3, 3))) });
+      g.select("circle").attr("r", function (d) { return d.r }).attr("fill", function (d) { return d.parts[0] ? catColor(d.parts[0][0]) : "var(--gm-none)" })
+        .attr("fill-opacity", .82);
+      g.select("g.ring").each(function (d) {
+        var mixed = d.parts.length > 1 && d.parts[0][1] < d.n * .9 && d.r >= 9;
+        d3.select(this).selectAll("path").data(mixed ? pie(d.parts) : []).join("path")
+          .attr("d", function (a) { return arc({innerRadius: d.r - Math.max(3, d.r * .3), outerRadius: d.r, startAngle: a.startAngle, endAngle: a.endAngle}) })
+          .attr("fill", function (a) { return catColor(a.data[0]) }).attr("stroke", "var(--gm-ring)").attr("stroke-width", .6);
+      });
+      g.select("text").text(function (d) { return d.r >= 10 ? short(d.n) : "" });
+      gPts.selectAll("g.gm-cl").raise();
+      drawHeat(items); drawHex(items);
+      drawLegend();
+      if (o.onRender) o.onRender({mode: st.mode, items: items.length});
+    }
+    function clusterTip(d) {
+      var parts = d.parts.slice(0, 5).map(function (x) { return '<div><i style="background:' + catColor(x[0]) + '"></i>' + esc(catLabel(x[0])) + ' <span class="k">' + fmt(x[1]) + "</span></div>" }).join("");
+      return "<b>" + fmt(d.n) + " " + (o.unit || "reports") + " here</b>" + parts + '<div class="k">click to zoom in</div>';
+    }
+    // ---- density layers, computed on the screen
+    var dark = function () { var c = getComputedStyle(stage).backgroundColor.match(/\d+/g); return c && (+c[0] + +c[1] + +c[2]) < 240 };
+    function drawHeat(items) {
+      if (st.layer !== "heat") { heatImg.attr("href", null).attr("display", "none"); return }
+      var R = 2, cw = W * R, ch = H * R, cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+      var ctx = cv.getContext("2d"), rad = Math.round(20 * f * R), t = st.t;
+      var tpl = document.createElement("canvas"); tpl.width = tpl.height = rad * 2;
+      var tc = tpl.getContext("2d"), gr = tc.createRadialGradient(rad, rad, 0, rad, rad, rad);
+      gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,0)"); tc.fillStyle = gr; tc.fillRect(0, 0, rad * 2, rad * 2);
+      var ns = items.map(function (d) { return d.n }).sort(d3.ascending), top = d3.quantile(ns, .97) || 1;
+      var base = st.mode === "points" ? .18 : .05;
+      items.forEach(function (d) {
+        var x = t.applyX(d.x) * R, y = t.applyY(d.y) * R;
+        if (x < -rad || y < -rad || x > cw + rad || y > ch + rad) return;
+        ctx.globalAlpha = Math.min(1, base + .95 * Math.min(1, d.n / top)); ctx.drawImage(tpl, x - rad, y - rad);
+      });
+      var img = ctx.getImageData(0, 0, cw, ch), px = img.data, ramp = heatRamp();
+      for (var i = 0; i < px.length; i += 4) {
+        var a = px[i + 3]; if (!a) continue;
+        var c = ramp[a]; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = Math.min(235, 40 + a * 1.1);
+      }
+      ctx.putImageData(img, 0, 0);
+      heatImg.attr("display", null).attr("href", cv.toDataURL("image/png"));
+    }
+    function heatRamp() {
+      var f = dark() ? function (x) { return d3.interpolateInferno(.25 + .75 * x) } : function (x) { return d3.interpolateYlOrRd(.15 + .85 * x) }, out = [];
+      for (var i = 0; i < 256; i++) { var c = d3.rgb(f(i / 255)); out.push([c.r, c.g, c.b]) }
+      return out;
+    }
+    function drawHex(items) {
+      if (st.layer !== "hex") { gHex.selectAll("path").remove(); return }
+      var r = 13 * f, dx = r * Math.sqrt(3), dy = r * 1.5, t = st.t, m = new Map();
+      items.forEach(function (d) {
+        var x = t.applyX(d.x), y = t.applyY(d.y);
+        if (x < -r || y < -r || x > W + r || y > H + r) return;
+        var py = y / dy, pj = Math.round(py), px = x / dx - (pj & 1) / 2, pi = Math.round(px), py1 = py - pj;
+        if (Math.abs(py1) * 3 > 1) {
+          var px1 = px - pi, pi2 = pi + (px < pi ? -1 : 1) / 2, pj2 = pj + (py < pj ? -1 : 1), px2 = px - pi2, py2 = py - pj2;
+          if (px1 * px1 + py1 * py1 > px2 * px2 + py2 * py2) { pi = pi2 + (pj & 1 ? 1 : -1) / 2; pj = pj2 }
+        }
+        var key = pi + ":" + pj, h = m.get(key);
+        if (!h) { h = {x: (pi + (pj & 1) / 2) * dx, y: pj * dy, n: 0}; m.set(key, h) }
+        h.n += d.n;
+      });
+      var hs = Array.from(m.values()), mx = d3.max(hs, function (h) { return h.n }) || 1;
+      var col = d3.scaleSequentialLog(dark() ? function (x) { return d3.interpolateInferno(.2 + .8 * x) } : function (x) { return d3.interpolateYlOrRd(.12 + .88 * x) }).domain([1, Math.max(2, mx)]);
+      var hexD = "M" + hexCorners(r - .5).join("L") + "Z";
+      st.hexMax = mx; st.hexCol = col;
+      gHex.selectAll("path").data(hs).join("path").attr("d", hexD).attr("transform", function (h) { return "translate(" + h.x + "," + h.y + ")" })
+        .attr("fill", function (h) { return col(Math.max(1, h.n)) }).attr("fill-opacity", .85)
+        .on("mouseenter", function (e, h) { showTip(e, "<b>" + fmt(h.n) + " " + (o.unit || "reports") + "</b> in this hexagon<div class='k'>click to zoom in</div>") })
+        .on("mousemove", moveTip).on("mouseleave", hideTip)
+        .on("click", function (e, h) { if (st.tool !== "pan") return; var p = t.invert([h.x, h.y]); zoomTo(p[0], p[1], Math.min(600, t.k * 3)) });
+    }
+    // ---- the legend: categories (click to switch off), and the layer's key
+    function drawLegend() {
+      if (o.legend === false) return;
+      legend.innerHTML = "";
+      if (o.legendCats !== false) st.cats.forEach(function (c) {
+        var b = el("button", "", legend); b.type = "button"; b.setAttribute("aria-pressed", st.hidden[c.k] ? "false" : "true");
+        b.title = st.hidden[c.k] ? "Show " + c.label : "Hide " + c.label;
+        b.innerHTML = '<i style="background:' + catColor(c.k) + '"></i>' + esc(c.label) + (c.n != null ? " <small>" + fmt(c.n) + "</small>" : "");
+        b.onclick = function () { toggleCat(c.k) };
+        b.ondblclick = function (e) { e.preventDefault(); soloCat(c.k) };
+      });
+      var note = el("span", "gm-note", legend);
+      if (st.layer === "heat") { note.className = "gm-ramp"; note.innerHTML = 'fewer <span style="background:linear-gradient(90deg,' + rampCSS() + ')"></span> more' }
+      else if (st.layer === "hex" && st.hexCol) { note.className = "gm-ramp"; note.innerHTML = '1 <span style="background:linear-gradient(90deg,' + rampCSS() + ')"></span> ' + fmt(st.hexMax || 1) + " per hexagon" }
+      else if (st.mode === "bins") note.textContent = "circles: clusters (area by count, ring by " + (o.catNoun || "category") + "); zoom in to see single reports";
+      else if (o.dotNote) note.textContent = o.dotNote;
+      if (st.cats.length > 1 && o.legendCats !== false) el("span", "gm-note", legend).textContent = "click a key to hide it, double-click to show it alone";
+    }
+    function rampCSS() { var f = dark() ? d3.interpolateInferno : d3.interpolateYlOrRd; return d3.range(0, 1.01, .25).map(function (x) { return f(dark() ? .25 + .75 * x : .15 + .85 * x) }).join(",") }
+    function toggleCat(k) { if (st.hidden[k]) delete st.hidden[k]; else st.hidden[k] = 1; catsChanged() }
+    function soloCat(k) { st.hidden = {}; st.cats.forEach(function (c) { if (c.k !== k) st.hidden[c.k] = 1 }); catsChanged() }
+    function catsChanged() { if (o.onCategories) o.onCategories(Object.keys(st.hidden)); if (!o.source || !o.onCategories) schedule(true); drawLegend() }
+    // ---- city names, the biggest first, as many as fit
+    function drawLabels() {
+      var P = st.detail.places;
+      if (!P || !st.layers.labels) { gLabels.selectAll("*").remove(); return }
+      var k = st.t.k, t = st.t, thr = k < 1.6 ? 0 : k < 3 ? 2 : k < 6 ? 4 : k < 14 ? 6 : 10, max = k < 1.6 ? 12 : 60;
+      var boxes = [], out = [];
+      for (var i = 0; i < P.length && out.length < max; i++) {
+        var p = P[i]; if (p[3] > thr) continue;
+        var xy = proj([p[1], p[2]]); if (!xy) continue;
+        var sx = t.applyX(xy[0]), sy = t.applyY(xy[1]); if (sx < 0 || sy < 10 * f || sx > W - 40 * f || sy > H) continue;
+        var w = (p[0].length * 6.2 + 6) * f, b = [sx, sy - 13 * f, sx + w, sy + 2 * f];
+        if (boxes.some(function (q) { return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1] })) continue;
+        boxes.push(b); out.push({n: p[0], x: xy[0], y: xy[1]});
+      }
+      var g = gLabels.selectAll("g").data(out, function (d) { return d.n + d.x }).join(function (en) { var gg = en.append("g"); gg.append("circle"); gg.append("text"); return gg });
+      g.select("circle").attr("cx", function (d) { return d.x }).attr("cy", function (d) { return d.y });
+      g.select("text").attr("x", function (d) { return d.x }).attr("y", function (d) { return d.y }).text(function (d) { return d.n });
+      resize();
+    }
+    // ---- hover card
+    function showTip(e, html) { if (!html) return; tip.innerHTML = html; tip.hidden = false; moveTip(e) }
+    function moveTip(e) {
+      var r = stage.getBoundingClientRect(), x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
+      tip.style.left = Math.max(4, Math.min(x, r.width - tip.offsetWidth - 6)) + "px";
+      tip.style.top = (y + tip.offsetHeight > r.height ? Math.max(4, e.clientY - r.top - tip.offsetHeight - 10) : y) + "px";
+    }
+    function hideTip() { tip.hidden = true }
+    // ---- selection tools
+    function setTool(k) {
+      st.tool = k;
+      toolGrp.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === k ? "true" : "false") });
+      svg.attr("class", k === "pan" ? "pan" : "draw");
+      status.textContent = k === "box" ? "drag a rectangle" : k === "lasso" ? "draw round the reports" : k === "radius" ? "click a place" : "";
+    }
+    var drawing = null;
+    svg.on("pointerdown.gm", function (e) {
+      if (st.tool === "pan" || e.button) return;
+      var p = d3.pointer(e, svg.node());
+      if (st.tool === "radius") return;
+      drawing = [p]; svg.node().setPointerCapture && svg.node().setPointerCapture(e.pointerId);
+      e.preventDefault();
+    }).on("pointermove.gm", function (e) {
+      if (!drawing) return;
+      var p = d3.pointer(e, svg.node()), last = drawing[drawing.length - 1];
+      if (st.tool === "box") { drawing = [drawing[0], p]; var a = drawing[0]; drawPath.attr("d", "M" + a[0] + "," + a[1] + "H" + p[0] + "V" + p[1] + "H" + a[0] + "Z") }
+      else if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 4) { drawing.push(p); drawPath.attr("d", "M" + drawing.join("L") + "Z") }
+    }).on("pointerup.gm", function (e) {
+      if (st.tool === "radius" && !drawing) {
+        var c = proj.invert(st.t.invert(d3.pointer(e, svg.node())));
+        if (c && isFinite(c[0])) setArea({type: "radius", lat: c[1], lon: c[0], km: st.radiusKm});
+        return;
+      }
+      if (!drawing) return;
+      var pts = drawing; drawing = null; drawPath.attr("d", null);
+      if (st.tool === "box") {
+        if (pts.length < 2 || Math.abs(pts[1][0] - pts[0][0]) < 6 || Math.abs(pts[1][1] - pts[0][1]) < 6) return;
+        var a = pts[0], b = pts[1], ring = [];
+        for (var i = 0; i < 10; i++) ring.push([a[0] + (b[0] - a[0]) * i / 10, a[1]]);
+        for (i = 0; i < 10; i++) ring.push([b[0], a[1] + (b[1] - a[1]) * i / 10]);
+        for (i = 0; i < 10; i++) ring.push([b[0] - (b[0] - a[0]) * i / 10, b[1]]);
+        for (i = 0; i < 10; i++) ring.push([a[0], b[1] - (b[1] - a[1]) * i / 10]);
+        pts = ring;
+      }
+      if (pts.length < 3) return;
+      var step = Math.max(1, Math.ceil(pts.length / 200));
+      var geo = pts.filter(function (_, i) { return i % step === 0 }).map(function (p) { return proj.invert(st.t.invert(p)) })
+        .filter(function (p) { return p && isFinite(p[0]) && isFinite(p[1]) });
+      // keep the ring continuous across the antimeridian
+      for (var j = 1; j < geo.length; j++) { while (geo[j][0] - geo[j - 1][0] > 180) geo[j][0] -= 360; while (geo[j][0] - geo[j - 1][0] < -180) geo[j][0] += 360 }
+      if (geo.length >= 3) setArea({type: "poly", ring: geo});
+    });
+    function setArea(a, quiet) {
+      st.area = a;
+      drawArea();
+      if (o.onArea) o.onArea(a);
+      if (!o.source) { schedule(true); if (o.onSelect) o.onSelect(a ? visibleStatic() : null, a) }
+      areaBar.hidden = !a;
+      if (a && o.areaHTML !== false) {
+        areaBar.innerHTML = "<b>Selected:</b> <span>" + esc(areaLabel(a)) + "</span>";
+        var cl = el("button", "", areaBar); cl.type = "button"; cl.textContent = "Clear selection";
+        cl.onclick = function () { setArea(null) };
+        if (!quiet && st.tool !== "radius") setTool("pan");
+      }
+    }
+    function drawArea() {
+      var a = st.area, d = null;
+      if (a && a.type === "radius") d = path(d3.geoCircle().center([a.lon, a.lat]).radius(a.km / 111.195).precision(2)());
+      else if (a) d = "M" + a.ring.map(function (p) { return proj([p[0], p[1]]) }).filter(Boolean).join("L") + "Z";
+      gArea.selectAll("path").data(d ? [d] : []).join("path").attr("d", function (x) { return x });
+    }
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && (st.area || st.tool !== "pan")) { if (st.area) setArea(null); setTool("pan") } });
+    // ---- extras: background dots and marked circles (a flap's radius)
+    function drawExtras() {
+      var bg = (st.bg || []).map(function (b) { var xy = proj([b.lon, b.lat]); return xy ? {x: xy[0], y: xy[1], r: b.r || 1.6} : null }).filter(Boolean);
+      gBg.selectAll("circle").data(bg).join("circle").attr("cx", function (d) { return d.x }).attr("cy", function (d) { return d.y }).attr("r", function (d) { return d.r * f / st.t.k });
+      var ex = st.extra || [];
+      gExtra.selectAll("path").data(ex.filter(function (c) { return c.km })).join("path")
+        .attr("d", function (c) { return path(d3.geoCircle().center([c.lon, c.lat]).radius(c.km / 111.195)()) })
+        .attr("fill", "none").attr("stroke", "var(--gm-ink-2)").attr("stroke-width", 1.3).attr("stroke-dasharray", "5 3");
+      gExtra.selectAll("circle.ctr").data(ex).join("circle").attr("class", "ctr").attr("r", 4 / st.t.k)
+        .attr("cx", function (c) { return proj([c.lon, c.lat])[0] }).attr("cy", function (c) { return proj([c.lon, c.lat])[1] })
+        .selectAll("title").data(function (c) { return [c] }).join("title").text(function (c) { return c.label || "" });
+    }
+    // ---- view
+    function zoomTo(x, y, k) { svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - x * k, H / 2 - y * k).scale(k)) }
+    function fitLL(lls, pad) {
+      lls = lls.filter(function (p) { return p && isFinite(p[0]) && isFinite(p[1]) });
+      if (!lls.length) return svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
+      var xy = lls.map(function (p) { return proj(p) }).filter(Boolean);
+      var x0 = d3.min(xy, function (p) { return p[0] }), x1 = d3.max(xy, function (p) { return p[0] });
+      var y0 = d3.min(xy, function (p) { return p[1] }), y1 = d3.max(xy, function (p) { return p[1] });
+      var minSpan = 14, dx = Math.max(x1 - x0, minSpan), dy = Math.max(y1 - y0, minSpan);
+      var k = Math.max(.9, Math.min(o.maxFitZoom || 200, (1 - (pad || .12) * 2) / Math.max(dx / W, dy / H)));
+      zoomTo((x0 + x1) / 2, (y0 + y1) / 2, k);
+    }
+    // fit: the middle 96% of the points (outliers left out), or what the page says (options.fitTo)
+    function fit() {
+      if (o.fitTo) { var f = o.fitTo(); if (f) return fitLL(f) }
+      var pts = o.source ? st.items : visibleStatic();
+      if (!pts.length) return svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity);
+      var w = function (p) { return p.n || p.w || 1 };
+      var tot = d3.sum(pts, w), q = function (f) {
+        var s = pts.slice().sort(function (a, b) { return f(a) - f(b) }), run = 0, lo = null, hi = null;
+        s.forEach(function (p) { run += w(p); if (lo === null && run >= tot * .02) lo = f(p); if (hi === null && run >= tot * .98) hi = f(p) });
+        return [lo, hi];
+      };
+      var la = q(function (p) { return p.lat }), lo = q(function (p) { return p.lon });
+      fitLL([[lo[0], la[0]], [lo[1], la[1]], [lo[0], la[1]], [lo[1], la[0]]]);
+    }
+    function view() {
+      var c = proj.invert(st.t.invert([W / 2, H / 2])) || [0, 0];
+      return {lon: c[0], lat: c[1], k: st.t.k, p: st.proj, l: st.layer, hash: c[0].toFixed(3) + "," + c[1].toFixed(3) + "," + st.t.k.toFixed(2)};
+    }
+    function setView(v) {
+      if (!v) return;
+      if (typeof v === "string") { var f = v.split(",").map(Number); if (f.length !== 3 || !f.every(isFinite)) return; v = {lon: f[0], lat: f[1], k: f[2]} }
+      var xy = proj([v.lon, v.lat]); if (!xy) return;
+      st.t = d3.zoomIdentity.translate(W / 2 - xy[0] * v.k, H / 2 - xy[1] * v.k).scale(v.k);
+      svg.call(zoom.transform, st.t);
+    }
+    function setProjection(k) {
+      if (!PROJ[k]) return;
+      var v = view(); st.proj = k; projSel.value = k;
+      setupProjection(); drawWorld(); drawDetail(); drawExtras(); drawArea();
+      setView({lon: v.lon, lat: v.lat, k: v.k}); schedule(true);
+    }
+    function setLayer(k) {
+      st.layer = k;
+      layerGrp.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.l === k ? "true" : "false") });
+      if (o.onLayer) o.onLayer(k);
+      schedule(true);
+    }
+    // ---- export
+    function styledClone() {
+      var src = svg.node(), clone = src.cloneNode(true);
+      var a = src.querySelectorAll("*"), b = clone.querySelectorAll("*");
+      var props = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-linejoin", "opacity", "font-size", "font-family", "font-weight", "paint-order", "display", "text-anchor", "dominant-baseline"];
+      for (var i = 0; i < a.length; i++) {
+        var cs = getComputedStyle(a[i]), s = "";
+        props.forEach(function (p) { var v = cs.getPropertyValue(p); if (v) s += p + ":" + v + ";" });
+        b[i].setAttribute("style", s);
+        if (b[i].getAttribute("display") === "none" || cs.display === "none") b[i].remove ? b[i].setAttribute("display", "none") : 0;
+      }
+      clone.querySelectorAll("[vector-effect], path, circle, line").forEach(function (n) { n.setAttribute("vector-effect", "non-scaling-stroke") });
+      // a key under the map
+      var keyH = st.cats.length ? 30 : 0, bgc = getComputedStyle(stage).backgroundColor, ink = getComputedStyle(host).color || "#222";
+      clone.setAttribute("viewBox", "0 0 " + W + " " + (H + keyH)); clone.setAttribute("width", W); clone.setAttribute("height", H + keyH);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      var NS = "http://www.w3.org/2000/svg", bg = document.createElementNS(NS, "rect");
+      bg.setAttribute("width", W); bg.setAttribute("height", H + keyH); bg.setAttribute("fill", bgc); clone.insertBefore(bg, clone.firstChild);
+      if (keyH) {
+        var x = 10, probe = el("span", "", host);
+        st.cats.forEach(function (c) {
+          if (st.hidden[c.k]) return;
+          probe.style.color = catColor(c.k); var col = getComputedStyle(probe).color;
+          var ci = document.createElementNS(NS, "circle"); ci.setAttribute("cx", x + 5); ci.setAttribute("cy", H + 15); ci.setAttribute("r", 5); ci.setAttribute("fill", col); clone.appendChild(ci);
+          var tx = document.createElementNS(NS, "text"); tx.setAttribute("x", x + 14); tx.setAttribute("y", H + 19); tx.setAttribute("font-size", 12);
+          tx.setAttribute("font-family", "Helvetica, Arial, sans-serif"); tx.setAttribute("fill", ink); tx.textContent = c.label; clone.appendChild(tx);
+          x += 26 + c.label.length * 6.6;
+        });
+        probe.remove();
+      }
+      return new XMLSerializer().serializeToString(clone);
+    }
+    function exportAs(kind) {
+      var name = (o.exportName || "map") + "-" + new Date().toISOString().slice(0, 10);
+      if (kind === "svg") download(name + ".svg", "data:image/svg+xml;charset=utf-8," + encodeURIComponent(styledClone()));
+      else if (kind === "png") {
+        var s = styledClone(), img = new Image();
+        img.onload = function () {
+          var c = document.createElement("canvas"); c.width = img.width * 2; c.height = img.height * 2;
+          var ctx = c.getContext("2d"); ctx.scale(2, 2); ctx.drawImage(img, 0, 0); download(name + ".png", c.toDataURL("image/png"));
+        };
+        img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(s)));
+      } else if (kind === "csv") {
+        var r = o.csv({area: st.area, hidden: Object.keys(st.hidden), points: o.source ? null : visibleStatic()});
+        if (typeof r === "string") location.href = r; else if (r) download(name + ".csv", "data:text/csv;charset=utf-8," + encodeURIComponent(csvText(r)));
+      } else if (kind === "link") {
+        shareBox.hidden = false; shareIn.value = location.href; shareIn.focus(); shareIn.select();
+        try { navigator.clipboard && navigator.clipboard.writeText(location.href).then(function () { status.textContent = "link copied"; setTimeout(function () { if (status.textContent === "link copied") status.textContent = "" }, 1500) }) } catch (e) {}
+      }
+    }
+    // ---- helpers
+    function el(tag, cls, parent) { var n = document.createElement(tag); if (cls) n.className = cls; if (parent) parent.appendChild(n); return n }
+    function btn(parent, text, label, fn) { var b = el("button", "", parent); b.type = "button"; b.textContent = text; b.title = label; b.setAttribute("aria-label", label); b.onclick = fn; return b }
+    function menu(parent, text, label) {
+      var wrap = el("span", "gm-menu", parent), b = btn(wrap, text + " ▾", label, null), box = el("div", "", wrap); box.hidden = true;
+      b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false");
+      var close = function () { box.hidden = true; b.setAttribute("aria-expanded", "false"); shareBox && (shareBox.hidden = true) };
+      b.onclick = function (e) { e.stopPropagation(); var open = box.hidden; document.querySelectorAll(".gm-menu > div").forEach(function (x) { x.hidden = true }); box.hidden = !open; b.setAttribute("aria-expanded", open ? "true" : "false") };
+      box.onclick = function (e) { e.stopPropagation() };
+      document.addEventListener("click", close);
+      return {box: box, close: close};
+    }
+    // ---- start
+    setTool("pan");
+    layerGrp.querySelectorAll && layerGrp.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.l === st.layer ? "true" : "false") });
+    (o.hidden || []).forEach(function (k) { st.hidden[k] = 1 });
+    if (o.area) { st.area = o.area; drawArea(); areaBar.hidden = false; areaBar.innerHTML = "<b>Selected:</b> " + esc(areaLabel(o.area)); var cl0 = el("button", "", areaBar); cl0.type = "button"; cl0.textContent = "Clear selection"; cl0.onclick = function () { setArea(null) } }
+    drawExtras();
+    if (o.view) setView(o.view);
+    else if (o.fit !== false && !o.source) setTimeout(function () { fit() }, 0);
+    schedule(true);
+    var api = {
+      refresh: function () { schedule(true) },
+      setPoints: function (p) { st.points = p; schedule(true) },
+      setCategories: function (cats, hidden) { st.cats = cats; if (hidden) { st.hidden = {}; hidden.forEach(function (k) { st.hidden[k] = 1 }) } drawLegend() },
+      setBackground: function (bg) { st.bg = bg; drawExtras() },
+      setEmphasis: function (k) { st.emph = k; render() },
+      select: function (id) { st.sel = id; gPts.selectAll("circle.gm-pt").classed("sel", function (d) { return id != null && d.p.id === id }).filter(function (d) { return d.p.id === id }).raise() },
+      zoomToLL: function (lat, lon, k) { var xy = proj([lon, lat]); if (xy) zoomTo(xy[0], xy[1], Math.max(st.t.k, k || 8)) },
+      fit: fit, fitLL: fitLL, view: view, setView: setView, setLayer: setLayer, setProjection: setProjection,
+      area: function () { return st.area }, setArea: setArea, hidden: function () { return Object.keys(st.hidden) },
+      badge: function (html) { badge.innerHTML = html || "" }, status: function (t) { status.textContent = t || "" },
+      catColor: catColor, items: function () { return st.items }
+    };
+    setLayer(st.layer);
+    return api;
+  }
+
+  // ---- the time strip: reports per year with a brush, and play
+  function timeline(host, o) {
+    o = o || {};
+    host.classList.add("gmt");
+    host.innerHTML = '<div class="gmt-head"><div class="gmt-t">' + esc(o.title || "Reports per year") + ' · drag to pick years, or press play · <b></b></div>' +
+      '<div class="gmt-tools" role="group" aria-label="Play the years"><button type="button" data-a="back" aria-label="Back one year" title="back one year (←)">◀</button>' +
+      '<button type="button" data-a="play" title="play or pause (space)">▶ play</button><button type="button" data-a="fwd" aria-label="Forward one year" title="forward one year (→)">▶</button>' +
+      '<label>window <select data-a="win" aria-label="How many years are shown at once"><option value="1">1 year</option><option value="5" selected>5 years</option><option value="10">10 years</option><option value="0">all so far</option></select></label>' +
+      '<label>speed <select data-a="speed" aria-label="Playback speed"><option value="1100">slow</option><option value="600" selected>normal</option><option value="300">fast</option></select></label>' +
+      '<button type="button" data-a="all">all years</button></div></div><div class="gmt-chart"></div>';
+    var q = function (a) { return host.querySelector('[data-a="' + a + '"]') }, rangeEl = host.querySelector(".gmt-t b");
+    var narrowT = host.clientWidth && host.clientWidth < 600, TW = narrowT ? 480 : 960, TH = o.height || (narrowT ? 120 : 110), M = {l: 34, r: 8, t: 8, b: 20};
+    var svg = d3.select(host.querySelector(".gmt-chart")).append("svg").attr("viewBox", "0 0 " + TW + " " + TH).attr("role", "img").attr("aria-label", o.title || "Reports per year");
+    var x = d3.scaleLinear().range([M.l, TW - M.r]), y = d3.scaleLinear().range([TH - M.b, M.t]);
+    var bars = svg.append("g"), yAxis = svg.append("g").attr("class", "axis").attr("transform", "translate(" + M.l + ",0)");
+    var xAxis = svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (TH - M.b) + ")");
+    var counts = [], dom = null, range = o.range || null, play = null, timer = null;
+    var brush = d3.brushX().extent([[M.l, M.t], [TW - M.r, TH - M.b]]).on("end", function (e) {
+      if (!e.sourceEvent) return;
+      stopTimer(); play = null;
+      if (!e.selection) range = null;
+      else { var ab = e.selection.map(x.invert); range = [Math.round(ab[0]), Math.max(Math.round(ab[0]), Math.round(ab[1]) - 1)] }
+      emit(false);
+    });
+    var bg = svg.append("g").call(brush);
+    function emit(playing) { draw(); if (o.onChange) o.onChange(range, playing ? play : null) }
+    function setDomain() {
+      if (!counts.length) return;
+      var y0 = Math.max(o.minYear || 1890, d3.min(counts, function (c) { return c[0] })), y1 = d3.max(counts, function (c) { return c[0] });
+      if (!dom) dom = [y0, y1]; else dom = [Math.min(dom[0], y0), Math.max(dom[1], y1)];
+      if (dom[1] - dom[0] < 9) dom[0] = dom[1] - 9;
+      x.domain([dom[0], dom[1] + 1]);
+      xAxis.call(d3.axisBottom(x).ticks(Math.min(narrowT ? 6 : 14, dom[1] - dom[0] + 1)).tickFormat(d3.format("d")).tickSizeOuter(0));
+    }
+    function draw() {
+      rangeEl.textContent = range ? (range[0] === range[1] ? range[0] : range[0] + "–" + range[1]) : "all years";
+      if (!dom) return;
+      var m = new Map(counts), ys = d3.range(dom[0], dom[1] + 1).map(function (yr) { return [yr, m.get(yr) || 0] });
+      y.domain([0, d3.max(ys, function (d) { return d[1] }) || 1]).nice();
+      yAxis.call(d3.axisLeft(y).ticks(3).tickSizeOuter(0).tickFormat(d3.format("~s")));
+      var bw = x(dom[0] + 1) - x(dom[0]);
+      bars.selectAll("rect").data(ys, function (d) { return d[0] }).join("rect")
+        .attr("class", function (d) { return "bar" + (range && d[0] >= range[0] && d[0] <= range[1] ? " on" : "") })
+        .attr("x", function (d) { return x(d[0]) + .5 }).attr("width", Math.max(1, bw - 1)).attr("y", function (d) { return y(d[1]) })
+        .attr("height", function (d) { return y(0) - y(d[1]) }).attr("rx", Math.min(2, bw / 3))
+        .selectAll("title").data(function (d) { return [d] }).join("title").text(function (d) { return d[0] + ": " + fmt(d[1]) + " " + (o.unit || "report(s)") });
+      bg.call(brush.move, range ? [x(range[0]), x(range[1] + 1)] : null);
+    }
+    function span() { var ys = counts.filter(function (c) { return c[1] > 0 && (!dom || c[0] >= dom[0]) }).map(function (c) { return c[0] }); return ys.length ? [d3.min(ys), d3.max(ys)] : dom || [1950, 2025] }
+    function playFrom() {
+      var peak = d3.max(counts, function (c) { return c[1] }) || 0, ys = counts.filter(function (c) { return c[1] >= peak * .02 && (!dom || c[0] >= dom[0]) }).map(function (c) { return c[0] });
+      return ys.length ? d3.min(ys) : span()[0];
+    }
+    function show(end) {
+      var sp = span(); end = Math.max(sp[0], Math.min(sp[1], end));
+      var win = +q("win").value, start = win ? end - win + 1 : sp[0];
+      play = {start: start, end: end, win: win, inYear: (new Map(counts)).get(end) || 0};
+      range = [start, end]; emit(true);
+      return end < sp[1];
+    }
+    function stopTimer() { if (timer) { clearTimeout(timer); timer = null } q("play").textContent = "▶ play"; q("play").setAttribute("aria-pressed", "false") }
+    function stop() { stopTimer(); if (o.onStop) o.onStop(); emit(false) }
+    function tick() { var more = show(play.end + 1); if (more) timer = setTimeout(tick, +q("speed").value); else stop() }
+    q("play").onclick = function () {
+      if (timer) return stop();
+      var sp = span(), from = play && play.end < sp[1] ? play.end : range ? range[0] + Math.max(0, (+q("win").value || 1) - 1) : playFrom();
+      if (from >= sp[1]) from = sp[0];
+      q("play").textContent = "❚❚ pause"; q("play").setAttribute("aria-pressed", "true");
+      show(from); timer = setTimeout(tick, +q("speed").value);
+    };
+    var step = function (n) { stopTimer(); show(play ? play.end + n : range ? range[1] + n : span()[0]); play = null; emit(false) };
+    q("back").onclick = function () { step(-1) }; q("fwd").onclick = function () { step(1) };
+    q("win").onchange = function () { if (play) show(play.end) };
+    q("all").onclick = function () { stopTimer(); play = null; range = null; emit(false) };
+    if (o.keys) document.addEventListener("keydown", function (e) {
+      if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+      if (e.key === " ") { e.preventDefault(); q("play").click() } else if (e.key === "ArrowRight") { e.preventDefault(); step(1) } else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1) }
+    });
+    draw();
+    return {
+      setCounts: function (c) { counts = c || []; setDomain(); draw() },
+      setRange: function (r) { range = r; draw() },
+      range: function () { return range }, playing: function () { return !!timer }
+    };
+  }
+  // mount(id): a map from a JSON configuration the server wrote beside it (<script type="application/json"
+  // id="<id>-cfg">): {points: [{id, lat, lon, cat, w?, y?, label, sub?, href?}], cats: [{k, label, color}], unit,
+  // sizeBy: "w", timeline: true, extra: [{lat, lon, km, label}], exportName, csv: [[key, header], ...],
+  // sightings: true (the points are reports: a selection can go to a dossier)}.
+  function mount(id) {
+    var host = document.getElementById(id), cfgEl = document.getElementById(id + "-cfg");
+    if (!host || !cfgEl || typeof d3 === "undefined" || typeof topojson === "undefined") return null;
+    var cfg = JSON.parse(cfgEl.textContent), all = cfg.points || [];
+    var wrap = host.parentNode, mapEl = document.createElement("div"), tlEl = null, selEl = document.createElement("div");
+    host.replaceWith(mapEl); mapEl.id = id;
+    var maxW = d3.max(all, function (p) { return p.w || 1 }) || 1, range = null, area = null;
+    var shown = function () { return all.filter(function (p) { return !range || (p.y && p.y >= range[0] && p.y <= range[1]) }) };
+    var map = create(mapEl, {points: shown(), categories: cfg.cats || [], unit: cfg.unit || "reports", exportName: cfg.exportName || "map",
+      label: cfg.label || "Map", extra: cfg.extra, cluster: cfg.cluster, dotNote: cfg.dotNote, catNoun: cfg.catNoun, maxFitZoom: cfg.maxFitZoom || 40,
+      radius: cfg.sizeBy === "w" ? function (p) { return 3.2 + 11 * Math.sqrt((p.w || 1) / maxW) } : null,
+      hover: function (p) { return "<b>" + esc(p.label) + "</b>" + (p.sub ? "<br>" + esc(p.sub) : "") + (p.href ? '<div class="k">click to open</div>' : "") },
+      onPick: function (p) { if (p.href) location.href = p.href },
+      onSelect: function (sel, a) { area = a; listSel(sel) },
+      csv: function (x) {
+        var cols = cfg.csv || [["id", "id"], ["label", "name"], ["lat", "lat"], ["lon", "lon"]];
+        var rows = (area ? x.points : shown()).filter(function (p) { return x.hidden.indexOf(String(p.cat)) < 0 });
+        // links without the page's token: an exported file may travel
+        var v = function (p, k) { var x = p[k]; return typeof x === "string" && x.charAt(0) === "/" ? x.replace(/([?&])t=[^&#]*&?/, "$1").replace(/[?&]$/, "") : x };
+        return [cols.map(function (c) { return c[1] })].concat(rows.map(function (p) { return cols.map(function (c) { return v(p, c[0]) }) }));
+      }});
+    if (cfg.timeline && all.some(function (p) { return p.y })) {
+      tlEl = document.createElement("div"); tlEl.style.padding = "10px 12px 6px"; tlEl.style.borderTop = "1px solid var(--gm-rule)"; mapEl.appendChild(tlEl);
+      var counts = d3.rollups(all.filter(function (p) { return p.y }), function (v) { return d3.sum(v, function (p) { return cfg.countBy === "w" ? p.w || 1 : 1 }) }, function (p) { return p.y }).sort(function (a, b) { return a[0] - b[0] });
+      var tl = timeline(tlEl, {title: cfg.timelineTitle || "Per year", unit: cfg.unit, minYear: cfg.minYear || 1000, height: 90,
+        onChange: function (r, play) { range = r; map.setPoints(shown()); map.badge(play ? play.end + "" : "") }, onStop: function () { map.badge("") }});
+      tl.setCounts(counts);
+    }
+    selEl.className = "gm-sel"; mapEl.appendChild(selEl);
+    if (!all.length && cfg.empty) { var e = document.createElement("p"); e.className = "gm-empty"; e.textContent = cfg.empty; mapEl.insertBefore(e, mapEl.firstChild) }
+    function listSel(sel) {
+      if (!sel) { selEl.innerHTML = ""; return }
+      var T = new URLSearchParams(location.search).get("t") || "";
+      var top = sel.slice().sort(function (a, b) { return (b.w || 1) - (a.w || 1) }).slice(0, 200);
+      selEl.innerHTML = '<div class="gm-area-bar" style="border-top:1px solid var(--gm-rule)"><b>' + fmt(sel.length) + " " + esc(cfg.unit || "reports") + " selected</b>" +
+        (cfg.sightings && T && sel.length && window.dossierPick ? ' <button type="button" data-dos>Add ' + (sel.length > 100 ? "first 100" : sel.length > 1 ? "all " + sel.length : "it") + " to dossier…</button>" : "") + "</div>" +
+        '<ul style="margin:0;padding:6px 12px 10px 28px;max-height:260px;overflow:auto;font-size:13px;columns:2 260px">' +
+        top.map(function (p) { return "<li>" + (p.href ? '<a href="' + esc(p.href) + '">' + esc(p.label) + "</a>" : esc(p.label)) + (p.sub ? ' <span style="color:var(--gm-ink-3)">' + esc(p.sub) + "</span>" : "") + "</li>" }).join("") +
+        (sel.length > top.length ? "<li>… " + fmt(sel.length - top.length) + " more</li>" : "") + "</ul>";
+      var b = selEl.querySelector("[data-dos]");
+      if (b) b.onclick = function () {
+        var ids = sel.slice(0, 100).map(function (p) { return p.id });
+        window.dossierPick({heading: "Add " + ids.length + " report" + (ids.length === 1 ? "" : "s") + " to a dossier",
+          sub: "Each report is added as a sighting: a reference to its row, with a copy of its summary as it is now and a link back to its case card.",
+          what: {title: ids.length + " report(s) " + areaLabel(area), meta: sel.slice(0, 4).map(function (p) { return p.label }).join(" · ")},
+          path: "/atlas/api/dossier-add", busy: "Adding " + ids.length + " reports…", body: {sighting_ids: ids}, done: function (j) { return j.added + " report(s) added" }});
+      };
+    }
+    return map;
+  }
+  return {create: create, timeline: timeline, mount: mount, base: base, readHash: readHash, writeHash: writeHash, areaParam: areaParam, parseArea: parseArea,
+          areaLabel: areaLabel, inArea: inArea, km: km, csv: csvText, download: download, palette: PALETTE, esc: esc, fmt: fmt};
+})();
+</script>

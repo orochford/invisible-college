@@ -1008,13 +1008,13 @@ type grMeasure struct {
 }
 
 var grMeasures = []grMeasure{
-	{"wide", "Widely cited, thinly linked", "Named in many documents (and collections) but tied to few other entities: it comes up more often than the graph shows.", "--hue-2", grSet("date")},
-	{"single", "Single source", "Quoted many times, every time in the same document: nothing elsewhere corroborates it yet.", "--hue-1", grSet("date", "document")},
-	{"rising", "Rising", fmt.Sprintf("Most of its quotes were added in the last %d days: new material is pulling it in.", grRecentDays), "--hue-3", grSet()},
-	{"time", "Odd time spread for its type", "Dated links over many more decades than is usual for its type; a person active over a century is probably two people merged.", "--hue-4", grSet("document")},
-	{"bridge", "Between communities", "Ties spread evenly over several communities of the community analysis, out of proportion to its number of links: a go-between for groups that otherwise don't meet.", "--hue-2", grSet()},
-	{"loose", "Loose ends", "Quoted or described at length but linked to at most one other entity: a lead nobody followed.", "--hue-1", grSet("date")},
-	{"merge", "Possible bad merges", "Names the graph audit thinks belong to different people or things; the entity page shows the warning and lets you split it.", "--bad", grSet()},
+	{"wide", "Widely cited, thinly linked", "Named in many documents but linked to few other entities. The documents mention it more often than the graph shows.", "--hue-2", grSet("date")},
+	{"single", "Single source", "Quoted many times, but always in the same document. No other document supports it yet.", "--hue-1", grSet("date", "document")},
+	{"rising", "Rising", fmt.Sprintf("Most of its quotes were added in the last %d days. New documents mention it.", grRecentDays), "--hue-3", grSet()},
+	{"time", "Odd time spread for its type", "Its dated links cover many more decades than is usual for its type. For example, a person active over a century is probably two people merged into one entity.", "--hue-4", grSet("document")},
+	{"bridge", "Between communities", "Its ties spread evenly over several communities, more than its number of links suggests. It can link groups that have no other contact.", "--hue-2", grSet()},
+	{"loose", "Loose ends", "Quoted often or described at length, but linked to one other entity at most. It can be a lead that nobody followed.", "--hue-1", grSet("date")},
+	{"merge", "Possible bad merges", "The graph audit found names on this entity that can belong to different people or things. The entity page shows the warning and lets you split the entity.", "--bad", grSet()},
 }
 
 const grOutlierSQL = `
@@ -1605,8 +1605,8 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(`<div class="phead"><div><h1>Graph</h1><p>` + N(total) + ` people, organisations, places and cases, with the quotes ` +
-		`behind every link</p></div><nav class="seg" aria-label="Views"><a href="` + grGQ(token, "type", typ) + `"` + on(v == "" && !searched) +
+	b.WriteString(`<div class="phead"><div><h1>Graph</h1><p>` + N(total) + ` people, organisations, places and cases. Each link shows ` +
+		`the quotes that support it.</p></div><nav class="seg" aria-label="Views"><a href="` + grGQ(token, "type", typ) + `"` + on(v == "" && !searched) +
 		`>Most connected</a><a href="` + grGQ(token, "view", "outliers", "type", typ) + `"` + on(v != "") + `>Outliers</a>` +
 		`<a href="/graph/communities?t=` + H(token) + `">Communities</a><a href="/graph/explore?t=` + H(token) + `">Explorer</a>` +
 		`<a href="/map?t=` + H(token) + `">Map</a></nav></div>`)
@@ -1675,7 +1675,7 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 		if body == "" {
 			body = "<tr><td colspan=4>none</td></tr>"
 		}
-		b.WriteString(`<p class="note">The most connected entities of type ` + H(typ) + `. For the ones this hides, see ` +
+		b.WriteString(`<p class="note">The entities of type ` + H(typ) + ` with the most links. To see the entities that this list hides, open ` +
 			`<a href="` + grGQ(token, "view", "outliers", "type", typ) + `">Outliers</a>.</p>` +
 			`<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th>Entity</th><th>Type</th>` +
 			`<th class="n">Links</th></tr></thead><tbody>` + body + `</tbody></table></div>`)
@@ -1697,7 +1697,7 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 			}
 			cards.WriteString("</ol></div>")
 		}
-		b.WriteString(`<p class="note">The most connected entities of each type. For the ones this hides, see ` +
+		b.WriteString(`<p class="note">The entities of each type with the most links. To see the entities that these lists hide, open ` +
 			`<a href="` + grGQ(token, "view", "outliers", "type", typ) + `">Outliers</a>.</p><div class="topgrid">` + cards.String() + `</div>`)
 	}
 	title := "Graph"
@@ -1709,8 +1709,8 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 
 func grOutliersHTML(token, typ string, out *grOutliers) string {
 	if out == nil {
-		return `<meta http-equiv="refresh" content="4"><div class="panel"><p>Working out the outliers over the ` +
-			`whole graph; this takes a few seconds the first time and the page reloads itself.</p></div>`
+		return `<meta http-equiv="refresh" content="4"><div class="panel"><p>Calculating the outliers over the ` +
+			`whole graph. The first time, this takes a few seconds. The page reloads by itself.</p></div>`
 	}
 	var cards, jump strings.Builder
 	for _, m := range grMeasures {
@@ -1749,7 +1749,7 @@ func grOutliersHTML(token, typ string, out *grOutliers) string {
 		}
 		empty := "None."
 		if m.Key == "bridge" && c.Total == 0 {
-			empty = "Not computed yet: run the community analysis."
+			empty = "Not calculated yet. Run the community analysis on System → Analyses."
 		} else if typ != "" {
 			empty = "None of this type."
 		}
@@ -1766,9 +1766,9 @@ func grOutliersHTML(token, typ string, out *grOutliers) string {
 		cards.WriteString(`</section>`)
 		jump.WriteString(`<a href="#o-` + m.Key + `" style="--hue: var(` + m.Hue + `)">` + H(m.Title) + `</a>`)
 	}
-	return `<p class="note">Entities worth a look that the most-connected lists hide. ` +
-		`Computed at ` + out.At.Local().Format("15:04") + ` over the whole graph (refreshed every ` +
-		strconv.Itoa(int(grOutlierTTL/time.Minute)) + ` minutes).</p><p class="jump">` + jump.String() + `</p>` +
+	return `<p class="note">Entities that the most-connected lists leave out but that may be worth a look. ` +
+		`Last calculated at ` + out.At.Local().Format("15:04") + ` over the whole graph, and recalculated every ` +
+		strconv.Itoa(int(grOutlierTTL/time.Minute)) + ` minutes.</p><p class="jump">` + jump.String() + `</p>` +
 		`<div class="cols">` + cards.String() + `</div>`
 }
 
@@ -2455,8 +2455,8 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 		for _, wn := range warns {
 			b.WriteString(`<li><b>` + H(wn.Kind) + `</b>: ` + H(wn.Detail) + `</li>`)
 		}
-		b.WriteString(`</ul><div class="k">From the graph audit. Use <a href="#split">Split this entity</a> below to sort ` +
-			`its names.</div></div>`)
+		b.WriteString(`</ul><div class="k">The graph audit found this. To sort the names into separate entities, use ` +
+			`<a href="#split">Split this entity</a> below.</div></div>`)
 	}
 	var extra []string
 	for _, kv := range e.Attrs {
@@ -2517,9 +2517,9 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 			legend.WriteString(`<span class="` + grTC(t) + `"><i></i>` + H(t) + `</span>`)
 		}
 		b.WriteString(`<div class="panel"><h2>Neighbourhood</h2><div class="k">The ` + strconv.Itoa(len(hood.Nodes)-1) +
-			` most strongly tied entities (more links, thicker line; larger circle, more ` +
-			`links overall). Lines between neighbours are links among them. Click a circle to open it; drag to ` +
-			`move; scroll to zoom.</div><div id="hood"><svg role="img" aria-label="network of ` + H(e.Name) +
+			` entities with the strongest ties to this one. A thicker line means more links between two entities. ` +
+			`A larger circle means more links in total. Lines between neighbours show their links to each other. ` +
+			`Click a circle to open the entity. Drag to move the view. Scroll to zoom.</div><div id="hood"><svg role="img" aria-label="network of ` + H(e.Name) +
 			` and its neighbours"></svg><div id="tip"></div></div><div class="legend">` + legend.String() + `</div></div>`)
 	}
 	var grp strings.Builder

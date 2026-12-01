@@ -206,6 +206,54 @@ func TestGraphExplorer(t *testing.T) {
 	if len(facets["types"].([]any)) != 4 || len(facets["communities"].([]any)) != 1 {
 		t.Errorf("facets: %v", facets)
 	}
+	// links carry their earliest year (for the timeline layout)
+	for _, x := range seed["edges"].([]any) {
+		if ed := x.(map[string]any); ed["t"].(float64) == float64(bb) && ed["y"] != float64(1952) {
+			t.Errorf("edge year: %v", ed)
+		}
+	}
+	// find: the search boxes
+	if hits := e.getJSON("/graph/explore/find.json?t=tok&q=vall")["hits"].([]any); len(hits) != 1 || hits[0].(map[string]any)["name"] != "Jacques Vallee" {
+		t.Errorf("find: %v", hits)
+	}
+	// a saved view: these ids, in this order, centre kept
+	saved := e.getJSON(fmt.Sprintf("/graph/explore/seed.json?t=tok&ids=%d,%d,%d,999999&center=%d", nicap, vallee, nicap, vallee))
+	if sn := saved["nodes"].([]any); len(sn) != 2 || sn[0].(map[string]any)["id"].(float64) != float64(nicap) || saved["center"].(float64) != float64(vallee) {
+		t.Errorf("saved view: %v", saved)
+	}
+	// paths: NICAP — Blue Book — Hynek (two links); Vallee — Blue Book or Vallee — Hynek
+	path := e.getJSON(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=%d", nicap, hynek))
+	if path["hops"].(float64) != 2 || fmt.Sprint(path["paths"]) != fmt.Sprintf("[[%d %d %d]]", nicap, bb, hynek) || len(path["nodes"].([]any)) != 3 ||
+		len(path["edges"].([]any)) != 2 {
+		t.Errorf("path NICAP-Hynek: %v", path)
+	}
+	// two shortest paths of two links from NICAP to Vallee? no: NICAP–BB–Vallee only (BB–Vallee is direct)
+	if p := e.getJSON(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=%d", nicap, vallee)); fmt.Sprint(p["paths"]) != fmt.Sprintf("[[%d %d %d]]", nicap, bb, vallee) {
+		t.Errorf("path NICAP-Vallee: %v", p["paths"])
+	}
+	// leaving out hubs: Blue Book has 3 links, Hynek 72; with maxdeg 2 no path goes through Blue Book
+	if p := e.getJSON(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=%d&maxdeg=2", nicap, hynek)); len(p["paths"].([]any)) != 0 || p["stopped"] == "" {
+		t.Errorf("hubs left out: %v", p)
+	}
+	// the relation filter applies: without "criticised" NICAP is cut off
+	if p := e.getJSON(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=%d&rels=works_for,knew,colleague_of", nicap, hynek)); len(p["paths"].([]any)) != 0 {
+		t.Errorf("rels filter on paths: %v", p)
+	}
+	// a hop limit
+	if p := e.getJSON(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=%d&hops=1", nicap, hynek)); len(p["paths"].([]any)) != 0 {
+		t.Errorf("hops=1: %v", p)
+	}
+	if code, _ := e.get(fmt.Sprintf("/graph/explore/path.json?t=tok&a=%d&b=999999", nicap)); code != 404 {
+		t.Errorf("path to nothing: %d", code)
+	}
+	if top := facets["top"].([]any); len(top) == 0 || top[0].(map[string]any)["name"] != "J. Allen Hynek" {
+		t.Errorf("starting points: %v", top)
+	}
+	// the page keeps a shared view's state
+	_, vp := e.get(fmt.Sprintf("/graph/explore?t=tok&ids=%d,%d&pin=%d:10:-20&layout=radial&sel=%d", hynek, bb, hynek, bb))
+	if !bytes.Contains(vp, []byte(`"layout":"radial"`)) || !bytes.Contains(vp, []byte(fmt.Sprintf(`"pin":"%d:10:-20"`, hynek))) {
+		t.Error("page: the saved view's state is not passed on")
+	}
 	// the entity page and the graph pages link here
 	_, ep := e.get(fmt.Sprintf("/graph/entity/%d?t=tok", hynek))
 	if !bytes.Contains(ep, []byte(fmt.Sprintf("/graph/explore?t=tok&amp;entity=%d", hynek))) {
@@ -308,6 +356,58 @@ func TestEmbedMapPage(t *testing.T) {
 	}
 	if meta := e.getJSON("/map/meta.json?t=tok"); meta["model_ok"] != false {
 		t.Errorf("meta after the model changed: %v", meta["model_ok"])
+	}
+	// regions: an older run has none stored, so the page works them out (and keeps them)
+	cl := e.getJSON("/map/clusters.json?t=tok")
+	if cl["from"] != "page" || len(cl["clusters"].([]any)) == 0 {
+		t.Errorf("clusters worked out: %v", cl)
+	}
+	n := 0.0
+	for _, c := range cl["clusters"].([]any) {
+		n += c.(map[string]any)["n"].(float64)
+	}
+	if n != 3 && n != 4 { // the deleted passage's point may remain (its text is gone)
+		t.Errorf("clusters cover %v points", n)
+	}
+	// a run made by the job carries its regions
+	e.exec(`UPDATE embed_map_runs SET method = '{"name": "test", "clusters": [{"id": 0, "x": 1, "y": 2, "z": 3, "n": 4, "label": "lights · lake", "terms": ["lights", "lake"], "r": 0.5}]}'`)
+	if cl := e.getJSON("/map/clusters.json?t=tok"); cl["from"] != "run" || cl["clusters"].([]any)[0].(map[string]any)["label"] != "lights · lake" {
+		t.Errorf("stored clusters: %v", cl)
+	}
+	// distinctive words of a selection: only from this page
+	post := func(body string, origin bool) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", e.ts.URL+"/map/terms?t=tok", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if origin {
+			req.Header.Set("Origin", e.ts.URL)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var v map[string]any
+		json.NewDecoder(resp.Body).Decode(&v)
+		return resp.StatusCode, v
+	}
+	e.exec("UPDATE chunks SET content='the glowing orb hovered over the lake' WHERE id=$1", chunks[0])
+	e.exec("UPDATE chunks SET content='the glowing orb rose from the lake' WHERE id=$1", chunks[1])
+	e.exec("UPDATE chunks SET content='a triangular craft crossed the radar screen' WHERE id=$1", chunks[2])
+	if code, _ := post(fmt.Sprintf(`{"a": [%d]}`, chunks[0]), false); code != 403 {
+		t.Errorf("terms without origin: %d", code)
+	}
+	code, tv := post(fmt.Sprintf(`{"a": [%d, %d], "b": [%d]}`, chunks[0], chunks[1], chunks[2]), true)
+	if code != 200 || !strings.Contains(fmt.Sprint(tv["a"]), "orb") || !strings.Contains(fmt.Sprint(tv["b"]), "triangular") || tv["against"] != "the other selection" {
+		t.Errorf("terms A/B: %d %v", code, tv)
+	}
+	if code, tv := post(fmt.Sprintf(`{"a": [%d, %d]}`, chunks[0], chunks[1]), true); code != 200 || tv["against"] != "the whole map" {
+		t.Errorf("terms against the map: %d %v", code, tv)
+	}
+	if code, _ := post(`{"a": []}`, true); code != 400 {
+		t.Errorf("terms of nothing: %d", code)
+	}
+	if !bytes.Contains(page, []byte(`id="dxdp"`)) {
+		t.Error("map page: no dossier picker")
 	}
 	// the reader links here
 	_, rd := e.get(fmt.Sprintf("/doc/%d?t=tok", docA))

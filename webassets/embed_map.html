@@ -4,55 +4,99 @@
 .em-bar input, .em-bar select { height: 32px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: 13px }
 .em-bar select { max-width: 100%; min-width: 0 }
 .em-bar label { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center }
-.em-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start }
-.em-stage { position: relative; height: min(74vh, 780px); min-height: 380px; padding: 0; overflow: hidden; background: var(--paper) }
-.em-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab }
-.em-stage.box canvas { cursor: crosshair }
-.em-rect { position: absolute; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; display: none }
-.em-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px 9px;
-  font-size: 12.5px; display: none; max-width: 340px; box-shadow: 0 4px 14px rgba(0,0,0,.12); z-index: 3 }
-.em-tip b { display: block; margin-bottom: 2px }
-.em-status { position: absolute; left: 10px; bottom: 8px; right: 10px; font-size: 12.5px; color: var(--ink-2); pointer-events: none;
-  text-shadow: 0 0 3px var(--paper) }
-.em-qlabel { position: absolute; pointer-events: none; font-size: 12px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, #f0b400 35%, var(--surface));
-  border: 1px solid #f0b400; border-radius: 6px; padding: 1px 6px; display: none; transform: translate(-50%, -150%); white-space: nowrap; z-index: 2 }
-.em-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px }
-.em-legend button { font: inherit; font-size: 12px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 1px 9px; cursor: pointer }
+.em-explain { flex-basis: 100%; font-size: 13px; color: var(--ink-2); margin: 0 }
+.em-explain summary { cursor: pointer; color: var(--ink) } .em-explain summary b { font-weight: 600 }
+.em-explain p { margin: 6px 0 0 } .em-explain ul { margin: 4px 0 0; padding-left: 20px }
+.em-time { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink-2) }
+.em-time input[type=range] { flex: 1 1 140px; height: 24px; padding: 0; border: 0; background: none; accent-color: var(--accent) }
+.em-time output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 92px }
+.em-time button, .em-legend button, .em-side button, .em-tools button { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  border-radius: 7px; padding: 0 9px; height: 28px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+.em-legend { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: flex; flex-direction: column; gap: 1px; max-height: 48%; overflow: auto; max-width: 260px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--rule); border-radius: 9px; padding: 5px 6px }
+.em-legend button { border: 0; background: none; height: 22px; font-size: 12px; justify-content: flex-start; padding: 0 4px; border-radius: 5px }
+.em-legend button:hover { background: var(--accent-soft) } .em-legend button span.k { margin-left: auto; padding-left: 8px }
+.em-legend .h { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-3) } .em-legend .h button { height: 18px; font-size: 11px; color: var(--ink-3) }
 .em-legend button.off { opacity: .4; text-decoration: line-through }
-.em-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px }
-.em-side { max-height: min(74vh, 780px); min-height: 380px; overflow: auto; font-size: 13.5px }
-.em-side h3 { margin: 0 0 6px; font-size: 15px }
+.em-legend .lnk { color: var(--accent) !important }
+.em-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none }
+.em-legend .ramp { width: 120px; height: 10px; border-radius: 5px; display: inline-block }
+.em-main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start }
+.em-stage { position: relative; height: min(76vh, 820px); min-height: 400px; padding: 0; overflow: hidden; background: var(--paper) }
+.em-stage canvas.main { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none }
+.em-stage.box canvas.main { cursor: crosshair }
+.em-rect { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; display: none; z-index: 3 }
+.em-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 9px; padding: 6px 10px;
+  font-size: 12.5px; display: none; max-width: 340px; box-shadow: 0 6px 18px rgba(0,0,0,.16); z-index: 6; color: var(--ink) }
+.em-tip b { display: block; margin-bottom: 1px } .em-tip .m { color: var(--ink-3); font-size: 11.5px; margin-bottom: 3px } .em-tip .s { color: var(--ink-2) }
+.em-status { position: absolute; left: 10px; top: 44px; right: 170px; font-size: 12.5px; color: var(--ink-2); pointer-events: none; z-index: 4 }
+.em-status span { background: color-mix(in srgb, var(--surface) 85%, transparent); border-radius: 7px; padding: 1px 7px }
+.em-qlabel { position: absolute; pointer-events: none; font-size: 12px; font-weight: 700; color: #1b1d24; background: #ffd34d;
+  border: 1px solid #c99a00; border-radius: 6px; padding: 1px 7px; display: none; transform: translate(-50%, -170%); white-space: nowrap; z-index: 5; max-width: 260px; overflow: hidden; text-overflow: ellipsis }
+.em-tools { position: absolute; top: 8px; right: 8px; left: 8px; display: flex; gap: 6px; z-index: 5; flex-wrap: wrap; justify-content: flex-end; pointer-events: none }
+.em-tools > * { pointer-events: auto }
+.em-tools button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink) }
+.em-tools button:disabled { opacity: .4; cursor: default }
+.em-seg { display: inline-flex } .em-seg button { border-radius: 0; margin-left: -1px } .em-seg button:first-child { border-radius: 7px 0 0 7px; margin: 0 } .em-seg button:last-child { border-radius: 0 7px 7px 0 }
+.em-labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden }
+.em-labels button { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+  color: var(--ink); background: color-mix(in srgb, var(--surface) 78%, transparent); border-radius: 6px; padding: 1px 6px; white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0,0,0,.12); line-height: 1.35 }
+.em-labels button:hover { background: var(--surface); color: var(--accent); z-index: 2 }
+.em-labels button small { display: block; font-weight: 400; color: var(--ink-3); font-size: 10.5px }
+.em-mini { position: absolute; right: 8px; bottom: 8px; width: 150px; height: 110px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface);
+  z-index: 4; cursor: pointer; display: none }
+.em-axes { position: absolute; right: 10px; bottom: 10px; width: 64px; height: 64px; z-index: 4; pointer-events: none }
+.em-side { max-height: min(76vh, 820px); min-height: 400px; overflow: auto; font-size: 13.5px }
+.em-side h3 { margin: 0 0 6px; font-size: 15px; overflow-wrap: anywhere } .em-side h4 { margin: 12px 0 4px; font-size: 13.5px }
 .em-side ol, .em-side ul { padding-left: 20px; margin: 6px 0 } .em-side li { margin: 6px 0 }
-.em-side .snip { color: var(--ink-2); font-size: 12.5px }
-.em-side button, .em-tools button { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
-  border-radius: 7px; padding: 3px 10px; cursor: pointer }
-.em-tools { position: absolute; top: 8px; right: 10px; display: flex; gap: 6px; z-index: 2 }
-.em-tools button[aria-pressed="true"] { background: var(--ink); color: var(--surface) }
-.em-note { font-size: 13px; color: var(--ink-2); margin: 0 }
-.em-note.warn { color: var(--warn) }
-@media (max-width: 900px) { .em-main { grid-template-columns: 1fr } .em-side { max-height: none; min-height: 0 } .em-stage { height: 62vh } }
+.em-side .snip { color: var(--ink-2); font-size: 12.5px } .em-side .meta { color: var(--ink-3); font-size: 12px }
+.em-side .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
+.em-side .acts a.btn { height: 28px; padding: 0 10px; font-size: 12.5px }
+.em-terms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px } .em-terms.one { grid-template-columns: 1fr }
+.em-terms div { border: 1px solid var(--rule); border-radius: 8px; padding: 6px 8px } .em-terms b { display: block; font-size: 12.5px; margin-bottom: 4px }
+.em-terms span { display: inline-block; font-size: 12px; background: var(--accent-soft); border-radius: 999px; padding: 0 7px; margin: 0 3px 3px 0 }
+.em-terms .b span { background: color-mix(in srgb, var(--accent-2) 22%, var(--surface)) }
+.em-pill { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 5px; color: #fff; vertical-align: 1px }
+.em-note { font-size: 13px; color: var(--ink-2); margin: 0 } .em-note.warn { color: var(--warn) }
+.em-help { font-size: 12.5px; color: var(--ink-2) } .em-help kbd { font: 11.5px ui-monospace, monospace; border: 1px solid var(--rule); border-radius: 4px; padding: 0 4px }
+@media (max-width: 1000px) { .em-main { grid-template-columns: 1fr } .em-side { max-height: none; min-height: 0 } .em-stage { height: 70vh; min-height: 360px } }
+@media (max-width: 640px) { .em-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none } .em-tools button { flex: none }
+  .em-mini { width: 110px; height: 80px } .em-status { right: 120px } .em-labels button { font-size: 11px !important } }
 </style>
 <div class="phead"><div><h1>Embedding map</h1><p>Every passage of the library as a point, placed by meaning: nearby points are similar text.</p></div>
-<nav class="seg" aria-label="Views"><a href="/graph?t=__T__">Most connected</a><a href="/graph/communities?t=__T__">Communities</a><a href="/graph/explore?t=__T__">Explorer</a><a class="on" href="/map?t=__T__">Map</a></nav></div>
+<nav class="seg" aria-label="Views"><a href="/graph?t=__T__">Most connected</a><a href="/graph?t=__T__&amp;view=outliers">Outliers</a><a href="/graph/communities?t=__T__">Communities</a><a href="/graph/explore?t=__T__">Explorer</a><a class="on" href="/map?t=__T__">Map</a></nav></div>
 __RUNBAR__
 <form class="panel em-bar" id="em-form" autocomplete="off">
+  <details class="em-explain" id="em-explain"><summary><b>How to read this map:</b> each dot is a passage; dots close together say similar things. The directions and axes mean nothing, only closeness does.</summary>
+    <ul><li>A computer model turned every passage into a long list of numbers (an “embedding”) so that passages about the same thing get similar numbers. The map squeezes those lists down to three dimensions, keeping neighbours together.</li>
+    <li>Dense patches are topics the library has a lot about; the labels are the words that set each patch apart from the rest (worked out from the text, no model). Islands are passages unlike everything else, often a single source or language.</li>
+    <li>Distances between far-apart patches are only rough: two patches being far apart means “different”, not “twice as different”.</li>
+    <li>Type a question to see where it would land and which passages are nearest to it; box-select a patch to read it, see its distinctive words, compare it with another, chat about it or add it to a dossier.</li></ul>
+    <p class="em-note" id="em-about"></p></details>
   <input type="search" id="em-q" placeholder="Where would this land? Type a question or a phrase" aria-label="Place a query on the map">
   <button class="btn" type="submit">Place</button>
   <label>Colour <select id="em-colour"><option value="collection">by collection</option><option value="kind">by document kind</option>
-    <option value="family">by report family</option><option value="year">by year</option></select></label>
-  <p class="em-note" id="em-about" style="flex-basis:100%"></p>
-  <div class="em-legend" id="em-legend" style="flex-basis:100%"></div>
+    <option value="family">by report family</option><option value="year">by year</option><option value="region">by region</option></select></label>
+  <div class="em-time" id="em-time"><button type="button" id="em-play" title="Play the years: passages appear year by year (dated documents only)">▶ Play years</button>
+    <input type="range" id="em-y0" aria-label="From year"><input type="range" id="em-y1" aria-label="To year"><output id="em-yout">all years</output>
+    <label><input type="checkbox" id="em-undated" checked> undated</label><button type="button" id="em-yclear" hidden>All years</button></div>
 </form>
 <div class="em-main">
   <div class="panel em-stage" id="em-stage">
-    <canvas id="em-gl" aria-label="3-D map of the passages"></canvas><canvas id="em-2d" aria-label="Flat map of the passages" hidden></canvas>
-    <div class="em-tools"><button type="button" id="em-view" aria-pressed="false">2-D view</button><button type="button" id="em-box" aria-pressed="false">Box select</button><button type="button" id="em-reset">Reset view</button></div>
-    <div class="em-rect" id="em-rect"></div><div class="em-tip" id="em-tip"></div><div class="em-qlabel" id="em-qlabel">your query</div>
-    <div class="em-status" id="em-status">Loading the map…</div>
+    <canvas class="main" id="em-gl" aria-label="3-D map of the passages" tabindex="0"></canvas><canvas class="main" id="em-2d" aria-label="Flat map of the passages" tabindex="0" hidden></canvas>
+    <div class="em-labels" id="em-labels"></div><div class="em-legend" id="em-legend"></div>
+    <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true">3-D</button><button type="button" id="em-v2" aria-pressed="false">2-D</button></div>
+      <button type="button" id="em-lab" aria-pressed="true" title="Region labels (L)">Labels</button>
+      <button type="button" id="em-dens" aria-pressed="false" title="Show how crowded each part is (2-D, D)">Density</button>
+      <button type="button" id="em-box" aria-pressed="false" title="Drag a box to select the passages inside (B)">Box select</button>
+      <button type="button" id="em-focus" disabled title="Fly to the selection (F)">Focus</button>
+      <button type="button" id="em-reset" title="Show everything (R)">Reset</button></div>
+    <div class="em-rect" id="em-rect"></div><div class="em-tip" id="em-tip"></div><div class="em-qlabel" id="em-qlabel"></div>
+    <canvas class="em-mini" id="em-mini" aria-label="Overview: click to move there"></canvas><svg class="em-axes" id="em-axes" viewBox="-32 -32 64 64" aria-hidden="true"></svg>
+    <div class="em-status" id="em-status"><span>Loading the map…</span></div>
   </div>
-  <aside class="panel em-side" id="em-side" aria-live="polite"><p class="k">Hover a point to read its passage; click it to open it in the reader.</p>
-    <p class="k">3-D: drag to turn, right-drag (or Shift-drag) to move, scroll to zoom. 2-D: drag to move, scroll to zoom.
-    “Box select” then drag a box to list the passages inside it. Click a colour below the search box to hide or show that group.</p></aside>
+  <aside class="panel em-side" id="em-side" aria-live="polite"></aside>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -60,186 +104,335 @@ __RUNBAR__
 const T = __TJS__, START = __START__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const status = $("em-status"), side = $("em-side"), stage = $("em-stage");
-const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
+const side = $("em-side"), stage = $("em-stage");
+const HELP = '<p class="k">Hover a point for its passage; click it to read it here with its nearest neighbours on the map. Click a region label to select that region.</p>' +
+  '<p class="em-help">3-D: drag to turn, right-drag (or Shift-drag) to move, scroll or pinch to zoom. 2-D: drag to move. <b>Box select</b>, then drag over a patch to list its passages and the words that set it apart; keep it as A and select another to compare. Click a colour chip above to hide that group, double-click it to show only that group.</p>' +
+  '<p class="em-help">Keys: <kbd>2</kbd>/<kbd>3</kbd> view · arrows turn or move · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>F</kbd> focus · <kbd>R</kbd> reset · <kbd>L</kbd> labels · <kbd>B</kbd> box · <kbd>D</kbd> density · <kbd>Esc</kbd> clear</p>';
+side.innerHTML = HELP;
+let C = {};
+function theme() { const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
+  C = {paper: cv("--paper", "#fafafa"), surf: cv("--surface", "#fff"), ink: cv("--ink", "#222"), ink2: cv("--ink-2", "#555"), ink3: cv("--ink-3", "#999"),
+    acc: cv("--accent", "#2b59c3"), acc2: cv("--accent-2", "#c8761b"), rule: cv("--rule", "#ddd")}; }
+theme();
 const PAL = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#3b9bb3",
   "#8cd17d", "#d37295", "#a0cbe8", "#ffbe7d", "#86bcb6", "#f1ce63", "#d4a6c8", "#79706e", "#499894", "#bab0ac"];
-const GREY = "#9a9a9a", HIT = "#f0b400", SEL = cv("--accent", "#2f6fd8");
-const hexRGB = h => { const c = document.createElement("canvas").getContext("2d"); c.fillStyle = h; const v = c.fillStyle;
-  return v[0] === "#" ? [parseInt(v.slice(1, 3), 16) / 255, parseInt(v.slice(3, 5), 16) / 255, parseInt(v.slice(5, 7), 16) / 255] : [.6, .6, .6]; };
+const GREY = "#9a9a9a", HIT = "#ffb000", SEL = "#2f6fd8", SELB = "#d9480f", NEAR = "#12a150";
+const rgbOf = (() => { const c = document.createElement("canvas").getContext("2d"), m = new Map();
+  return h => { if (m.has(h)) return m.get(h); c.fillStyle = "#000"; c.fillStyle = h; const v = c.fillStyle; let out = [.6, .6, .6];
+    if (v[0] === "#") out = [parseInt(v.slice(1, 3), 16) / 255, parseInt(v.slice(3, 5), 16) / 255, parseInt(v.slice(5, 7), 16) / 255];
+    else { const n = v.match(/[\d.]+/g); if (n) out = [n[0] / 255, n[1] / 255, n[2] / 255]; } m.set(h, out); return out; }; })();
 const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
-async function getJSON(u) { const r = await fetch(u); const j = await r.json().catch(() => ({error: "bad answer (" + r.status + ")"})); if (!r.ok && !j.error) j.error = "error " + r.status; return j; }
+async function getJSON(u, opt) { try { const r = await fetch(u, opt); const j = await r.json().catch(() => ({error: "bad answer (" + r.status + ")"}));
+  if (!r.ok && !j.error) j.error = "error " + r.status; return j; } catch (e) { return {error: "The server did not answer: " + e.message}; } }
 
-let META, N = 0, CHUNK, DOC, POS, docRow = new Map(), chunkIdx = new Map();
-let cat = null, cats = [], catColour = [], hidden = new Set(), visible = null; // visible: indices drawn
-let hl = new Map(); // index -> colour of highlighted points (query hits, selection, a document)
-let qpos = null, mode3d = true, boxMode = false, gl = null;
-const item = new Map(); // chunk -> passage (hover cache)
+let META, N = 0, CHUNK, DOC, POS, YEAR, docRow = new Map(), chunkIdx = new Map();
+let cat = null, cats = [], catColour = [], catN = [], hidden = new Set(), VIS = null, visible = null;
+let hl = new Map(); // index -> colour (query hits, selections, a document)
+let qpos = null, qhits = [], mode3d = true, boxMode = false, gl = null, labelsOn = true, density = false;
+let CLUSTERS = [], REGION = null, yearLo = 0, yearHi = 0, tFilter = null;
+let selA = null, selB = null, selCur = null; // selections: {title, idx}
+const item = new Map();
+let statusMsg = "";
+function status(m) { if (m != null) statusMsg = m; $("em-status").innerHTML = statusMsg ? "<span>" + statusMsg + "</span>" : ""; }
 
 async function load() {
   META = await getJSON("/map/meta.json?t=" + encodeURIComponent(T));
-  if (META.error || !META.run) { status.textContent = META.error || "The map is not built yet."; return false; }
+  if (META.error || !META.run) { status(esc(META.error || "The map is not built yet.")); return false; }
   const r = META.run, m = r.method || {};
-  let about = "Made " + new Date(r.created).toLocaleString() + " from " + r.n_points.toLocaleString() + " passages" +
-    (r.n_points < r.n_total ? " (an even sample of " + r.n_total.toLocaleString() + ")" : "") + ", embedded with " + r.model +
-    ". Method: " + (m.name || "?") + ".";
-  if (!META.model_ok) about = "The library now uses another embedding model (" + (META.model || "none recorded") + "); this map was made with " +
-    r.model + ". Rebuild it on System → Analyses before placing queries. " + about;
-  $("em-about").textContent = about; if (!META.model_ok) $("em-about").classList.add("warn");
+  let about = "This map was made " + new Date(r.created).toLocaleString() + " from " + r.n_points.toLocaleString() + " passages" +
+    (r.n_points < r.n_total ? " (an even sample of " + r.n_total.toLocaleString() + ")" : "") + ", embedded with " + r.model + ". Method: " + (m.name || "?") + ".";
+  if (!META.model_ok) { about = "The library now uses another embedding model (" + (META.model || "none recorded") + "); this map was made with " +
+    r.model + ". Rebuild it on System → Analyses before placing queries. " + about; $("em-explain").open = true; $("em-about").classList.add("warn"); }
+  $("em-about").textContent = about;
   META.docs.forEach((d, i) => docRow.set(d[0], i));
+  status("Loading " + r.n_points.toLocaleString() + " points…");
   const res = await fetch("/map/points.bin?" + qs({t: T, run: r.id}));
   const buf = await res.arrayBuffer(); N = buf.byteLength / 20 | 0;
-  CHUNK = new Int32Array(N); DOC = new Int32Array(N); POS = new Float32Array(N * 3);
+  CHUNK = new Int32Array(N); DOC = new Int32Array(N); POS = new Float32Array(N * 3); YEAR = new Int16Array(N);
   const dv = new DataView(buf);
   for (let i = 0; i < N; i++) { const o = i * 20; CHUNK[i] = dv.getInt32(o, true); DOC[i] = dv.getInt32(o + 4, true);
-    POS[i * 3] = dv.getFloat32(o + 8, true); POS[i * 3 + 1] = dv.getFloat32(o + 12, true); POS[i * 3 + 2] = dv.getFloat32(o + 16, true); chunkIdx.set(CHUNK[i], i); }
+    POS[i * 3] = dv.getFloat32(o + 8, true); POS[i * 3 + 1] = dv.getFloat32(o + 12, true); POS[i * 3 + 2] = dv.getFloat32(o + 16, true); chunkIdx.set(CHUNK[i], i);
+    const d = META.docs[docRow.get(DOC[i])]; YEAR[i] = d ? d[5] : 0; }
+  VIS = new Uint8Array(N);
+  // the years for the slider: the 1st to 99th percentile of dated passages
+  const ys = []; for (let i = 0; i < N; i += 7) if (YEAR[i]) ys.push(YEAR[i]); ys.sort((a, b) => a - b);
+  if (ys.length > 20) { yearLo = ys[Math.floor(ys.length * .01)]; yearHi = ys[Math.floor(ys.length * .99)]; }
   return true;
 }
+const docOf = i => META.docs[docRow.get(DOC[i])];
 
-// ── colours ──
+// ── colours and filters ──
 function colourBy(how) {
   cat = new Int32Array(N); hidden = new Set();
   if (how === "year") {
-    const ys = []; for (let i = 0; i < N; i++) { const d = META.docs[docRow.get(DOC[i])]; if (d && d[5]) ys.push(d[5]); }
-    ys.sort((a, b) => a - b); const lo = ys[Math.floor(ys.length * .02)] || 1900, hi = ys[Math.floor(ys.length * .98)] || 2026;
-    const step = Math.max(1, Math.ceil((hi - lo + 1) / 10));
+    const lo = yearLo || 1900, hi = yearHi || 2026, step = Math.max(1, Math.ceil((hi - lo + 1) / 10));
     cats = []; for (let y = lo; y <= hi; y += step) cats.push(step > 1 ? y + "–" + Math.min(hi, y + step - 1) : String(y));
     cats.push("no year");
-    catColour = cats.map((_, i) => i === cats.length - 1 ? GREY : "hsl(" + (240 - 200 * i / Math.max(1, cats.length - 2)) + ",65%,50%)");
-    for (let i = 0; i < N; i++) { const d = META.docs[docRow.get(DOC[i])], y = d && d[5];
-      cat[i] = !y ? cats.length - 1 : Math.max(0, Math.min(cats.length - 2, Math.floor((y - lo) / step))); }
+    catColour = cats.map((_, i) => i === cats.length - 1 ? GREY : "hsl(" + (250 - 215 * i / Math.max(1, cats.length - 2)) + ",70%,50%)");
+    for (let i = 0; i < N; i++) { const y = YEAR[i]; cat[i] = !y ? cats.length - 1 : Math.max(0, Math.min(cats.length - 2, Math.floor((y - lo) / step))); }
+  } else if (how === "region") {
+    if (!REGION) { cats = ["regions are loading"]; catColour = [GREY]; }
+    else { cats = CLUSTERS.map(c => c.label || "region " + c.id); catColour = cats.map((_, i) => PAL[i % PAL.length]); for (let i = 0; i < N; i++) cat[i] = REGION[i]; }
   } else {
     const col = {collection: 3, kind: 2, family: 4}[how], names = {collection: META.collections, kind: META.kinds, family: META.families}[how];
     const count = new Map();
-    for (let i = 0; i < N; i++) { const d = META.docs[docRow.get(DOC[i])]; const v = d ? d[col] : -1; count.set(v, (count.get(v) || 0) + 1); }
+    for (let i = 0; i < N; i++) { const d = docOf(i); const v = d ? d[col] : -1; count.set(v, (count.get(v) || 0) + 1); }
     const order = [...count.entries()].filter(([v]) => v >= 0).sort((a, b) => b[1] - a[1]).map(([v]) => v);
     const top = order.slice(0, 19), idx = new Map(top.map((v, i) => [v, i]));
     cats = top.map(v => names[v] || "?"); const other = cats.length; cats.push(how === "family" ? "no family" : "other");
-    for (let i = 0; i < N; i++) { const d = META.docs[docRow.get(DOC[i])]; const v = d ? d[col] : -1; cat[i] = idx.has(v) ? idx.get(v) : other; }
+    for (let i = 0; i < N; i++) { const d = docOf(i); const v = d ? d[col] : -1; cat[i] = idx.has(v) ? idx.get(v) : other; }
     catColour = cats.map((_, i) => i === other ? GREY : PAL[i % PAL.length]);
   }
-  const n = new Array(cats.length).fill(0); for (let i = 0; i < N; i++) n[cat[i]]++;
-  $("em-legend").innerHTML = cats.map((c, i) => n[i] ? '<button type="button" data-c="' + i + '"><i style="background:' + catColour[i] + '"></i>' + esc(c) +
-    ' <span class=k>' + n[i].toLocaleString() + "</span></button>" : "").join("");
-  $("em-legend").querySelectorAll("button").forEach(b => b.onclick = () => { const c = +b.dataset.c;
-    hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle("off", hidden.has(c)); rebuild(); });
-  rebuild();
+  catN = new Array(cats.length).fill(0); for (let i = 0; i < N; i++) catN[cat[i]]++;
+  legend(); refilter(true);
 }
-function rebuild() {
-  const v = []; for (let i = 0; i < N; i++) if (!hidden.has(cat[i])) v.push(i);
-  visible = Int32Array.from(v); screenDirty = true;
-  if (gl) gl.rebuild();
-  if (!gl || !mode3d) draw2d();
-  status.textContent = visible.length.toLocaleString() + " of " + N.toLocaleString() + " passages shown";
+let legendFolded = matchMedia("(max-width: 640px)").matches;
+function legend() {
+  const el = $("em-legend");
+  const chips = cats.map((c, i) => catN[i] ? '<button type="button" data-c="' + i + '" class="' + (hidden.has(i) ? "off" : "") + '" title="Click to hide or show; double-click to show only this"><i style="background:' + catColour[i] + '"></i>' + esc(c) +
+    ' <span class=k>' + catN[i].toLocaleString() + "</span></button>" : "").join("");
+  const name = {collection: "Collections", kind: "Kinds", family: "Report families", year: "Years", region: "Regions"}[$("em-colour").value] || "Colours";
+  el.innerHTML = '<div class="h"><button type="button" id="em-fold">' + (legendFolded ? "▸ " : "▾ ") + name + '</button><button type="button" class="lnk" id="em-all">show all</button></div>' + (legendFolded ? "" : chips);
+  $("em-fold").onclick = () => { legendFolded = !legendFolded; legend(); };
+  el.querySelectorAll("button[data-c]").forEach(b => {
+    b.onclick = () => { const c = +b.dataset.c; hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle("off", hidden.has(c)); refilter(); };
+    b.ondblclick = () => { hidden = new Set(cats.map((_, i) => i).filter(i => i !== +b.dataset.c)); legend(); refilter(); }; });
+  $("em-all").onclick = () => { hidden.clear(); legend(); refilter(); };
+}
+function refilter(recolour) {
+  const keepUndated = $("em-undated").checked; let n = 0;
+  for (let i = 0; i < N; i++) {
+    let v = !hidden.has(cat[i]);
+    if (v && tFilter) v = YEAR[i] ? YEAR[i] >= tFilter[0] && YEAR[i] <= tFilter[1] : keepUndated;
+    VIS[i] = v ? 1 : 0; n += VIS[i];
+  }
+  const v = new Int32Array(n); let k = 0; for (let i = 0; i < N; i++) if (VIS[i]) v[k++] = i; visible = v; screenDirty = true; updateRegionVis();
+  if (gl) gl.update(recolour); miniDirty = true; redraw();
+  status(visible.length.toLocaleString() + " of " + N.toLocaleString() + " passages shown" + (tFilter ? " · " + tFilter[0] + "–" + tFilter[1] : ""));
 }
 
-// ── 3-D (three.js) ──
+// ── 3-D (three.js): round, softly shaded points that grow as you come closer and fade into the distance ──
 function make3d() {
   if (!window.THREE) return null;
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({canvas: $("em-gl"), antialias: false}); } catch (e) { return null; }
+  try { renderer = new THREE.WebGLRenderer({canvas: $("em-gl"), antialias: true, alpha: false}); } catch (e) { return null; }
   if (!renderer.getContext()) return null;
   const dpr = Math.min(2, window.devicePixelRatio || 1); renderer.setPixelRatio(dpr);
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(cv("--paper", "#fafafa"));
-  const cam = new THREE.PerspectiveCamera(50, 1, 0.01, 100);
-  const dot = document.createElement("canvas"); dot.width = dot.height = 32; const dc = dot.getContext("2d");
-  dc.beginPath(); dc.arc(16, 16, 14, 0, 2 * Math.PI); dc.fillStyle = "#fff"; dc.fill();
-  const tex = new THREE.CanvasTexture(dot);
-  const mat = new THREE.PointsMaterial({size: 3.2 * dpr, sizeAttenuation: false, vertexColors: true, map: tex, alphaTest: 0.5, transparent: false});
-  const hmat = new THREE.PointsMaterial({size: 7 * dpr, sizeAttenuation: false, vertexColors: true, map: tex, alphaTest: 0.5, depthTest: false});
-  const qmat = new THREE.PointsMaterial({size: 16 * dpr, sizeAttenuation: false, color: HIT, map: tex, alphaTest: 0.5, depthTest: false});
-  const pts = new THREE.Points(new THREE.BufferGeometry(), mat), hpts = new THREE.Points(new THREE.BufferGeometry(), hmat), qpt = new THREE.Points(new THREE.BufferGeometry(), qmat);
-  hpts.renderOrder = 1; qpt.renderOrder = 2; scene.add(pts, hpts, qpt);
-  const orb = {theta: 0.6, phi: 1.1, r: 3.2, target: new THREE.Vector3()};
+  const scene = new THREE.Scene(); const bg = new THREE.Color(C.paper); scene.background = bg;
+  const cam = new THREE.PerspectiveCamera(50, 1, 0.005, 200);
+  const uni = {uSize: {value: 3.4 * dpr}, uRef: {value: 3}, uNear: {value: 2}, uFar: {value: 6}, uBg: {value: new THREE.Vector3(bg.r, bg.g, bg.b)}};
+  const VS = `attribute vec3 acol; attribute float avis; uniform float uSize, uRef, uNear, uFar; varying vec3 vCol; varying float vFog;
+    void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z;
+      gl_PointSize = avis < 0.5 ? 0.0 : clamp(uSize * uRef / max(d, 0.001), 1.6, 26.0); vCol = acol; vFog = smoothstep(uNear, uFar, d); }`;
+  const FS = `uniform vec3 uBg; varying vec3 vCol; varying float vFog;
+    void main() { vec2 c = gl_PointCoord - 0.5; float r = length(c); if (r > 0.5) discard; float a = 1.0 - smoothstep(0.36, 0.5, r);
+      vec3 col = vCol * (1.08 - 0.45 * r * r * 4.0 * 0.25) ; col = mix(col, uBg, vFog * 0.72); if (a < 0.15) discard; gl_FragColor = vec4(col, a); }`;
+  const mat = new THREE.ShaderMaterial({uniforms: uni, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: true});
+  // highlighted points: a halo ring around a bright core, drawn over everything
+  const huni = {uSize: {value: 11 * dpr}};
+  const hmat = new THREE.ShaderMaterial({uniforms: huni, transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: `attribute vec3 acol; uniform float uSize; varying vec3 vCol; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uSize; vCol = acol; }`,
+    fragmentShader: `varying vec3 vCol; void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard;
+      float core = 1.0 - smoothstep(0.17, 0.24, r); float ring = smoothstep(0.30, 0.36, r) * (1.0 - smoothstep(0.44, 0.5, r));
+      float edge = smoothstep(0.24, 0.27, r) * (1.0 - smoothstep(0.29, 0.31, r));
+      vec3 col = mix(vCol, vec3(1.0), edge); float a = max(core, max(ring * 0.75, edge * 0.9)); if (a < 0.05) discard; gl_FragColor = vec4(col, a); }`});
+  const qmat = new THREE.ShaderMaterial({uniforms: {uSize: {value: 24 * dpr}}, transparent: true, depthTest: false,
+    vertexShader: `uniform float uSize; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uSize; }`,
+    fragmentShader: `void main() { vec2 c = gl_PointCoord - 0.5; float r = length(c); float ang = atan(c.y, c.x); float star = 0.30 + 0.16 * cos(5.0 * ang);
+      if (r > star) discard; float edge = smoothstep(star - 0.06, star - 0.03, r); gl_FragColor = vec4(mix(vec3(1.0, 0.72, 0.0), vec3(0.35, 0.22, 0.0), edge), 1.0); }`});
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(POS, 3));
+  const COL = new Float32Array(N * 3), VISF = new Float32Array(N);
+  geo.setAttribute("acol", new THREE.BufferAttribute(COL, 3)); geo.setAttribute("avis", new THREE.BufferAttribute(VISF, 1));
+  geo.computeBoundingSphere();
+  const pts = new THREE.Points(geo, mat), hpts = new THREE.Points(new THREE.BufferGeometry(), hmat), qpt = new THREE.Points(new THREE.BufferGeometry(), qmat);
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({color: HIT, transparent: true, opacity: 0.75, depthTest: false}));
+  hpts.renderOrder = 1; lines.renderOrder = 2; qpt.renderOrder = 3; scene.add(pts, hpts, lines, qpt);
+  const orb = {theta: 0.6, phi: 1.15, r: 3.2, target: new THREE.Vector3()};
   function place() { const s = Math.sin(orb.phi); cam.position.set(orb.target.x + orb.r * s * Math.sin(orb.theta), orb.target.y + orb.r * Math.cos(orb.phi),
-    orb.target.z + orb.r * s * Math.cos(orb.theta)); cam.lookAt(orb.target); cam.updateMatrixWorld(); screenDirty = true; }
+    orb.target.z + orb.r * s * Math.cos(orb.theta)); cam.lookAt(orb.target); cam.updateMatrixWorld();
+    uni.uNear.value = orb.r * 0.75; uni.uFar.value = orb.r + Math.max(orb.r * 1.2, extent * 1.4); screenDirty = true; }
   function size() { const r = stage.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); screenDirty = true; }
-  let raf = 0; function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderer.render(scene, cam); placeLabel(); }); }
-  function geom(g, idx, colourOfIdx) {
-    const p = new Float32Array(idx.length * 3), c = new Float32Array(idx.length * 3);
-    idx.forEach((i, k) => { p[k * 3] = POS[i * 3]; p[k * 3 + 1] = POS[i * 3 + 1]; p[k * 3 + 2] = POS[i * 3 + 2]; const rgb = colourOfIdx(i);
-      c[k * 3] = rgb[0]; c[k * 3 + 1] = rgb[1]; c[k * 3 + 2] = rgb[2]; });
-    g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.computeBoundingSphere();
-  }
-  const rgbCache = new Map(), rgb = h => { if (!rgbCache.has(h)) rgbCache.set(h, hexRGB(h)); return rgbCache.get(h); };
+  let raf = 0; function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderer.render(scene, cam); overlay(); }); }
   return {
-    renderer, cam, orb, place, size, render,
-    rebuild() { const dim = hl.size > 0;
-      geom(pts.geometry, visible, i => { const c = rgb(catColour[cat[i]]); return dim ? [c[0] * .45 + .55 * .8, c[1] * .45 + .55 * .8, c[2] * .45 + .55 * .8] : c; });
-      geom(hpts.geometry, [...hl.keys()], i => rgb(hl.get(i)));
-      if (qpos) { qpt.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(qpos), 3)); qpt.visible = true; } else qpt.visible = false;
+    renderer, cam, orb, place, size, render, uni,
+    theme() { const b = new THREE.Color(C.paper); scene.background = b; uni.uBg.value.set(b.r, b.g, b.b); render(); },
+    update(recolour) {
+      const dim = hl.size > 0, bgc = rgbOf(C.paper);
+      for (let i = 0; i < N; i++) { VISF[i] = VIS[i]; const c = rgbOf(catColour[cat[i]]);
+        const t = dim ? 0.62 : 0; COL[i * 3] = c[0] * (1 - t) + bgc[0] * t; COL[i * 3 + 1] = c[1] * (1 - t) + bgc[1] * t; COL[i * 3 + 2] = c[2] * (1 - t) + bgc[2] * t; }
+      geo.attributes.acol.needsUpdate = true; geo.attributes.avis.needsUpdate = true;
+      const hk = [...hl.keys()], hp = new Float32Array(hk.length * 3), hc = new Float32Array(hk.length * 3);
+      hk.forEach((i, k) => { hp[k * 3] = POS[i * 3]; hp[k * 3 + 1] = POS[i * 3 + 1]; hp[k * 3 + 2] = POS[i * 3 + 2]; const c = rgbOf(hl.get(i)); hc[k * 3] = c[0]; hc[k * 3 + 1] = c[1]; hc[k * 3 + 2] = c[2]; });
+      hpts.geometry.setAttribute("position", new THREE.BufferAttribute(hp, 3)); hpts.geometry.setAttribute("acol", new THREE.BufferAttribute(hc, 3));
+      huni.uSize.value = (hk.length > 400 ? 7 : 11) * dpr;
+      if (qpos) { qpt.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(qpos), 3)); qpt.visible = true;
+        const lp = new Float32Array(qhits.length * 6); qhits.forEach((i, k) => { lp.set(qpos, k * 6); lp[k * 6 + 3] = POS[i * 3]; lp[k * 6 + 4] = POS[i * 3 + 1]; lp[k * 6 + 5] = POS[i * 3 + 2]; });
+        lines.geometry.setAttribute("position", new THREE.BufferAttribute(lp, 3)); lines.visible = true; }
+      else { qpt.visible = false; lines.visible = false; }
       render(); },
-    frame(idx) { if (!idx.length) return; const c = new THREE.Vector3(); idx.forEach(i => c.add(new THREE.Vector3(POS[i * 3], POS[i * 3 + 1], POS[i * 3 + 2])));
-      c.divideScalar(idx.length); const rs = idx.map(i => Math.hypot(POS[i * 3] - c.x, POS[i * 3 + 1] - c.y, POS[i * 3 + 2] - c.z)).sort((a, b) => a - b);
-      const rad = rs[Math.floor((rs.length - 1) * 0.95)]; // the far few do not set the zoom
-      orb.target.copy(c); orb.r = Math.max(0.25, Math.min(6, rad * 2.6)); place(); render(); },
     matrix() { return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; },
   };
 }
+let extent = 1;
 
-// ── 2-D (canvas) ──
+// ── 2-D (canvas): x and y of the layout; v2.k is pixels per unit, centred on (cx, cy) ──
 const c2 = $("em-2d"), x2 = c2.getContext("2d");
-let v2 = {s: 1, x: 0, y: 0}, W = 0, H = 0;
+let v2 = {k: 200, cx: 0, cy: 0}, W = 0, H = 0;
 function size2d() { const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
   c2.width = W * dpr; c2.height = H * dpr; x2.setTransform(dpr, 0, 0, dpr, 0, 0); screenDirty = true; }
-const to2 = i => [W / 2 + (POS[i * 3] * v2.s * Math.min(W, H) * 0.42) + v2.x, H / 2 - (POS[i * 3 + 1] * v2.s * Math.min(W, H) * 0.42) + v2.y];
+const sx2 = x => W / 2 + (x - v2.cx) * v2.k, sy2 = y => H / 2 - (y - v2.cy) * v2.k;
 let raf2 = 0;
 function draw2d() { if (raf2 || !visible) return; raf2 = requestAnimationFrame(() => { raf2 = 0;
-  x2.fillStyle = cv("--paper", "#fafafa"); x2.fillRect(0, 0, W, H);
-  const dim = hl.size > 0; x2.globalAlpha = dim ? 0.3 : 0.85;
-  const byC = new Map(); for (const i of visible) { const c = cat[i]; if (!byC.has(c)) byC.set(c, []); byC.get(c).push(i); }
-  for (const [c, list] of byC) { x2.fillStyle = catColour[c]; for (const i of list) { const [sx, sy] = to2(i); if (sx >= -2 && sy >= -2 && sx <= W + 2 && sy <= H + 2) x2.fillRect(sx - 1.1, sy - 1.1, 2.2, 2.2); } }
-  x2.globalAlpha = 1;
-  for (const [i, col] of hl) { const [sx, sy] = to2(i); x2.fillStyle = col; x2.beginPath(); x2.arc(sx, sy, 3.5, 0, 2 * Math.PI); x2.fill(); }
-  if (qpos) { const sx = W / 2 + qpos[0] * v2.s * Math.min(W, H) * 0.42 + v2.x, sy = H / 2 - qpos[1] * v2.s * Math.min(W, H) * 0.42 + v2.y;
-    x2.fillStyle = HIT; x2.strokeStyle = "#000"; x2.beginPath(); x2.arc(sx, sy, 8, 0, 2 * Math.PI); x2.fill(); x2.stroke(); }
-  placeLabel(); }); }
+  x2.fillStyle = C.paper; x2.fillRect(0, 0, W, H);
+  const dim = hl.size > 0;
+  if (density) drawDensity();
+  else {
+    x2.globalAlpha = dim ? 0.22 : 0.8; const s = Math.max(1.6, Math.min(5, 1.4 + v2.k / 450));
+    const byC = new Map(); for (const i of visible) { const c = cat[i]; let l = byC.get(c); if (!l) byC.set(c, l = []); l.push(i); }
+    for (const [c, list] of byC) { x2.fillStyle = catColour[c]; for (const i of list) { const x = sx2(POS[i * 3]), y = sy2(POS[i * 3 + 1]);
+      if (x >= -4 && y >= -4 && x <= W + 4 && y <= H + 4) x2.fillRect(x - s / 2, y - s / 2, s, s); } }
+    x2.globalAlpha = 1;
+  }
+  if (qpos) { x2.strokeStyle = HIT; x2.globalAlpha = .7; x2.lineWidth = 1.2; x2.beginPath();
+    for (const i of qhits) { x2.moveTo(sx2(qpos[0]), sy2(qpos[1])); x2.lineTo(sx2(POS[i * 3]), sy2(POS[i * 3 + 1])); } x2.stroke(); x2.globalAlpha = 1; }
+  const hs = hl.size > 400 ? 2.6 : 4;
+  for (const [i, col] of hl) { const x = sx2(POS[i * 3]), y = sy2(POS[i * 3 + 1]);
+    x2.beginPath(); x2.arc(x, y, hs + 3, 0, 2 * Math.PI); x2.strokeStyle = col; x2.globalAlpha = .45; x2.lineWidth = 2; x2.stroke(); x2.globalAlpha = 1;
+    x2.beginPath(); x2.arc(x, y, hs, 0, 2 * Math.PI); x2.fillStyle = col; x2.fill(); x2.strokeStyle = "#fff"; x2.lineWidth = 1; x2.stroke(); }
+  if (qpos) { const x = sx2(qpos[0]), y = sy2(qpos[1]); x2.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 4.5 : 11;
+      x2.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } x2.closePath(); x2.fillStyle = HIT; x2.fill(); x2.strokeStyle = "#5a3d00"; x2.lineWidth = 1.2; x2.stroke(); }
+  overlay(); }); }
+// density: how many visible passages fall in each small cell, on a log scale
+function drawDensity() {
+  const cell = 4, gw = Math.ceil(W / cell), gh = Math.ceil(H / cell), g = new Float32Array(gw * gh);
+  for (const i of visible) { const x = sx2(POS[i * 3]) / cell | 0, y = sy2(POS[i * 3 + 1]) / cell | 0; if (x >= 0 && y >= 0 && x < gw && y < gh) g[y * gw + x]++; }
+  // a light blur
+  const b = new Float32Array(gw * gh);
+  for (let y = 1; y < gh - 1; y++) for (let x = 1; x < gw - 1; x++) { const k = y * gw + x;
+    b[k] = (4 * g[k] + 2 * (g[k - 1] + g[k + 1] + g[k - gw] + g[k + gw]) + g[k - gw - 1] + g[k - gw + 1] + g[k + gw - 1] + g[k + gw + 1]) / 16; }
+  let mx = 0; for (const v of b) mx = Math.max(mx, v);
+  const img = x2.createImageData(gw, gh), bg = rgbOf(C.paper), lm = Math.log1p(mx || 1);
+  const ramp = t => { // paper -> blue -> purple -> orange -> yellow
+    const st = [[bg[0], bg[1], bg[2]], [.23, .44, .80], [.55, .25, .65], [.93, .45, .15], [1, .85, .25]], f = t * (st.length - 1), i = Math.min(st.length - 2, Math.floor(f)), u = f - i;
+    return st[i].map((v, k) => v + (st[i + 1][k] - v) * u); };
+  for (let k = 0; k < b.length; k++) { const t = b[k] ? Math.log1p(b[k]) / lm : 0, c = ramp(Math.min(1, t));
+    img.data[k * 4] = c[0] * 255; img.data[k * 4 + 1] = c[1] * 255; img.data[k * 4 + 2] = c[2] * 255; img.data[k * 4 + 3] = 255; }
+  const off = document.createElement("canvas"); off.width = gw; off.height = gh; off.getContext("2d").putImageData(img, 0, 0);
+  x2.imageSmoothingEnabled = true; x2.drawImage(off, 0, 0, gw * cell, gh * cell);
+}
+// the overview in 2-D: every point once, the view as a box
+let miniDirty = true, miniImg = null, miniFit = null;
+function drawMini() {
+  const m = $("em-mini"); if (mode3d || !visible) { m.style.display = "none"; return; } m.style.display = "block";
+  const dpr = window.devicePixelRatio || 1, w = m.clientWidth, h = m.clientHeight;
+  if (m.width !== w * dpr) { m.width = w * dpr; m.height = h * dpr; miniDirty = true; }
+  const x = m.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (miniDirty || !miniImg) { miniDirty = false;
+    const k = Math.min((w - 8) / Math.max(1e-6, ext2.x1 - ext2.x0), (h - 8) / Math.max(1e-6, ext2.y1 - ext2.y0));
+    miniFit = {k, cx: (ext2.x0 + ext2.x1) / 2, cy: (ext2.y0 + ext2.y1) / 2};
+    x.fillStyle = C.surf; x.fillRect(0, 0, w, h); x.globalAlpha = .6;
+    for (let n = 0; n < visible.length; n += Math.max(1, visible.length / 12000 | 0)) { const i = visible[n]; x.fillStyle = catColour[cat[i]];
+      x.fillRect(w / 2 + (POS[i * 3] - miniFit.cx) * k, h / 2 - (POS[i * 3 + 1] - miniFit.cy) * k, 1.2, 1.2); }
+    x.globalAlpha = 1; miniImg = x.getImageData(0, 0, w * dpr, h * dpr); }
+  x.putImageData(miniImg, 0, 0);
+  const f = miniFit, vx0 = (0 - W / 2) / v2.k + v2.cx, vx1 = (W - W / 2) / v2.k + v2.cx, vy0 = v2.cy + (H / 2) / v2.k, vy1 = v2.cy - (H / 2) / v2.k;
+  x.strokeStyle = C.acc; x.lineWidth = 1.5; x.strokeRect(w / 2 + (vx0 - f.cx) * f.k, h / 2 - (vy0 - f.cy) * f.k, (vx1 - vx0) * f.k, (vy0 - vy1) * f.k);
+}
+$("em-mini").addEventListener("click", e => { if (!miniFit) return; const m = $("em-mini"), r = m.getBoundingClientRect();
+  flyTo2({k: v2.k, cx: miniFit.cx + (e.clientX - r.left - m.clientWidth / 2) / miniFit.k, cy: miniFit.cy - (e.clientY - r.top - m.clientHeight / 2) / miniFit.k}); });
 
-// ── screen positions (hover, box select), recomputed when the view changes ──
+// ── screen positions (hover, box select, labels), recomputed when the view changes ──
 let screenDirty = true, SX = null, SY = null;
+function project(x, y, z, e) { // -> [sx, sy, depth] or null when behind the camera
+  if (!(mode3d && gl)) return [sx2(x), sy2(y), 0];
+  e = e || gl.matrix(); const cw = e[3] * x + e[7] * y + e[11] * z + e[15]; if (cw <= 0) return null;
+  return [((e[0] * x + e[4] * y + e[8] * z + e[12]) / cw + 1) / 2 * stage.clientWidth, (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / cw) / 2 * stage.clientHeight, cw]; }
 function screen() {
-  if (!screenDirty && SX) return; screenDirty = false; const n = visible.length; SX = new Float32Array(n); SY = new Float32Array(n);
-  if (mode3d && gl) { const e = gl.matrix(), w = stage.clientWidth, h = stage.clientHeight;
-    for (let k = 0; k < n; k++) { const i = visible[k], x = POS[i * 3], y = POS[i * 3 + 1], z = POS[i * 3 + 2];
-      const cw = e[3] * x + e[7] * y + e[11] * z + e[15]; if (cw <= 0) { SX[k] = SY[k] = -1e9; continue; }
-      SX[k] = ((e[0] * x + e[4] * y + e[8] * z + e[12]) / cw + 1) / 2 * w; SY[k] = (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / cw) / 2 * h; } }
-  else for (let k = 0; k < n; k++) { const [a, b] = to2(visible[k]); SX[k] = a; SY[k] = b; }
-}
-function nearest(px, py, maxd = 8) { screen(); let best = -1, bd = maxd * maxd;
+  if (!screenDirty && SX && SX.length === visible.length) return; screenDirty = false; const n = visible.length; SX = new Float32Array(n); SY = new Float32Array(n);
+  const e = mode3d && gl ? gl.matrix() : null;
+  for (let k = 0; k < n; k++) { const i = visible[k], p = project(POS[i * 3], POS[i * 3 + 1], POS[i * 3 + 2], e); if (!p) { SX[k] = SY[k] = -1e9; continue; } SX[k] = p[0]; SY[k] = p[1]; } }
+function nearest(px, py, maxd = 9) { screen(); let best = -1, bd = maxd * maxd;
   for (let k = 0; k < SX.length; k++) { const dx = SX[k] - px, dy = SY[k] - py, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = visible[k]; } } return best; }
-function placeLabel() { const lab = $("em-qlabel"); if (!qpos) { lab.style.display = "none"; return; }
-  let sx, sy;
-  if (mode3d && gl) { const e = gl.matrix(), [x, y, z] = qpos, cw = e[3] * x + e[7] * y + e[11] * z + e[15];
-    if (cw <= 0) { lab.style.display = "none"; return; } sx = ((e[0] * x + e[4] * y + e[8] * z + e[12]) / cw + 1) / 2 * stage.clientWidth; sy = (1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / cw) / 2 * stage.clientHeight; }
-  else { sx = W / 2 + qpos[0] * v2.s * Math.min(W, H) * 0.42 + v2.x; sy = H / 2 - qpos[1] * v2.s * Math.min(W, H) * 0.42 + v2.y; }
-  lab.style.display = "block"; lab.style.left = sx + "px"; lab.style.top = sy + "px"; }
-// fit: the middle 96% of idx fills the view (2-D) / the camera frames them (3-D)
-function fit(idx) {
-  if (!idx.length) return;
-  const pc = (a, q) => a[Math.floor((a.length - 1) * q)];
-  const xs = idx.map(i => POS[i * 3]).sort((a, b) => a - b), ys = idx.map(i => POS[i * 3 + 1]).sort((a, b) => a - b);
-  const x0 = pc(xs, .02), x1 = pc(xs, .98), y0 = pc(ys, .02), y1 = pc(ys, .98), m = Math.min(W, H) * 0.42;
-  const span = Math.max(1e-3, Math.max((x1 - x0) / Math.max(W, 1) * Math.min(W, H), y1 - y0));
-  v2.s = Math.max(0.2, Math.min(400, 0.9 * Math.min(W, H) / (m * span)));
-  v2.x = -(x0 + x1) / 2 * v2.s * m; v2.y = (y0 + y1) / 2 * v2.s * m;
-  if (gl) gl.frame(idx);
-  redraw();
+// labels, the query marker and the axes: HTML over the drawing
+function overlay() {
+  const lab = $("em-qlabel");
+  if (qpos) { const p = project(qpos[0], qpos[1], qpos[2]); if (p) { lab.style.display = "block"; lab.style.left = p[0] + "px"; lab.style.top = p[1] + "px"; } else lab.style.display = "none"; }
+  else lab.style.display = "none";
+  placeLabels(); drawMini(); drawAxes();
 }
+function placeLabels() {
+  const box = $("em-labels");
+  if (!labelsOn || !CLUSTERS.length) { box.innerHTML = ""; box.dataset.n = ""; return; }
+  if (box.dataset.n !== String(CLUSTERS.length)) { box.dataset.n = String(CLUSTERS.length);
+    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" title="' + esc(c.terms.join(", ")) + " · " + c.n.toLocaleString() + ' passages: click to select">' + esc(c.label || "region " + c.id) + "</button>").join("");
+    box.querySelectorAll("button").forEach(b => b.onclick = () => selectRegion(+b.dataset.j)); }
+  const e = mode3d && gl ? gl.matrix() : null, w = stage.clientWidth, h = stage.clientHeight, taken = [];
+  const maxN = CLUSTERS[0]?.n || 1, small = w < 640;
+  // the biggest regions claim their space first; a label that would overlap one already placed is hidden
+  CLUSTERS.forEach((c, j) => { const el = box.children[j]; if (!el) return;
+    const p = project(c.x, c.y, c.z, e), hiddenRegion = REGION_VIS && !REGION_VIS[j];
+    if (!p || hiddenRegion || p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h) { el.style.display = "none"; return; }
+    const fsz = (small ? 10.5 : 11) + (small ? 2 : 4) * Math.sqrt(c.n / maxN);
+    el.style.fontSize = fsz + "px";
+    const bw = Math.min(260, el.textContent.length * fsz * 0.56 + 14), bh = fsz + 8, b = [p[0] - bw / 2, p[1] - bh / 2, p[0] + bw / 2, p[1] + bh / 2];
+    if (taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) || (small && taken.length >= 10)) { el.style.display = "none"; return; }
+    taken.push(b); el.style.display = "block"; el.style.left = p[0] + "px"; el.style.top = p[1] + "px";
+    el.style.opacity = e ? Math.max(0.45, Math.min(1, 1.6 - (p[2] - gl.orb.r) / Math.max(0.5, extent))) : 1; });
+}
+let REGION_VIS = null; // regions with any visible passage
+function drawAxes() { // which way is which, in 3-D: x, y, z of the layout (they carry no meaning, but help you keep your bearings)
+  const svg = $("em-axes"); if (!(mode3d && gl)) { svg.style.display = "none"; return; } svg.style.display = "block";
+  const m = gl.cam.matrixWorldInverse.elements, ax = [[1, 0, 0, "#e15759"], [0, 1, 0, "#59a14f"], [0, 0, 1, "#4e79a7"]];
+  svg.innerHTML = ax.map(([x, y, z, c]) => { const vx = m[0] * x + m[4] * y + m[8] * z, vy = m[1] * x + m[5] * y + m[9] * z;
+    return '<line x1="0" y1="0" x2="' + (vx * 22).toFixed(1) + '" y2="' + (-vy * 22).toFixed(1) + '" stroke="' + c + '" stroke-width="2.5" stroke-linecap="round"/>'; }).join("") +
+    '<circle r="2.5" fill="' + C.ink3 + '"/>';
+}
+
+// ── fitting and flying ──
+let ext2 = {x0: -1, x1: 1, y0: -1, y1: 1};
+const pc = (a, q) => a[Math.max(0, Math.min(a.length - 1, Math.floor((a.length - 1) * q)))];
+function bounds(idx, q) { const xs = [], ys = [], zs = []; for (const i of idx) { xs.push(POS[i * 3]); ys.push(POS[i * 3 + 1]); zs.push(POS[i * 3 + 2]); }
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); zs.sort((a, b) => a - b);
+  return {x0: pc(xs, q), x1: pc(xs, 1 - q), y0: pc(ys, q), y1: pc(ys, 1 - q), z0: pc(zs, q), z1: pc(zs, 1 - q)}; }
+function fit(idx, instant) {
+  idx = Array.from(idx || visible); if (!idx.length) return;
+  const sample = idx.length > 20000 ? idx.filter((_, k) => k % Math.ceil(idx.length / 20000) === 0) : idx;
+  const q = idx.length > 200 ? 0.01 : 0, b = bounds(sample, q), pad = idx.length === 1 ? 0.15 : 0;
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, cz = (b.z0 + b.z1) / 2;
+  const k = Math.min((W - 40) / Math.max(1e-3, b.x1 - b.x0 + pad), (H - 90) / Math.max(1e-3, b.y1 - b.y0 + pad));
+  const t2 = {k: Math.max(5, Math.min(40000, k)), cx, cy};
+  let t3 = null;
+  if (gl) { const rs = sample.map(i => Math.hypot(POS[i * 3] - cx, POS[i * 3 + 1] - cy, POS[i * 3 + 2] - cz)).sort((a, b) => a - b);
+    const rad = Math.max(0.03, pc(rs, idx.length > 200 ? 0.9 : 1));
+    t3 = {target: [cx, cy, cz], r: Math.max(0.08, Math.min(12, rad * 2.5 / Math.min(1, gl.cam.aspect)))}; }
+  if (instant) { v2 = t2; if (t3) { gl.orb.target.set(...t3.target); gl.orb.r = t3.r; gl.uni.uRef.value = t3.r; gl.place(); } redraw(); return; }
+  if (mode3d && gl) flyTo3(t3); else flyTo2(t2);
+  if (!mode3d) { if (t3) { gl.orb.target.set(...t3.target); gl.orb.r = t3.r; gl.place(); } } else v2 = t2;
+}
+let anim = 0;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function animate(step, ms = 650) { cancelAnimationFrame(anim); const t0 = performance.now();
+  const f = now => { const t = Math.min(1, (now - t0) / ms); step(ease(t)); if (t < 1) anim = requestAnimationFrame(f); }; anim = requestAnimationFrame(f); }
+function flyTo3(t3) { if (!gl || !t3) return; const o = gl.orb, a = {x: o.target.x, y: o.target.y, z: o.target.z, r: o.r};
+  animate(u => { o.target.set(a.x + (t3.target[0] - a.x) * u, a.y + (t3.target[1] - a.y) * u, a.z + (t3.target[2] - a.z) * u);
+    o.r = Math.exp(Math.log(a.r) + (Math.log(t3.r) - Math.log(a.r)) * u); gl.place(); gl.render(); }); }
+function flyTo2(t2) { const a = {...v2}; animate(u => { v2 = {k: Math.exp(Math.log(a.k) + (Math.log(t2.k) - Math.log(a.k)) * u), cx: a.cx + (t2.cx - a.cx) * u, cy: a.cy + (t2.cy - a.cy) * u}; redraw(); }); }
 function redraw() { screenDirty = true; if (mode3d && gl) gl.render(); else draw2d(); }
 
 // ── pointer: turn / move / zoom / hover / click / box ──
-let drag = null;
+let drag = null, lastDown = 0;
 const evXY = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-function down(e) { if (e.button > 2) return; const [x, y] = evXY(e); e.target.setPointerCapture(e.pointerId);
-  drag = {x, y, x0: x, y0: y, pan: e.button === 2 || e.shiftKey || !mode3d, box: boxMode, moved: false, id: e.pointerId}; }
 const touches = new Map(); let pinch = null;
+function down(e) { if (e.button > 2) return; const [x, y] = evXY(e); e.target.setPointerCapture(e.pointerId); cancelAnimationFrame(anim);
+  drag = {x, y, x0: x, y0: y, pan: e.button === 2 || e.shiftKey || !mode3d, box: boxMode, moved: false, touch: e.pointerType === "touch"}; }
 function move(e) {
   const [x, y] = evXY(e);
   if (e.pointerType === "touch" && touches.has(e.pointerId)) { touches.set(e.pointerId, [x, y]);
     if (touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) zoomBy(pinch / d); pinch = d; drag = null; return; } }
-  if (!drag) { hoverAt(x, y); return; }
-  const dx = x - drag.x, dy = y - drag.y; drag.x = x; drag.y = y; if (Math.abs(x - drag.x0) + Math.abs(y - drag.y0) > 3) drag.moved = true;
+      if (pinch) zoomBy(pinch / d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; drag = null; return; } }
+  if (!drag) { if (e.pointerType !== "touch") hoverAt(x, y); return; }
+  const dx = x - drag.x, dy = y - drag.y; drag.x = x; drag.y = y; if (Math.abs(x - drag.x0) + Math.abs(y - drag.y0) > 4) drag.moved = true;
   if (drag.box) { const r = $("em-rect"); r.style.display = "block"; r.style.left = Math.min(x, drag.x0) + "px"; r.style.top = Math.min(y, drag.y0) + "px";
     r.style.width = Math.abs(x - drag.x0) + "px"; r.style.height = Math.abs(y - drag.y0) + "px"; return; }
   $("em-tip").style.display = "none";
@@ -248,116 +441,267 @@ function move(e) {
       o.target.addScaledVector(right, -dx * s).addScaledVector(up, dy * s); }
     else { o.theta -= dx * 0.006; o.phi = Math.max(0.05, Math.min(Math.PI - 0.05, o.phi - dy * 0.006)); }
     gl.place(); gl.render(); }
-  else { v2.x += dx; v2.y += dy; redraw(); }
+  else { v2.cx -= dx / v2.k; v2.cy += dy / v2.k; redraw(); }
 }
 function up(e) { touches.delete(e.pointerId); if (touches.size < 2) pinch = null;
   if (!drag) return; const d = drag; drag = null; const [x, y] = evXY(e);
-  if (d.box && d.moved) { $("em-rect").style.display = "none"; boxSelect(Math.min(x, d.x0), Math.min(y, d.y0), Math.max(x, d.x0), Math.max(y, d.y0)); return; }
   $("em-rect").style.display = "none";
-  if (!d.moved && e.button === 0) { const i = nearest(x, y); if (i >= 0) openPassage(i); } }
-function zoomBy(f) { if (mode3d && gl) { gl.orb.r = Math.max(0.05, Math.min(12, gl.orb.r * f)); gl.place(); gl.render(); }
-  else { v2.s = Math.max(0.2, Math.min(400, v2.s / f)); redraw(); } }
+  if (d.box && d.moved) { boxSelect(Math.min(x, d.x0), Math.min(y, d.y0), Math.max(x, d.x0), Math.max(y, d.y0)); return; }
+  if (!d.moved && e.button === 0) { const i = nearest(x, y, d.touch ? 18 : 9); if (i >= 0) { if (e.ctrlKey || e.metaKey) openReader(i); else showPassage(i); } } }
+function zoomBy(f, px, py) {
+  if (mode3d && gl) { gl.orb.r = Math.max(0.03, Math.min(15, gl.orb.r * f)); gl.place(); gl.render(); return; }
+  px = px ?? W / 2; py = py ?? H / 2; const wx = (px - W / 2) / v2.k + v2.cx, wy = v2.cy - (py - H / 2) / v2.k;
+  v2.k = Math.max(5, Math.min(40000, v2.k / f)); v2.cx = wx - (px - W / 2) / v2.k; v2.cy = wy + (py - H / 2) / v2.k; redraw(); }
 for (const c of [$("em-gl"), c2]) {
   c.addEventListener("pointerdown", e => { if (e.pointerType === "touch") touches.set(e.pointerId, evXY(e)); down(e); });
   c.addEventListener("pointermove", move); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
   c.addEventListener("contextmenu", e => e.preventDefault());
-  c.addEventListener("wheel", e => { e.preventDefault();
-    if (!mode3d) { const [x, y] = evXY(e), f = Math.exp(-e.deltaY * 0.0015), s0 = v2.s; v2.s = Math.max(0.2, Math.min(400, v2.s * f));
-      const k = v2.s / s0; v2.x = (v2.x - (x - W / 2)) * k + (x - W / 2); v2.y = (v2.y - (y - H / 2)) * k + (y - H / 2); redraw(); }
-    else zoomBy(Math.exp(e.deltaY * 0.0012)); }, {passive: false});
-  c.addEventListener("mouseleave", () => { $("em-tip").style.display = "none"; });
+  c.addEventListener("wheel", e => { e.preventDefault(); const [x, y] = evXY(e); zoomBy(Math.exp(e.deltaY * 0.0013), x, y); }, {passive: false});
+  c.addEventListener("dblclick", e => { const [x, y] = evXY(e), i = nearest(x, y); if (i >= 0) openReader(i); });
+  c.addEventListener("mouseleave", () => { $("em-tip").style.display = "none"; hoverI = -1; });
 }
 
-// ── hover and the passages ──
+// ── hover, a passage and its neighbours ──
 let hoverT = 0, hoverI = -1;
+function metaLine(i) { const d = docOf(i); if (!d) return "";
+  return [d[5] || "", META.collections[d[3]], META.kinds[d[2]], d[4] >= 0 ? META.families[d[4]] : "", REGION ? CLUSTERS[REGION[i]]?.label : ""].filter(Boolean).map(esc).join(" · "); }
 function hoverAt(x, y) {
   const i = nearest(x, y), tip = $("em-tip");
   if (i < 0) { tip.style.display = "none"; hoverI = -1; return; }
-  const d = META.docs[docRow.get(DOC[i])];
-  tip.style.display = "block"; tip.style.left = Math.min(x + 14, stage.clientWidth - 350) + "px"; tip.style.top = Math.min(y + 14, stage.clientHeight - 120) + "px";
+  tip.style.display = "block"; tip.style.left = Math.max(4, Math.min(x + 14, stage.clientWidth - 350)) + "px"; tip.style.top = Math.min(y + 14, stage.clientHeight - 140) + "px";
   if (hoverI === i) return; hoverI = i;
-  const it = item.get(CHUNK[i]);
-  tip.innerHTML = "<b>" + esc(d ? d[1] : "document " + DOC[i]) + "</b>" + (it ? esc(it.snippet.slice(0, 220)) : '<span class="k">…</span>');
-  if (!it) { clearTimeout(hoverT); hoverT = setTimeout(async () => { await fetchItems([CHUNK[i]]); if (hoverI === i) { hoverI = -1; hoverAt(x, y); } }, 120); }
+  const d = docOf(i), it = item.get(CHUNK[i]);
+  tip.innerHTML = "<b>" + esc(d ? d[1] : "document " + DOC[i]) + (it && it.page != null ? ", p. " + (it.page + 1) : "") + '</b><div class="m">' + metaLine(i) + '</div><div class="s">' +
+    (it ? esc(it.snippet.slice(0, 240)) + (it.snippet.length > 240 ? "…" : "") : '<span class="k">…</span>') + "</div>";
+  if (!it) { clearTimeout(hoverT); hoverT = setTimeout(async () => { await fetchItems([CHUNK[i]]); if (hoverI === i) { hoverI = -1; hoverAt(x, y); } }, 110); }
 }
 async function fetchItems(chunks) {
   const need = chunks.filter(c => !item.has(c)).slice(0, 200); if (!need.length) return;
   const j = await getJSON("/map/items.json?" + qs({t: T, ids: need.join(",")})); (j.items || []).forEach(it => item.set(it.chunk, it));
 }
-function openPassage(i) {
-  const it = item.get(CHUNK[i]);
-  if (it) { window.open(it.url, "_blank", "noopener"); return; }
-  const w = window.open("", "_blank"); fetchItems([CHUNK[i]]).then(() => { const x = item.get(CHUNK[i]); if (w && x) w.location = x.url; });
+async function openReader(i) { await fetchItems([CHUNK[i]]); const it = item.get(CHUNK[i]); if (it) window.open(it.url, "_blank", "noopener"); }
+function neighbours(i, k) { // the k nearest points on the map (in the layout, not the original vectors)
+  const x = POS[i * 3], y = POS[i * 3 + 1], z = POS[i * 3 + 2], best = [];
+  for (let j = 0; j < N; j++) { if (j === i || !VIS[j]) continue; const dx = POS[j * 3] - x, dy = POS[j * 3 + 1] - y, dz = POS[j * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz;
+    if (best.length < k || d < best[best.length - 1][0]) { best.push([d, j]); best.sort((a, b) => a[0] - b[0]); if (best.length > k) best.pop(); } }
+  return best.map(b => b[1]); }
+async function showPassage(i) {
+  const nb = neighbours(i, 8);
+  hl = new Map(nb.map(j => [j, NEAR])); hl.set(i, SEL); qpos = null; qhits = []; refreshHL();
+  side.innerHTML = '<h3>Loading…</h3>';
+  await fetchItems([i, ...nb].map(j => CHUNK[j]));
+  const it = item.get(CHUNK[i]), d = docOf(i);
+  if (!it) { side.innerHTML = '<p class="k">This passage is gone from the library.</p>'; return; }
+  selCur = {title: "Around one passage", idx: [i, ...nb]}; focusBtn();
+  side.innerHTML = "<h3>" + esc(it.title) + (it.page != null ? ", page " + (it.page + 1) : "") + '</h3><p class="meta">' + metaLine(i) + "</p><p>" + esc(it.snippet) + "</p>" +
+    '<div class="acts"><a class="btn" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open in the reader</a><a class="btn ghost" href="/map?' + qs({t: T, doc: d ? d[0] : ""}) + '">All of this document</a>' +
+    '<a class="btn ghost" href="/graph/explore?' + qs({t: T, doc: d ? d[0] : ""}) + '">Its graph</a></div>' +
+    '<h4>Nearest on the map <span class="k">(green)</span></h4><ol>' + nb.map(j => { const x = item.get(CHUNK[j]); return x ? '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) +
+      (x.page != null ? ", p. " + (x.page + 1) : "") + '</a><div class="snip">' + esc(x.snippet.slice(0, 180)) + "…</div></li>" : ""; }).join("") + "</ol>" +
+    '<p class="k">Neighbours here are by position on the map; “Place” a phrase above for neighbours by the full embedding.</p>';
 }
 
-// ── selection lists ──
-async function listPassages(title, idx, note) {
+// ── selections: list, distinctive words, compare, act ──
+function refreshHL() { if (gl) gl.update(); if (!gl || !mode3d) draw2d(); redraw(); }
+function focusBtn() { $("em-focus").disabled = !selCur && !qhits.length; }
+async function listPassages(title, idx, note, colour) {
+  selCur = {title, idx}; focusBtn();
   const docsN = new Map(); idx.forEach(i => docsN.set(DOC[i], (docsN.get(DOC[i]) || 0) + 1));
-  const top = [...docsN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25);
-  let h = "<h3>" + esc(title) + "</h3>" + (note ? '<p class="k">' + note + "</p>" : "") + '<p><button type="button" id="em-clear">Clear</button></p>' +
-    "<h4>By document</h4><ul>" + top.map(([d, n]) => { const r = META.docs[docRow.get(d)];
+  const top = [...docsN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const pill = (c, t) => '<span class="em-pill" style="background:' + c + '">' + t + "</span> ";
+  let h = "<h3>" + (selA && selA !== selCur ? "" : "") + esc(title) + "</h3>" + (note ? '<p class="k">' + note + "</p>" : "") +
+    '<div class="acts"><button type="button" id="em-terms">What sets it apart</button>' +
+    (selA ? '<button type="button" id="em-cmp">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection, then select another to compare">Keep as A</button>') +
+    '<button type="button" id="em-chat">Chat about these</button><button type="button" id="em-dos">Add to a dossier</button><button type="button" id="em-csv">CSV</button><button type="button" id="em-clear">Clear</button></div>' +
+    (selA && selA !== selCur ? '<p class="k">A: ' + esc(selA.title) + " (" + selA.idx.length.toLocaleString() + ' passages) <button type="button" id="em-dropa">forget A</button></p>' : "") +
+    '<div id="em-tout"></div><h4>By document</h4><ul>' + top.map(([d, n]) => { const r = META.docs[docRow.get(d)];
       return '<li><a href="/doc/' + d + "?t=" + encodeURIComponent(T) + '">' + esc(r ? r[1] : "document " + d) + '</a> <span class="k">' + n + " passage" + (n > 1 ? "s" : "") +
         ' · <a href="/map?' + qs({t: T, doc: d}) + '">only this</a> · <a href="/graph/explore?' + qs({t: T, doc: d}) + '">its graph</a></span></li>'; }).join("") +
-    (docsN.size > 25 ? '<li class="k">and ' + (docsN.size - 25) + " more documents</li>" : "") + "</ul><h4>Passages</h4><ol id=em-plist><li class=k>Loading…</li></ol>";
-  side.innerHTML = h; $("em-clear").onclick = () => { hl = new Map(); qpos = null; rebuildHL(); side.innerHTML = '<p class="k">Cleared.</p>'; };
-  const first = idx.slice(0, 60).map(i => CHUNK[i]); await fetchItems(first);
+    (docsN.size > 15 ? '<li class="k">and ' + (docsN.size - 15) + " more documents</li>" : "") + "</ul><h4>Passages</h4><ol id=em-plist><li class=k>Loading…</li></ol>";
+  side.innerHTML = h;
+  $("em-clear").onclick = clearAll; $("em-terms").onclick = () => terms(selCur, null);
+  if ($("em-keep")) $("em-keep").onclick = () => { selA = selCur; hl = new Map(selA.idx.slice(0, 5000).map(i => [i, SEL])); refreshHL();
+    side.insertAdjacentHTML("afterbegin", '<p class="em-note">Kept as <b>A</b>. Now select another patch (box select or a region label) to compare.</p>'); $("em-keep").disabled = true; };
+  if ($("em-cmp")) $("em-cmp").onclick = () => terms(selA, selCur);
+  if ($("em-dropa")) $("em-dropa").onclick = () => { selA = null; listPassages(title, idx, note); };
+  $("em-chat").onclick = () => chatAbout(selCur); $("em-dos").onclick = () => toDossier(selCur); $("em-csv").onclick = () => csvOf(selCur);
+  const first = idx.slice(0, 50).map(i => CHUNK[i]); await fetchItems(first);
+  if (selCur?.idx !== idx) return;
   $("em-plist").innerHTML = first.map(c => { const it = item.get(c); if (!it) return "";
-    return '<li><a href="' + esc(it.url) + '">' + esc(it.title) + (it.page != null ? ", page " + (it.page + 1) : "") + "</a>" +
+    return '<li><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + (it.page != null ? ", page " + (it.page + 1) : "") + "</a>" +
       (it.score ? ' <span class="k">similarity ' + it.score.toFixed(2) + "</span>" : "") + '<div class="snip">' + esc(it.snippet) + "</div></li>"; }).join("") +
-    (idx.length > 60 ? '<li class="k">and ' + (idx.length - 60).toLocaleString() + " more passages</li>" : "");
+    (idx.length > 50 ? '<li class="k">and ' + (idx.length - 50).toLocaleString() + " more passages</li>" : "");
 }
-function rebuildHL() { if (gl) gl.rebuild(); else draw2d(); redraw(); }
+async function terms(a, b) {
+  const out = $("em-tout"); if (!out) return; out.innerHTML = '<p class="k">Reading the passages…</p>';
+  const j = await getJSON("/map/terms?t=" + encodeURIComponent(T), {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({a: a.idx.map(i => CHUNK[i]), b: b ? b.idx.map(i => CHUNK[i]) : []})});
+  if (j.error) { out.innerHTML = '<p class="k">' + esc(j.error) + "</p>"; return; }
+  const words = l => l.length ? l.map(w => "<span>" + esc(w) + "</span>").join("") : '<span class="k">nothing stands out</span>';
+  out.innerHTML = '<div class="em-terms' + (b ? "" : " one") + '"><div><b>' + (b ? "A: " + esc(a.title) : "Words that set it apart from " + esc(j.against)) + "</b>" + words(j.a) + "</div>" +
+    (b ? '<div class="b"><b>B: ' + esc(b.title) + "</b>" + words(j.b) + "</div>" : "") + "</div>" +
+    '<p class="k">Words used in more of these passages than in ' + esc(j.against) + (j.sampled ? " (from an even sample of 3,000 passages)" : "") + "; no model is involved.</p>";
+  if (b) { hl = new Map([...a.idx.slice(0, 4000).map(i => [i, SEL]), ...b.idx.slice(0, 4000).map(i => [i, SELB])]); refreshHL(); }
+}
+async function chatAbout(sel) {
+  const first = sel.idx.slice(0, 12).map(i => CHUNK[i]); await fetchItems(first);
+  let ask = "About these " + sel.idx.length.toLocaleString() + " passages from the embedding map (" + sel.title + "), for example:\n";
+  for (const c of first) { const it = item.get(c); if (!it) continue; const line = "- " + it.title + (it.page != null ? ", p. " + (it.page + 1) : "") + ": “" + it.snippet.slice(0, 140) + "…”\n";
+    if (ask.length + line.length > 1700) break; ask += line; }
+  ask += "\nWhat do they have in common, and what do they say?";
+  window.open("/chat?" + qs({t: T, c: "new", ask}), "_blank", "noopener");
+}
+async function toDossier(sel) {
+  if (!window.dossierPick) return;
+  const first = sel.idx.slice(0, 25).map(i => CHUNK[i]); await fetchItems(first);
+  let text = sel.title + " (" + sel.idx.length.toLocaleString() + " passages, from the embedding map)\n\n";
+  for (const c of first) { const it = item.get(c); if (it) text += "- " + it.title + (it.page != null ? ", p. " + (it.page + 1) : "") + ": “" + it.snippet.slice(0, 200) + "…” " + location.origin + it.url.replace(/([?&])t=[^&]*&?/, "$1") + "\n"; }
+  if (sel.idx.length > 25) text += "\n…and " + (sel.idx.length - 25).toLocaleString() + " more.";
+  window.dossierPick({heading: "Add this selection to a dossier", sub: "A note listing the first passages, each linked to its page.",
+    what: {title: sel.title, meta: sel.idx.length.toLocaleString() + " passages"}, body: {kind: "note", text: text.slice(0, 3900)}, done: () => "Selection added"});
+}
+async function csvOf(sel) {
+  const cell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [["chunk", "document", "title", "year", "collection", "kind", "region", "x", "y", "z"]];
+  for (const i of sel.idx) { const d = docOf(i); rows.push([CHUNK[i], DOC[i], d ? d[1] : "", YEAR[i] || "", d ? META.collections[d[3]] : "", d ? META.kinds[d[2]] : "",
+    REGION ? CLUSTERS[REGION[i]]?.label : "", POS[i * 3].toFixed(4), POS[i * 3 + 1].toFixed(4), POS[i * 3 + 2].toFixed(4)]); }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(",")).join("\n") + "\n"], {type: "text/csv"}));
+  a.download = "map-selection.csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function clearAll() { hl = new Map(); qpos = null; qhits = []; selCur = null; selA = null; focusBtn(); refreshHL(); side.innerHTML = HELP; setUrl({q: null}); }
+function selectByIdx(title, idx, note) {
+  const col = selA && selA !== selCur ? SELB : SEL;
+  hl = new Map(idx.slice(0, 5000).map(i => [i, col])); if (selA && col === SELB) for (const i of selA.idx.slice(0, 3000)) if (!hl.has(i)) hl.set(i, SEL);
+  qpos = null; qhits = []; refreshHL();
+  listPassages(title, idx, (note || "") + (idx.length > 5000 ? " The first 5,000 are highlighted." : ""));
+}
 function boxSelect(x0, y0, x1, y1) {
   screen(); const got = [];
   for (let k = 0; k < SX.length; k++) if (SX[k] >= x0 && SX[k] <= x1 && SY[k] >= y0 && SY[k] <= y1) got.push(visible[k]);
-  hl = new Map(got.slice(0, 5000).map(i => [i, SEL])); qpos = null; rebuildHL();
-  listPassages(got.length.toLocaleString() + " passages selected", got, got.length > 5000 ? "The first 5,000 are highlighted." : "");
+  if (!got.length) return;
+  // name the box after its commonest region
+  let name = "";
+  if (REGION) { const cnt = new Map(); for (const i of got) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
+    const [r] = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]; name = " around “" + (CLUSTERS[r]?.label || "") + "”"; }
+  selectByIdx(got.length.toLocaleString() + " passages" + name, got);
+}
+function selectRegion(j) {
+  const c = CLUSTERS[j]; if (!c || !REGION) return;
+  const idx = []; for (let i = 0; i < N; i++) if (REGION[i] === j && VIS[i]) idx.push(i);
+  selectByIdx("Region “" + (c.label || "region " + c.id) + "”", idx, "Its words: " + esc(c.terms.join(", ")) + ". ");
+  fit(idx);
 }
 async function place(q) {
-  status.textContent = "Placing “" + q + "”…";
+  status("Placing “" + esc(q) + "”…"); setUrl({q});
   const j = await getJSON("/map/query.json?" + qs({t: T, q, k: 25}));
-  if (j.error) { status.textContent = ""; side.innerHTML = "<h3>Could not place the query</h3><p>" + esc(j.error) + "</p>"; return; }
+  if (j.error) { status(""); side.innerHTML = "<h3>Could not place the query</h3><p>" + esc(j.error) + "</p>"; return; }
   const idx = [], w = []; j.items.forEach(it => { item.set(it.chunk, it); const i = chunkIdx.get(it.chunk); if (i != null) { idx.push(i); w.push(Math.max(0.01, it.score) ** 4); } });
-  if (!idx.length) { side.innerHTML = "<h3>Nearest passages are not on the map</h3><p>They were added after the map was made; rebuild the map.</p>"; return; }
+  if (!idx.length) { side.innerHTML = "<h3>The nearest passages are not on the map</h3><p>They were added after the map was made; rebuild the map.</p>"; return; }
   const sw = w.reduce((a, b) => a + b, 0); qpos = [0, 0, 0];
   idx.forEach((i, k) => { for (let c = 0; c < 3; c++) qpos[c] += POS[i * 3 + c] * w[k] / sw; });
-  hl = new Map(idx.map(i => [i, HIT])); rebuildHL(); fit(idx);
-  status.textContent = "The query lands near its " + idx.length + " most similar passages (yellow).";
-  listPassages("Nearest passages to “" + q + "”", idx, "Embedded with " + esc(j.model) + "; the marker is at the centre of the closest ones, weighted by similarity.");
+  qhits = idx; $("em-qlabel").textContent = q.length > 40 ? q.slice(0, 38) + "…" : q;
+  hl = new Map(idx.map(i => [i, HIT])); refreshHL(); fit(idx);
+  status("The query (star) lands among its " + idx.length + " most similar passages (lines).");
+  let where = "";
+  if (REGION) { const cnt = new Map(); for (const i of idx) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
+    where = " Mostly in: " + [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r, n]) => "“" + esc(CLUSTERS[r]?.label || "") + "” (" + n + ")").join(", ") + "."; }
+  listPassages("Nearest passages to “" + q + "”", idx, "Embedded with " + esc(j.model) + "; the star sits at the centre of the closest passages, weighted by similarity." + where);
 }
 
-// ── view switches ──
+// ── regions from the job (or worked out by the server for an older map) ──
+async function loadRegions() {
+  const j = await getJSON("/map/clusters.json?t=" + encodeURIComponent(T));
+  if (j.error || !j.clusters || !j.clusters.length) return;
+  CLUSTERS = j.clusters; REGION = new Int16Array(N);
+  const cent = CLUSTERS.flatMap(c => [c.x, c.y, c.z]);
+  for (let i = 0; i < N; i++) { let bj = 0, bd = Infinity; const x = POS[i * 3], y = POS[i * 3 + 1], z = POS[i * 3 + 2];
+    for (let k = 0; k < CLUSTERS.length; k++) { const dx = x - cent[k * 3], dy = y - cent[k * 3 + 1], dz = z - cent[k * 3 + 2], d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; bj = k; } }
+    REGION[i] = bj; }
+  $("em-labels").dataset.n = "";
+  if ($("em-colour").value === "region") colourBy("region"); else redraw();
+}
+function updateRegionVis() { if (!REGION) { REGION_VIS = null; return; } REGION_VIS = new Uint8Array(CLUSTERS.length); for (const i of visible) REGION_VIS[REGION[i]] = 1; }
+
+// ── the time slider ──
+let playT = 0;
+function setTime(a, b, fromSlider) {
+  if (a == null) { tFilter = null; $("em-yout").textContent = "all years"; $("em-yclear").hidden = true; $("em-y0").value = yearLo; $("em-y1").value = yearHi; }
+  else { tFilter = [Math.min(a, b), Math.max(a, b)]; $("em-yout").textContent = tFilter[0] + " – " + tFilter[1]; $("em-yclear").hidden = false;
+    if (!fromSlider) { $("em-y0").value = tFilter[0]; $("em-y1").value = tFilter[1]; } }
+  refilter(); }
+function initTime() {
+  if (!yearLo || yearHi - yearLo < 2) { $("em-time").hidden = true; return; }
+  for (const id of ["em-y0", "em-y1"]) { const r = $(id); r.min = yearLo; r.max = yearHi; r.step = 1; }
+  $("em-y0").value = yearLo; $("em-y1").value = yearHi;
+  const onSlide = () => { stopPlay(); setTime(+$("em-y0").value, +$("em-y1").value, true); };
+  $("em-y0").addEventListener("input", onSlide); $("em-y1").addEventListener("input", onSlide);
+  $("em-undated").addEventListener("change", () => refilter());
+  $("em-yclear").onclick = () => { stopPlay(); setTime(null); };
+  $("em-play").onclick = () => { if (playT) { stopPlay(); return; }
+    let y = tFilter && tFilter[1] < yearHi ? tFilter[1] : yearLo; const step = Math.max(1, Math.round((yearHi - yearLo) / 60));
+    $("em-undated").checked = false; $("em-play").textContent = "❚❚ Pause";
+    playT = setInterval(() => { y = Math.min(yearHi, y + step); setTime(yearLo, y); if (y >= yearHi) stopPlay(); }, 220); };
+}
+function stopPlay() { if (playT) { clearInterval(playT); playT = 0; } $("em-play").textContent = "▶ Play years"; }
+
+// ── view switches, keys, URL ──
+function setUrl(o) { const p = new URLSearchParams(location.search); for (const [k, v] of Object.entries(o)) v == null || v === "" ? p.delete(k) : p.set(k, v);
+  history.replaceState(null, "", "/map?" + p.toString()); }
 function setMode(three) {
   if (three && !gl) return;
-  mode3d = three; $("em-gl").hidden = !three; c2.hidden = three; $("em-view").setAttribute("aria-pressed", String(!three));
-  $("em-view").textContent = three ? "2-D view" : "3-D view"; screenDirty = true;
-  if (three) { gl.size(); gl.rebuild(); } else { size2d(); draw2d(); }
+  mode3d = three; $("em-gl").hidden = !three; c2.hidden = three; $("em-v3").setAttribute("aria-pressed", String(three)); $("em-v2").setAttribute("aria-pressed", String(!three));
+  $("em-dens").disabled = three; screenDirty = true;
+  if (three) { gl.size(); gl.update(); } else { size2d(); draw2d(); }
   try { localStorage.setItem("dixie-map-view", three ? "3d" : "2d"); } catch (e) {}
+  setUrl({view: three ? "3d" : "2d"});
 }
-$("em-view").onclick = () => setMode(!mode3d);
+$("em-v3").onclick = () => setMode(true); $("em-v2").onclick = () => setMode(false);
+$("em-lab").onclick = () => { labelsOn = !labelsOn; $("em-lab").setAttribute("aria-pressed", String(labelsOn)); overlay(); };
+$("em-dens").onclick = () => { density = !density; $("em-dens").setAttribute("aria-pressed", String(density)); redraw(); };
 $("em-box").onclick = () => { boxMode = !boxMode; $("em-box").setAttribute("aria-pressed", String(boxMode)); stage.classList.toggle("box", boxMode); };
-$("em-reset").onclick = () => { if (gl) { Object.assign(gl.orb, {theta: 0.6, phi: 1.1}); } fit(Array.from(visible)); };
-$("em-colour").onchange = e => { colourBy(e.target.value); try { localStorage.setItem("dixie-map-colour", e.target.value); } catch (x) {} };
+$("em-reset").onclick = () => { if (gl) Object.assign(gl.orb, {theta: 0.6, phi: 1.15}); fit(visible); };
+$("em-focus").onclick = () => { const idx = selCur ? selCur.idx : qhits; if (idx && idx.length) fit(idx); };
+$("em-colour").onchange = e => { colourBy(e.target.value); try { localStorage.setItem("dixie-map-colour", e.target.value); } catch (x) {} setUrl({colour: e.target.value}); };
 $("em-form").addEventListener("submit", e => { e.preventDefault(); const q = $("em-q").value.trim(); if (q) place(q); });
-new ResizeObserver(() => { if (gl) gl.size(); size2d(); redraw(); }).observe(stage);
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, select, textarea, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === "2") setMode(false); else if (k === "3") setMode(true);
+  else if (k === "+" || k === "=") zoomBy(0.8); else if (k === "-" || k === "_") zoomBy(1.25);
+  else if (k.startsWith("Arrow")) { if (!document.activeElement || !stage.contains(document.activeElement)) return;
+    const dx = k === "ArrowLeft" ? -1 : k === "ArrowRight" ? 1 : 0, dy = k === "ArrowUp" ? -1 : k === "ArrowDown" ? 1 : 0;
+    if (mode3d && gl) { gl.orb.theta -= dx * 0.08; gl.orb.phi = Math.max(0.05, Math.min(Math.PI - 0.05, gl.orb.phi + dy * 0.08)); gl.place(); gl.render(); }
+    else { v2.cx += dx * 40 / v2.k; v2.cy -= dy * 40 / v2.k; redraw(); } }
+  else if (k === "f" || k === "F") $("em-focus").click(); else if (k === "r" || k === "R") $("em-reset").click();
+  else if (k === "l" || k === "L") $("em-lab").click(); else if (k === "b" || k === "B") $("em-box").click();
+  else if ((k === "d" || k === "D") && !mode3d) $("em-dens").click(); else if (k === "Escape") clearAll();
+  else return; e.preventDefault(); });
+new ResizeObserver(() => { if (gl) gl.size(); size2d(); miniDirty = true; redraw(); }).observe(stage);
+new MutationObserver(() => { theme(); if (gl) { gl.theme(); gl.update(); } miniDirty = true; redraw(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "class"]});
 
 (async () => {
   if (!(await load())) return;
+  // the extent of the layout: the 98th percentile distance from the centre
+  { const b = bounds(Array.from({length: Math.min(N, 20000)}, (_, k) => Math.floor(k * N / Math.min(N, 20000))), 0.01);
+    ext2 = b; extent = Math.max(0.1, Math.hypot(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) / 2); }
   gl = make3d();
   let pref = "3d"; try { pref = localStorage.getItem("dixie-map-view") || (window.matchMedia("(max-width: 700px)").matches ? "2d" : "3d"); } catch (e) {}
   if (START.view) pref = START.view;
   let col = "collection"; try { col = localStorage.getItem("dixie-map-colour") || col; } catch (e) {}
+  if (START.colour) col = START.colour;
   if (!META.families.length && col === "family") col = "collection";
   $("em-colour").value = col;
-  if (!gl) { $("em-view").disabled = true; $("em-about").insertAdjacentText("beforeend", " This browser cannot draw 3-D (WebGL), so the map is shown flat."); }
-  if (gl) { gl.size(); gl.place(); }
-  size2d(); mode3d = !!gl && pref !== "2d"; colourBy(col); setMode(mode3d); fit(Array.from(visible));
+  if (!gl) { $("em-v3").disabled = true; $("em-about").insertAdjacentText("beforeend", " This browser cannot draw 3-D (WebGL), so the map is shown flat."); }
+  size2d(); if (gl) { gl.size(); gl.place(); }
+  mode3d = !!gl && pref !== "2d"; colourBy(col === "region" ? "collection" : col); setMode(mode3d); fit(visible, true);
+  try { if (!localStorage.getItem("dixie-map-seen")) { $("em-explain").open = true; localStorage.setItem("dixie-map-seen", "1"); } } catch (e) {}
+  initTime(); updateRegionVis();
+  loadRegions().then(() => { if (col === "region") { $("em-colour").value = "region"; colourBy("region"); } updateRegionVis(); overlay(); });
   if (START.doc) { const idx = []; for (let i = 0; i < N; i++) if (DOC[i] === START.doc) idx.push(i);
     const r = META.docs[docRow.get(START.doc)];
-    if (idx.length) { hl = new Map(idx.map(i => [i, SEL])); rebuildHL(); fit(idx);
-      listPassages((r ? r[1] : "Document " + START.doc) + ": " + idx.length + " passages", idx, "Highlighted on the map; the closer two points, the more alike the text."); }
+    if (idx.length) { selectByIdx((r ? r[1] : "Document " + START.doc) + ": " + idx.length + " passages", idx, "Highlighted on the map; the closer two points, the more alike the text."); fit(idx); }
     else side.innerHTML = "<h3>This document is not on the map</h3><p>It has no embedded passages, or it was added after the map was made.</p>"; }
-  if (START.chunk && chunkIdx.has(START.chunk)) { const i = chunkIdx.get(START.chunk); hl = new Map([[i, SEL]]); rebuildHL(); if (gl && mode3d) gl.frame([i]); listPassages("One passage", [i]); }
+  if (START.chunk && chunkIdx.has(START.chunk)) { const i = chunkIdx.get(START.chunk); showPassage(i); fit([i, ...neighbours(i, 8)]); }
   if (START.q) { $("em-q").value = START.q; place(START.q); }
 })();
 })();

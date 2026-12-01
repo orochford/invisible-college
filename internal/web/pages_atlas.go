@@ -3,13 +3,15 @@ package web
 // /atlas and /atlas/sky/<id>, ported from dixie/atlas.py (atlas_html, the lean web-UI page), webui.py's atlas route
 // (page cached for 60 s; a Trends/families/flaps selection from ?d= ?k=&v= ?c= ?from= ... goes into the
 // atlas-only slot). Its case card's /atlas/sky/<id> is ported with web_crossref in pages_reader.go. The selection itself is web_trends.atlas_filter, using the
-// trends rows (pages_trends.go). The page embeds every sighting as JSON (tens of MB), so it is built once, kept
-// gzipped as well, and the per-request selection is spliced into the cached bytes.
+// trends rows (pages_trends.go). The page carries no reports: the shared map (webassets/geomap.html) asks
+// /atlas/api/... (atlas_geo.go) for what is in view. It is cached a minute, gzipped as well, and the per-request
+// selection is spliced into the cached bytes.
 
 import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
@@ -19,10 +21,6 @@ import (
 
 	"dixie/webassets"
 )
-
-var atlasCols = []string{"id", "date", "year", "lat", "lon", "prec", "place", "country", "group", "outcome", "expl", "summary",
-	"doc", "doc_id", "page", "coll", "sky", "light", "event", "ev_docs", "ev_colls", "cls", "shape", "sensors",
-	"time", "manual"}
 
 const atlasTokenSlot = "atlas-token-slot"
 const atlasOnlySlot = `<script id="atlas-only" type="application/json">null</script>`
@@ -41,205 +39,31 @@ func atlasGroup(outcome, cls *string) string {
 	return "unstated"
 }
 
-var atlasWorld struct {
-	once sync.Once
-	js   string
-	err  error
-}
-
-// atlasWorldJSON is json.dumps(_world(), separators=(",", ":")) (ensure_ascii on), computed once.
-func atlasWorldJSON() (string, error) {
-	atlasWorld.once.Do(func() {
-		b, err := worldJSON()
-		if err != nil {
-			atlasWorld.err = err
-			return
-		}
-		atlasWorld.js = pyDumpsC(grDecode(b), true)
-	})
-	return atlasWorld.js, atlasWorld.err
-}
-
-func atlasOptStr(b *strings.Builder, p *string) {
-	if p == nil {
-		b.WriteString("null")
-	} else {
-		grQuote(b, *p)
-	}
-}
-
-func atlasOptInt(b *strings.Builder, p *int64) {
-	if p == nil {
-		b.WriteString("null")
-	} else {
-		b.WriteString(strconv.FormatInt(*p, 10))
-	}
-}
-
-// atlasHTML is atlas_html(repo, title, full=False): the page without the skeleton.
+// atlasHTML is the Atlas page without the skeleton. It carries no reports: the map, the list, the stats and the
+// timeline ask /atlas/api/... for the part they show (atlas_geo.go), so the page stays small however many reports
+// there are. It carries the collections and colourings for the filters, and the build time.
 func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (string, error) {
-	rows, err := s.Pool.Query(ctx,
-		"SELECT s.id, s.date, s.year, s.lat, s.lon, s.geo_precision, s.location, s.country, s.outcome, "+
-			"s.explanation, s.summary, d.title AS doc, s.document_id, s.page_idx, c.name AS coll, k.summary AS sky, "+
-			"k.data->>'light' AS light, es.event_id, e.n_documents, e.n_collections, s.source_class, s.shape, "+
-			"s.sensors, s.time_of_day, s.origin FROM sightings s JOIN documents d ON d.id=s.document_id "+
-			"LEFT JOIN collections c ON c.id=d.collection_id LEFT JOIN sky_checks k ON k.sighting_id=s.id "+
-			"LEFT JOIN event_sightings es ON es.sighting_id=s.id LEFT JOIN events e ON e.id=es.event_id "+
-			"WHERE s.review IS DISTINCT FROM 'dropped' "+
-			"ORDER BY s.year NULLS LAST, s.date NULLS LAST, s.id")
+	idx, err := s.gsLoad(ctx)
 	if err != nil {
 		return "", err
 	}
-	defer rows.Close()
-	type row struct {
-		id, docID                                                   int64
-		year, pageIdx, eventID, nDocs, nColls                       *int64
-		lat, lon                                                    *float64
-		date, prec, loc, country, outcome, expl, summary, doc, coll *string
-		sky, light, cls, shape, tod, origin                         *string
-		sensors                                                     []string
-	}
-	var all []row
-	collSet := map[string]bool{}
-	for rows.Next() {
-		var x row
-		if err := rows.Scan(&x.id, &x.date, &x.year, &x.lat, &x.lon, &x.prec, &x.loc, &x.country, &x.outcome, &x.expl,
-			&x.summary, &x.doc, &x.docID, &x.pageIdx, &x.coll, &x.sky, &x.light, &x.eventID, &x.nDocs, &x.nColls, &x.cls,
-			&x.shape, &x.sensors, &x.tod, &x.origin); err != nil {
-			return "", err
-		}
-		all = append(all, x)
-		if x.coll != nil && *x.coll != "" {
-			collSet[*x.coll] = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	colls := make([]string, 0, len(collSet))
-	for c := range collSet {
-		colls = append(colls, c)
-	}
+	colls := append([]string{}, idx.colls...)
 	sort.Strings(colls)
-	cix := map[string]int{}
-	for i, c := range colls {
-		cix[c] = i
+	cbs := []string{"verdict", "shape", "coll"}
+	cb := "verdict"
+	if idx.cats["creature"] != nil {
+		cbs, cb = append(cbs, "creature"), "creature" // the Bestiary: what kind of creature first
 	}
-	var b strings.Builder
-	b.Grow(len(all) * 400)
-	b.WriteString(`{"cols":`)
-	pyDumpC(&b, atlasCols, false)
-	b.WriteString(`,"rows":[`)
-	docSeen := map[int64]bool{}
-	var docs grObj
-	optF := func(p *float64) {
-		if p == nil {
-			b.WriteString("null")
-		} else {
-			b.WriteString(grFloat(pyRound(*p, 4)))
-		}
-	}
-	cut := func(p *string, n int) { grQuote(&b, pyCut(sp(p), n)) }
-	for i, x := range all {
-		if !docSeen[x.docID] {
-			docSeen[x.docID] = true
-			docs = append(docs, grKV{strconv.FormatInt(x.docID, 10), pyCut(sp(x.doc), 110)})
-		}
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteByte('[')
-		b.WriteString(strconv.FormatInt(x.id, 10))
-		b.WriteByte(',')
-		atlasOptStr(&b, x.date)
-		b.WriteByte(',')
-		atlasOptInt(&b, x.year)
-		b.WriteByte(',')
-		optF(x.lat)
-		b.WriteByte(',')
-		optF(x.lon)
-		b.WriteByte(',')
-		atlasOptStr(&b, x.prec)
-		b.WriteByte(',')
-		cut(x.loc, 120)
-		b.WriteByte(',')
-		atlasOptStr(&b, x.country)
-		b.WriteByte(',')
-		grQuote(&b, atlasGroup(x.outcome, x.cls))
-		b.WriteByte(',')
-		atlasOptStr(&b, x.outcome)
-		b.WriteByte(',')
-		atlasOptStr(&b, x.expl)
-		b.WriteByte(',')
-		cut(x.summary, 420)
-		b.WriteString(",null,")
-		b.WriteString(strconv.FormatInt(x.docID, 10))
-		b.WriteByte(',')
-		if x.pageIdx == nil {
-			b.WriteString("null")
-		} else {
-			b.WriteString(strconv.FormatInt(*x.pageIdx+1, 10))
-		}
-		b.WriteByte(',')
-		if ci, ok := cix[sp(x.coll)]; ok && x.coll != nil {
-			b.WriteString(strconv.Itoa(ci))
-		} else {
-			b.WriteString("null")
-		}
-		b.WriteByte(',')
-		if pyCut(sp(x.sky), 420) == "" { // the lean page: 1 where there is sky text, fetched on demand
-			b.WriteString("null")
-		} else {
-			b.WriteByte('1')
-		}
-		b.WriteByte(',')
-		atlasOptStr(&b, x.light)
-		b.WriteByte(',')
-		atlasOptInt(&b, x.eventID)
-		b.WriteByte(',')
-		atlasOptInt(&b, x.nDocs)
-		b.WriteByte(',')
-		atlasOptInt(&b, x.nColls)
-		b.WriteByte(',')
-		atlasOptStr(&b, x.cls)
-		b.WriteByte(',')
-		atlasOptStr(&b, x.shape)
-		b.WriteByte(',')
-		if j := strings.Join(x.sensors, ", "); j != "" {
-			grQuote(&b, j)
-		} else {
-			b.WriteString("null")
-		}
-		b.WriteByte(',')
-		atlasOptStr(&b, x.tod)
-		if sp(x.origin) == "manual" { // entered by hand (dossierchat), never to be taken for an extracted report
-			b.WriteString(",1]")
-		} else {
-			b.WriteString(",null]")
-		}
-	}
-	b.WriteString(`],"built":`)
-	grQuote(&b, now.UTC().Format("2006-01-02 15:04")+" UTC")
-	b.WriteString(`,"collections":`)
-	pyDumpC(&b, colls, false)
-	b.WriteString(`,"docs":`)
-	if docs == nil {
-		docs = grObj{}
-	}
-	pyDumpC(&b, docs, false)
-	b.WriteByte('}')
-	data := strings.ReplaceAll(b.String(), "</", `<\/`)
-	world, err := atlasWorldJSON()
-	if err != nil {
-		return "", err
-	}
+	meta, _ := json.Marshal(map[string]any{"built": now.UTC().Format("2006-01-02 15:04") + " UTC", "total": len(idx.rows),
+		"collections": colls, "cbs": cbs, "cb": cb})
+	data := strings.ReplaceAll(string(meta), "</", `<\/`)
 	site := strings.TrimSuffix(title, " Atlas")
 	page := webassets.Get("atlas.html")
 	page = strings.ReplaceAll(page, "__TITLE__", title)
 	page = strings.ReplaceAll(page, "__TOPBAR__", webassets.Get("topbar.html")+s.Nav(atlasTokenSlot, "Atlas", "atlas", ""))
 	page = strings.ReplaceAll(page, "__SITE__", strings.ReplaceAll(strings.ReplaceAll(site, "&", "&amp;"), "<", "&lt;"))
 	page = strings.ReplaceAll(page, "__DATA__", data)
-	page = strings.ReplaceAll(page, "__WORLD__", strings.ReplaceAll(world, "</", `<\/`))
+	page = strings.Replace(page, "__GEOMAP__", geoMapAssets(), 1)
 	return page + webassets.Get("dossierpick.html"), nil
 }
 
@@ -515,6 +339,27 @@ func (s *Server) atlasFilter(ctx context.Context, r *http.Request) (grObj, error
 	return grObj{{"ids", ids}, {"label", label}, {"back", back}}, nil
 }
 
+// atlasOnlyMeta is what the page needs of a selection: its label, the way back to Trends, how many reports, and
+// the query that names it (the API's sel=, which finds the same reports again).
+func atlasOnlyMeta(r *http.Request, only grObj) grObj {
+	v := r.URL.Query()
+	v.Del("t")
+	v.Del("s")
+	out := grObj{}
+	for _, kv := range only {
+		if kv.K == "ids" {
+			n := 0
+			if ids, ok := kv.V.([]int64); ok {
+				n = len(ids)
+			}
+			out = append(out, grKV{"n", n})
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, grKV{"q", v.Encode()})
+}
+
 // ---------------------------------------------------------------- routes
 
 type atlasCached struct {
@@ -559,6 +404,7 @@ func (s *Server) atlasPage(ctx context.Context) (*atlasCached, error) {
 
 func (s *Server) registerAtlas() {
 	s.Handle("/atlas", http.HandlerFunc(s.atlasRoute))
+	s.Handle("/atlas/api/", http.HandlerFunc(s.atlasAPI)) // the map's data in pieces (atlas_geo.go)
 	// /atlas/sky/<id> (web_crossref.atlas_sky) is served by pages_reader.go
 }
 
@@ -589,7 +435,7 @@ func (s *Server) atlasRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	data := strings.ReplaceAll(pyDumpsC(only, false), "</", `<\/`)
+	data := strings.ReplaceAll(pyDumpsC(atlasOnlyMeta(r, only), false), "</", `<\/`)
 	slot := strings.Replace(atlasOnlySlot, ">null<", ">"+data+"<", 1)
 	parts := [][]byte{hit.page[:hit.slotAt], []byte(slot), hit.page[hit.slotAt+len(atlasOnlySlot):]}
 	if !gz {

@@ -205,12 +205,12 @@ func TestGraphPages(t *testing.T) {
 	var outl string
 	for {
 		_, outl = get(tq("/graph?view=outliers"))
-		if !strings.Contains(outl, "Working out the outliers") || time.Now().After(deadline) {
+		if !strings.Contains(outl, "Calculating the outliers") || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if !strings.Contains(outl, "Computed at") || !strings.Contains(outl, `id="o-merge"`) || !strings.Contains(outl, e+"?t=tok#warnings") {
+	if !strings.Contains(outl, "Last calculated at") || !strings.Contains(outl, `id="o-merge"`) || !strings.Contains(outl, e+"?t=tok#warnings") {
 		t.Errorf("outliers page: %.300s", outl)
 	}
 	if _, comm := get(tq("/graph/communities")); !strings.Contains(comm, `id="c1"`) || !strings.Contains(comm, "stability 0.40 (unstable)") ||

@@ -123,7 +123,7 @@ func TestFamiliesPages(t *testing.T) {
 		`<article class="fcard" id="fam-1"`, "mostly 1952–1954", "(all: 1952–1954)", "France 50% · United States 50%",
 		"50% explained, of 2 with a verdict", "Most typical report", "Orange lights in formation over the capital &lt;b&gt;",
 		"1952-07-19 · Washington, United States", `data-map="1"`, "How to read this", "1 look explained",
-		`<option value="kind-0">`, `id="f-sort"`, `id="fam-world"`, "ic-help:")
+		`<option value="kind-0">`, `id="f-sort"`, `id="fammap"`, "ic-help:")
 	if strings.Contains(body, `id="map-fam"`) {
 		t.Error("the one-family dropdown is gone")
 	}

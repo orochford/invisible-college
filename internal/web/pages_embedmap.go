@@ -8,6 +8,10 @@ package web
 //	/map/points.bin      ?run=: every point as 20 bytes, little-endian: int32 chunk, int32 document, float32 x, y, z
 //	/map/items.json      ?ids=1,2,…: up to 200 passages: document, page, the first words
 //	/map/query.json      ?q=: the query embedded with the library's model and its nearest passages (pgvector)
+//	/map/clusters.json   ?run=: the map's labelled regions (k-means centres and their distinctive words), from the
+//	                     run (the embed-map job stores them) or, for a run made before that, worked out here once
+//	/map/terms           POST {"a": [chunk ids], "b": [chunk ids]}: the words that set a apart from b and b from a
+//	                     (b empty: from an even sample of the whole map)
 //
 // Nothing here loads vectors: the points are the stored coordinates, and a query is placed by its nearest passages
 // (the HNSW index), at their similarity-weighted centre, on the client.
@@ -16,6 +20,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -26,6 +31,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/embedmap"
 	"dixie/internal/rag"
 	"dixie/webassets"
 )
@@ -163,6 +169,10 @@ func (s *Server) emMeta(ctx context.Context, run *emRun) (map[string]any, error)
 }
 
 func (s *Server) embedMapAPI(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/map/terms" && r.Method == http.MethodPost {
+		s.emTerms(w, r)
+		return
+	}
 	if r.Method != http.MethodGet {
 		s.notServed(w, r)
 		return
@@ -208,9 +218,168 @@ func (s *Server) embedMapAPI(w http.ResponseWriter, r *http.Request) {
 		grxJSON(w, map[string]any{"items": items})
 	case "query.json":
 		s.emQuery(w, r)
+	case "clusters.json":
+		run, err := s.emLatest(ctx)
+		if err != nil {
+			grxErr(w, 500, err.Error())
+			return
+		}
+		if run == nil {
+			grxJSON(w, map[string]any{"clusters": []any{}})
+			return
+		}
+		cl, from, err := s.emClusters(ctx, run)
+		if err != nil {
+			grxErr(w, 500, err.Error())
+			return
+		}
+		grxJSON(w, map[string]any{"run": run.ID, "clusters": cl, "from": from})
 	default:
 		s.notServed(w, r)
 	}
+}
+
+// the regions of a run made before the job labelled them, worked out once per run
+var emClusterCache struct {
+	sync.Mutex
+	key map[any]int64
+	val map[any][]embedmap.Cluster
+}
+
+// emClusters is the run's labelled regions: those the job stored in its method, or (an older run) k-means and
+// words worked out here and kept in memory. from says which.
+func (s *Server) emClusters(ctx context.Context, run *emRun) ([]embedmap.Cluster, string, error) {
+	var m struct {
+		Clusters []embedmap.Cluster `json:"clusters"`
+	}
+	if json.Unmarshal(run.methodRaw, &m) == nil && m.Clusters != nil {
+		return m.Clusters, "run", nil
+	}
+	emClusterCache.Lock()
+	defer emClusterCache.Unlock()
+	if emClusterCache.key == nil {
+		emClusterCache.key, emClusterCache.val = map[any]int64{}, map[any][]embedmap.Cluster{}
+	}
+	if v, ok := emClusterCache.val[s.Pool]; ok && emClusterCache.key[s.Pool] == run.ID {
+		return v, "page", nil
+	}
+	rows, err := s.Pool.Query(ctx, "SELECT chunk_id, x, y, z FROM embed_map_points WHERE run_id=$1 ORDER BY chunk_id", run.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	var ids []int32
+	var pos []float32
+	for rows.Next() {
+		var id int32
+		var x, y, z float32
+		if err := rows.Scan(&id, &x, &y, &z); err != nil {
+			rows.Close()
+			return nil, "", err
+		}
+		ids, pos = append(ids, id), append(pos, x, y, z)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	cl, err := embedmap.LabelClusters(pos, ids, 0, 1, func(batch []int32, add func(int32, string)) error {
+		return s.emTexts(ctx, batch, add)
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	emClusterCache.val[s.Pool], emClusterCache.key[s.Pool] = cl, run.ID
+	return cl, "page", nil
+}
+
+// emTexts calls add with the first 2,000 characters of each passage of ids.
+func (s *Server) emTexts(ctx context.Context, ids []int32, add func(int32, string)) error {
+	rows, err := s.Pool.Query(ctx, "SELECT id, left(content, 2000) FROM chunks WHERE id = ANY($1)", ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int32
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return err
+		}
+		add(id, text)
+	}
+	return rows.Err()
+}
+
+const emMaxCompare = 3000
+
+// emTerms is the words that set one selection of passages apart from another (or from the whole map).
+func (s *Server) emTerms(w http.ResponseWriter, r *http.Request) {
+	if !s.Authorized(r) || !nwSameOrigin(r) {
+		grxErr(w, 403, "needs the token and this page's origin")
+		return
+	}
+	var body struct {
+		A []int32 `json:"a"`
+		B []int32 `json:"b"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		grxErr(w, 400, "bad JSON")
+		return
+	}
+	if len(body.A) == 0 {
+		grxErr(w, 400, "no passages")
+		return
+	}
+	ctx := r.Context()
+	cut := func(x []int32) []int32 { // an even sample of a big selection
+		if len(x) <= emMaxCompare {
+			return x
+		}
+		out := make([]int32, 0, emMaxCompare)
+		for i := 0; i < emMaxCompare; i++ {
+			out = append(out, x[i*len(x)/emMaxCompare])
+		}
+		return out
+	}
+	a, b := cut(body.A), cut(body.B)
+	against := "the other selection"
+	if len(b) == 0 {
+		against = "the whole map"
+		run, err := s.emLatest(ctx)
+		if err != nil || run == nil {
+			grxErr(w, 500, "no map")
+			return
+		}
+		rows, err := s.Pool.Query(ctx, `SELECT chunk_id FROM (SELECT chunk_id, row_number() OVER (ORDER BY chunk_id) k, count(*) OVER () n
+			FROM embed_map_points WHERE run_id=$1) p WHERE k % greatest(1, n / $2) = 0 LIMIT $2`, run.ID, emMaxCompare)
+		if err != nil {
+			grxErr(w, 500, err.Error())
+			return
+		}
+		b, err = pgx.CollectRows(rows, pgx.RowTo[int32])
+		if err != nil {
+			grxErr(w, 500, err.Error())
+			return
+		}
+	}
+	texts := func(ids []int32) ([]string, error) {
+		var out []string
+		err := s.emTexts(ctx, ids, func(_ int32, t string) { out = append(out, t) })
+		return out, err
+	}
+	ta, err := texts(a)
+	if err != nil {
+		grxErr(w, 500, err.Error())
+		return
+	}
+	tb, err := texts(b)
+	if err != nil {
+		grxErr(w, 500, err.Error())
+		return
+	}
+	wa, wb := embedmap.Compare(ta, tb, 15)
+	grxJSON(w, map[string]any{"a": wa, "b": wb, "n_a": len(ta), "n_b": len(tb), "against": against,
+		"sampled": len(body.A) > emMaxCompare || len(body.B) > emMaxCompare})
 }
 
 // emPoints streams the run's points (skipping those whose passage is gone), 20 bytes each.
@@ -392,11 +561,14 @@ func (s *Server) embedMapPage(w http.ResponseWriter, r *http.Request) {
 		if v := qp.Get("view"); v == "2d" || v == "3d" {
 			start["view"] = v
 		}
+		if v := qp.Get("colour"); v == "collection" || v == "kind" || v == "family" || v == "year" || v == "region" {
+			start["colour"] = v
+		}
 		if q := grStrip(qp.Get("q")); q != "" {
 			start["q"] = grCut(q, 300)
 		}
 		body = strings.NewReplacer("__T__", H(token), "__TJS__", jsStr(token), "__START__", grJS(start),
-			"__RUNBAR__", anBar("embed-map")).Replace(webassets.Get("embed_map.html"))
+			"__RUNBAR__", anBar("embed-map")).Replace(webassets.Get("embed_map.html")) + webassets.Get("dossierpick.html")
 	}
 	body = s.anMarkers(ctx, token, "/map", body)
 	s.grShell(w, "Embedding map", body, token, "Map")

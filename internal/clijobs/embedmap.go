@@ -60,6 +60,9 @@ func runEmbedMap(ctx context.Context, env *Env, a Args) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := emLabel(ctx, env, m, p.Seed); err != nil {
+		return nil, err
+	}
 	return emStore(ctx, env, m, model, total, time.Since(t0).Seconds())
 }
 
@@ -161,6 +164,40 @@ func emBuild(ctx context.Context, env *Env, p embedmap.Params, step, total int) 
 		"seconds":      map[string]float64{"read": r1(tRead.Seconds()), "knn": r1(tKNN.Seconds()), "layout": r1(tLay.Seconds())},
 		"peak_heap_mb": ms.HeapSys >> 20}
 	return &emMap{ids: ids, docs: docs, pos: pos, dims: dims, method: method}, nil
+}
+
+// emLabel names the map's regions: k-means on the 3-D points, each region's distinctive words from its passages
+// (internal/embedmap), kept in the run's method as "clusters" for the page's labels. No model is called.
+func emLabel(ctx context.Context, env *Env, m *emMap, seed uint64) error {
+	t0 := time.Now()
+	cl, err := embedmap.LabelClusters(m.pos, m.ids, 0, seed, func(batch []int32, add func(int32, string)) error {
+		if env.Stopped() {
+			return errors.New("stopped")
+		}
+		rows, err := env.Pool.Query(ctx, "SELECT id, left(content, 2000) FROM chunks WHERE id = ANY($1)", batch)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int32
+			var text string
+			if err := rows.Scan(&id, &text); err != nil {
+				return err
+			}
+			add(id, text)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return err
+	}
+	m.method["clusters"] = cl
+	if s, ok := m.method["seconds"].(map[string]float64); ok {
+		s["labels"] = r1(time.Since(t0).Seconds())
+	}
+	env.Sayf("%d regions labelled from their passages' words in %.0fs", len(cl), time.Since(t0).Seconds())
+	return nil
 }
 
 // emStore saves the layout as a new run and drops the older ones.

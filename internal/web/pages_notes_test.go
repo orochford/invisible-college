@@ -255,9 +255,18 @@ func TestManualSightingsEverywhere(t *testing.T) {
 		"place": "Socorro, New Mexico", "country": "USA", "lat": "34.1", "lon": "-106.8", "description": "Orange light over the mesa.",
 		"source": "https://example.org/witness"})["item"].(map[string]any)
 	sid := int64(ms["manual"].(map[string]any)["sighting_id"].(float64))
-	// the Atlas: in the data, flagged manual
+	// the Atlas: on the map and in the list, flagged manual; its case card says so
 	_, atlas := f.req("GET", "/atlas", nil, nil)
-	ntHas(t, "atlas", atlas, `"manual"]`, `Orange light over the mesa.`, `,1]`, "entered by hand")
+	ntHas(t, "atlas", atlas, "entered by hand")
+	_, cs := f.req("GET", fmt.Sprintf("/atlas/api/case/%d", sid), nil, nil)
+	ntHas(t, "atlas case", cs, `"manual":true`, `Orange light over the mesa.`)
+	_, list := f.req("GET", "/atlas/api/list", nil, nil)
+	ntHas(t, "atlas list", list, fmt.Sprintf(`"id":%d`, sid), `"manual":true`)
+	// several reports to a dossier at once (the Atlas's selection)
+	added := f.ok("POST", "/atlas/api/dossier-add", map[string]any{"slug": "socorro-1964", "sighting_ids": []any{40, sid}})
+	if added["added"] != float64(2) || added["slug"] != "socorro-1964" {
+		t.Errorf("atlas dossier-add: %v", added)
+	}
 	// Trends counts it (no error on the manual rows)
 	for _, p := range []string{"/trends", "/trends/data"} {
 		if code, body := f.req("GET", p, nil, nil); code != 200 {

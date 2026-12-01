@@ -57,7 +57,8 @@ func TestCreaturePages(t *testing.T) {
 	mustContain(t, "creature", body, "<title>Bigfoot · Test</title>", "Sásq&#x27;ets", "Halq&#x27;eméylem", "Maclean",
 		"Patterson-Gimlin", "In the graph", "Orange lights in formation", "size: over 2 m · evidence: tracks, casts",
 		"linked agent: named by the witness", "linked extracted", "case card", `<circle cx=`, "Reports per year, 1920–1954",
-		"first record: 1929", "A book", "2 report(s)", ">Sources<")
+		"first record: 1929", "A book", "2 report(s)", ">Sources<", `id="crmap-cfg"`, `"lat":38.9,"lon":-77,"cat":"_none","y":1952`,
+		`GeoMap.mount("crmap")`, `id="dxdp"`)
 	for _, p := range []string{"/creatures/99999", "/creatures/x"} {
 		if code, body := get(p); code != 404 || body != "no such creature" {
 			t.Errorf("%s: %d %q", p, code, body)

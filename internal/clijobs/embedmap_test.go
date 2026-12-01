@@ -43,7 +43,8 @@ func TestEmbedMapCommand(t *testing.T) {
 		for j := range v {
 			v[j] /= float32(math.Sqrt(norm))
 		}
-		d.exec(t, "INSERT INTO chunks(document_id, idx, content, embedding) VALUES($1, $2, 'text', $3::text::vector)", docs[l], i, rag.VectorLiteral(v))
+		text := []string{"a glowing orb hovered over the lake", "the triangular craft crossed the airbase radar", "bigfoot tracks found near the creek"}[l]
+		d.exec(t, "INSERT INTO chunks(document_id, idx, content, embedding) VALUES($1, $2, $3, $4::text::vector)", docs[l], i, text, rag.VectorLiteral(v))
 	}
 	err := RunInline(ctx, s, []string{"embed-map"})
 	if err == nil || !strings.Contains(err.Error(), "embedding model is not recorded") {
@@ -65,6 +66,17 @@ func TestEmbedMapCommand(t *testing.T) {
 	}
 	if runs != 1 || model != "test/model" || dims != 1024 || pts != 45 || total != n {
 		t.Fatalf("runs %d model %q dims %d points %d of %d", runs, model, dims, pts, total)
+	}
+	// the regions are labelled from their passages' words
+	var labels string
+	if err := d.Pool.QueryRow(ctx, `SELECT coalesce(string_agg((c->>'label') || ': ' || (c->'terms')::text, ' | '), '') FROM embed_map_runs, jsonb_array_elements(method->'clusters') c`).
+		Scan(&labels); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"orb", "triangular", "bigfoot", "glowing · hovered"} {
+		if !strings.Contains(labels, w) {
+			t.Errorf("region labels %q: no %q", labels, w)
+		}
 	}
 	// passages of the same topic lie closer together than to the other topics
 	rows, err := d.Pool.Query(ctx, "SELECT document_id, x, y, z FROM embed_map_points")

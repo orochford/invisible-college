@@ -1107,7 +1107,6 @@ func (s *Server) famIndex(w http.ResponseWriter, r *http.Request) {
 			anServerErr(w, err)
 			return
 		}
-		d.world, _ = atlasWorldJSON() // no outlines when they can't be had: the dots still show
 	}
 	title, body := s.famIndexHTML(&famPages{t: r.URL.Query().Get("t")}, run, fams, d)
 	s.famShell(w, r, title, s.anMarkers(r.Context(), r.URL.Query().Get("t"), "/families", body))

@@ -14,5 +14,5 @@ uploads/
 *.zip
 /uxconsole.png
 # Go build output
-/bin/dixie-go
+/bin/
 /dist/

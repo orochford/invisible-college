@@ -1,58 +1,132 @@
 <style>
 .gx-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
-.gx-bar input[type=search] { flex: 1 1 220px; min-width: 0 }
-.gx-bar input, .gx-bar select { height: 32px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: 13px }
+.gx-bar .gx-find { flex: 1 1 260px; min-width: 0 }
+.gx-bar input, .gx-bar select, .gx-tb input { height: 32px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: 13px }
 .gx-bar input[type=number] { width: 78px }
 .gx-bar select { max-width: 100%; min-width: 0 }
 .gx-bar label { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center }
 .gx-bar details { position: relative }
-.gx-bar details > summary { list-style: none; cursor: pointer; height: 32px; display: inline-flex; align-items: center; padding: 0 10px;
+.gx-bar details > summary { list-style: none; cursor: pointer; height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px;
   border: 1px solid var(--rule); border-radius: 8px; font-size: 13px; background: var(--paper) }
-.gx-bar details[open] > div { position: absolute; z-index: 5; top: 36px; left: 0; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 10px; padding: 8px 10px; max-height: 320px; overflow: auto; min-width: 240px; box-shadow: 0 6px 20px rgba(0,0,0,.12) }
+.gx-bar details > summary::-webkit-details-marker { display: none }
+.gx-bar details > summary b { font-weight: 600; color: var(--accent) }
+.gx-bar details[open] > div { position: absolute; z-index: 8; top: 36px; left: 0; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 10px; padding: 8px 10px; max-height: 340px; overflow: auto; min-width: 250px; box-shadow: 0 6px 20px rgba(0,0,0,.14) }
+.gx-bar details.gx-filters[open] > div { display: grid; gap: 8px; min-width: 300px }
 .gx-bar details label { display: flex; font-size: 13px; padding: 2px 0; white-space: nowrap }
-.gx-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start }
-.gx-stage { position: relative; height: min(72vh, 760px); min-height: 380px; padding: 0; overflow: hidden }
+.gx-bar .gx-sub { display: flex; gap: 6px; flex-wrap: wrap }
+.gx-bar .gx-sub details[open] > div { position: static; box-shadow: none; max-height: 220px; margin-top: 4px }
+/* autocomplete */
+.gx-ac { position: relative; display: flex; min-width: 0 }
+.gx-ac input { width: 100%; min-width: 0 }
+.gx-ac ul { position: absolute; z-index: 9; top: 34px; left: 0; right: 0; min-width: 240px; margin: 0; padding: 4px; list-style: none; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.14); max-height: 320px; overflow: auto }
+.gx-ac li { padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; display: flex; gap: 6px; align-items: baseline }
+.gx-ac li[aria-selected="true"], .gx-ac li:hover { background: var(--accent-soft) }
+.gx-ac li span { color: var(--ink-3); font-size: 12px; margin-left: auto; white-space: nowrap }
+.gx-main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start }
+.gx-stage { position: relative; height: min(76vh, 820px); min-height: 420px; padding: 0; overflow: hidden; background: var(--paper) }
 .gx-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab }
-.gx-status { position: absolute; left: 10px; bottom: 8px; right: 10px; font-size: 12.5px; color: var(--ink-2); display: flex; gap: 10px;
-  flex-wrap: wrap; align-items: center; pointer-events: none }
-.gx-status > * { pointer-events: auto }
-.gx-status .cap { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--rule));
-  border-radius: 8px; padding: 2px 8px }
-.gx-status button, .gx-side button { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
-  border-radius: 7px; padding: 2px 9px; cursor: pointer }
-.gx-legend { position: absolute; top: 8px; left: 10px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 70%;
-  background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 4px 8px; border-radius: 8px }
-.gx-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px }
-.gx-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 4px 8px;
-  font-size: 12.5px; display: none; max-width: 280px; box-shadow: 0 4px 14px rgba(0,0,0,.12) }
-.gx-side { max-height: min(72vh, 760px); min-height: 380px; overflow: auto; font-size: 13.5px }
+.gx-tb { position: absolute; top: 8px; right: 8px; left: 8px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: none; z-index: 4 }
+.gx-tb > * { pointer-events: auto }
+.gx-tb button, .gx-tb summary, .gx-status button, .gx-side button, .gx-menu button, .gx-empty button {
+  font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: 7px; padding: 0 9px;
+  height: 28px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+.gx-tb button:disabled { opacity: .45; cursor: default }
+.gx-tb button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink) }
+.gx-seg { display: inline-flex } .gx-seg button { border-radius: 0; margin-left: -1px } .gx-seg button:first-child { border-radius: 7px 0 0 7px; margin: 0 }
+.gx-seg button:last-child { border-radius: 0 7px 7px 0 }
+.gx-tb details { position: relative } .gx-tb summary { list-style: none } .gx-tb summary::-webkit-details-marker { display: none }
+.gx-menu { position: absolute; right: 0; top: 32px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 6px;
+  display: grid; gap: 4px; min-width: 190px; box-shadow: 0 6px 20px rgba(0,0,0,.14) }
+.gx-menu button { width: 100%; justify-content: flex-start; border-color: transparent } .gx-menu button:hover { background: var(--accent-soft) }
+.gx-tb .gx-ac { width: 220px } .gx-tb .gx-ac input { height: 28px }
+.gx-legend { position: absolute; bottom: 34px; left: 8px; font-size: 12px; display: flex; flex-direction: column; gap: 1px; max-height: 45%; overflow: auto;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--rule); padding: 5px 6px; border-radius: 9px; z-index: 3 }
+.gx-legend button { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink); padding: 1px 4px; border-radius: 5px; cursor: pointer;
+  display: flex; gap: 6px; align-items: center; text-align: left }
+.gx-legend button:hover { background: var(--accent-soft) } .gx-legend button.off { opacity: .4; text-decoration: line-through }
+.gx-legend button span { color: var(--ink-3); margin-left: auto; padding-left: 8px }
+.gx-legend svg { flex: none }
+.gx-legend .h { font-size: 11px; color: var(--ink-3); padding: 0 4px; display: flex; justify-content: space-between; gap: 8px }
+.gx-legend .h button { padding: 0; color: var(--accent); font-size: 11px } .gx-legend .h #gx-lg-fold { color: var(--ink-3) }
+.gx-status { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: 12.5px; color: var(--ink-2); display: flex; gap: 8px;
+  flex-wrap: wrap; align-items: center; pointer-events: none; z-index: 3 }
+.gx-status > * { pointer-events: auto; background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 7px; padding: 1px 7px }
+.gx-status .cap { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--rule)) }
+.gx-status button { height: 22px }
+.gx-busy::before { content: ""; display: inline-block; width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent;
+  border-radius: 50%; margin-right: 6px; vertical-align: -1px; animation: gxspin .8s linear infinite }
+@keyframes gxspin { to { transform: rotate(360deg) } }
+.gx-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px 9px;
+  font-size: 12.5px; display: none; max-width: 300px; box-shadow: 0 4px 14px rgba(0,0,0,.14); z-index: 6; color: var(--ink) }
+.gx-tip .k { color: var(--ink-3) }
+.gx-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 60px 16px 16px; z-index: 2 }
+.gx-empty[hidden], .gx-legend[hidden] { display: none }
+.gx-empty > div { max-width: 560px; text-align: center }
+.gx-empty h2 { font-size: 18px; margin: 0 0 6px } .gx-empty p { color: var(--ink-2); font-size: 13.5px; margin: 0 0 12px }
+.gx-empty .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 12px }
+.gx-side { max-height: min(76vh, 820px); min-height: 420px; overflow: auto; font-size: 13.5px }
 .gx-side h3 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere }
+.gx-side h4 { margin: 12px 0 4px; font-size: 13.5px }
 .gx-side ul.ev { padding-left: 18px; margin: 6px 0 } .gx-side ul.ev li { margin: 6px 0 } .gx-side q { display: block; font-style: italic }
 .gx-side .acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
-.gx-side table td { padding: 3px 6px; font-size: 12.5px }
-@media (max-width: 900px) { .gx-main { grid-template-columns: 1fr } .gx-side { max-height: none; min-height: 0 } .gx-stage { height: 62vh } }
+.gx-side .acts a.btn { height: 28px; padding: 0 10px; font-size: 12.5px }
+.gx-side table { width: 100%; border-collapse: collapse } .gx-side table td { padding: 3px 6px; font-size: 12.5px; border-top: 1px solid var(--rule) }
+.gx-side table td.n { text-align: right; font-variant-numeric: tabular-nums }
+.gx-side table button { height: 22px; padding: 0 7px; font-size: 12px }
+.gx-side .rels li { margin: 4px 0 }
+.gx-path ol { padding-left: 20px } .gx-path li { margin: 8px 0 }
+.gx-path .hop { display: inline; border: 0; background: none; padding: 0; height: auto; color: var(--accent); text-decoration: underline; font-size: 13px }
+.gx-path .arr { color: var(--ink-3); margin: 0 4px }
+.gx-path form { display: grid; gap: 6px; margin: 8px 0 }
+.gx-path form .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2) }
+.gx-path form input[type=search] { height: 30px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: 13px; width: 100% }
+.gx-path form select { height: 28px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12.5px }
+.gx-help { font-size: 12.5px; color: var(--ink-2) } .gx-help kbd { font: 11.5px ui-monospace, monospace; border: 1px solid var(--rule); border-radius: 4px; padding: 0 4px }
+@media (max-width: 1000px) { .gx-main { grid-template-columns: 1fr } .gx-side { max-height: none; min-height: 0 } .gx-stage { height: 68vh; min-height: 360px } }
+@media (max-width: 640px) {
+  .gx-tb { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: none }
+  .gx-tb .gx-ac { width: 150px; flex: none }
+  .gx-tb details { position: static } .gx-menu { right: 8px; top: 40px }
+  .gx-legend { max-height: 40%; bottom: 30px }
+  .gx-bar details[open] > div { position: fixed; left: 12px; right: 12px; top: auto; min-width: 0 }
+}
 </style>
-<div class="phead"><div><h1 id="gx-title">Graph explorer</h1><p>Start from a name, a community or a document; click a node for its quotes, double-click to add its neighbours.</p></div>
+<div class="phead"><div><h1 id="gx-title">Graph explorer</h1><p>Grow a network from a name, a community or a document. Click a node for its quotes, double-click (or double-tap) to add its neighbours, and ask how two entities are connected.</p></div>
 <nav class="seg" aria-label="Views"><a href="/graph?t=__T__">Most connected</a><a href="/graph?t=__T__&amp;view=outliers">Outliers</a><a href="/graph/communities?t=__T__">Communities</a><a class="on" href="/graph/explore?t=__T__">Explorer</a><a href="/map?t=__T__">Map</a></nav></div>
 <form class="panel gx-bar" id="gx-form" autocomplete="off">
-  <input type="search" id="gx-q" placeholder="Start from a name (person, place, programme…)" aria-label="Start from a name">
+  <div class="gx-ac gx-find"><input type="search" id="gx-q" placeholder="Start from a name (person, place, programme…)" aria-label="Start from a name" role="combobox" aria-expanded="false" aria-controls="gx-q-list"><ul id="gx-q-list" role="listbox" hidden></ul></div>
   <button class="btn" type="submit">Show</button>
   <select id="gx-comm" aria-label="Start from a community"><option value="">or a community…</option></select>
-  <details id="gx-types"><summary>Entity types</summary><div></div></details>
-  <details id="gx-rels"><summary>Relation types</summary><div></div></details>
-  <label title="Hide links with fewer quotes behind them">Min. quotes <input type="number" id="gx-minw" min="0" value="0"></label>
-  <label>Years <input type="number" id="gx-from" placeholder="from" aria-label="From year"> – <input type="number" id="gx-to" placeholder="to" aria-label="To year"></label>
-  <label><input type="checkbox" id="gx-undated" checked> undated links</label>
+  <details class="gx-filters" id="gx-filters"><summary>Filters <b id="gx-fn"></b></summary><div>
+    <div class="gx-sub"><details id="gx-types"><summary>Entity types</summary><div></div></details>
+    <details id="gx-rels"><summary>Relation types</summary><div></div></details></div>
+    <label title="Hide links with fewer quotes behind them">Min. quotes per link <input type="number" id="gx-minw" min="0" value="0"></label>
+    <label>Years <input type="number" id="gx-from" placeholder="from" aria-label="From year"> – <input type="number" id="gx-to" placeholder="to" aria-label="To year"></label>
+    <label><input type="checkbox" id="gx-undated" checked> keep undated links</label>
+    <label title="The most nodes drawn at once">Max. nodes <input type="number" id="gx-max" min="50" max="3000" value="1500"></label>
+  </div></details>
   <label>Colour <select id="gx-colour"><option value="type">by type</option><option value="cid">by community</option></select></label>
-  <label title="The most nodes drawn at once">Max. nodes <input type="number" id="gx-max" min="50" max="3000" value="1500"></label>
 </form>
 <div class="gx-main">
-  <div class="panel gx-stage" id="gx-stage"><canvas id="gx-canvas" aria-label="Network of the selected entities"></canvas>
-    <div class="gx-legend" id="gx-legend"></div><div class="gx-tip" id="gx-tip"></div>
-    <div class="gx-status" id="gx-status"></div></div>
-  <aside class="panel gx-side" id="gx-side" aria-live="polite"><p class="k">Nothing selected. Click a node to see who or what it is and the quotes behind its links; click a line for the quotes behind that link.</p>
-    <p class="k">Drag to move around, scroll to zoom, drag a node to pin it. Double-click a node to add its neighbours.</p></aside>
+  <div class="panel gx-stage" id="gx-stage"><canvas id="gx-canvas" aria-label="Network of the selected entities" tabindex="0"></canvas>
+    <div class="gx-tb" id="gx-tb" role="toolbar" aria-label="Graph tools">
+      <div class="gx-ac" id="gx-add-ac"><input type="search" id="gx-add" placeholder="Add an entity…" aria-label="Add an entity to the graph" role="combobox" aria-expanded="false" aria-controls="gx-add-list"><ul id="gx-add-list" role="listbox" hidden></ul></div>
+      <div class="gx-seg" role="group" aria-label="Layout"><button type="button" data-layout="force" aria-pressed="true" title="Linked nodes pull together">Force</button><button type="button" data-layout="radial" aria-pressed="false" title="Rings by steps from the selected node">Radial</button><button type="button" data-layout="time" aria-pressed="false" title="Left to right by the earliest dated link">Timeline</button></div>
+      <button type="button" id="gx-path-btn" title="How is A connected to B? (P)">Connect…</button>
+      <button type="button" id="gx-fit" title="Fit everything in view (F)">Fit</button>
+      <button type="button" id="gx-undo" title="Undo (Ctrl+Z)" disabled>Undo</button><button type="button" id="gx-redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <details id="gx-more"><summary title="Save, share, export">Share ▾</summary><div class="gx-menu">
+        <button type="button" data-act="link">Copy link to this view</button><button type="button" data-act="png">Export picture (PNG)</button>
+        <button type="button" data-act="svg">Export drawing (SVG)</button><button type="button" data-act="nodes">Nodes as CSV</button>
+        <button type="button" data-act="edges">Links as CSV</button><button type="button" data-act="unpin">Unpin every node</button>
+        <button type="button" data-act="clear">Clear the graph</button></div></details>
+    </div>
+    <div class="gx-legend" id="gx-legend" hidden></div><div class="gx-tip" id="gx-tip"></div>
+    <div class="gx-empty" id="gx-empty" hidden></div>
+    <div class="gx-status" id="gx-status" aria-live="polite"></div></div>
+  <aside class="panel gx-side" id="gx-side" aria-live="polite"></aside>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script>
@@ -60,236 +134,695 @@
 const T = __TJS__, START = __START__;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const $ = id => document.getElementById(id);
-const status = $("gx-status"), side = $("gx-side");
-if (!window.d3) { status.textContent = "The drawing library (d3) could not be loaded from cdnjs.cloudflare.com."; return; }
-const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
-const PAL = [cv("--hue-1", "#3b6fd8"), cv("--hue-2", "#2f9e6e"), cv("--hue-3", "#c7792b"), cv("--hue-4", "#8a55c9"), cv("--bad", "#c94a4a"),
-  "#1f9bb3", "#b8a12a", "#d0559a", "#5c7d3a", "#7a6cf0", "#a0522d", "#4c8f8f"];
-const TYPEC = {person: PAL[0], place: PAL[1], org: PAL[2], program: PAL[3], event: PAL[4]};
-const GREY = cv("--ink-3", "#999"), INK = cv("--ink", "#222"), INK2 = cv("--ink-2", "#555"), SURF = cv("--surface", "#fff"), ACC = cv("--accent", "#36c");
+const statusEl = $("gx-status"), side = $("gx-side"), stage = $("gx-stage");
+if (!window.d3) { statusEl.textContent = "The drawing library (d3) could not be loaded from cdnjs.cloudflare.com."; return; }
+const HELP = '<p class="k">Nothing selected. Click a node to see who or what it is and the quotes behind its links; click a line for the quotes behind that link.</p>' +
+  '<p class="gx-help">Drag the background to move, scroll or pinch to zoom, drag a node to pin it in place. Double-click (double-tap) a node to add its neighbours. ' +
+  'Hover a node to light up its neighbours. <b>Connect…</b> finds the shortest chains of links between two entities.</p>' +
+  '<p class="gx-help">Keys: <kbd>F</kbd> fit · <kbd>E</kbd> expand · <kbd>Del</kbd> hide · <kbd>P</kbd> connect · <kbd>Ctrl Z</kbd> undo · <kbd>Esc</kbd> deselect</p>';
+side.innerHTML = HELP;
+
+// ── look: colours from the theme, a shape per entity type ──
+let C = {};
+function theme() {
+  const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
+  C = {ink: cv("--ink", "#222"), ink2: cv("--ink-2", "#555"), ink3: cv("--ink-3", "#999"), paper: cv("--paper", "#fafafa"), surf: cv("--surface", "#fff"),
+    acc: cv("--accent", "#2b59c3"), acc2: cv("--accent-2", "#c8761b"), rule: cv("--rule", "#ddd")};
+  C.dark = d3.hsl(C.paper).l < 0.4;
+}
+theme();
+new MutationObserver(() => { theme(); requestDraw(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "class"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { theme(); requestDraw(); });
+const TYPES = {person: ["#4e79a7", "circle"], org: ["#f28e2b", "square"], program: ["#b07aa1", "diamond"], place: ["#59a14f", "triangle"],
+  event: ["#e15759", "hexagon"], document: ["#76b7b2", "rect"], concept: ["#d4a017", "ring"], artifact: ["#9c755f", "pentagon"],
+  claim: ["#ff9da7", "cross"], date: ["#8c8c8c", "tridown"]};
+const EXTRA = ["#17becf", "#bcbd22", "#7f7f7f", "#8c564b", "#e377c2", "#1f77b4", "#2ca02c", "#9467bd"];
+const PAL = ["#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#d4a017", "#b07aa1", "#ff9da7", "#9c755f", "#3b9bb3", "#8cd17d", "#d37295",
+  "#86bcb6", "#f1ce63", "#a0cbe8", "#ffbe7d", "#499894", "#79706e"];
 const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
-const typeColour = t => TYPEC[t] || PAL[5 + hash(t) % (PAL.length - 5)];
-const colourOf = n => $("gx-colour").value === "cid" ? (n.cid == null ? GREY : PAL[n.cid % PAL.length]) : typeColour(n.type);
-const radius = n => Math.min(20, 3 + 1.6 * Math.log2(1 + n.degree));
+const typeColour = t => (TYPES[t] || [EXTRA[hash(t) % EXTRA.length]])[0];
+const shapeOf = t => (TYPES[t] || [0, "circle"])[1];
+const byCid = () => $("gx-colour").value === "cid";
+const colourOf = n => byCid() ? (n.cid == null ? C.ink3 : PAL[n.cid % PAL.length]) : typeColour(n.type);
+const HUB = 300; // more links than this: a hub, drawn hollow and muted unless it is the focus
+let maxDeg = 1;
+const radius = n => 4 + 12 * Math.sqrt(Math.min(1, n.degree / maxDeg)); // world units, for the layout
+const zr = () => tf.k > 1 ? 1 / Math.sqrt(tf.k) : 1; // drawn radius = radius × zr: grows slowly when zoomed in
+const dr = n => radius(n) * zr() + ((n === selected || n === hover) ? 2.5 / tf.k : 0);
+function shapePath(c, kind, x, y, r) {
+  const poly = (k, rot) => { for (let i = 0; i < k; i++) { const a = rot + i * 2 * Math.PI / k; i ? c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)) : c.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); } c.closePath(); };
+  switch (kind) {
+    case "square": c.rect(x - r * .85, y - r * .85, r * 1.7, r * 1.7); break;
+    case "diamond": poly(4, 0); break;
+    case "triangle": r *= 1.15; poly(3, -Math.PI / 2); break;
+    case "tridown": r *= 1.1; poly(3, Math.PI / 2); break;
+    case "hexagon": poly(6, 0); break;
+    case "pentagon": r *= 1.05; poly(5, -Math.PI / 2); break;
+    case "rect": c.roundRect ? c.roundRect(x - r * 1.1, y - r * .75, r * 2.2, r * 1.5, r * .3) : c.rect(x - r * 1.1, y - r * .75, r * 2.2, r * 1.5); break;
+    case "cross": { const w = r * .42; c.moveTo(x - w, y - r); c.lineTo(x + w, y - r); c.lineTo(x + w, y - w); c.lineTo(x + r, y - w); c.lineTo(x + r, y + w);
+      c.lineTo(x + w, y + w); c.lineTo(x + w, y + r); c.lineTo(x - w, y + r); c.lineTo(x - w, y + w); c.lineTo(x - r, y + w); c.lineTo(x - r, y - w);
+      c.lineTo(x - w, y - w); c.closePath(); break; }
+    default: c.moveTo(x + r, y); c.arc(x, y, r, 0, 2 * Math.PI);
+  }
+}
+function glyph(kind, col) { // a small SVG of a shape, for the legend
+  const pts = []; // the canvas path maths, written out as SVG path commands
+  const fake = {moveTo: (x, y) => pts.push("M" + x.toFixed(1) + " " + y.toFixed(1)), lineTo: (x, y) => pts.push("L" + x.toFixed(1) + " " + y.toFixed(1)),
+    closePath: () => pts.push("Z"), rect: (x, y, w, h) => pts.push(`M${x} ${y}h${w}v${h}h${-w}Z`), roundRect: (x, y, w, h) => pts.push(`M${x} ${y}h${w}v${h}h${-w}Z`),
+    arc: (x, y, r) => pts.push(`M${x + r} ${y}A${r} ${r} 0 1 0 ${x - r} ${y}A${r} ${r} 0 1 0 ${x + r} ${y}`)};
+  shapePath(fake, kind, 7, 7, 5);
+  return '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="' + pts.join("") + '" fill="' + (kind === "ring" ? "none" : col) +
+    '" stroke="' + col + '" stroke-width="' + (kind === "ring" ? 2.2 : 0) + '"/></svg>';
+}
 
 // ── state ──
-let nodes = [], links = [], byId = new Map(), linkKey = new Set(), seed = null, selected = null, selEdge = null, hover = null;
-let capNote = "";
+let nodes = [], links = [], byId = new Map(), linkKey = new Set(), seed = null, selected = null, selEdge = null, hover = null, hoverEdge = null;
+let pathA = null, pathB = null, pickMode = null, busyMsg = "";
+let capNote = "", layout = "force", hiddenKinds = new Set(), pathSet = null, pathEdges = new Set(), titleText = "";
+const commNames = new Map();
 const maxNodes = () => Math.max(50, Math.min(3000, +$("gx-max").value || 1500));
+const keyOf = (a, b) => Math.min(a, b) + "-" + Math.max(a, b);
 function filters() {
   const pick = id => [...document.querySelectorAll("#" + id + " input:checked")].map(i => i.value).join(",");
   return {types: pick("gx-types"), rels: pick("gx-rels"), minw: $("gx-minw").value || "0", from: $("gx-from").value, to: $("gx-to").value,
     undated: $("gx-undated").checked ? "1" : "0"};
 }
+function filterCount() { const f = filters(); let n = 0;
+  if (f.types) n++; if (f.rels) n++; if (+f.minw > 0) n++; if (f.from || f.to) n++; if (f.undated === "0") n++;
+  $("gx-fn").textContent = n ? n + " on" : ""; }
 const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
-async function getJSON(u) { const r = await fetch(u); const j = await r.json().catch(() => ({error: "bad answer (" + r.status + ")"})); if (!r.ok && !j.error) j.error = "error " + r.status; return j; }
+async function getJSON(u) { try { const r = await fetch(u); const j = await r.json().catch(() => ({error: "bad answer (" + r.status + ")"}));
+  if (!r.ok && !j.error) j.error = "error " + r.status; return j; } catch (e) { return {error: "The server did not answer: " + e.message}; } }
+let busyN = 0;
+function busy(on, msg) { busyN = Math.max(0, busyN + (on ? 1 : -1)); if (msg != null) busyMsg = msg; report(); }
 
 // ── canvas, zoom, simulation ──
 const canvas = $("gx-canvas"), ctx = canvas.getContext("2d");
 let W = 0, H = 0, tf = d3.zoomIdentity;
 function resize() { const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
   canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw(); }
-const sim = d3.forceSimulation().alphaDecay(0.035).velocityDecay(0.35)
-  .force("link", d3.forceLink().id(d => d.id).distance(l => 45 + 10 * Math.sqrt(Math.min(l.source.degree || 1, l.target.degree || 1))).strength(0.15))
-  .force("charge", d3.forceManyBody().strength(-160).theta(0.9).distanceMax(900))
-  .force("collide", d3.forceCollide(n => radius(n) + 3).iterations(1))
-  .force("x", d3.forceX(0).strength(0.02)).force("y", d3.forceY(0).strength(0.02)).on("tick", () => requestDraw());
+const sim = d3.forceSimulation().alphaDecay(0.03).velocityDecay(0.38)
+  .force("link", d3.forceLink().id(d => d.id).distance(l => 40 + 9 * Math.sqrt(Math.min(l.source.degree || 1, l.target.degree || 1, 60))).strength(l => 0.08 + 0.12 * Math.min(1, Math.log2(1 + l.w) / 4)))
+  .force("charge", d3.forceManyBody().strength(n => -70 - 10 * radius(n)).theta(0.9).distanceMax(800))
+  .force("collide", d3.forceCollide(n => radius(n) + 12).iterations(2)) // room for the node and a label beside it
+  .force("x", d3.forceX(0).strength(0.03)).force("y", d3.forceY(0).strength(0.03)).on("tick", () => { requestDraw(); if (fitSoon && sim.alpha() < 0.05) { fitSoon = false; fit(fitSoonIds); } });
+let fitSoon = false, fitSoonIds = null;
+const fitWhenSettled = ids => { fitSoon = true; fitSoonIds = ids || null; };
 let pending = false;
 function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+const visibleNode = n => !hiddenKinds.has(byCid() ? "c" + (n.cid ?? "none") : n.type);
+// the focus: the hovered node (or selected) and its neighbours
+function focusSet() {
+  const f = hover || (pathSet ? null : selected); if (!f) return null; // a path, when shown, is the focus
+  const s = new Set([f.id]); for (const l of links) { if (l.source === f) s.add(l.target.id); else if (l.target === f) s.add(l.source.id); } return {node: f, set: s};
+}
+let lastLabels = [], timeAxis = null, rings = null;
+function edgeCurve(l) { // control point of a gentle curve (straight when the graph is big)
+  const sx = l.source.x, sy = l.source.y, tx = l.target.x, ty = l.target.y;
+  if (nodes.length > 1200) return null;
+  const dx = tx - sx, dy = ty - sy, k = 0.12 * (l.source.id < l.target.id ? 1 : -1);
+  return [(sx + tx) / 2 - dy * k, (sy + ty) / 2 + dx * k];
+}
+function strokeEdge(c, l) { const cp = edgeCurve(l); c.moveTo(l.source.x, l.source.y);
+  cp ? c.quadraticCurveTo(cp[0], cp[1], l.target.x, l.target.y) : c.lineTo(l.target.x, l.target.y); }
 function draw() {
   ctx.save(); ctx.clearRect(0, 0, W, H); ctx.translate(W / 2 + tf.x, H / 2 + tf.y); ctx.scale(tf.k, tf.k);
-  const focus = selected ? selected.id : null;
+  const fs = focusSet();
+  // guides for the radial and timeline layouts
+  if (rings && layout === "radial") { ctx.strokeStyle = C.rule; ctx.lineWidth = 1 / tf.k; ctx.setLineDash([4 / tf.k, 4 / tf.k]);
+    for (let i = 1; i <= rings.max; i++) { ctx.beginPath(); ctx.arc(rings.cx, rings.cy, rings.radii[i], 0, 2 * Math.PI); ctx.stroke(); } ctx.setLineDash([]); }
+  if (timeAxis && layout === "time") drawAxis();
+  // links, in four bands of opacity by quotes; the focus and paths on top
+  const bands = [[], [], [], []], top = [];
   for (const l of links) {
-    const on = focus != null && (l.source.id === focus || l.target.id === focus) || l === selEdge;
-    ctx.strokeStyle = on ? ACC : INK2; ctx.globalAlpha = on ? 0.9 : (focus != null ? 0.12 : 0.28);
-    ctx.lineWidth = (0.6 + 0.6 * Math.log2(1 + l.w)) / Math.sqrt(tf.k) * (l === selEdge ? 2.5 : 1);
-    ctx.beginPath(); ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y); ctx.stroke();
+    if (!visibleNode(l.source) || !visibleNode(l.target)) continue;
+    const on = (fs && (l.source === fs.node || l.target === fs.node)) || l === selEdge || l === hoverEdge || pathEdges.has(keyOf(l.source.id, l.target.id));
+    if (on) { top.push(l); continue; }
+    bands[Math.min(3, Math.floor(Math.log2(1 + l.w) / 1.4))].push(l);
+  }
+  const dimAll = fs || pathSet;
+  bands.forEach((list, b) => { if (!list.length) return;
+    ctx.strokeStyle = C.ink3; ctx.globalAlpha = (dimAll ? 0.08 : 1) * [0.14, 0.22, 0.32, 0.42][b];
+    ctx.lineWidth = [0.6, 1, 1.6, 2.4][b] / tf.k; ctx.beginPath(); for (const l of list) strokeEdge(ctx, l); ctx.stroke(); });
+  for (const l of top) {
+    const isPath = pathEdges.has(keyOf(l.source.id, l.target.id));
+    const strong = l === selEdge || l === hoverEdge || isPath;
+    ctx.globalAlpha = strong ? 0.9 : (hover ? 0.6 : 0.35); ctx.strokeStyle = isPath ? C.acc2 : C.acc;
+    ctx.lineWidth = Math.min(2.5, (strong ? 1.6 : 0.9) + 0.25 * Math.log2(1 + l.w)) / tf.k;
+    ctx.beginPath(); strokeEdge(ctx, l); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  const near = focus != null ? new Set(links.filter(l => l.source.id === focus || l.target.id === focus).flatMap(l => [l.source.id, l.target.id])) : null;
+  // nodes
   for (const n of nodes) {
-    ctx.globalAlpha = near && !near.has(n.id) ? 0.25 : 1;
-    ctx.fillStyle = colourOf(n); ctx.beginPath(); ctx.arc(n.x, n.y, radius(n), 0, 2 * Math.PI); ctx.fill();
-    ctx.lineWidth = (n === selected ? 3 : n.expanded ? 1.6 : 0.8) / tf.k; ctx.strokeStyle = n === selected ? INK : SURF; ctx.stroke();
+    if (!visibleNode(n)) continue;
+    const lit = !dimAll || (fs && fs.set.has(n.id)) || (pathSet && pathSet.has(n.id));
+    ctx.globalAlpha = lit ? 1 : 0.2;
+    const r = dr(n), kind = shapeOf(n.type), col = colourOf(n);
+    const focus = n === selected || n === hover || (pathSet && pathSet.has(n.id));
+    const hub = n.degree > HUB && !focus;
+    ctx.beginPath(); shapePath(ctx, byCid() ? "circle" : kind, n.x, n.y, r);
+    if (hub || (kind === "ring" && !byCid())) { // hollow: a hub, or a concept
+      ctx.fillStyle = C.paper; ctx.fill(); ctx.lineWidth = (hub ? 1.6 : 2.2) / tf.k; ctx.strokeStyle = col; if (hub) ctx.globalAlpha *= 0.75; ctx.stroke(); }
+    else { ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1 / tf.k; ctx.strokeStyle = C.paper; ctx.stroke(); }
+    if (n === selected || n === hover || (pathSet && (n.id === pathA?.id || n.id === pathB?.id))) {
+      ctx.globalAlpha = 1; ctx.beginPath(); shapePath(ctx, "circle", n.x, n.y, r + 3 / tf.k); ctx.lineWidth = 1.8 / tf.k; ctx.strokeStyle = n === selected ? C.ink : C.acc; ctx.stroke(); }
+    if (n.fx != null) { ctx.beginPath(); ctx.arc(n.x + r * .8, n.y - r * .8, 2.2 / tf.k, 0, 2 * Math.PI); ctx.fillStyle = C.ink; ctx.fill(); }
+    if (n.expanded && !hub) { ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(1 / tf.k, r * .25), 0, 2 * Math.PI); ctx.fillStyle = C.paper; ctx.globalAlpha *= .85; ctx.fill(); }
   }
   ctx.globalAlpha = 1;
-  // labels: the biggest nodes, the selection and its neighbours, everything once zoomed in
-  const fs = 12 / tf.k; ctx.font = fs + "px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3 / tf.k; ctx.strokeStyle = SURF; ctx.fillStyle = INK;
-  const ranked = nodes.slice().sort((a, b) => b.degree - a.degree);
-  // labels that would overlap one already drawn are skipped (the selected and hovered nodes first)
-  const boxes = [], first = [selected, hover].filter(Boolean);
-  let shown = 0;
-  for (const n of first.concat(ranked.filter(x => !first.includes(x)))) {
-    const must = n === selected || n === hover;
-    if (!must && !(near && near.has(n.id)) && n.id !== seed?.center && shown >= 300) continue;
-    const t = n.name.length > 34 ? n.name.slice(0, 32) + "…" : n.name, y = n.y - radius(n) - 3 / tf.k;
-    const w = ctx.measureText(t).width, b = [n.x - w / 2, y - fs, n.x + w / 2, y + 2 / tf.k];
-    if (!must && boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
-    boxes.push(b); shown++;
-    ctx.strokeText(t, n.x, y); ctx.fillText(t, n.x, y);
+  // labels: the selection, the hovered node, the focus and path, the seed, then the most connected; fewer when zoomed out,
+  // and none that would overlap one already drawn
+  const fpx = 11.5, fsz = fpx / tf.k; ctx.font = "500 " + fsz + "px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.lineJoin = "round"; ctx.lineWidth = 3.5 / tf.k; ctx.strokeStyle = C.paper;
+  const budget = Math.round(Math.max(8, Math.min(250, 30 * tf.k * tf.k + 4)));
+  const must = new Set([selected, hover].filter(Boolean)), pri = [];
+  for (const n of nodes) { if (!visibleNode(n)) continue;
+    let p = n.degree; if (fs && fs.set.has(n.id)) p += 1e6; if (pathSet && pathSet.has(n.id)) p += 2e6; if (n.id === seed?.center) p += 5e5; if (must.has(n)) p += 1e9;
+    pri.push([p, n]); }
+  pri.sort((a, b) => b[0] - a[0]);
+  const [wx0, wy0] = toWorld(0, 0), [wx1, wy1] = toWorld(W, H);
+  // the nodes in view are obstacles too, so a label never covers one
+  const lit = n => !dimAll || (fs && fs.set.has(n.id)) || (pathSet && pathSet.has(n.id));
+  const obst = []; for (const n of nodes) { if (!visibleNode(n) || !lit(n) || n.x < wx0 - 20 / tf.k || n.x > wx1 || n.y < wy0 || n.y > wy1) continue; const r = dr(n); obst.push([n.x - r, n.y - r, n.x + r, n.y + r, n]); }
+  const boxes = []; lastLabels = []; let shown = 0;
+  for (const [p, n] of pri) {
+    if (!must.has(n) && p < 1e5 && shown >= budget) break;
+    if (n.x < wx0 - 50 / tf.k || n.x > wx1 + 50 / tf.k || n.y < wy0 || n.y > wy1 + 30 / tf.k) continue;
+    const lit = !dimAll || p >= 1e6;
+    if (!lit && !must.has(n)) continue;
+    const t = n.name.length > 32 ? n.name.slice(0, 30) + "…" : n.name, w = ctx.measureText(t).width, r = dr(n), gap = 3 / tf.k;
+    // beside the node: right, else left
+    let x = n.x + r + gap, b = [x - gap / 2, n.y - fsz * .62, x + w + gap, n.y + fsz * .62];
+    const hit = bb => bb[0] < wx0 || bb[2] > wx1 || boxes.some(o => bb[0] < o[2] && bb[2] > o[0] && bb[1] < o[3] && bb[3] > o[1]) ||
+      obst.some(o => o[4] !== n && bb[0] < o[2] && bb[2] > o[0] && bb[1] < o[3] && bb[3] > o[1]);
+    if (hit(b)) { x = n.x - r - gap - w; b = [x - gap, n.y - fsz * .62, x + w + gap / 2, n.y + fsz * .62]; if (hit(b) && !must.has(n) && p < 2e6) continue; }
+    boxes.push(b); shown++; lastLabels.push([n, t, x]);
+    ctx.fillStyle = must.has(n) || p >= 5e5 ? C.ink : C.ink2;
+    ctx.strokeText(t, x, n.y); ctx.fillText(t, x, n.y);
   }
   ctx.restore();
 }
+function drawAxis() {
+  const {lo, hi, x0, x1, ux} = timeAxis, [, wy0] = toWorld(0, 0), [, wy1] = toWorld(0, H);
+  const step = d3.tickStep(lo, hi, Math.max(3, Math.round(W / 110)));
+  ctx.font = 11 / tf.k + "px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 1 / tf.k;
+  for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) {
+    const x = x0 + (y - lo) / Math.max(1, hi - lo) * (x1 - x0);
+    ctx.strokeStyle = C.rule; ctx.beginPath(); ctx.moveTo(x, wy0); ctx.lineTo(x, wy1); ctx.stroke();
+    ctx.fillStyle = C.ink3; ctx.fillText(String(y), x, wy1 - 30 / tf.k);
+  }
+  ctx.fillStyle = C.ink3; ctx.fillText("undated", ux, wy1 - 30 / tf.k);
+  ctx.strokeStyle = C.rule; ctx.setLineDash([3 / tf.k, 3 / tf.k]); ctx.beginPath(); ctx.moveTo(ux - 70, wy0); ctx.lineTo(ux - 70, wy1); ctx.stroke(); ctx.setLineDash([]);
+}
 const toWorld = (px, py) => [(px - W / 2 - tf.x) / tf.k, (py - H / 2 - tf.y) / tf.k];
 function nodeAt(px, py) { const [x, y] = toWorld(px, py); let best = null, bd = Infinity;
-  for (const n of nodes) { const d = Math.hypot(n.x - x, n.y - y); if (d < radius(n) + 4 / tf.k && d < bd) { best = n; bd = d; } } return best; }
-function edgeAt(px, py) { const [x, y] = toWorld(px, py); let best = null, bd = 5 / tf.k;
-  for (const l of links) { const ax = l.source.x, ay = l.source.y, bx = l.target.x, by = l.target.y, dx = bx - ax, dy = by - ay;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    const d = Math.hypot(ax + t * dx - x, ay + t * dy - y); if (d < bd) { best = l; bd = d; } } return best; }
-const zoom = d3.zoom().scaleExtent([0.05, 8]).filter(e => !e.button && !(e.type === "mousedown" && nodeAt(e.offsetX, e.offsetY)))
+  for (const n of nodes) { if (!visibleNode(n)) continue; const d = Math.hypot(n.x - x, n.y - y); if (d < dr(n) + 5 / tf.k && d < bd) { best = n; bd = d; } } return best; }
+function edgeAt(px, py) { const [x, y] = toWorld(px, py); let best = null, bd = 6 / tf.k;
+  for (const l of links) { if (!visibleNode(l.source) || !visibleNode(l.target)) continue;
+    const cp = edgeCurve(l); // sample the curve
+    let px0 = l.source.x, py0 = l.source.y;
+    for (let i = 1; i <= (cp ? 8 : 1); i++) { const t = i / (cp ? 8 : 1);
+      const qx = cp ? (1 - t) * (1 - t) * l.source.x + 2 * (1 - t) * t * cp[0] + t * t * l.target.x : l.target.x;
+      const qy = cp ? (1 - t) * (1 - t) * l.source.y + 2 * (1 - t) * t * cp[1] + t * t * l.target.y : l.target.y;
+      const dx = qx - px0, dy = qy - py0, u = Math.max(0, Math.min(1, ((x - px0) * dx + (y - py0) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(px0 + u * dx - x, py0 + u * dy - y); if (d < bd) { best = l; bd = d; } px0 = qx; py0 = qy; } }
+  return best; }
+const zoom = d3.zoom().scaleExtent([0.03, 10]).filter(e => (!e.button || e.type === "wheel") && !(e.type === "mousedown" && nodeAt(e.offsetX, e.offsetY)) &&
+  !(e.type === "touchstart" && e.touches.length === 1 && nodeAt(e.touches[0].clientX - canvas.getBoundingClientRect().left, e.touches[0].clientY - canvas.getBoundingClientRect().top)))
   .on("zoom", e => { tf = e.transform; requestDraw(); });
 d3.select(canvas).call(zoom).on("dblclick.zoom", null);
-d3.select(canvas).call(d3.drag().container(canvas)
-  .subject(e => { const n = nodeAt(e.x, e.y); return n ? {n, x: e.x, y: e.y} : null; }) // x, y: screen pixels
-  .on("start", e => { if (!e.active) sim.alphaTarget(0.2).restart(); })
-  .on("drag", e => { const [x, y] = toWorld(e.x, e.y); e.subject.n.fx = x; e.subject.n.fy = y; })
-  .on("end", e => { if (!e.active) sim.alphaTarget(0); })); // dragged nodes stay pinned
+d3.select(canvas).call(d3.drag().container(canvas).clickDistance(4)
+  .subject(e => { const n = nodeAt(e.x, e.y); return n ? {n, x: e.x, y: e.y} : null; })
+  .on("start", e => { if (!e.active) sim.alphaTarget(0.15).restart(); e.subject.moved = false; })
+  .on("drag", e => { const [x, y] = toWorld(e.x, e.y); if (!e.subject.moved) { e.subject.moved = true; snapshot(); } e.subject.n.fx = x; e.subject.n.fy = y; })
+  .on("end", e => { if (!e.active) sim.alphaTarget(0); if (e.subject.moved) saveUrl(); })); // dragged nodes stay pinned
 const tip = $("gx-tip");
-canvas.addEventListener("mousemove", e => { const n = nodeAt(e.offsetX, e.offsetY);
-  if (n !== hover) { hover = n; requestDraw(); }
-  if (n) { tip.innerHTML = "<b>" + esc(n.name) + "</b> · " + esc(n.type) + "<br>" + n.degree.toLocaleString() + " links in all";
-    tip.style.display = "block"; tip.style.left = Math.min(e.offsetX + 14, W - 290) + "px"; tip.style.top = (e.offsetY + 14) + "px"; }
-  else tip.style.display = "none"; canvas.style.cursor = n ? "pointer" : "grab"; });
-canvas.addEventListener("mouseleave", () => { tip.style.display = "none"; hover = null; requestDraw(); });
+function showTip(px, py, html) { tip.innerHTML = html; tip.style.display = "block";
+  tip.style.left = Math.max(4, Math.min(px + 14, W - 310)) + "px"; tip.style.top = Math.min(py + 14, H - 70) + "px"; }
+canvas.addEventListener("mousemove", e => { const n = nodeAt(e.offsetX, e.offsetY), l = n ? null : edgeAt(e.offsetX, e.offsetY);
+  if (n !== hover || l !== hoverEdge) { hover = n; hoverEdge = l; requestDraw(); }
+  if (n) showTip(e.offsetX, e.offsetY, "<b>" + esc(n.name) + '</b> <span class="k">· ' + esc(n.type) + "</span><br>" + n.degree.toLocaleString() + " links in all" +
+    (n.expanded ? " · " + Math.min(n.expanded.offset, n.expanded.total).toLocaleString() + " shown" : " · double-click to add neighbours"));
+  else if (l) showTip(e.offsetX, e.offsetY, "<b>" + esc(l.source.name) + " — " + esc(l.target.name) + "</b><br>" + esc((l.rels || []).join(", ")) +
+    '<br><span class="k">' + l.w.toLocaleString() + " quote" + (l.w === 1 ? "" : "s") + (l.y ? " · from " + l.y : "") + " · click for the quotes</span>");
+  else tip.style.display = "none";
+  canvas.style.cursor = n || l ? "pointer" : "grab"; });
+canvas.addEventListener("mouseleave", () => { tip.style.display = "none"; hover = hoverEdge = null; requestDraw(); });
+let lastTap = {t: 0, n: null};
 canvas.addEventListener("click", e => { const n = nodeAt(e.offsetX, e.offsetY);
-  if (n) { select(n); return; } const l = edgeAt(e.offsetX, e.offsetY); if (l) selectEdge(l); });
-canvas.addEventListener("dblclick", e => { const n = nodeAt(e.offsetX, e.offsetY); if (n) expand(n); });
+  if (n) { if (pickMode && pickMode(n)) return; const now = Date.now();
+    if (lastTap.n === n && now - lastTap.t < 350) { lastTap = {t: 0, n: null}; expand(n); return; } // double-tap on touch screens
+    lastTap = {t: now, n}; select(n); return; }
+  const l = edgeAt(e.offsetX, e.offsetY); if (l) selectEdge(l); });
+canvas.addEventListener("dblclick", e => { e.preventDefault(); });
 new ResizeObserver(resize).observe(canvas);
+
+// ── history: undo and redo ──
+let past = [], future = [];
+function state() { return {nodes: nodes.map(n => ({...n})), links: links.map(l => ({s: l.source.id, t: l.target.id, n: l.n, w: l.w, rels: l.rels, y: l.y})),
+  sel: selected?.id, capNote}; }
+function restore(st) {
+  nodes = st.nodes.map(n => ({...n})); byId = new Map(nodes.map(n => [n.id, n])); links = []; linkKey = new Set(); addLinks(st.links);
+  selected = st.sel != null ? byId.get(st.sel) || null : null; selEdge = null; capNote = st.capNote || "";
+  restart(0.3); if (selected) select(selected); else side.innerHTML = HELP; saveUrl();
+}
+function snapshot() { past.push(state()); if (past.length > 40) past.shift(); future = []; undoButtons(); }
+function undoButtons() { $("gx-undo").disabled = !past.length; $("gx-redo").disabled = !future.length; }
+function undo() { if (!past.length) return; future.push(state()); restore(past.pop()); undoButtons(); }
+function redo() { if (!future.length) return; past.push(state()); restore(future.pop()); undoButtons(); }
+$("gx-undo").onclick = undo; $("gx-redo").onclick = redo;
 
 // ── adding to the graph ──
 function addNodes(list, near) {
   const fresh = [], room = maxNodes() - nodes.length;
   for (const n of list) {
     if (byId.has(n.id)) continue;
-    if (fresh.length >= room) { capNote = "Showing " + nodes.length.toLocaleString() + " nodes, the most allowed; raise “Max. nodes” or hide some to see more."; break; }
-    const a = Math.random() * 2 * Math.PI, r = 30 + Math.random() * 40;
-    n.x = (near ? near.x : 0) + r * Math.cos(a); n.y = (near ? near.y : 0) + r * Math.sin(a);
+    if (fresh.length >= room) { capNote = "Showing " + nodes.length.toLocaleString() + " nodes, the most allowed: raise “Max. nodes” in Filters, or hide some."; break; }
+    const a = Math.random() * 2 * Math.PI, r = 30 + Math.random() * 50;
+    const c = near || (nodes.length ? {x: toWorld(W / 2, H / 2)[0], y: toWorld(W / 2, H / 2)[1]} : {x: 0, y: 0});
+    n.x = c.x + r * Math.cos(a); n.y = c.y + r * Math.sin(a);
     byId.set(n.id, n); nodes.push(n); fresh.push(n.id);
   }
   return fresh;
 }
 function addLinks(list) {
   for (const e of list) {
-    const a = Math.min(e.s, e.t), b = Math.max(e.s, e.t), k = a + "-" + b;
-    if (linkKey.has(k) || !byId.has(a) || !byId.has(b)) continue;
-    linkKey.add(k); links.push({source: byId.get(a), target: byId.get(b), n: e.n, w: e.w, rels: e.rels});
+    const k = keyOf(e.s, e.t);
+    if (linkKey.has(k) || !byId.has(e.s) || !byId.has(e.t)) continue;
+    linkKey.add(k); links.push({source: byId.get(Math.min(e.s, e.t)), target: byId.get(Math.max(e.s, e.t)), n: e.n, w: e.w, rels: e.rels, y: e.y});
   }
 }
-function restart() { sim.nodes(nodes); sim.force("link").links(links); sim.alpha(0.8).restart(); legend(); report(); }
+function restart(alpha = 0.8) {
+  const big = nodes.length > 1000;
+  maxDeg = Math.max(1, ...nodes.filter(n => n.degree <= HUB).map(n => n.degree), 1); // hubs do not set the scale
+  sim.force("collide").radius(n => radius(n) + 12); sim.force("charge").strength(n => -70 - 10 * radius(n));
+  sim.force("charge").theta(big ? 1.2 : 0.9).distanceMax(big ? 500 : 800); sim.alphaDecay(big ? 0.05 : 0.03);
+  sim.nodes(nodes); sim.force("link").links(links); applyLayout(false); sim.alpha(alpha).restart(); legend(); report(); empty();
+}
 async function linksAmong(fresh) {
   if (!fresh.length) return;
-  const r = await fetch("/graph/explore/links?t=" + encodeURIComponent(T), {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ids: nodes.map(n => n.id), new: fresh, filters: filters()})});
-  const j = await r.json().catch(() => ({}));
-  if (j.edges) { addLinks(j.edges); restart(); } else if (j.error) status.textContent = j.error;
+  busy(true, "Finding the links…");
+  try {
+    const r = await fetch("/graph/explore/links?t=" + encodeURIComponent(T), {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ids: nodes.map(n => n.id), new: fresh, filters: filters()})});
+    const j = await r.json().catch(() => ({}));
+    if (j.edges) { addLinks(j.edges); restart(0.5); } else if (j.error) flash(j.error);
+  } catch (e) { flash("The server did not answer."); } finally { busy(false); }
 }
+let flashMsg = "", flashT = 0;
+function flash(m) { flashMsg = m; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = ""; report(); }, 6000); report(); }
 function report() {
-  const parts = ["<span>" + nodes.length.toLocaleString() + " nodes · " + links.length.toLocaleString() + " links</span>"];
+  const parts = [];
+  if (busyN) parts.push('<span class="gx-busy">' + esc(busyMsg || "Loading…") + "</span>");
+  if (nodes.length) parts.push("<span>" + nodes.length.toLocaleString() + " nodes · " + links.length.toLocaleString() + " links" + (layout !== "force" ? " · " + layout : "") + "</span>");
   const c = seed && seed.center && byId.get(seed.center);
   if (c && c.expanded) { seed.total = c.expanded.total; seed.shown = Math.min(c.expanded.offset, c.expanded.total); }
-  if (seed && seed.total > seed.shown) parts.push('<span class="cap">Start: showing ' + seed.shown.toLocaleString() + " of " + seed.total.toLocaleString() +
-    ' <button type="button" id="gx-more">Show more</button></span>');
+  if (seed && seed.total > seed.shown && !seed.params.ids) parts.push('<span class="cap">Start: showing ' + seed.shown.toLocaleString() + " of " + seed.total.toLocaleString() +
+    ' <button type="button" id="gx-more-n">Show more</button></span>');
   if (capNote) parts.push('<span class="cap">' + esc(capNote) + "</span>");
-  status.innerHTML = parts.join(" ");
-  const m = $("gx-more"); if (m) m.onclick = () => more();
+  if (flashMsg) parts.push('<span class="cap">' + esc(flashMsg) + "</span>");
+  statusEl.innerHTML = parts.join("");
+  const m = $("gx-more-n"); if (m) m.onclick = () => more();
 }
+let legendFolded = matchMedia("(max-width: 640px)").matches;
 function legend() {
-  const by = $("gx-colour").value, seen = new Map();
-  for (const n of nodes) { const k = by === "cid" ? (n.cid == null ? "no community" : "community " + n.cid) : n.type; if (!seen.has(k)) seen.set(k, colourOf(n)); }
-  $("gx-legend").innerHTML = [...seen].slice(0, 14).map(([k, c]) => '<span><i style="background:' + c + '"></i>' + esc(k) + "</span>").join("");
+  const el = $("gx-legend"), seen = new Map();
+  for (const n of nodes) { const k = byCid() ? "c" + (n.cid ?? "none") : n.type; const s = seen.get(k) || {n: 0, col: colourOf(n), kind: byCid() ? "circle" : shapeOf(n.type), cid: n.cid, type: n.type}; s.n++; seen.set(k, s); }
+  if (!seen.size) { el.hidden = true; return; }
+  el.hidden = false;
+  const list = [...seen].sort((a, b) => b[1].n - a[1].n).slice(0, 16);
+  el.innerHTML = '<div class="h"><button type="button" id="gx-lg-fold" aria-expanded="' + !legendFolded + '">' + (legendFolded ? "▸ " : "▾ ") + (byCid() ? "Communities" : "Types") +
+    '</button>' + (legendFolded ? "" : '<button type="button" id="gx-lg-all">show all</button>') + "</div>" + (legendFolded ? "" : list.map(([k, s]) => '<button type="button" data-k="' + esc(k) + '" class="' + (hiddenKinds.has(k) ? "off" : "") + '" title="Click to hide or show; double-click to show only these">' +
+      glyph(s.kind, s.col) + esc(byCid() ? (s.cid == null ? "no community" : commNames.get(s.cid) || "community " + s.cid) : s.type) + "<span>" + s.n.toLocaleString() + "</span></button>").join(""));
+  $("gx-lg-fold").onclick = () => { legendFolded = !legendFolded; legend(); };
+  el.querySelectorAll("button[data-k]").forEach(b => {
+    b.onclick = () => { const k = b.dataset.k; hiddenKinds.has(k) ? hiddenKinds.delete(k) : hiddenKinds.add(k); legend(); requestDraw(); };
+    b.ondblclick = () => { hiddenKinds = new Set([...seen.keys()].filter(k => k !== b.dataset.k)); legend(); requestDraw(); };
+  });
+  if ($("gx-lg-all")) $("gx-lg-all").onclick = () => { hiddenKinds.clear(); legend(); requestDraw(); };
 }
 
-// ── start, expand ──
+// ── layouts: force, radial (rings by steps from the focus), timeline (x by the earliest dated link) ──
+const RING = 150;
+function hopsFrom(src) { const adj = new Map(nodes.map(n => [n.id, []]));
+  for (const l of links) { adj.get(l.source.id).push(l.target.id); adj.get(l.target.id).push(l.source.id); }
+  const d = new Map([[src.id, 0]]), q = [src.id];
+  while (q.length) { const u = q.shift(); for (const v of adj.get(u) || []) if (!d.has(v)) { d.set(v, d.get(u) + 1); q.push(v); } }
+  return d; }
+function nodeYears() { const y = new Map(); for (const l of links) if (l.y) for (const n of [l.source, l.target]) y.set(n.id, Math.min(y.get(n.id) ?? 1e9, l.y)); return y; }
+function applyLayout(kick = true) {
+  rings = timeAxis = null;
+  sim.force("r", null); sim.force("x").x(0).strength(0.03); sim.force("y").y(0).strength(0.03);
+  if (layout === "radial" && nodes.length) {
+    const centre = selected || (seed?.center && byId.get(seed.center)) || nodes.reduce((a, b) => a.degree > b.degree ? a : b);
+    const d = hopsFrom(centre), mx = Math.max(1, ...d.values());
+    for (const n of nodes) n.ring = d.has(n.id) ? d.get(n.id) : mx + 1;
+    // each ring is wide enough for its nodes
+    const cnt = new Array(mx + 2).fill(0); for (const n of nodes) cnt[n.ring]++;
+    const radii = [0]; for (let h = 1; h <= mx + 1; h++) radii[h] = Math.max(radii[h - 1] + RING * 0.8, cnt[h] * 30 / (2 * Math.PI));
+    rings = {cx: 0, cy: 0, max: mx + 1, radii};
+    centre.fx = 0; centre.fy = 0; centre.radialPinned = true;
+    sim.force("r", d3.forceRadial(n => radii[n.ring ?? mx + 1], 0, 0).strength(0.9)); sim.force("x").strength(0); sim.force("y").strength(0);
+  } else {
+    for (const n of nodes) if (n.radialPinned) { n.fx = n.fy = null; n.radialPinned = false; }
+  }
+  if (layout === "time" && nodes.length) {
+    const ys = nodeYears(), vals = [...ys.values()];
+    if (!vals.length) { flash("No link in view has a date, so the timeline has nothing to place."); }
+    else {
+      vals.sort((a, b) => a - b);
+      const lo = d3.quantile(vals, 0.02), hi = Math.max(lo + 1, d3.quantile(vals, 0.98)), span = Math.max(900, Math.sqrt(nodes.length) * 160), x0 = -span / 2, x1 = span / 2;
+      timeAxis = {lo, hi, x0, x1, ux: x1 + 180};
+      sim.force("x").x(n => ys.has(n.id) ? x0 + (Math.max(lo, Math.min(hi, ys.get(n.id))) - lo) / Math.max(1, hi - lo) * (x1 - x0) : x1 + 180).strength(0.9);
+      sim.force("y").strength(0.06);
+    }
+  }
+  if (kick) { sim.alpha(0.9).restart(); report(); }
+}
+document.querySelectorAll("#gx-tb [data-layout]").forEach(b => b.onclick = () => {
+  layout = b.dataset.layout; document.querySelectorAll("#gx-tb [data-layout]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  applyLayout(); fitWhenSettled(); saveUrl(); });
+
+// ── fit, zoom to a node ──
+function fit(ids) {
+  const list = (ids ? nodes.filter(n => ids.has(n.id)) : nodes).filter(visibleNode); if (!list.length) return;
+  const xs = list.map(n => n.x), ys = list.map(n => n.y), pad = 70;
+  const x0 = d3.min(xs), x1 = d3.max(xs), y0 = d3.min(ys), y1 = d3.max(ys);
+  const k = Math.max(0.05, Math.min(ids && ids.size < 8 ? 1.2 : 1.6, Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad - 40) / Math.max(1, y1 - y0))));
+  d3.select(canvas).transition().duration(600).call(zoom.transform, d3.zoomIdentity.translate(-(x0 + x1) / 2 * k, -(y0 + y1) / 2 * k + 10).scale(k));
+}
+$("gx-fit").onclick = () => fit();
+
+// ── start, expand, hide, collapse ──
 async function start(params, keepUrl) {
-  nodes = []; links = []; byId = new Map(); linkKey = new Set(); selected = selEdge = null; capNote = "";
-  seed = {params, offset: 0, total: 0, shown: 0, center: params.entity ? +params.entity : null};
-  status.textContent = "Loading…"; sim.stop();
-  if (!keepUrl) history.replaceState(null, "", "/graph/explore?" + qs({t: T, ...params}));
+  nodes = []; links = []; byId = new Map(); linkKey = new Set(); selected = selEdge = null; capNote = ""; clearPath(); past = []; future = []; undoButtons();
+  seed = {params, offset: 0, total: 0, shown: 0, center: params.entity ? +params.entity : (params.center ? +params.center : null)};
+  sim.stop(); side.innerHTML = HELP; empty(); tf = d3.zoomIdentity; d3.select(canvas).call(zoom.transform, tf);
+  if (!keepUrl) saveUrl();
+  fitWhenSettled();
   await more();
 }
 async function more() {
   const c = seed.center && byId.get(seed.center);
-  if (c && c.expanded) return expand(c);
-  const j = await getJSON("/graph/explore/seed.json?" + qs({t: T, ...seed.params, ...filters(), offset: seed.offset, limit: 80}));
-  if (j.error) { status.textContent = j.error; return; }
-  $("gx-title").textContent = j.title || "Graph explorer"; document.title = (j.title || "Graph explorer") + " · Graph";
+  if (c && c.expanded && !seed.params.ids) return expand(c);
+  busy(true, "Loading…");
+  const lim = seed.params.ids ? 400 : 80;
+  const j = await getJSON("/graph/explore/seed.json?" + qs({t: T, ...pickStart(seed.params), ...filters(), offset: seed.offset, limit: lim}));
+  busy(false);
+  if (j.error) { flash(j.error); empty(); return; }
+  titleText = j.title || "Graph explorer";
+  $("gx-title").textContent = titleText; document.title = titleText + " · Graph";
   seed.total = j.total;
+  if (!nodes.length && START.pin) for (const p of String(START.pin).split(",")) { const [id, x, y] = p.split(":").map(Number); const n = j.nodes.find(m => m.id === id); if (n && isFinite(x)) { n.fx = x; n.fy = y; } }
   const fresh = addNodes(j.nodes, null); seed.offset += j.nodes.length;
+  for (const id of fresh) { const n = byId.get(id); if (n.fx != null) { n.x = n.fx; n.y = n.fy; } }
   seed.shown = Math.min(seed.total, seed.shown + fresh.length);
-  if (seed.center && byId.has(seed.center)) { const c = byId.get(seed.center); c.expanded = {offset: j.nodes.length - 1, total: j.total}; if (!selected) select(c); }
+  if (seed.center && byId.has(seed.center) && !seed.params.ids) { const c = byId.get(seed.center); c.expanded = {offset: j.nodes.length - 1, total: j.total}; if (!selected) select(c); }
   addLinks(j.edges); restart();
-  if (!j.nodes.length) status.textContent = "Nothing matches these filters.";
+  if (!j.nodes.length && !nodes.length) flash("Nothing matches these filters.");
   await linksAmong(fresh);
+  if (seed.params.ids && seed.offset < seed.total && nodes.length < maxNodes()) return more();
+  if (seed.params.ids && START.sel && byId.has(+START.sel) && !selected) select(byId.get(+START.sel));
 }
-async function expand(n) {
-  const off = n.expanded ? n.expanded.offset : 0;
-  if (n.expanded && off >= n.expanded.total) { status.insertAdjacentHTML("beforeend", " <span>All neighbours of " + esc(n.name) + " are shown.</span>"); return; }
-  const j = await getJSON("/graph/explore/expand.json?" + qs({t: T, id: n.id, ...filters(), offset: off, limit: 60}));
-  if (j.error) { status.textContent = j.error; return; }
-  n.expanded = {offset: off + j.nodes.length, total: j.total};
-  const fresh = addNodes(j.nodes, n); addLinks(j.edges); restart(); await linksAmong(fresh);
+const pickStart = p => { const o = {}; for (const k of ["entity", "community", "q", "doc", "ids", "center"]) if (p[k]) o[k] = p[k]; return o; };
+async function expand(n, rels) {
+  const ex = rels ? n["ex_" + rels] : n.expanded, off = ex ? ex.offset : 0;
+  if (ex && off >= ex.total) { flash("All neighbours of " + n.name + (rels ? " by “" + rels + "”" : "") + " are shown."); return; }
+  busy(true, "Adding the neighbours of " + n.name + "…");
+  const f = filters(); if (rels) f.rels = rels;
+  const j = await getJSON("/graph/explore/expand.json?" + qs({t: T, id: n.id, ...f, offset: off, limit: 60}));
+  busy(false);
+  if (j.error) { flash(j.error); return; }
+  snapshot();
+  const got = {offset: off + j.nodes.length, total: j.total};
+  if (rels) n["ex_" + rels] = got; else n.expanded = got;
+  const fresh = addNodes(j.nodes, n); addLinks(j.edges); restart(0.6); await linksAmong(fresh);
+  if (!j.nodes.length) flash("No more neighbours pass the filters.");
+  if (layout === "radial") applyLayout();
   if (selected === n) select(n);
+  saveUrl();
 }
-function hide(n) {
-  nodes = nodes.filter(x => x !== n); links = links.filter(l => l.source !== n && l.target !== n); byId.delete(n.id);
-  linkKey = new Set(links.map(l => l.source.id + "-" + l.target.id).map(k => { const [a, b] = k.split("-").map(Number); return Math.min(a, b) + "-" + Math.max(a, b); }));
-  if (selected === n) { selected = null; side.innerHTML = '<p class="k">Hidden.</p>'; } capNote = ""; restart();
+function removeNodes(gone) {
+  if (!gone.size) return;
+  snapshot();
+  nodes = nodes.filter(x => !gone.has(x.id)); links = links.filter(l => !gone.has(l.source.id) && !gone.has(l.target.id));
+  for (const id of gone) byId.delete(id);
+  linkKey = new Set(links.map(l => keyOf(l.source.id, l.target.id)));
+  if (selected && gone.has(selected.id)) { selected = null; side.innerHTML = HELP; }
+  if (hover && gone.has(hover.id)) hover = null;
+  capNote = ""; restart(0.3); saveUrl();
+}
+const hide = n => removeNodes(new Set([n.id]));
+function collapse(n) { // its neighbours with no other link in view
+  const deg = new Map(); for (const l of links) { deg.set(l.source.id, (deg.get(l.source.id) || 0) + 1); deg.set(l.target.id, (deg.get(l.target.id) || 0) + 1); }
+  const gone = new Set();
+  for (const l of links) { const o = l.source === n ? l.target : l.target === n ? l.source : null; if (o && deg.get(o.id) === 1 && o.fx == null) gone.add(o.id); }
+  if (!gone.size) { flash("Every neighbour of " + n.name + " has other links in view: nothing to fold away."); return; }
+  n.expanded = null; removeNodes(gone); flash(gone.size + " neighbours folded away (Undo brings them back).");
 }
 
 // ── details ──
 async function select(n) {
-  selected = n; selEdge = null; requestDraw();
+  selected = n; selEdge = null; pickMode = null; requestDraw(); if (layout === "radial") { applyLayout(); fitWhenSettled(); }
   side.innerHTML = "<h3>" + esc(n.name) + "</h3><p class=k>Loading…</p>";
   const j = await getJSON("/graph/explore/node.json?" + qs({t: T, id: n.id}));
   if (selected !== n) return;
   if (j.error) { side.innerHTML = "<h3>" + esc(n.name) + "</h3><p class=k>" + esc(j.error) + "</p>"; return; }
   const ex = n.expanded, shownN = links.filter(l => l.source === n || l.target === n).length;
-  const nb = ex ? "Neighbours shown: " + Math.min(ex.offset, ex.total).toLocaleString() + " of " + ex.total.toLocaleString() : shownN + " links drawn";
-  let h = "<h3>" + esc(j.name) + ' <span class="type tc-' + esc(j.type.toLowerCase().replace(/[^a-z0-9]/g, "")) + '">' + esc(j.type) + "</span></h3>";
+  const nb = ex ? "neighbours shown: " + Math.min(ex.offset, ex.total).toLocaleString() + " of " + ex.total.toLocaleString() : shownN + " links drawn";
+  let h = "<h3>" + glyph(shapeOf(j.type), typeColour(j.type)) + " " + esc(j.name) + ' <span class="type tc-' + esc(j.type.toLowerCase().replace(/[^a-z0-9]/g, "")) + '">' + esc(j.type) + "</span></h3>";
   if (j.description) h += "<p>" + esc(j.description) + "</p>";
   h += '<p class="k">' + j.degree.toLocaleString() + " links in all · " + nb;
   if (j.n_aliases) h += " · also called " + j.aliases.map(esc).join(", ") + (j.n_aliases > j.aliases.length ? " …" : "");
   if (j.community) h += ' · community <a href="/graph/explore?' + qs({t: T, community: j.community.cid}) + '">' + esc(j.community.name || ("#" + j.community.cid)) + "</a>";
   h += '</p><div class="acts"><button type="button" id="gx-exp">' + (ex && ex.offset < ex.total ? "Show more neighbours" : ex ? "All neighbours shown" : "Add neighbours") + "</button>" +
-    '<button type="button" id="gx-here">Start here</button><button type="button" id="gx-pin">' + (n.fx != null ? "Unpin" : "Pin") + '</button><button type="button" id="gx-hide">Hide</button>' +
-    '<a class="btn ghost" style="height:26px;padding:0 10px;font-size:12.5px" href="' + esc(j.url) + '">Entity page</a></div>';
-  if (j.groups.length) h += "<table>" + j.groups.map(g => "<tr><td>" + esc(g.rel) + (g.dir === "in" ? " (in)" : "") + '</td><td class="n">' + g.n.toLocaleString() + "</td></tr>").join("") + "</table>";
+    '<button type="button" id="gx-col" title="Fold away the neighbours that have no other link in view">Collapse</button>' +
+    '<button type="button" id="gx-pin">' + (n.fx != null ? "Unpin" : "Pin") + '</button><button type="button" id="gx-hide">Hide</button>' +
+    '<button type="button" id="gx-from" title="How is this connected to another entity?">Connect to…</button><button type="button" id="gx-here">Start here</button>' +
+    '<a class="btn ghost" href="' + esc(j.url) + '">Entity page</a></div>';
+  if (j.groups.length) h += "<h4>Links by relation</h4><table>" + j.groups.map(g => "<tr><td>" + esc(g.rel) + (g.dir === "in" ? ' <span class="k">(in)</span>' : "") +
+    '</td><td class="n">' + g.n.toLocaleString() + '</td><td class="n"><button type="button" data-rel="' + esc(g.rel) + '" title="Add the neighbours linked by ' + esc(g.rel) + '">+ add</button></td></tr>').join("") + "</table>";
   h += "<h4>Quotes (" + j.evidence_total.toLocaleString() + ")</h4><ul class=ev>" + (j.evidence_html || "<li class=k>none</li>") + "</ul>";
   if (j.evidence_total > 6) h += '<p class=k><a href="' + esc(j.url) + '#evidence">All quotes on the entity page</a></p>';
   side.innerHTML = h;
-  $("gx-exp").onclick = () => expand(n); $("gx-hide").onclick = () => hide(n);
+  $("gx-exp").onclick = () => expand(n); $("gx-hide").onclick = () => hide(n); $("gx-col").onclick = () => collapse(n);
   $("gx-here").onclick = () => start({entity: n.id});
-  $("gx-pin").onclick = () => { if (n.fx != null) { n.fx = n.fy = null; sim.alpha(0.3).restart(); } else { n.fx = n.x; n.fy = n.y; } select(n); };
+  $("gx-from").onclick = () => openPath(n, null);
+  $("gx-pin").onclick = () => { snapshot(); if (n.fx != null) { n.fx = n.fy = null; sim.alpha(0.3).restart(); } else { n.fx = n.x; n.fy = n.y; } select(n); saveUrl(); };
+  side.querySelectorAll("button[data-rel]").forEach(b => b.onclick = () => expand(n, b.dataset.rel));
+  saveUrl();
 }
 async function selectEdge(l) {
-  selEdge = l; selected = null; requestDraw();
-  side.innerHTML = "<h3>" + esc(l.source.name) + " — " + esc(l.target.name) + "</h3><p class=k>Loading…</p>";
+  selEdge = l; selected = null; pickMode = null; requestDraw();
+  const head = "<h3>" + esc(l.source.name) + " — " + esc(l.target.name) + "</h3>";
+  side.innerHTML = head + "<p class=k>Loading…</p>";
   const j = await getJSON("/graph/explore/edge.json?" + qs({t: T, a: l.source.id, b: l.target.id}));
   if (selEdge !== l) return;
-  if (j.error) { side.innerHTML += "<p class=k>" + esc(j.error) + "</p>"; return; }
-  let h = "<h3>" + esc(l.source.name) + " — " + esc(l.target.name) + "</h3><ul>" +
-    j.relations.map(r => "<li>" + esc(r.src) + " <b>" + esc(r.rel) + "</b> " + esc(r.dst) + (r.when ? ' <span class=k>' + esc(r.when) + "</span>" : "") +
-      (r.note ? ' <span class=k>· ' + esc(r.note.slice(0, 120)) + "</span>" : "") + "</li>").join("") + "</ul>";
-  h += "<h4>Quotes (" + j.evidence_total.toLocaleString() + ")</h4><ul class=ev>" + (j.evidence_html || "<li class=k>none</li>") + "</ul>";
-  side.innerHTML = h;
+  if (j.error) { side.innerHTML = head + "<p class=k>" + esc(j.error) + "</p>"; return; }
+  side.innerHTML = edgeHTML(head, j) + '<div class="acts"><button type="button" id="gx-e-a">' + esc(l.source.name.slice(0, 30)) + '</button><button type="button" id="gx-e-b">' + esc(l.target.name.slice(0, 30)) + "</button></div>";
+  $("gx-e-a").onclick = () => select(l.source); $("gx-e-b").onclick = () => select(l.target);
+}
+function edgeHTML(head, j) {
+  return head + '<ul class="rels">' + j.relations.map(r => "<li>" + esc(r.src) + " <b>" + esc(r.rel) + "</b> " + esc(r.dst) + (r.when ? ' <span class=k>' + esc(r.when) + "</span>" : "") +
+      (r.note ? ' <span class=k>· ' + esc(r.note.slice(0, 160)) + "</span>" : "") + "</li>").join("") + "</ul>" +
+    "<h4>Quotes and sources (" + j.evidence_total.toLocaleString() + ")</h4><ul class=ev>" + (j.evidence_html || "<li class=k>none</li>") + "</ul>";
+}
+
+// ── how is A connected to B ──
+function clearPath() { pathSet = null; pathEdges = new Set(); pathA = pathB = null; pickMode = null; canvas.style.cursor = ""; }
+function openPath(a, b) {
+  pathA = a || pathA || selected; pathB = b || null; selEdge = null;
+  const nm = n => n ? esc(n.name) : "";
+  side.innerHTML = '<div class="gx-path"><h3>How are they connected?</h3><p class="k">The shortest chains of links between two entities, with the quotes behind each link.</p>' +
+    '<form id="gx-pf"><div class="gx-ac"><input type="search" id="gx-pa" placeholder="From… (type a name, or click a node)" value="' + nm(pathA) + '" aria-label="From"><ul id="gx-pa-list" role="listbox" hidden></ul></div>' +
+    '<div class="gx-ac"><input type="search" id="gx-pb" placeholder="To… (type a name, or click a node)" value="' + nm(pathB) + '" aria-label="To"><ul id="gx-pb-list" role="listbox" hidden></ul></div>' +
+    '<div class="row"><label>At most <select id="gx-ph"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select> links</label>' +
+    '<label title="Leave out entities with more than 300 links, such as “UAP” or a catch-all: a path through one says little"><input type="checkbox" id="gx-phub" checked> avoid hubs</label></div>' +
+    '<div class="row"><button class="btn" type="submit">Find paths</button><button type="button" id="gx-pclose">Close</button></div></form><div id="gx-pres"></div></div>';
+  const wire = (inp, list, setter) => autocomplete($(inp), $(list), h => { setter({id: h.id, name: h.name, type: h.type, degree: h.degree}); });
+  wire("gx-pa", "gx-pa-list", h => { pathA = h; }); wire("gx-pb", "gx-pb-list", h => { pathB = h; });
+  // a click on a node fills the empty end
+  pickMode = n => { const pa = $("gx-pa"), pb = $("gx-pb"); if (!pa) return false;
+    if (!pa.value.trim() || document.activeElement === pa) { pathA = n; pa.value = n.name; }
+    else if (!pb.value.trim() || document.activeElement === pb) { pathB = n; pb.value = n.name; } else return false;
+    requestDraw(); return true; };
+  $("gx-pclose").onclick = () => { clearPath(); side.innerHTML = HELP; requestDraw(); };
+  $("gx-pf").onsubmit = e => { e.preventDefault(); findPaths(); };
+  if (pathA && pathB) findPaths(); else (pathA ? $("gx-pb") : $("gx-pa")).focus();
+}
+$("gx-path-btn").onclick = () => openPath(selected, null);
+async function findPaths() {
+  const res = $("gx-pres"); if (!pathA || !pathB) { res.innerHTML = '<p class="k">Pick both ends first.</p>'; return; }
+  res.innerHTML = '<p class="gx-busy">Searching…</p>';
+  const f = filters();
+  const j = await getJSON("/graph/explore/path.json?" + qs({t: T, a: pathA.id, b: pathB.id, hops: $("gx-ph").value, maxdeg: $("gx-phub").checked ? 300 : 0, rels: f.rels, types: f.types, from: f.from, to: f.to, undated: f.undated}));
+  if (j.error) { res.innerHTML = '<p class="k">' + esc(j.error) + "</p>"; return; }
+  if (!j.paths.length) { res.innerHTML = "<p><b>No connection found.</b> " + esc(j.stopped || "") + '</p><p class="k">' + j.read.toLocaleString() + " links searched." +
+    ($("gx-phub").checked ? " Untick “avoid hubs” to allow paths through very busy entities." : "") + "</p>"; return; }
+  snapshot();
+  const fresh = addNodes(j.nodes, null); addLinks(j.edges); restart(0.6); if (fresh.length) await linksAmong(fresh);
+  pathSet = new Set(j.paths.flat()); pathEdges = new Set();
+  for (const p of j.paths) for (let i = 1; i < p.length; i++) pathEdges.add(keyOf(p[i - 1], p[i]));
+  pathA = byId.get(pathA.id) || pathA; pathB = byId.get(pathB.id) || pathB;
+  const nm = id => esc(byId.get(id)?.name || j.nodes.find(n => n.id === id)?.name || "#" + id);
+  res.innerHTML = "<p><b>" + j.paths.length + (j.paths.length >= 12 ? "+" : "") + " shortest path" + (j.paths.length > 1 ? "s" : "") + "</b> of " + j.hops + " link" + (j.hops > 1 ? "s" : "") +
+    ' <span class="k">(' + j.read.toLocaleString() + " links searched). Click a step for its quotes.</span></p><ol>" +
+    j.paths.map(p => "<li>" + p.map((id, i) => (i ? '<button type="button" class="hop" data-a="' + p[i - 1] + '" data-b="' + id + '">→</button> ' : "") + "<b>" + nm(id) + "</b>").join(" ") + "</li>").join("") + "</ol>" +
+    '<div id="gx-pedge"></div>';
+  res.querySelectorAll(".hop").forEach(b => b.onclick = async () => {
+    const a = +b.dataset.a, c = +b.dataset.b, out = $("gx-pedge");
+    out.innerHTML = '<p class="gx-busy">Loading the quotes…</p>';
+    const e = await getJSON("/graph/explore/edge.json?" + qs({t: T, a, b: c}));
+    out.innerHTML = e.error ? '<p class="k">' + esc(e.error) + "</p>" : edgeHTML("<h4>" + nm(a) + " — " + nm(c) + "</h4>", e);
+    selEdge = links.find(l => keyOf(l.source.id, l.target.id) === keyOf(a, c)) || null; requestDraw();
+  });
+  fitWhenSettled(pathSet); saveUrl();
+}
+
+// ── search boxes: start from, add, path ends ──
+function autocomplete(inp, list, onPick) {
+  let t = 0, hits = [], at = -1;
+  const close = () => { list.hidden = true; inp.setAttribute("aria-expanded", "false"); at = -1; };
+  const show = () => { list.innerHTML = hits.map((h, i) => '<li role="option" data-i="' + i + '" aria-selected="' + (i === at) + '">' + glyph(shapeOf(h.type), typeColour(h.type)) + "<b>" + esc(h.name) +
+    '</b><span>' + esc(h.type) + " · " + h.degree.toLocaleString() + "</span></li>").join(""); list.hidden = !hits.length; inp.setAttribute("aria-expanded", String(!!hits.length)); };
+  inp.addEventListener("input", () => { clearTimeout(t); const q = inp.value.trim(); if (q.length < 2) { close(); return; }
+    t = setTimeout(async () => { const j = await getJSON("/graph/explore/find.json?" + qs({t: T, q})); if (inp.value.trim() !== q) return; hits = j.hits || []; at = -1; show(); }, 180); });
+  inp.addEventListener("keydown", e => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length; show(); }
+    else if (e.key === "Enter" && at >= 0) { e.preventDefault(); e.stopPropagation(); const h = hits[at]; inp.value = h.name; close(); onPick(h); }
+    else if (e.key === "Escape") close(); });
+  list.addEventListener("mousedown", e => { const li = e.target.closest("li"); if (!li) return; e.preventDefault(); const h = hits[+li.dataset.i]; inp.value = h.name; close(); onPick(h); });
+  inp.addEventListener("blur", () => setTimeout(close, 150));
+}
+autocomplete($("gx-q"), $("gx-q-list"), h => start({entity: h.id}));
+autocomplete($("gx-add"), $("gx-add-list"), async h => {
+  $("gx-add").value = "";
+  if (byId.has(h.id)) { const n = byId.get(h.id); select(n); fit(new Set([n.id, ...links.filter(l => l.source === n || l.target === n).map(l => (l.source === n ? l.target : l.source).id)])); return; }
+  if (!seed) seed = {params: {ids: String(h.id)}, offset: 0, total: 0, shown: 0, center: null};
+  snapshot(); const fresh = addNodes([{id: h.id, name: h.name, type: h.type, degree: h.degree, cid: null}], null); restart(0.5); await linksAmong(fresh);
+  const n = byId.get(h.id); if (n) select(n); saveUrl();
+});
+
+// ── the URL is the view: share it, or come back to it ──
+let urlT = 0;
+function saveUrl() { clearTimeout(urlT); urlT = setTimeout(() => {
+  const p = {t: T};
+  if (nodes.length && nodes.length <= 1500 && (past.length || seed?.params.ids)) { p.ids = nodes.map(n => n.id).join(","); if (seed?.center) p.center = seed.center;
+    const pins = nodes.filter(n => n.fx != null && !n.radialPinned).slice(0, 150); if (pins.length) p.pin = pins.map(n => n.id + ":" + Math.round(n.fx) + ":" + Math.round(n.fy)).join(","); }
+  else if (seed) Object.assign(p, pickStart(seed.params));
+  const f = filters(); for (const k of ["types", "rels", "from", "to"]) if (f[k]) p[k] = f[k]; if (+f.minw) p.minw = f.minw; if (f.undated === "0") p.undated = "0";
+  if (layout !== "force") p.layout = layout; if (byCid()) p.colour = "cid"; if (selected) p.sel = selected.id;
+  history.replaceState(null, "", "/graph/explore?" + qs(p)); }, 300); }
+async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok; }
+
+// ── export ──
+function download(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+const fname = ext => (titleText || "graph").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60).toLowerCase() + "." + ext;
+const csvCell = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const csv = rows => rows.map(r => r.map(csvCell).join(",")).join("\n") + "\n";
+function exportPNG() {
+  const dpr = 2, c = document.createElement("canvas"); c.width = W * dpr; c.height = H * dpr;
+  const x = c.getContext("2d"); x.fillStyle = C.paper; x.fillRect(0, 0, c.width, c.height); x.drawImage(canvas, 0, 0, c.width, c.height);
+  x.font = 13 * dpr + "px system-ui, sans-serif"; x.fillStyle = C.ink3; x.fillText((titleText || "") + " · Invisible College graph explorer", 12 * dpr, (H - 10) * dpr);
+  c.toBlob(b => download(fname("png"), b), "image/png");
+}
+function exportSVG() {
+  const [wx0, wy0] = toWorld(0, 0), out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" font-family="system-ui, sans-serif">',
+    '<rect width="100%" height="100%" fill="' + C.paper + '"/>', '<g transform="translate(' + (W / 2 + tf.x) + " " + (H / 2 + tf.y) + ") scale(" + tf.k + ')">'];
+  const f = v => +v.toFixed(1);
+  for (const l of links) { if (!visibleNode(l.source) || !visibleNode(l.target)) continue; const cp = edgeCurve(l), on = pathEdges.has(keyOf(l.source.id, l.target.id));
+    out.push('<path d="M' + f(l.source.x) + " " + f(l.source.y) + (cp ? "Q" + f(cp[0]) + " " + f(cp[1]) + " " : "L") + f(l.target.x) + " " + f(l.target.y) + '" fill="none" stroke="' +
+      (on ? C.acc2 : C.ink3) + '" stroke-opacity="' + (on ? 0.9 : 0.3) + '" stroke-width="' + f(Math.min(2.5, 0.6 + 0.4 * Math.log2(1 + l.w)) / tf.k) + '"><title>' + esc(l.source.name + " — " + l.target.name + ": " + (l.rels || []).join(", ")) + "</title></path>"); }
+  for (const n of nodes) { if (!visibleNode(n)) continue; const pts = [];
+    const fake = {moveTo: (x, y) => pts.push("M" + f(x) + " " + f(y)), lineTo: (x, y) => pts.push("L" + f(x) + " " + f(y)), closePath: () => pts.push("Z"),
+      rect: (x, y, w, h) => pts.push("M" + f(x) + " " + f(y) + "h" + f(w) + "v" + f(h) + "h" + f(-w) + "Z"), roundRect: (x, y, w, h) => pts.push("M" + f(x) + " " + f(y) + "h" + f(w) + "v" + f(h) + "h" + f(-w) + "Z"),
+      arc: (x, y, r) => pts.push("M" + f(x + r) + " " + f(y) + "A" + f(r) + " " + f(r) + " 0 1 0 " + f(x - r) + " " + f(y) + "A" + f(r) + " " + f(r) + " 0 1 0 " + f(x + r) + " " + f(y))};
+    const kind = byCid() ? "circle" : shapeOf(n.type); shapePath(fake, kind, n.x, n.y, dr(n));
+    out.push('<path d="' + pts.join("") + '" fill="' + (kind === "ring" ? C.surf : colourOf(n)) + '" stroke="' + (kind === "ring" ? colourOf(n) : C.surf) + '" stroke-width="' + (kind === "ring" ? f(2.2 / tf.k) : f(1 / tf.k)) + '"><title>' + esc(n.name + " (" + n.type + ")") + "</title></path>"); }
+  const fsz = 11.5 / tf.k;
+  for (const [n, t, lx] of lastLabels) out.push('<text x="' + f(lx) + '" y="' + f(n.y) + '" dominant-baseline="middle" font-size="' + f(fsz) + '" fill="' + C.ink +
+    '" stroke="' + C.paper + '" stroke-width="' + f(3 / tf.k) + '" paint-order="stroke">' + esc(t) + "</text>");
+  out.push("</g></svg>"); void wx0; void wy0;
+  download(fname("svg"), new Blob([out.join("\n")], {type: "image/svg+xml"}));
+}
+function exportNodes() { download(fname("nodes.csv"), new Blob([csv([["id", "name", "type", "links_in_all", "community", "x", "y", "pinned", "url"],
+  ...nodes.map(n => [n.id, n.name, n.type, n.degree, n.cid ?? "", Math.round(n.x), Math.round(n.y), n.fx != null ? "yes" : "", location.origin + "/graph/entity/" + n.id])])], {type: "text/csv"})); }
+function exportEdges() { download(fname("links.csv"), new Blob([csv([["source_id", "source", "target_id", "target", "relations", "relation_types", "quotes", "earliest_year"],
+  ...links.map(l => [l.source.id, l.source.name, l.target.id, l.target.name, l.n, (l.rels || []).join("; "), l.w, l.y ?? ""])])], {type: "text/csv"})); }
+$("gx-more").querySelector(".gx-menu").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return; $("gx-more").open = false;
+  switch (b.dataset.act) {
+    case "link": saveUrl(); setTimeout(async () => flash(await copyText(location.href) ? "Link copied: it opens this view with these nodes, pins, filters and layout." : "Could not copy: use the address bar."), 350); break;
+    case "png": exportPNG(); break; case "svg": exportSVG(); break; case "nodes": exportNodes(); break; case "edges": exportEdges(); break;
+    case "unpin": snapshot(); for (const n of nodes) if (!n.radialPinned) n.fx = n.fy = null; sim.alpha(0.5).restart(); saveUrl(); break;
+    case "clear": snapshot(); nodes = []; links = []; byId = new Map(); linkKey = new Set(); selected = null; clearPath(); seed = null; side.innerHTML = HELP; restart(0); saveUrl(); break;
+  }
+});
+document.addEventListener("click", e => { if (!e.target.closest("#gx-more")) $("gx-more").open = false; if (!e.target.closest("#gx-filters")) $("gx-filters").open = false; });
+
+// ── keyboard ──
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, select, textarea, dialog")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "f") fit(); else if (k === "e" && selected) expand(selected); else if ((k === "delete" || k === "backspace") && selected) hide(selected);
+  else if (k === "p") openPath(selected, null); else if (k === "escape") { selected = selEdge = null; clearPath(); side.innerHTML = HELP; requestDraw(); saveUrl(); }
+  else return; e.preventDefault();
+});
+
+// ── the empty state: suggestions ──
+let FACETS = null;
+function empty() {
+  const el = $("gx-empty");
+  if (nodes.length || busyN) { el.hidden = true; return; }
+  el.hidden = false;
+  const top = (FACETS?.top || []).map(t => '<button type="button" data-e="' + t.id + '">' + glyph(shapeOf(t.type), typeColour(t.type)) + esc(t.name) + "</button>").join("");
+  const comms = (FACETS?.communities || []).slice(0, 6).map(c => '<button type="button" data-c="' + c.cid + '">' + esc(c.name || "community " + c.cid) + ' <span class="k">' + c.size + "</span></button>").join("");
+  el.innerHTML = "<div><h2>Grow a network from one starting point</h2><p>Type a name above, or start from one of the most connected entities or a community. " +
+    "Then double-click nodes to open them out, and use <b>Connect…</b> to see how two entities are linked.</p>" +
+    (top ? '<div class="chips">' + top + "</div>" : "") + (comms ? '<p class="k">Communities</p><div class="chips">' + comms + "</div>" : "") + "</div>";
+  el.querySelectorAll("[data-e]").forEach(b => b.onclick = () => start({entity: b.dataset.e}));
+  el.querySelectorAll("[data-c]").forEach(b => b.onclick = () => start({community: b.dataset.c}));
 }
 
 // ── the form and the filters ──
-getJSON("/graph/explore/facets.json?t=" + encodeURIComponent(T)).then(f => {
-  if (f.error) return;
+const facetsP = getJSON("/graph/explore/facets.json?t=" + encodeURIComponent(T)).then(f => {
+  if (f.error) return; FACETS = f;
   const box = (id, list) => { $(id).querySelector("div").innerHTML = list.map(x => '<label><input type="checkbox" value="' + esc(x.k) + '"> ' + esc(x.k) +
     ' <span class=k>' + x.n.toLocaleString() + "</span></label>").join(""); };
   box("gx-types", f.types); box("gx-rels", f.rels);
+  for (const c of f.communities) commNames.set(c.cid, c.name || "community " + c.cid);
   $("gx-comm").insertAdjacentHTML("beforeend", f.communities.map(c => '<option value="' + c.cid + '">' + esc(c.name || ("community " + c.cid)) + " (" + c.size + ")</option>").join(""));
+  // filters from the URL
+  for (const [id, key] of [["gx-types", "types"], ["gx-rels", "rels"]]) { const want = new Set(String(START[key] || "").split(",").filter(Boolean));
+    $(id).querySelectorAll("input").forEach(i => { i.checked = want.has(i.value); }); }
+  filterCount(); empty(); legend();
 });
 $("gx-form").addEventListener("submit", e => { e.preventDefault(); const q = $("gx-q").value.trim(); if (q) start({q}); });
 $("gx-comm").addEventListener("change", e => { if (e.target.value) start({community: e.target.value}); });
-$("gx-colour").addEventListener("change", () => { legend(); requestDraw(); });
+$("gx-colour").addEventListener("change", () => { hiddenKinds.clear(); legend(); requestDraw(); saveUrl(); });
 let refilter = null;
 for (const id of ["gx-types", "gx-rels", "gx-minw", "gx-from", "gx-to", "gx-undated"])
-  $(id).addEventListener("change", () => { clearTimeout(refilter); refilter = setTimeout(() => { if (seed) start(seed.params, true); }, 400); });
-if (START.entity || START.community || START.q || START.doc) { if (START.q) $("gx-q").value = START.q; start(START, true); }
-else status.textContent = "Type a name above, or pick a community, to begin.";
+  $(id).addEventListener("change", () => { filterCount(); clearTimeout(refilter); refilter = setTimeout(() => { if (seed) start(seed.params, false); }, 400); });
+
+// ── go ──
+if (START.minw) $("gx-minw").value = START.minw; if (START.from) $("gx-from").value = START.from; if (START.to) $("gx-to").value = START.to;
+if (START.undated === "0") $("gx-undated").checked = false;
+if (START.colour === "cid") $("gx-colour").value = "cid";
+if (START.layout && ["radial", "time"].includes(START.layout)) { layout = START.layout; document.querySelectorAll("#gx-tb [data-layout]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.layout === layout))); }
+filterCount(); report();
+(async () => {
+  if (START.types || START.rels) await facetsP; // the filters must be ticked before the first request
+  if (START.entity || START.community || START.q || START.doc || START.ids) {
+    if (START.q) $("gx-q").value = START.q;
+    await start(START, true);
+    if (START.a && START.b && byId.has(+START.a)) openPath(byId.get(+START.a), byId.get(+START.b));
+  } else empty();
+})();
 })();
 </script>

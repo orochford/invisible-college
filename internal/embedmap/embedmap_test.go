@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -179,5 +180,73 @@ func BenchmarkKNN10k(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		KNN(x, n, d, 15, nil)
+	}
+}
+
+func TestKMeansAndLabels(t *testing.T) {
+	// three blobs of 3-D points, each with its own words
+	var pos []float32
+	var texts []string
+	centres := [][3]float32{{0, 0, 0}, {5, 0, 0}, {0, 5, 5}}
+	words := []string{"glowing orb over the lake", "triangular craft near the airbase", "bigfoot tracks by the creek"}
+	for i := 0; i < 300; i++ {
+		c := centres[i%3]
+		f := float32(i%17) / 40
+		pos = append(pos, c[0]+f, c[1]-f, c[2]+f/2)
+		texts = append(texts, words[i%3]+" and lights")
+	}
+	ids := make([]int32, 300)
+	for i := range ids {
+		ids[i] = int32(i + 1)
+	}
+	cl, err := LabelClusters(pos, ids, 3, 1, func(batch []int32, add func(int32, string)) error {
+		for _, id := range batch {
+			add(id, texts[id-1])
+		}
+		return nil
+	})
+	if err != nil || len(cl) != 3 {
+		t.Fatalf("clusters: %v %v", cl, err)
+	}
+	seen := map[string]bool{}
+	for _, c := range cl {
+		if c.N != 100 {
+			t.Errorf("cluster %d: %d points", c.ID, c.N)
+		}
+		if len(c.Terms) == 0 || c.Terms[0] == "lights" || c.Terms[0] == "the" {
+			t.Errorf("cluster %d terms: %v", c.ID, c.Terms)
+		}
+		seen[c.Label] = true
+		if j := Nearest([]float32{c.X, c.Y, c.Z}, c.X, c.Y, c.Z); j != 0 {
+			t.Error("nearest")
+		}
+	}
+	if len(seen) != 3 {
+		t.Errorf("labels not distinct: %v", seen)
+	}
+	if k := ClusterCount(65000); k != 32 {
+		t.Errorf("ClusterCount(65000) = %d", k)
+	}
+	if k := ClusterCount(4); k != 4 {
+		t.Errorf("ClusterCount(4) = %d", k)
+	}
+}
+
+func TestWordsAndCompare(t *testing.T) {
+	got := Words("The UFO's lights—LIGHTS!—hovered over Socorro; xkcd zz top-secret 1964")
+	want := []string{"ufo's", "lights", "hovered", "socorro", "top-secret"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Words: %v", got)
+	}
+	a := []string{"orb lake glowing", "orb lake lights", "orb glowing lights"}
+	b := []string{"craft triangular base", "craft radar lights", "triangular craft lights"}
+	ta, tb := Compare(a, b, 3)
+	if len(ta) == 0 || ta[0] != "orb" || len(tb) == 0 || tb[0] != "craft" {
+		t.Errorf("Compare: %v / %v", ta, tb)
+	}
+	for _, w := range append(ta, tb...) {
+		if w == "lights" {
+			t.Error("a word common to both is not distinctive")
+		}
 	}
 }

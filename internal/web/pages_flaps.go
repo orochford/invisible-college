@@ -8,11 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/webassets"
-	"dixie/internal/paths"
 )
 
 var flapKinds = []string{"multi-source", "single source", "one document"}
@@ -106,31 +102,12 @@ func (s *Server) flapLatest(ctx context.Context) (*flapRun, []flapRow, error) {
 
 // ---------------------------------------------------------------- land outlines (dixie/atlas.py land_svg_path)
 
-const worldURL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json"
-
 var landCache sync.Map // "WxH" -> string
 
+// worldJSON is Natural Earth's 1:110m country outlines (world-atlas TopoJSON), shipped in the binary
+// (webassets/geo): no map waits on, or leaks to, the network.
 func worldJSON() ([]byte, error) {
-	f := paths.CacheSub("countries-110m.json")
-	if b, err := os.ReadFile(f); err == nil {
-		return b, nil
-	}
-	c := &http.Client{Timeout: 60 * time.Second}
-	resp, err := c.Get(worldURL)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("world outlines: HTTP %d", resp.StatusCode)
-	}
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	os.MkdirAll(filepath.Dir(f), 0o755)
-	os.WriteFile(f, b, 0o644)
-	return b, nil
+	return webassets.Geo.ReadFile("geo/world-110m.json")
 }
 
 // landSVGPath is Natural Earth 1:110m country outlines as one SVG path in an equirectangular projection of
@@ -376,6 +353,30 @@ func flapMap(t string, flaps []flapRow) string {
 		`<rect class="ocean" width="1100" height="550"/>` + grat + land + dots.String() + "</svg>"
 }
 
+// flapGeo is the flaps on the shared map (sized by reports, coloured by kind, a time strip of start years), with
+// the server-drawn map as the fallback.
+func flapGeo(t string, flaps []flapRow) string {
+	pts := []geoPt{}
+	for _, f := range flaps {
+		if f.Lat == nil || f.Lon == nil {
+			continue
+		}
+		y, _ := strconv.Atoi(anCut(f.StartDate, 4))
+		pts = append(pts, geoPt{ID: f.ID, Lat: geoR(*f.Lat), Lon: geoR(*f.Lon), Cat: f.Kind, W: f.NReports, Y: y, Label: f.Name,
+			Sub:  fmt.Sprintf("%s · %d reports · ×%s the usual · %s", f.StartDate, f.NReports, anF(f.Ratio, 0), f.Kind),
+			Href: Q(t, fmt.Sprintf("/flaps/%d", f.ID)), Date: f.StartDate})
+	}
+	cats := []geoCat{}
+	for _, k := range flapKinds {
+		cats = append(cats, geoCat{k, k, flapKindColor[k]})
+	}
+	return geoMount("flapmap", map[string]any{"points": pts, "cats": cats, "unit": "flaps", "sizeBy": "w", "timeline": true,
+		"timelineTitle": "Flaps by start year", "minYear": 1900, "cluster": false, "exportName": "flaps", "label": "Where the flaps are",
+		"dotNote": "dot area: reports in the flap", "catNoun": "kind",
+		"csv": [][2]string{{"id", "flap_id"}, {"label", "name"}, {"date", "start_date"}, {"w", "reports"}, {"cat", "kind"}, {"lat", "lat"}, {"lon", "lon"}, {"href", "link"}},
+	}, flapLegend()+flapMap(t, flaps))
+}
+
 func flapTimeline(flaps []flapRow) string {
 	type yk struct {
 		y int
@@ -612,7 +613,8 @@ American and single-source. A single-source flap may be a real local burst or th
 from far away (a launch, a fireball) or to how the source took reports in. Coincidences are listed, not claimed as
 explanations.</p>
 <div class="cols2"><div class="card"><h2>Where</h2><p class="k" style="margin:0">Dot area: reports in the flap. Click a
-dot for the flap.</p>` + flapLegend() + flapMap(t, shown) + `</div>
+dot for the flap; box, lasso or "near here" lists the flaps in an area; the strip under the map picks years.</p>` +
+		flapGeo(t, shown) + `</div>
 <div class="card"><h2>When</h2><p class="k" style="margin:0 0 8px">Flaps per year by kind. The rise after
 1995 follows NUFORC's intake, not necessarily the sky.</p>` + flapTimeline(shown) + `</div></div>
 <form class="filters" method="get" action="/flaps"><input type="hidden" name="t" value="` + H(t) + `">
@@ -658,6 +660,8 @@ type flapReport struct {
 	DocumentID                             int64
 	PageIdx                                *int64
 	Coll                                   string
+	Lat, Lon                               *float64 // for the map
+	Cls                                    *string
 }
 
 // flapKV is flap_html's kv(): pairs [[k, v], ...].
@@ -760,10 +764,34 @@ and these days (×` + anF(f.Ratio, 0) + `; Poisson p ` + anE1(f.P) + `)` + wide 
 </table></div>
 <div class="card"><h2>Coincides with</h2><p class="k" style="margin:0">Listed because they happened near this
 place and time. A coincidence is not an explanation; read the reports.</p>` + coHTML + `</div>
+<div class="card"><h2>Where its reports are</h2><p class="k" style="margin:0">The dashed circle holds 90% of the
+reports around the flap's centre. Click a dot for its case card; box, lasso or "near here" lists reports to add to a
+dossier.</p>` + flapOneGeo(t, f, reports) + `</div>
 <p class="k" style="margin:0 0 -8px">` + strconv.Itoa(len(reports)) + ` report(s); the ten most typical (nearest the flap's centre in place and time) are marked.</p>
 <div class="tblwrap"><table class="tbl"><thead><tr><th class="n sm-hide">Date</th><th class="sm-hide">Place · source</th>
 <th>Report</th>
 <th class="sm-hide">Shape</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div>`
+}
+
+// flapOneGeo is a flap's reports on the shared map, coloured by verdict, with the flap's circle.
+func flapOneGeo(t string, f flapRow, reports []flapReport) string {
+	pts := []geoPt{}
+	for _, r := range reports {
+		if r.Lat == nil || r.Lon == nil {
+			continue
+		}
+		pts = append(pts, geoPt{ID: r.ID, Lat: geoR(*r.Lat), Lon: geoR(*r.Lon), Cat: atlasGroup(r.Outcome, r.Cls), Label: anJoinNonEmpty(" · ", anSp(r.Date), anSp(r.Location)),
+			Sub: anCut(r.Summary, 140), Href: Q(t, "/atlas", "s", strconv.FormatInt(r.ID, 10)), Date: anSp(r.Date)})
+	}
+	var extra []map[string]any
+	if f.Lat != nil && f.Lon != nil {
+		extra = append(extra, map[string]any{"lat": *f.Lat, "lon": *f.Lon, "km": f.RadiusKm, "label": "the flap's centre; 90% of reports within " + anF(f.RadiusKm, 0) + " km"})
+	}
+	return geoMount("flapone", map[string]any{"points": pts, "cats": geoVerdictCats, "unit": "reports", "extra": extra, "cluster": false,
+		"exportName": fmt.Sprintf("flap-%d", f.ID), "label": "Where the flap's reports are", "sightings": true, "maxFitZoom": 80,
+		"empty": "None of these reports has a precise place.",
+		"csv":   [][2]string{{"id", "sighting_id"}, {"date", "date"}, {"label", "place"}, {"cat", "verdict_group"}, {"lat", "lat"}, {"lon", "lon"}, {"sub", "summary"}, {"href", "case_card"}},
+	}, "") + webassets.Get("dossierpick.html")
 }
 
 // ---------------------------------------------------------------- routes
@@ -826,7 +854,7 @@ func (s *Server) flapOne(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.Pool.Query(ctx, `
 SELECT s.id, s.date, s.location, s.region, s.shape, s.outcome, s.summary, s.document_id, s.page_idx,
-       coalesce(c.name, '') AS coll
+       coalesce(c.name, '') AS coll, s.lat, s.lon, s.source_class
 FROM flap_reports fr JOIN sightings s ON s.id = fr.sighting_id JOIN documents d ON d.id = s.document_id
 LEFT JOIN collections c ON c.id = d.collection_id WHERE fr.flap_id = $1 ORDER BY s.date, s.id LIMIT 2000`, fid)
 	if err != nil {
@@ -836,7 +864,7 @@ LEFT JOIN collections c ON c.id = d.collection_id WHERE fr.flap_id = $1 ORDER BY
 	var reports []flapReport
 	for rows.Next() {
 		var x flapReport
-		if err := rows.Scan(&x.ID, &x.Date, &x.Location, &x.Region, &x.Shape, &x.Outcome, &x.Summary, &x.DocumentID, &x.PageIdx, &x.Coll); err != nil {
+		if err := rows.Scan(&x.ID, &x.Date, &x.Location, &x.Region, &x.Shape, &x.Outcome, &x.Summary, &x.DocumentID, &x.PageIdx, &x.Coll, &x.Lat, &x.Lon, &x.Cls); err != nil {
 			rows.Close()
 			anServerErr(w, err)
 			return

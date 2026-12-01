@@ -76,35 +76,16 @@ select, input[type="search"] { font: inherit; font-size: 13px; color: var(--ink)
 .filters select, .filters input[type="search"] { height: 34px; padding: 0 10px; border-radius: 8px }
 input[type="search"] { flex: 1 1 220px; min-width: 0 }
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start }
-@media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 1080px) { .main { grid-template-columns: minmax(0, 1fr) } }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; min-width: 0 }
-.map { border-radius: 12px 12px 0 0 }
-.map { position: relative; overflow: hidden }
-.map svg { display: block; width: 100%; height: auto; touch-action: none; cursor: grab }
-.map svg:active { cursor: grabbing }
-.sphere { fill: var(--ocean) } .grat { fill: none; stroke: var(--grat); stroke-width: .6 }
-.land { fill: var(--land); stroke: var(--land-edge); stroke-width: .5 }
-.pt { stroke: var(--ring); cursor: pointer }
-.pt.sel { stroke: var(--ink); }
-.maptools { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px }
-.yearbig { position: absolute; left: 14px; bottom: 10px; pointer-events: none; font-family: var(--display);
-  font-stretch: 78%; font-weight: 800; font-size: clamp(34px, 7vw, 76px); line-height: .9; color: var(--ink);
-  opacity: .78; text-shadow: 0 0 6px var(--surface), 0 0 14px var(--surface) }
-.yearbig small { display: block; font: 500 12.5px var(--mono); opacity: .9; margin-top: 4px; letter-spacing: 0 }
-.tl-tools { align-items: center; flex-wrap: wrap }
-.tl-tools label { font: 12px var(--mono); color: var(--ink-2); display: inline-flex; gap: 4px; align-items: center }
-.tl-tools select { font: 12px var(--mono) }
-.tl-tools button:focus-visible, .tl-tools select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
-@media (prefers-reduced-motion: reduce) { .pt { transition: none !important } }
-.maptools button, .tl-tools button { font: 12px var(--mono); background: var(--surface); color: var(--ink);
-  border: 1px solid var(--rule); border-radius: 4px; padding: 3px 8px; cursor: pointer }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 12px; border-top: 1px solid var(--rule);
-  font-size: 12.5px; color: var(--ink-2) }
-.legend span { display: inline-flex; align-items: center; gap: 6px }
-.legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block }
-.legend .big i { width: 13px; height: 13px; border: 2px solid var(--ring); outline: 1px solid var(--ink-3) }
-.tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
-  border-radius: 4px; padding: 6px 8px; font-size: 12px; max-width: 280px; box-shadow: 0 2px 8px rgb(0 0 0 / .12) }
+.mappanel { overflow: hidden }
+.timeline { padding: 12px 14px 8px }
+.note { font-size: 12px; color: var(--ink-3); max-width: 90ch }
+.selbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--rule); font-size: 12.5px }
+.selbar button, .selbar a { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none }
+.selbar .sp { flex: 1 1 auto }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 .side { display: grid; gap: 14px; min-width: 0 }
 .card { padding: 14px 16px; display: grid; gap: 8px; border-left: 3px solid var(--card-hue, var(--rule)) }
 .card .dacts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center }
@@ -122,276 +103,224 @@ input[type="search"] { flex: 1 1 220px; min-width: 0 }
 .list { max-height: 420px; overflow: auto }
 .list h3 { margin: 0; padding: 12px 16px 8px; font-size: 13px; font-weight: 500; color: var(--ink-2);
   position: sticky; top: 0; background: var(--surface) }
-.list button { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; width: 100%; text-align: left;
+.list button[data-id] { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; width: 100%; text-align: left;
   border: 0; border-top: 1px solid var(--rule); background: transparent; color: var(--ink); padding: 7px 16px;
   font: 12.5px var(--body); cursor: pointer }
-.list button:hover, .list button.on { background: var(--paper) }
+.list button[data-id]:hover, .list button[data-id].on { background: var(--paper) }
 .list .d { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums }
 .list .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .list .n { font-family: var(--mono); font-size: 11px; color: var(--ink-3) }
-.timeline { padding: 12px 14px 8px }
-.tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px }
-.tl-head .eyebrow b { color: var(--ink); font-weight: 500 }
-.tl-tools { display: flex; gap: 6px }
-.timeline svg { display: block; width: 100%; height: auto }
-.timeline .bar { fill: var(--bar) } .timeline .bar.on { fill: var(--bar-on) }
-.timeline .axis text { fill: var(--ink-3); font: 10px var(--mono) } .timeline .axis line, .timeline .axis path { stroke: var(--rule) }
-.timeline .selection { fill: var(--accent); fill-opacity: .08; stroke: var(--accent) }
-.note { font-size: 12px; color: var(--ink-3); max-width: 80ch }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 </style>
 
 __TOPBAR__
 <div class="wrap">
   <header class="phead">
-    <div><h1><span class="site">__SITE__ </span>Atlas</h1><p>Sightings on a world map with a year timeline, sky checks
+    <div><h1><span class="site">__SITE__ </span>Atlas</h1><p>Reports on a world map: clusters, density, time, selection
       and case cards. <span class="built" id="built"></span></p></div>
   </header>
   <div class="only" id="only" hidden></div>
   <div class="statgrid" id="stats" aria-live="polite"></div>
   <div class="filters" role="group" aria-label="Filters">
-    <input type="search" id="f-text" placeholder="Search place or summary" aria-label="Search place or summary">
+    <input type="search" id="f-text" placeholder="Search place, summary or document" aria-label="Search place, summary or document">
     <span class="seg" id="groups" role="group" aria-label="Outcome"></span>
     <select id="f-light" aria-label="Sky"><option value="">Any sky</option><option value="night">Night</option>
       <option value="twilight">Twilight</option><option value="day">Day</option><option value="none">No sky check</option></select>
     <select id="f-coll" aria-label="Collection"><option value="">All collections</option></select>
     <label class="box"><input type="checkbox" id="f-corr"> Corroborated (2+ documents)</label>
     <label class="box"><input type="checkbox" id="f-region"> Region-level places</label>
+    <label class="box" title="What the colours and the legend's keys show">Colour by <select id="f-cb" aria-label="Colour by"></select></label>
   </div>
   <div class="main">
-    <div class="panel">
-      <div class="map" id="map">
-        <div class="maptools"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zreset">reset</button></div>
-        <div class="tip" id="tip" hidden></div>
-        <div class="yearbig" id="yearbig" aria-live="polite" hidden></div>
-      </div>
-      <div class="legend" id="legend"></div>
-    </div>
+    <div class="panel mappanel"><div id="map"></div></div>
     <div class="side">
       <div class="panel card" id="card"></div>
       <div class="panel list" id="list"></div>
     </div>
   </div>
-  <div class="panel timeline">
-    <div class="tl-head">
-      <div class="eyebrow">Reports per year · drag to select years, or press play · <b id="range"></b></div>
-      <div class="tl-tools" role="group" aria-label="Play the years">
-        <button id="back" aria-label="Back one year" title="back one year (←)">◀</button>
-        <button id="play" title="play or pause (space)">▶ play</button>
-        <button id="fwd" aria-label="Forward one year" title="forward one year (→)">▶</button>
-        <label>window <select id="p-win" aria-label="How many years are shown at once">
-          <option value="1">1 year</option><option value="5" selected>5 years</option><option value="10">10 years</option>
-          <option value="0">all so far</option></select></label>
-        <label>speed <select id="p-speed" aria-label="Playback speed">
-          <option value="1100">slow</option><option value="550" selected>normal</option><option value="250">fast</option>
-          <option value="100">very fast</option></select></label>
-        <button id="clear">all years</button></div>
-    </div>
-    <div id="tl"></div>
-  </div>
+  <div class="panel timeline" id="tl"></div>
   <p class="note" id="note"></p>
 </div>
 
 <script id="atlas-data" type="application/json">__DATA__</script>
 <script id="atlas-only" type="application/json">null</script>
-<script id="world-data" type="application/json">__WORLD__</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+__GEOMAP__
 <script>
-const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(location.search).get("t");  // served by the web UI: link to the page view
+const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(location.search).get("t");
 (() => {
-  const RAW = JSON.parse(document.getElementById("atlas-data").textContent);
-  const WORLD = JSON.parse(document.getElementById("world-data").textContent);
-  const C = Object.fromEntries(RAW.cols.map((c, i) => [c, i]));
-  // a selection handed over from the Trends page: only these sightings
-  const ONLY = JSON.parse(document.getElementById("atlas-only").textContent);
-  const keep = ONLY && new Set(ONLY.ids);
-  const rows = RAW.rows.filter(r => !keep || keep.has(r[0])).map(r => {
-    const o = Object.fromEntries(RAW.cols.map((c, i) => [c, r[i]]));
-    if (o.doc == null && RAW.docs) o.doc = RAW.docs[o.doc_id] || "";            // titles and collections are sent once
-    if (typeof o.coll === "number") o.coll = RAW.collections[o.coll];
-    return o;
-  });
-  // the shared header: put this page's token into its links (served), or hide the links (a file on its own)
+  const META = JSON.parse(document.getElementById("atlas-data").textContent);
+  const ONLY = JSON.parse(document.getElementById("atlas-only").textContent);   // a selection handed over from Trends, a family or a flap
   document.body.classList.add(TOKEN ? "served" : "standalone");
   if (TOKEN) {
     document.querySelectorAll('a[href*="atlas-token-slot"]').forEach(a => a.href = a.getAttribute("href").replace("atlas-token-slot", encodeURIComponent(TOKEN)));
     document.querySelectorAll('input[value="atlas-token-slot"]').forEach(i => i.value = TOKEN);
   }
-  const GROUPS = [["unexplained", "Unexplained"], ["explained", "Explained or hoax"],
-                  ["insufficient", "Insufficient data"], ["unstated", "No verdict given"]];
+  const {esc, fmt} = GeoMap;
+  const GROUPS = [["unexplained", "Unexplained"], ["explained", "Explained or hoax"], ["insufficient", "Insufficient data"], ["unstated", "No verdict given"]];
   const GLABEL = Object.fromEntries(GROUPS);
-  const PRECISE = new Set(["place", "grid", "coordinates"]);
-  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-  const fmt = d3.format(",");
+  const CBL = {verdict: "Verdict", shape: "Shape", coll: "Collection", creature: "Creature type"};
+  const tq = o => new URLSearchParams(TOKEN ? {...o, t: TOKEN} : o);
+  // ---- state, from the address's #fragment (a shared link opens the same view)
+  const H = GeoMap.readHash();
+  const state = {groups: new Set((H.get("g") || GROUPS.map(g => g[0]).join(",")).split(",").filter(k => GLABEL[k])),
+    light: H.get("light") || "", coll: H.get("coll") || "", corr: H.get("corr") === "1", region: H.get("region") === "1",
+    text: H.get("q") || "", years: null, cb: H.get("cb") || META.cb || "verdict", hide: (H.get("hide") || "").split(",").filter(Boolean),
+    area: GeoMap.parseArea(H.get("area")), sel: null, cats: []};
+  if (/^\d{3,4}-\d{3,4}$/.test(H.get("y") || "")) state.years = H.get("y").split("-").map(Number);
+  document.getElementById("built").textContent = `Built ${META.built} · ${fmt(META.total)} reports in the table`;
+  const collSel = document.getElementById("f-coll");
+  META.collections.forEach(c => collSel.insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
+  collSel.value = state.coll;
+  const cbSel = document.getElementById("f-cb");
+  META.cbs.forEach(k => cbSel.insertAdjacentHTML("beforeend", `<option value="${k}">${CBL[k] || k}</option>`));
+  cbSel.value = state.cb;
+  document.getElementById("f-light").value = state.light;
+  document.getElementById("f-corr").checked = state.corr;
+  document.getElementById("f-region").checked = state.region;
+  document.getElementById("f-text").value = state.text;
   if (ONLY) {
     const box = document.getElementById("only"), t = TOKEN ? {t: TOKEN} : {};
-    const placed = rows.filter(r => r.lat != null).length;
-    box.innerHTML = `<span>Filtered: <b>${esc(ONLY.label)}</b> · ${fmt(rows.length)} sighting(s), ${fmt(placed)} with a place on the map</span>` +
-      `<a href="/atlas?${new URLSearchParams(t)}">clear</a>` +
-      `<a href="/trends?${new URLSearchParams({...t, ...ONLY.back})}">back to Trends</a>`;
+    box.innerHTML = `<span>Filtered: <b>${esc(ONLY.label)}</b> · ${fmt(ONLY.n)} report(s)</span><a href="/atlas?${new URLSearchParams(t)}">clear</a>` +
+      (ONLY.back && Object.keys(ONLY.back).length ? `<a href="/trends?${new URLSearchParams({...t, ...ONLY.back})}">back to Trends</a>` : "");
     box.hidden = false;
   }
-  const Y0 = 1890, Y1 = Math.max(2026, d3.max(rows, r => r.year) || 2026);
-
-  const state = { groups: new Set(GROUPS.map(g => g[0])), corr: false, region: false, light: "", coll: "",
-                  text: "", years: null, sel: null };
-  document.getElementById("built").textContent = `Built ${RAW.built} · ${fmt(rows.length)} sightings in the table`;
-  const collSel = document.getElementById("f-coll");
-  RAW.collections.forEach(c => collSel.insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
-
-  // group chips (legend and filter in one)
+  // verdict chips: a filter in every colouring
   const gbox = document.getElementById("groups");
   GROUPS.forEach(([k, label]) => {
     const b = document.createElement("button");
-    b.className = "chip"; b.type = "button"; b.setAttribute("aria-pressed", "true"); b.dataset.k = k;
+    b.className = "chip"; b.type = "button"; b.setAttribute("aria-pressed", state.groups.has(k)); b.dataset.k = k;
     b.innerHTML = `<i style="background:var(--g-${k})"></i>${label}`;
-    b.onclick = () => { state.groups.has(k) ? state.groups.delete(k) : state.groups.add(k);
-                        b.setAttribute("aria-pressed", state.groups.has(k)); render(); };
+    b.onclick = () => { state.groups.has(k) ? state.groups.delete(k) : state.groups.add(k); b.setAttribute("aria-pressed", state.groups.has(k)); changed() };
     gbox.appendChild(b);
   });
-  document.getElementById("legend").innerHTML =
-    GROUPS.map(([k, l]) => `<span><i style="background:var(--g-${k})"></i>${l}</span>`).join("") +
-    `<span class="big"><i style="background:var(--ink-3)"></i>larger dot: incident reported in 2+ documents</span>`;
-
-  const W = 960, H = 500;
-  const proj = d3.geoNaturalEarth1().fitExtent([[6, 6], [W - 6, H - 6]], {type: "Sphere"});
-  const path = d3.geoPath(proj);
-  const svg = d3.select("#map").insert("svg", ".maptools").attr("viewBox", `0 0 ${W} ${H}`)
-    .attr("role", "img").attr("aria-label", "World map of placed sightings");
-  const g = svg.append("g");
-  g.append("path").attr("class", "sphere").attr("d", path({type: "Sphere"}));
-  g.append("path").attr("class", "grat").attr("d", path(d3.geoGraticule10()));
-  g.append("path").attr("class", "land").attr("d", path(topojson.feature(WORLD, WORLD.objects.countries)));
-  const dots = g.append("g");
-  let k = 1;
-  const zoom = d3.zoom().scaleExtent([1, 40]).translateExtent([[0, 0], [W, H]]).on("zoom", e => {
-    k = e.transform.k; g.attr("transform", e.transform);
-    g.select(".land").attr("stroke-width", .5 / k); g.select(".grat").attr("stroke-width", .6 / k);
-    dots.selectAll("circle").attr("r", d => radius(d) / k).attr("stroke-width", d => (d === state.sel ? 2 : 1) / k);
+  function params(extra) {
+    const p = {};
+    if (state.groups.size < 4) p.g = [...state.groups].join(",") || "-";
+    if (state.light) p.light = state.light;
+    if (state.coll) p.coll = state.coll;
+    if (state.corr) p.corr = 1;
+    if (state.region) p.region = 1;
+    if (state.text) p.q = state.text;
+    if (state.years) { p.y0 = state.years[0]; p.y1 = state.years[1] }
+    p.cb = state.cb;
+    if (state.hide.length) p.hide = state.hide.join(",");
+    if (state.area) p.area = GeoMap.areaParam(state.area);
+    if (ONLY) p.sel = ONLY.q;
+    return {...p, ...(extra || {})};
+  }
+  function saveHash() {
+    GeoMap.writeHash({g: state.groups.size < 4 ? [...state.groups].join(",") || "-" : null, light: state.light, coll: state.coll,
+      corr: state.corr, region: state.region, q: state.text, cb: state.cb === (META.cb || "verdict") ? null : state.cb,
+      hide: state.hide.join(","), y: state.years ? state.years.join("-") : null, area: state.area ? GeoMap.areaParam(state.area) : null,
+      s: state.sel ? state.sel.id : null});
+  }
+  const PAL = GeoMap.palette;
+  function catColor(c, i) {
+    if (state.cb === "verdict") return `var(--g-${c.k})`;
+    if (c.k === "_none") return "var(--gm-none)";
+    if (c.k === "_other") return "var(--gm-other)";
+    return PAL[i % PAL.length];
+  }
+  // ---- the map: the server sends clusters or points for the view
+  let last = null;
+  const map = GeoMap.create(document.getElementById("map"), {
+    label: "World map of the reports", unit: "reports", catNoun: "colour", exportName: "atlas",
+    view: H.get("v") || null, projection: H.get("p") || "ee", layer: H.get("l") || "dots", area: state.area, hidden: state.hide,
+    dotNote: "larger dot: an incident reported in 2+ documents",
+    source: async view => {
+      const p = params({cell: view.cell, max: view.layer === "dots" ? 2500 : 4000});
+      if (view.bbox) p.bbox = view.bbox.map(v => v.toFixed(3)).join(",");
+      const r = await fetch("/atlas/api/geo?" + tq(p));
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      last = j;
+      gotData(j);
+      if (j.mode === "points") return {mode: "points", points: j.points.map(a => ({id: a[0], lat: a[1], lon: a[2], cat: j.cats[a[3]].k, big: a[4] >= 2, ev: a[4], year: a[5], manual: a[6],
+        op: playOpacity(a[5])}))};
+      return {mode: "bins", bins: j.bins.map(b => ({lat: b[0], lon: b[1], n: b[2], cats: b[3]}))};
+    },
+    hover: d => `<b>${d.year || "undated"}</b> · report ${d.id}<br><i style="background:${map.catColor(d.cat)}"></i>${esc(catLabel(d.cat))}` +
+      (d.ev >= 2 ? ` · ${d.ev} documents` : "") + (d.manual ? " · entered by hand" : "") + `<div class="k">click for the case card</div>`,
+    onPick: d => openCase(d.id),
+    onCategories: hidden => { state.hide = hidden; changed(true) },
+    onArea: a => { state.area = a; changed(true) },
+    onView: v => GeoMap.writeHash({v: v.hash, p: v.p === "ee" ? null : v.p, l: v.l === "dots" ? null : v.l}),
+    csv: () => "/atlas/api/export.csv?" + tq(params()),
   });
-  svg.call(zoom);
-  document.getElementById("zin").onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1.8);
-  document.getElementById("zout").onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1 / 1.8);
-  document.getElementById("zreset").onclick = () => svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
-  const radius = d => (d.ev_docs >= 2 ? 6.5 : 4.2);
-  const tip = document.getElementById("tip");
-
-  function matches(r, ignoreYears) {
-    if (!state.groups.has(r.group)) return false;
-    if (state.corr && !(r.ev_docs >= 2)) return false;
-    if (state.coll && r.coll !== state.coll) return false;
-    if (state.light) {
-      const l = r.light || "";
-      if (state.light === "none" ? l : state.light === "twilight" ? !l.includes("twilight") : l !== state.light) return false;
-    }
-    if (state.text) {
-      const t = state.text;
-      if (!((r.place || "") + " " + (r.summary || "") + " " + (r.doc || "") + " " + (r.country || "")).toLowerCase().includes(t)) return false;
-    }
-    if (!ignoreYears && state.years) { if (!r.year || r.year < state.years[0] || r.year > state.years[1]) return false; }
-    return true;
+  const catLabel = k => (state.cats.find(c => c.k === k) || {label: k}).label;
+  function playOpacity(year) {
+    const P = tlState.play;
+    if (!P || !year) return null;
+    const age = P.end - year;
+    return P.win === 1 ? .9 : P.win ? Math.max(.18, .92 - .7 * age / Math.max(1, P.win - 1)) : (age === 0 ? .92 : .38);
   }
-  const placed = r => r.lat != null && (PRECISE.has(r.prec) || (state.region && r.prec === "region"));
-
-  // timeline
-  const TW = 960, TH = 120, M = {l: 34, r: 8, t: 8, b: 20};
-  const tsvg = d3.select("#tl").append("svg").attr("viewBox", `0 0 ${TW} ${TH}`).attr("role", "img")
-    .attr("aria-label", "Sightings per year");
-  const x = d3.scaleLinear().domain([Y0, Y1 + 1]).range([M.l, TW - M.r]);
-  const y = d3.scaleLinear().range([TH - M.b, M.t]);
-  const bars = tsvg.append("g");
-  const yAxis = tsvg.append("g").attr("class", "axis").attr("transform", `translate(${M.l},0)`);
-  tsvg.append("g").attr("class", "axis").attr("transform", `translate(0,${TH - M.b})`)
-    .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")).tickSizeOuter(0));
-  const brush = d3.brushX().extent([[M.l, M.t], [TW - M.r, TH - M.b]]).on("end", e => {
-    if (!e.sourceEvent) return;
-    if (timer) { clearTimeout(timer); timer = null; playBtn.textContent = "▶ play"; }
-    state.play = null; big.hidden = true;
-    if (!e.selection) { state.years = null; } else {
-      const [a, b] = e.selection.map(x.invert);
-      state.years = [Math.max(Y0, Math.round(a)), Math.min(Y1, Math.round(b) - 1)];
-      if (state.years[1] < state.years[0]) state.years[1] = state.years[0];
-    }
-    render();
+  // ---- the time strip
+  const tlState = {play: null};
+  const tl = GeoMap.timeline(document.getElementById("tl"), {keys: true, range: state.years,
+    onChange: (range, play) => {
+      state.years = range; tlState.play = play;
+      map.badge(play ? `${play.end}<small>${fmt(play.inYear)} report${play.inYear === 1 ? "" : "s"} in ${play.end}` +
+        (play.win === 1 ? "" : ` · ${play.start}–${play.end}`) + `</small>` : "");
+      changed(!!play, !!play);
+    }, onStop: () => { tlState.play = null; map.badge("") }});
+  function gotData(j) {
+    const s = j.stats;
+    document.getElementById("stats").innerHTML =
+      [["Reports match", s.match], ["On the map", s.placed], ["Incidents in 2+ documents", s.incidents], ["Unexplained", s.unexplained]]
+        .map(([l, n]) => `<div class="stat"><span class="lab">${l}</span><span class="val">${fmt(n)}</span></div>`).join("");
+    state.cats = j.cats.map((c, i) => ({...c, color: catColor(c, i)}));
+    map.setCategories(state.cats, state.hide);
+    tl.setCounts(j.hist);
+    document.getElementById("note").textContent =
+      `Dots are reports placed to a town, site, grid reference or coordinates (OpenStreetMap geocoding of the place in the source)` +
+      `${state.region ? ", and to a region" : ""}; ${fmt(s.match - s.placed)} matching report(s) placed only to a country or region, or without a usable place, ` +
+      `are counted but not drawn. Zoomed out, nearby reports are drawn as clusters (the server groups them by the view, so the page never loads all ` +
+      `${fmt(s.total)}); zoom in to reach single reports. Outcomes are as the source states them; GEIPAN classes C and D count as insufficient data ` +
+      `and unexplained. Base map: Natural Earth (public domain).`;
+  }
+  // ---- the list: what matches (in the drawn area when there is one), most-reported first
+  let listSeq = 0, listRows = [];
+  async function loadList() {
+    const my = ++listSeq, el = document.getElementById("list");
+    const r = await fetch("/atlas/api/list?" + tq(params({n: 150}))).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (my !== listSeq || !r) return;
+    listRows = r.rows;
+    const where = state.area ? " " + GeoMap.areaLabel(state.area) : "";
+    el.innerHTML = `<div class="selbar"><span><b>${fmt(r.n)}</b> report${r.n === 1 ? "" : "s"}${esc(where)}</span><span class="sp"></span>` +
+      (TOKEN && r.n ? `<button type="button" id="adddos-all" title="Add the listed reports (at most 100) to a dossier">Add ${r.n > 100 ? "first 100" : r.n > 1 ? "all " + r.n : "it"} to dossier…</button>` : "") +
+      (r.n ? `<a href="/atlas/api/export.csv?${tq(params())}" title="Every matching report as CSV">CSV</a>` : "") + `</div>` +
+      `<h3>${r.rows.length < r.n ? "first " + r.rows.length + " of " + fmt(r.n) : fmt(r.n)} · most-reported first</h3>` +
+      r.rows.map(x => `<button data-id="${x.id}" class="${state.sel && state.sel.id === x.id ? "on" : ""}"><span class="d">${esc(x.date || "undated")}</span>` +
+        `<span class="p"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${map.catColor((state.cats[x.cat] || {}).k)};margin-right:6px"></i>${esc(x.place)}${x.manual ? ` <b class="manual" title="entered by hand">· by hand</b>` : ""}</span>` +
+        `<span class="n">${x.ev_docs >= 2 ? x.ev_docs + " docs" : ""}</span></button>`).join("");
+    const add = document.getElementById("adddos-all");
+    if (add && window.dossierPick) add.onclick = () => {
+      const ids = listRows.slice(0, 100).map(x => x.id);
+      window.dossierPick({heading: `Add ${ids.length} report${ids.length === 1 ? "" : "s"} to a dossier`,
+        sub: "Each report is added as a sighting: a reference to its row, with a copy of its summary as it is now and a link back to its case card.",
+        what: {title: `${ids.length} report(s)${where}`, meta: listRows.slice(0, 4).map(x => `${x.date || "undated"} · ${x.place}`).join(" · ")},
+        path: "/atlas/api/dossier-add", busy: `Adding ${ids.length} reports…`, body: {sighting_ids: ids}, done: j => `${j.added} report(s) added`});
+    };
+  }
+  document.getElementById("list").addEventListener("click", e => {
+    const b = e.target.closest("button[data-id]"); if (!b) return;
+    const x = listRows.find(r => r.id === +b.dataset.id);
+    openCase(+b.dataset.id, true);
   });
-  const bg = tsvg.append("g").call(brush);
-  function setYears(a, b) { state.years = [a, b]; bg.call(brush.move, [x(a), x(b + 1)]); render(); }
-  document.getElementById("clear").onclick = () => { if (timer) { clearTimeout(timer); timer = null; }
-    playBtn.textContent = "▶ play"; state.play = null; big.hidden = true;
-    state.years = null; bg.call(brush.move, null); render(); };
-  // ---- play the years: a window of years moves forward; the newest year's dots pop in, older ones fade
-  let timer = null;
-  const playBtn = document.getElementById("play"), winSel = document.getElementById("p-win"),
-        speedSel = document.getElementById("p-speed"), big = document.getElementById("yearbig");
-  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const dated = () => rows.filter(r => matches(r, true) && r.year >= Y0);
-  const span = () => { const ys = dated().map(r => r.year); return ys.length ? [d3.min(ys), d3.max(ys)] : [1940, Y1]; };
-  // where a fresh play starts: the first year with at least 2% of the busiest year's reports (skips the long
-  // trickle of early records; drag a selection on the timeline to start anywhere)
-  const playFrom = () => { const c = d3.rollup(dated(), v => v.length, r => r.year), peak = d3.max(c.values()) || 0;
-    const ys = [...c.keys()].filter(y => c.get(y) >= peak * .02); return ys.length ? d3.min(ys) : span()[0]; };
-  function showYear(end) {
-    const [first, last] = span();
-    end = Math.max(first, Math.min(last, end));
-    const win = +winSel.value, start = win ? Math.max(Y0, end - win + 1) : first;
-    state.play = {start, end, win};
-    setYears(start, end);
-    const inYear = rows.filter(r => r.year === end && matches(r, true)).length;
-    const inWin = rows.filter(r => matches(r, false)).length;
-    big.innerHTML = `${end}<small>${fmt(inYear)} report${inYear === 1 ? "" : "s"} in ${end}` +
-      (win === 1 ? "" : ` · ${fmt(inWin)} shown (${start}–${end})`) + `</small>`;
-    big.hidden = false;
-    return end < last;
+  // ---- the case card
+  async function openCase(id, zoom) {
+    const d = await fetch(`/atlas/api/case/${id}?` + tq({})).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!d) return;
+    state.sel = d; map.select(id); card(d); saveHash();
+    document.querySelectorAll("#list button[data-id]").forEach(b => b.classList.toggle("on", +b.dataset.id === id));
+    if (zoom && d.lat != null) map.zoomToLL(d.lat, d.lon, 8);
   }
-  function stop() {
-    if (timer) { clearTimeout(timer); timer = null; }
-    playBtn.textContent = "▶ play"; playBtn.setAttribute("aria-pressed", "false");
-    render();                                   // the list is skipped while playing; bring it up to date
-  }
-  function tick() {
-    const more = showYear(state.play.end + 1);
-    timer = more ? setTimeout(tick, +speedSel.value) : null;
-    if (!more) stop();
-  }
-  playBtn.onclick = () => {
-    if (timer) return stop();
-    const [first, last] = span();
-    // continue from where it stopped, or from the start of a selection, or from the first year with reports
-    let from = state.play && state.play.end < last ? state.play.end
-             : state.years ? state.years[0] + Math.max(0, (+winSel.value || 1) - 1) : playFrom();
-    if (from >= last) from = first;
-    playBtn.textContent = "❚❚ pause"; playBtn.setAttribute("aria-pressed", "true");
-    showYear(from);
-    timer = setTimeout(tick, +speedSel.value);
-  };
-  const step = n => { if (timer) { clearTimeout(timer); timer = null; playBtn.textContent = "▶ play"; }
-    const [first] = span(); showYear(state.play ? state.play.end + n : (state.years ? state.years[1] : first)); render(); };
-  document.getElementById("back").onclick = () => step(-1);
-  document.getElementById("fwd").onclick = () => step(1);
-  winSel.onchange = () => { if (state.play) showYear(state.play.end); };
-  document.addEventListener("keydown", e => {
-    if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
-    if (e.key === " ") { e.preventDefault(); playBtn.click(); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
-    else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
-  });
-
-  function select(d) {
-    state.sel = d;
-    dots.selectAll("circle").classed("sel", c => c === d).attr("stroke-width", c => (c === d ? 2 : 1) / k);
-    if (d) dots.selectAll("circle").filter(c => c === d).raise();
-    card(d);
-    document.querySelectorAll("#list button").forEach(b => b.classList.toggle("on", d && +b.dataset.id === d.id));
-  }
-
   function card(d) {
     const el = document.getElementById("card");
     if (!d) {
       el.style.removeProperty("--card-hue");
       el.innerHTML = `<div class="eyebrow">Case card</div><p class="empty">Pick a dot on the map or a row in the list to see the report:
-        where and when, what the source says, the outcome, the sky at that hour, and other documents reporting the same incident.</p>`;
+        where and when, what the source says, the outcome, the sky at that hour, and other documents reporting the same incident.
+        Use <b>Box</b>, <b>Lasso</b> or <b>Near here</b> above the map to list the reports in an area.</p>`;
       return;
     }
     const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : "";
@@ -410,115 +339,43 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
         ${kv("collection", esc(d.coll))}
         ${d.ev_docs >= 2 ? kv("incident", `<b>${d.ev_docs} documents</b> in ${d.ev_colls} collection(s) · <span class="mono">event=${d.event}</span>`) : ""}
       </dl>
-      ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>${d.sky === 1 ? "looking up the sky check…" : esc(d.sky)}</div>` : ""}
+      ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>looking up the sky check…</div>` : ""}
       ${TOKEN ? `<div class="dacts"><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
-        <button type="button" class="adddos" data-dossier>Add to dossier…</button></div>` : ""}
-      <div class="mono" style="color:var(--ink-3)">In Invisible College: filter <b>event=${d.event ?? "—"}</b> in the Sightings tab, or ask the Curator about sighting ${d.id}.</div>`;
+        <button type="button" class="adddos" data-dossier>Add to dossier…</button>
+        ${d.lat != null ? `<button type="button" class="adddos" data-near>Reports near here</button>` : ""}</div>` : ""}`;
     el.style.setProperty("--card-hue", `var(--g-${d.group})`);
     const add = el.querySelector("[data-dossier]");
     if (add && window.dossierPick) add.onclick = () => window.dossierPick({heading: "Add this sighting to a dossier",
       sub: "A reference to the sighting row, with a copy of its summary as it is now and a link back to its case card.",
       what: {title: `${d.date || "undated"} · ${d.place || ""}`, meta: (d.manual ? "entered by hand · " : "") + (d.summary || "").slice(0, 200)},
       body: {kind: "sighting", sighting_id: d.id}, done: () => "Sighting " + d.id + " added"});
-    if (d.sky === 1 && TOKEN) {                      // lean page: the sky text comes when the case is opened
+    const near = el.querySelector("[data-near]");
+    if (near) near.onclick = () => { map.setArea({type: "radius", lat: d.lat, lon: d.lon, km: +(document.querySelector(".gm-km") || {}).value || 50}, true); map.zoomToLL(d.lat, d.lon, 6) };
+    if (d.sky && TOKEN) {
       fetch(`/atlas/sky/${d.id}?${new URLSearchParams({t: TOKEN})}`).then(r => r.ok ? r.json() : null).then(j => {
-        d.sky = j && j.sky ? j.sky : null;
         const box = document.getElementById("skybox");
-        if (box && el.contains(box)) { if (d.sky) box.innerHTML = `<div class="eyebrow">sky</div>${esc(d.sky)}`; else box.remove(); }
+        if (box && el.contains(box)) { if (j && j.sky) box.innerHTML = `<div class="eyebrow">sky</div>${esc(j.sky)}`; else box.remove(); }
       }).catch(() => {});
     }
   }
-
-  function render() {
-    const vis = rows.filter(r => matches(r, false));
-    const onMap = vis.filter(placed);
-    // stats
-    const ev = new Set(vis.filter(r => r.ev_docs >= 2).map(r => r.event));
-    document.getElementById("stats").innerHTML =
-      [["Reports match", vis.length], ["On the map", onMap.length], ["Incidents in 2+ documents", ev.size],
-       ["Unexplained", vis.filter(r => r.group === "unexplained").length]]
-        .map(([l, n]) => `<div class="stat"><span class="lab">${l}</span><span class="val">${fmt(n)}</span></div>`).join("");
-    document.getElementById("range").textContent = state.years ? `${state.years[0]}–${state.years[1]}` : "all years";
-    // dots
-    const P = state.play;
-    const age = d => P && d.year ? P.end - d.year : 0;
-    const opacity = d => !P ? .88 : P.win === 1 ? .9 : P.win ? Math.max(.18, .92 - .7 * age(d) / Math.max(1, P.win - 1))
-                                                     : (age(d) === 0 ? .92 : .38);
-    const sel = dots.selectAll("circle").data(onMap.sort((a, b) => (a.ev_docs >= 2) - (b.ev_docs >= 2)
-                                                         || (P ? age(b) - age(a) : 0)), d => d.id);
-    sel.exit().remove();
-    const fresh = sel.enter().append("circle").attr("class", "pt");
-    fresh
-
-      .on("mouseenter", (e, d) => { tip.hidden = false; tip.innerHTML = `<b>${esc(d.date || "undated")}</b> · ${esc(d.place || d.country || "")}<br>${GLABEL[d.group]}${d.ev_docs >= 2 ? ` · ${d.ev_docs} documents` : ""}`; })
-      .on("mousemove", e => { const r = document.getElementById("map").getBoundingClientRect();
-        tip.style.left = Math.min(e.clientX - r.left + 12, r.width - 290) + "px"; tip.style.top = (e.clientY - r.top + 12) + "px"; })
-      .on("mouseleave", () => { tip.hidden = true; })
-      .on("click", (e, d) => select(d));
-    fresh.merge(sel)
-      .attr("cx", d => proj([d.lon, d.lat])[0]).attr("cy", d => proj([d.lon, d.lat])[1])
-      .attr("r", d => radius(d) / k).attr("fill", d => `var(--g-${d.group})`)
-      .attr("stroke-width", d => (d === state.sel ? 2 : 1) / k).attr("fill-opacity", opacity)
-      .classed("sel", d => d === state.sel);
-    if (P && !reduced) {                         // this year's reports arrive with a short pop
-      fresh.filter(d => age(d) === 0).attr("r", d => radius(d) * 2.6 / k)
-        .transition().duration(Math.min(450, +speedSel.value * .8)).attr("r", d => radius(d) / k);
-    }
-    dots.selectAll("circle").order();
-    // timeline (year filter ignored so the whole distribution stays visible)
-    const counts = d3.rollup(rows.filter(r => matches(r, true) && r.year >= Y0), v => v.length, r => r.year);
-    const years = d3.range(Y0, Y1 + 1).map(yr => [yr, counts.get(yr) || 0]);
-    y.domain([0, d3.max(years, d => d[1]) || 1]).nice();
-    yAxis.call(d3.axisLeft(y).ticks(3).tickSizeOuter(0));
-    const bw = x(Y0 + 1) - x(Y0);
-    bars.selectAll("rect").data(years, d => d[0]).join("rect").attr("class", d => "bar" + (state.years && d[0] >= state.years[0] && d[0] <= state.years[1] ? " on" : ""))
-      .attr("x", d => x(d[0]) + .5).attr("width", Math.max(1, bw - 1)).attr("y", d => y(d[1])).attr("height", d => y(0) - y(d[1]))
-      .attr("rx", Math.min(2, bw / 3))
-      .selectAll("title").data(d => [d]).join("title").text(d => `${d[0]}: ${d[1]} sighting(s)`);
-    if (timer) return;                           // while playing, leave the list until it stops
-    // list: corroborated first, then by date
-    const top = vis.slice().sort((a, b) => (b.ev_docs || 1) - (a.ev_docs || 1) || ((a.year || 9e3) - (b.year || 9e3))).slice(0, 150);
-    document.getElementById("list").innerHTML = `<h3>${top.length < vis.length ? "first 150 of " + fmt(vis.length) : fmt(vis.length)} · most-reported first</h3>` +
-      top.map(r => `<button data-id="${r.id}" class="${state.sel && state.sel.id === r.id ? "on" : ""}"><span class="d">${esc(r.date || "undated")}</span>` +
-        `<span class="p"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g-${r.group});margin-right:6px"></i>${esc(r.place || r.country || r.doc)}${r.manual ? ` <b class="manual" title="entered by hand">· by hand</b>` : ""}</span>` +
-        `<span class="n">${r.ev_docs >= 2 ? r.ev_docs + " docs" : ""}</span></button>`).join("");
-    if (state.sel && !matches(state.sel, false)) select(null);
+  // ---- filters
+  let lt = 0;
+  function changed(skipList, quiet) {
+    if (!quiet) saveHash();
+    map.refresh();
+    clearTimeout(lt);
+    if (!(quiet && tl.playing())) lt = setTimeout(loadList, skipList ? 250 : 0);
   }
-  document.getElementById("list").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    const d = rows.find(r => r.id === +b.dataset.id); select(d);
-    if (d && d.lat != null && placed(d)) {
-      const [px, py] = proj([d.lon, d.lat]); const kk = Math.max(k, 4);
-      svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - px * kk, H / 2 - py * kk).scale(kk));
-    }
-  });
-  document.getElementById("f-corr").onchange = e => { state.corr = e.target.checked; render(); };
-  document.getElementById("f-region").onchange = e => { state.region = e.target.checked; render(); };
-  document.getElementById("f-light").onchange = e => { state.light = e.target.value; render(); };
-  collSel.onchange = e => { state.coll = e.target.value; render(); };
-  let tt; document.getElementById("f-text").oninput = e => { clearTimeout(tt); tt = setTimeout(() => { state.text = e.target.value.trim().toLowerCase(); render(); }, 180); };
-
-  const pre = rows.filter(r => r.year && r.year < Y0).length;
-  const country = rows.filter(r => r.prec === "country").length, none = rows.filter(r => !r.prec || r.prec === "none").length;
-  document.getElementById("note").textContent =
-    `Dots are sightings placed to a town, site, grid reference or coordinates (OpenStreetMap geocoding of the place in the source). ` +
-    `${fmt(country)} sightings placed only to a country and ${fmt(none)} without a usable place are counted but not drawn. ` +
-    `The timeline starts at ${Y0}${pre ? `; ${pre} earlier sighting(s) are in the list` : ""}. Outcomes are as the source states them; ` +
-    `GEIPAN classes C and D count as insufficient data and unexplained. Sky lines come from the sky check (Sun, Moon, planets, meteor showers, launches) at the stated or assumed time.`;
+  document.getElementById("f-corr").onchange = e => { state.corr = e.target.checked; changed() };
+  document.getElementById("f-region").onchange = e => { state.region = e.target.checked; changed() };
+  document.getElementById("f-light").onchange = e => { state.light = e.target.value; changed() };
+  collSel.onchange = e => { state.coll = e.target.value; changed() };
+  cbSel.onchange = e => { state.cb = e.target.value; state.hide = []; changed() };
+  let tt; document.getElementById("f-text").oninput = e => { clearTimeout(tt); tt = setTimeout(() => { state.text = e.target.value.trim().toLowerCase(); changed() }, 250) };
   card(null);
-  render();
-  // ?s=<sighting id> (from Invisible College's Sightings tab) opens that case card and zooms to it
-  try {
-    const want = +new URLSearchParams(location.search).get("s");
-    const d = want && rows.find(r => r.id === want);
-    if (d) {
-      select(d);
-      if (d.lat != null) {
-        if (!placed(d) && d.prec === "region") { state.region = true; document.getElementById("f-region").checked = true; render(); }
-        const [px, py] = proj([d.lon, d.lat]);
-        svg.call(zoom.transform, d3.zoomIdentity.translate(W / 2 - px * 6, H / 2 - py * 6).scale(6));
-      }
-    }
-  } catch (e) {}
+  loadList();
+  // ?s=<sighting id> (Sightings tab, flaps, creatures) or #s=: open that case card and zoom to it
+  const want = +new URLSearchParams(location.search).get("s") || +H.get("s");
+  if (want) openCase(want, !H.get("v"));
 })();
 </script>
