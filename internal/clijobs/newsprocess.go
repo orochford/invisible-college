@@ -846,7 +846,8 @@ func NewsProcess(ctx context.Context, env *Env, rawArgs json.RawMessage, q jobs.
 	// fetched them has had its turn).
 	if retry, err := queryDicts(ctx, env.Pool, "SELECT i.id, i.title, i.summary, i.content, i.link, f.title AS feed_title "+
 		"FROM rss_items i JOIN rss_feeds f ON f.id=i.feed_id WHERE i.relevance IS NULL AND i.created_at > now() - interval '7 days' "+
-		"AND i.created_at < now() - interval '10 minutes' AND NOT (i.id = ANY($1::int[])) ORDER BY i.id DESC LIMIT 40", newIDs); err == nil && len(retry) > 0 {
+		"AND i.created_at < now() - interval '10 minutes' AND NOT (i.id = ANY(coalesce($1::int[], '{}'))) ORDER BY i.id DESC LIMIT 40",
+		newIDs); err == nil && len(retry) > 0 { // coalesce: with no new items the list is NULL, and NOT (id = ANY(NULL)) matches nothing
 		if _, fails, err := scoreItems(ctx, env, retry); err != nil {
 			out.ScoreErrors = append(out.ScoreErrors, pyExc(err))
 		} else {

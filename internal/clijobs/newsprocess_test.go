@@ -238,3 +238,27 @@ func TestNewsTextRules(t *testing.T) {
 		t.Error("drone")
 	}
 }
+
+// Items whose scoring failed are retried by later runs, even a run that brought nothing new (the list of new
+// ids is then NULL in SQL, which once made the retry match nothing).
+func TestNewsProcessRetriesUnscored(t *testing.T) {
+	d := newDB(t)
+	ids := seedNews(t, d)
+	d.exec(t, "UPDATE rss_items SET relevance=NULL, created_at=now() - interval '1 hour'")
+	var scores []string
+	for n := 1; n <= 40; n++ {
+		scores = append(scores, fmt.Sprintf(`{"n": %d, "score": 2, "why": "on topic"}`, n))
+	}
+	fm := newFakeModel(t, d, []canned{{Needle: "You triage news items", Reply: `{"scores": [` + strings.Join(scores, ",") + `]}`},
+		{Needle: "For each numbered news item", Reply: `{"items": []}`}})
+	args, _ := json.Marshal(map[string]any{"feeds": 1}) // no new_ids
+	_ = ids
+	if _, err := NewsProcess(context.Background(), fm.env(d, nil), args, jobs.Queue{Pool: d.Pool}); err != nil {
+		t.Fatal(err)
+	}
+	var left, scored int
+	d.Pool.QueryRow(context.Background(), "SELECT count(*) FILTER (WHERE relevance IS NULL), count(*) FILTER (WHERE relevance IS NOT NULL) FROM rss_items").Scan(&left, &scored)
+	if scored == 0 || scored > 40 {
+		t.Errorf("after the retry: %d scored, %d left", scored, left)
+	}
+}
