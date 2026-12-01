@@ -24,8 +24,9 @@ Creatures and Evidence are in the Cryptozoology area. Point at a menu item to se
     imported, and the Drop desk agent writes a short report on each release.
 - **Review**: sightings the app is unsure about, one at a time beside their page. Keep, correct or drop each
   one.
-- **Add documents**: upload files (PDF, EPUB, Word, Excel, PowerPoint, images, text, audio and video) or import
-  from a link.
+- **Add documents**: upload files (PDF, EPUB, Word, Excel, PowerPoint, images, text, Markdown, CSV, JSON and
+  HTML), import from a link, or bring in a catalogue, web books or a deep-research report. See
+  [Getting data in](getting-data-in.md).
 
 ## Explore
 

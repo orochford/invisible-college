@@ -6,6 +6,7 @@ or see the [feature list](../features.md) for everything the app does.
 | Page | What it covers |
 |---|---|
 | [The setup wizard](setup-wizard.md) | The seven steps of the first start, and how to change them later |
+| [Getting data in](getting-data-in.md) | Every way to add documents, data sets, news, notes and sightings |
 | [Every page](pages.md) | One line on every page in the menu |
 | [Models](models.md) | Choosing which AI model does each job: online or on your computer |
 | [Your library](library.md) | Adding documents, reading them, and checking what the app pulled out |

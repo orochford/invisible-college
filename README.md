@@ -105,7 +105,8 @@ The [setup wizard guide](docs/guide/setup-wizard.md) explains each step. Everyth
 
 ### 4. Next steps
 
-The **Get started** box on the dashboard lists what's left to do. The [user guide](docs/guide/README.md)
+The **Get started** box on the dashboard lists what's left to do. To fill your library, see
+[Getting data into the app](docs/guide/getting-data-in.md). The [user guide](docs/guide/README.md)
 covers each part of the app in a few minutes' reading.
 <img width="893" height="688" alt="image" src="https://github.com/user-attachments/assets/73f9dc10-7151-4fcc-8496-257de2bdb992" />
 
@@ -139,6 +140,7 @@ updates come through the menu from then on.
 - [What changed in each release](CHANGELOG.md)
 - [User guide](docs/guide/README.md)
 - [Every page and what it does](docs/guide/pages.md)
+- [Getting data into the app](docs/guide/getting-data-in.md)
 - [Troubleshooting](docs/guide/troubleshooting.md)
 - Something wrong? Open an issue on this repository, with what you did and what you saw.
 
