@@ -82,7 +82,7 @@ func TestApply(t *testing.T) {
 	}
 	c.Release()
 	p := Builtin("invisible-college")
-	pool.Exec(ctx, `INSERT INTO rss_feeds(url, title, folder, every_minutes) VALUES($1, 'My Debrief', 'Mine', 30)`, "https://thedebrief.org/feed/")
+	pool.Exec(ctx, `INSERT INTO rss_feeds(url, title, folder, every_minutes) VALUES($1, 'My Debrief', 'Mine', 30)`, "https://thedebrief.org/rss/THEDEBRIEF/full")
 	res, err := Apply(ctx, pool, p)
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("first apply %+v", res)
 	}
 	var title, folder string
-	pool.QueryRow(ctx, "SELECT title, folder FROM rss_feeds WHERE url='https://thedebrief.org/feed/'").Scan(&title, &folder)
+	pool.QueryRow(ctx, "SELECT title, folder FROM rss_feeds WHERE url='https://thedebrief.org/rss/THEDEBRIEF/full'").Scan(&title, &folder)
 	if title != "My Debrief" || folder != "Mine" {
 		t.Errorf("the person's feed was changed: %q %q", title, folder)
 	}

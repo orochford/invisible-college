@@ -122,7 +122,7 @@ func TestFetchGoodAnd304(t *testing.T) {
 	ctx := context.Background()
 
 	p, st := Current("invisible-college")
-	if st.Remote || p == nil || p.Version != 1 || !strings.Contains(st.Line(), "built into the app (not checked yet)") {
+	if st.Remote || p == nil || p.Version != Builtin("invisible-college").Version || !strings.Contains(st.Line(), "built into the app (not checked yet)") {
 		t.Fatalf("before any check: %+v %q", st, st.Line())
 	}
 	list := listJSON(t, 2, func(p *Pack) {
@@ -242,7 +242,7 @@ func TestFetchOfflineMissingAndOff(t *testing.T) {
 	Timeout = 3 * time.Second
 	t.Cleanup(func() { Timeout = old })
 	st, _, err := Fetch(ctx, "invisible-college", SourceURL(), nil)
-	if err == nil || st.Remote || st.Version != 1 || !strings.Contains(st.Line(), "could not reach") {
+	if err == nil || st.Remote || st.Version != Builtin("invisible-college").Version || !strings.Contains(st.Line(), "could not reach") {
 		t.Fatalf("offline: %+v %v %q", st, err, st.Line())
 	}
 	if p, _ := Current("invisible-college"); len(p.Feeds) != 11 {

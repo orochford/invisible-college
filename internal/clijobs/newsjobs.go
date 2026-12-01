@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"dixie/internal/extract"
+	"dixie/internal/fetcherr"
 	"dixie/internal/jobs"
 	"dixie/internal/news"
 )
@@ -93,7 +94,7 @@ func (e *Env) downloadIfFile(ctx context.Context, u string, maxMB int) (string, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return "", httpStatusError(resp)
+		return "", httpStatusError(resp, fetcherr.Page)
 	}
 	if strings.Contains(PyLower(resp.Header.Get("Content-Type")), "html") {
 		return "", nil

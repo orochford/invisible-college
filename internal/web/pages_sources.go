@@ -33,6 +33,7 @@ import (
 	"dixie/internal/feedpack"
 	"dixie/internal/jobs"
 	"dixie/internal/linkimport"
+	"dixie/internal/news"
 )
 
 func (s *Server) registerSources() {
@@ -101,7 +102,7 @@ func sourceNameFor(u string) string {
 }
 
 const sourceCols = `f.id, f.name, f.url, f.collection, coalesce(f.match, ''), coalesce(f.follow, ''), f.every_hours, f.enabled,
-	f.last_checked, f.last_new, f.last_report, f.last_error, f.created_at,
+	f.last_checked, f.last_new, f.last_report, f.last_error, f.created_at, f.status, f.last_error_detail,
 	(SELECT count(*) FROM feed_links l WHERE l.feed_id = f.id) AS links,
 	(SELECT count(*) FROM feed_links l WHERE l.feed_id = f.id AND l.status = 'downloaded') AS found,
 	(SELECT coalesce(sum(c.imported), 0) FROM feed_checks c WHERE c.feed_id = f.id) AS imported,
@@ -123,11 +124,12 @@ func (s *Server) sourceRows(ctx context.Context, where string, args ...any) ([]g
 		var enabled bool
 		var last *time.Time
 		var lastNew *int32
-		var report, lerr *string
+		var report, lerr, ldetail *string
+		var status string
 		var created time.Time
 		var links, found, imported, checks int64
 		if err := rows.Scan(&id, &name, &u, &coll, &match, &follow, &every, &enabled, &last, &lastNew, &report, &lerr,
-			&created, &links, &found, &imported, &checks); err != nil {
+			&created, &status, &ldetail, &links, &found, &imported, &checks); err != nil {
 			return nil, err
 		}
 		iso := func(t *time.Time) any {
@@ -140,7 +142,11 @@ func (s *Server) sourceRows(ctx context.Context, where string, args ...any) ([]g
 		if enabled {
 			n := now
 			if last != nil {
-				n = last.Add(time.Duration(float64(every) * float64(time.Hour)))
+				h := float64(every)
+				if status == "blocked" { // the site refuses automated access: tried weekly (clijobs.watchEvery)
+					h = max(h, 7*24)
+				}
+				n = last.Add(time.Duration(h * float64(time.Hour)))
 			}
 			next = n.UTC().Format(time.RFC3339)
 		}
@@ -153,7 +159,7 @@ func (s *Server) sourceRows(ctx context.Context, where string, args ...any) ([]g
 			{"enabled", enabled}, {"last_checked", iso(last)}, {"last_new", ln}, {"last_report", anSp(report)},
 			{"last_error", anSp(lerr)}, {"created_at", created.UTC().Format(time.RFC3339)}, {"next_check", next},
 			{"links_seen", links}, {"found", found}, {"imported", imported}, {"checks", checks},
-			{"first_check_baseline", pending[name]}})
+			{"first_check_baseline", pending[name]}, {"status", status}, {"last_error_detail", anSp(ldetail)}})
 	}
 	return out, rows.Err()
 }
@@ -177,7 +183,7 @@ func (s *Server) packInfo(ctx context.Context) (grObj, error) {
 	}
 	rows.Close()
 	feedURLs := map[string]bool{}
-	rows, err = s.Pool.Query(ctx, "SELECT url FROM rss_feeds")
+	rows, err = s.Pool.Query(ctx, "SELECT url FROM rss_feeds") // a list address the app moved counts as had (news.MovedTo)
 	if err != nil {
 		return nil, err
 	}
@@ -198,10 +204,11 @@ func (s *Server) packInfo(ctx context.Context) (grObj, error) {
 			{"every_hours", w.EveryHours}, {"have", have}})
 	}
 	for _, f := range p.Feeds {
-		if feedURLs[f.URL] {
+		have := feedURLs[f.URL] || feedURLs[news.MovedTo(ctx, s.Pool, f.URL)]
+		if have {
 			haveF++
 		}
-		feeds = append(feeds, grObj{{"title", f.Title}, {"url", f.URL}, {"folder", f.Folder}, {"have", feedURLs[f.URL]}})
+		feeds = append(feeds, grObj{{"title", f.Title}, {"url", f.URL}, {"folder", f.Folder}, {"have", have}})
 	}
 	dropped := []any{}
 	for _, d := range feedpack.Dropped(ctx, s.Pool, p) {
@@ -488,6 +495,7 @@ func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request, id int64, ol
 	}
 	if in.url != nil {
 		set("url", *in.url)
+		set("status", "") // a new address: whatever blocked the old one is not known of it
 	}
 	if in.coll != nil {
 		set("collection", *in.coll)
@@ -531,7 +539,7 @@ func (s *Server) sourceEdit(w http.ResponseWriter, r *http.Request, id int64, ol
 func (s *Server) sourceHistory(w http.ResponseWriter, r *http.Request, id int64) {
 	ctx := r.Context()
 	rows, err := s.Pool.Query(ctx, `SELECT c.id, c.checked_at, c.links, c.new_links, c.downloaded, c.failed, c.imported,
-		c.baseline, coalesce(c.report, ''), coalesce(c.error, ''),
+		c.baseline, coalesce(c.report, ''), coalesce(c.error, ''), coalesce(c.error_detail, ''),
 		coalesce((SELECT json_agg(json_build_object('id', d.id, 'title', d.title) ORDER BY d.id) FROM documents d
 			WHERE d.id = ANY(c.document_ids)), '[]'::json)::text,
 		cardinality(c.document_ids)
@@ -547,14 +555,14 @@ func (s *Server) sourceHistory(w http.ResponseWriter, r *http.Request, id int64)
 		var at time.Time
 		var links, newLinks, down, failed, imported, ndocs int32
 		var baseline bool
-		var report, cerr, docs string
-		if err := rows.Scan(&cid, &at, &links, &newLinks, &down, &failed, &imported, &baseline, &report, &cerr, &docs, &ndocs); err != nil {
+		var report, cerr, cdetail, docs string
+		if err := rows.Scan(&cid, &at, &links, &newLinks, &down, &failed, &imported, &baseline, &report, &cerr, &cdetail, &docs, &ndocs); err != nil {
 			anServerErr(w, err)
 			return
 		}
 		out = append(out, grObj{{"id", cid}, {"at", at.UTC().Format(time.RFC3339)}, {"links", int64(links)},
 			{"new_links", int64(newLinks)}, {"downloaded", int64(down)}, {"failed", int64(failed)}, {"imported", int64(imported)},
-			{"baseline", baseline}, {"report", report}, {"error", cerr}, {"docs", anToGr(anJparse([]byte(docs)))},
+			{"baseline", baseline}, {"report", report}, {"error", cerr}, {"error_detail", cdetail}, {"docs", anToGr(anJparse([]byte(docs)))},
 			{"docs_gone", int64(ndocs) - int64(len(anJlist(anJparse([]byte(docs)))))}})
 	}
 	if err := rows.Err(); err != nil {

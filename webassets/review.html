@@ -189,18 +189,18 @@ async function showPage(idx) {
   $("#pg-note").textContent = "";
   if (idx == null) {
     const guess = cur.pages.length ? await suggestPage() : null;
-    if (guess == null) { L.innerHTML = `<div class="none">No page recorded for this sighting, and its words weren't found in the document. Use ‹ › to look for it, then save.</div>`;
+    if (guess == null) { L.innerHTML = `<div class="none">This sighting has no recorded page, and its words don't appear in the document. Use ‹ › to look for the page, then save.</div>`;
       $("#pagetext").textContent = ""; shownIdx = null; return; }
     idx = guess;
-    $("#pg-note").textContent = `no page recorded · showing p. ${cur.pages.find(p => p.idx === idx).label}, found by searching; ‹ › to confirm or change`;
+    $("#pg-note").textContent = `No page is recorded. Showing p. ${cur.pages.find(p => p.idx === idx).label}, found by searching; use ‹ › to confirm or change it.`;
   }
   shownIdx = idx;
   if (cur.view === "pdf") L.innerHTML = `<img alt="page" src="${q(`/doc/${cur.document_id}/page/${idx}.jpg`)}">`;
   else if (cur.view === "image") L.innerHTML = `<img alt="image" src="${q(`/doc/${cur.document_id}/file`)}">`;
-  else L.innerHTML = `<div class="none">No page image for this document (${esc(cur.view)}); the stored text is on the right.</div>`;
+  else L.innerHTML = `<div class="none">This document has no page images. Its text is on the right.</div>`;
   const r = await fetch(q(`/doc/${cur.document_id}/text/${idx}`));
   const d = r.ok ? await r.json() : {text: ""};
-  $("#pagetext").innerHTML = marked(d.text || "(no text)", $("#f-quote").value);
+  $("#pagetext").innerHTML = marked(d.text || "(This page has no text.)", $("#f-quote").value);
   const m = $("#pagetext mark"); if (m) m.scrollIntoView({block: "center"});
 }
 document.getElementById("b-dos").onclick = () => {

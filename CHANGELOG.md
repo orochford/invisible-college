@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.4 (1 December 2026)
+
+- **Plain error messages.** When a feed, page or download fails, the app now says what happened in one sentence,
+  for example "The site refuses automated access to this page." The technical detail is still shown in the
+  item's history.
+- **Feeds that move.** When a feed address stops working, the app looks for the site's new feed and switches to
+  it, without creating a second subscription or repeating stories. If it can't find one, the feed is marked and
+  offers **Find the new feed**. The Debrief's feed has moved; existing installs switch over by themselves.
+- **Blocked sites.** Pages and feeds whose site refuses automated visitors are marked "Blocked", with a link to
+  open the page in your browser, and are checked once a week instead of every day. The PURSUE (war.gov/ufo) and
+  AARO imagery pages currently refuse all automated access.
+- **Chronicle backfill.** The model calls failed for most periods: the model spent its whole allowance thinking
+  and returned no answer, and some calls were rate-limited. The app now asks for a short thinking step, waits
+  between calls, retries after rate limits, and reports each failed period in its progress instead of
+  reporting success.
+- **Uploading EPUBs.** EPUB files that are not zipped in the standard order were refused, and the browser showed
+  "the connection dropped" instead of the reason. Both are fixed.
+- **Wording.** The reader's "no page images" notices are rewritten.
+
 ## 0.3.3 (1 December 2026)
 
 - **Help text:** the Graph, Claims, Disputes, Retellings and System → Analyses explanations are rewritten in

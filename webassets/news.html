@@ -3,6 +3,8 @@
 body { padding-bottom: 48px; overflow-wrap: anywhere }
 .k { font-size: 13px; color: var(--ink-2) }
 .err { color: var(--bad) }
+.note { color: var(--ok, #2e7d32) }
+.state { margin-top: 4px } .state .acts2 { margin-top: 4px }
 main.nw { max-width: 1320px; margin: 0 auto; padding: 20px 24px 0; min-width: 0 }
 [role="tabpanel"][hidden], [hidden] { display: none !important }
 .phead { margin-bottom: 16px }
@@ -170,7 +172,7 @@ table.tbl.srcs .nums { white-space: nowrap; font-size: 13px; font-variant-numeri
 table.tbl.srcs .acts2 { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap }
 table.tbl.srcs .acts2 button { font-size: 12.5px; height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--rule);
   background: var(--surface); color: var(--ink) }
-table.tbl.srcs tr.hist td { background: var(--paper); padding: 10px 14px }
+table.tbl.srcs tr.hist td, table.tbl.feeds tr.hist td { background: var(--paper); padding: 10px 14px }
 .hlist { display: grid; gap: 6px; font-size: 13px } .hlist .when { font-weight: 600; font-variant-numeric: tabular-nums }
 .hlist .docs { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px }
 .pack { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between }
@@ -724,6 +726,32 @@ $("readall").onclick = async () => {
 
 // feeds
 let FEEDS = [];
+// feedState is what the feed row says about a feed that stopped working (migration 0021's status), or the note
+// the app left when it switched the feed to a new address. The technical detail is the tooltip and the History.
+function feedState(f) {
+  const tip = f.last_error_detail ? ` title="${esc(f.last_error_detail)}"` : "";
+  const recent = f.notice && f.notice_at && Date.now() - new Date(f.notice_at) < 30 * 864e5;
+  let h = recent ? `<div class="k note state">${esc(f.notice)}</div>` : "";
+  if (f.status === "gone")
+    h += `<div class="k err state"${tip}>${esc(f.last_error || "The feed no longer exists at this address.")} The app couldn't find the site's new feed, so it checks this address only once a week now.
+      <div class="acts2"><button data-act="find">Find the new feed</button></div></div>`;
+  else if (f.status === "blocked")
+    h += `<div class="k err state"${tip}>Blocked: this site refuses automated access, so the app can't check this feed. It tries again once a week.
+      <a href="${esc(f.site || f.url)}" rel="noreferrer" target="_blank">Open the site in your browser</a> to read it.</div>`;
+  else if (f.last_error) h += `<div class="k err state"${tip}>${esc(f.last_error)}</div>`;
+  return h;
+}
+async function feedHistory(row, f) {
+  const open = row.nextElementSibling && row.nextElementSibling.classList.contains("hist");
+  if (open) { row.nextElementSibling.remove(); return; }
+  const j = await (await fetch(q(`/news/feed/${f.id}/history`))).json();
+  const items = (j.events || []).map(ev => {
+    const move = ev.kind === "moved" && ev.old_url ? `<div class="k">from ${esc(ev.old_url)}${ev.new_url ? ` to ${esc(ev.new_url)}` : ""}</div>` : "";
+    return `<div><span class="when">${esc(when(ev.at))}</span> · ${esc(ev.note)}${move}${ev.detail ? `<div class="k">${esc(ev.detail)}</div>` : ""}</div>`;
+  }).join("");
+  const last = f.last_error ? `<div><span class="when">Last check</span> · <span class="err">${esc(f.last_error)}</span>${f.last_error_detail ? `<div class="k">${esc(f.last_error_detail)}</div>` : ""}</div>` : "";
+  row.insertAdjacentHTML("afterend", `<tr class="hist"><td colspan="7"><div class="hlist">${last + items || `<span class="k">Nothing to show: the feed has kept its address and has had no problems.</span>`}</div></td></tr>`);
+}
 async function loadFeeds() {
   FEEDS = await (await fetch(q("/news/feeds"))).json();
   $("nfeeds").textContent = FEEDS.length;
@@ -732,14 +760,14 @@ async function loadFeeds() {
     return `<tr class="feed${f.enabled ? "" : " off"}" data-id="${f.id}">
       <td><a class="name" href="${esc(f.site || f.url)}" rel="noreferrer" target="_blank"><img src="${esc(q(`/news/feedicon/${f.id}`))}" alt="" ${IMG}>${esc(f.title)}</a>
         <div class="url" title="${esc(f.url)}">${esc(f.url)}</div>
-        ${f.last_error ? `<div class="k err">last error: ${esc(f.last_error)}</div>` : ""}</td>
+        ${feedState(f)}</td>
       <td data-l="Folder"><input class="folder" data-k="folder" value="${esc(f.folder)}" aria-label="folder of ${esc(f.title)}"></td>
       <td data-l="Every (min)"><input class="every" data-k="every_minutes" type="number" min="5" value="${f.every_minutes}" aria-label="minutes between checks of ${esc(f.title)}"></td>
       <td data-l="Saves into"><input class="coll" data-k="auto_collection" value="${esc(f.auto_collection || "")}" placeholder="—" aria-label="collection for ${esc(f.title)}"></td>
       <td data-l="On"><label class="sw"><input data-k="enabled" type="checkbox" ${f.enabled ? "checked" : ""} aria-label="${esc(f.title)} enabled">${f.enabled ? "on" : "off"}</label></td>
       <td data-l="Items" class="nums">${fmt(f.items)} <span class="pill ${f.unread ? "info" : "muted"}">${fmt(f.unread)} unread</span>
         <div class="k" title="${esc(when(f.last_checked))}">checked ${esc(f.last_checked ? ago(f.last_checked) : "never")}</div></td>
-      <td><div class="acts2"><a href="#" data-act="show">Items →</a><button data-act="refresh">Refresh</button><button data-act="remove">Remove</button></div></td>
+      <td><div class="acts2"><a href="#" data-act="show">Items →</a><button data-act="refresh">Refresh</button><button data-act="fhist">History</button><button data-act="remove">Remove</button></div></td>
     </tr>`; }).join("") + "</tbody></table>"
     : `<p class="k">No feeds yet: subscribe to one above.</p>`;
   const sel = $("i-feed");
@@ -773,6 +801,15 @@ $("feeds").addEventListener("click", async e => {
     if (!confirm(`Remove “${f.title}” and its items? Articles already saved to the library stay.`)) return;
     try { await post(`/news/feed/${id}/remove`); say(`removed ${f.title}`); if (S.feed === String(id)) S.feed = "";
           await loadFeeds(); await loadItems(false); } catch (err) { say(err.message, true); }
+  } else if (b.dataset.act === "fhist") {
+    feedHistory(row, f);
+  } else if (b.dataset.act === "find") {
+    b.disabled = true; say(`looking for the new feed of ${f.title} on its site…`);
+    try { const r = await post(`/news/feed/${id}/find`);
+          say(r.message + (r.candidates && r.candidates.length > 1 ? ` Feeds found: ${r.candidates.join(", ")}` : ""), !r.switched);
+          if (r.switched) { await loadFeeds(); await loadItems(false); } }
+    catch (err) { say(err.message, true); }
+    b.disabled = false;
   } else if (b.dataset.act === "refresh") {
     b.disabled = true; say(`refreshing ${f.title}…`);
     try { await refreshed(await post("/news/refresh", {ids: [id]})); } catch (err) { say(err.message, true); }
@@ -881,13 +918,17 @@ $("srcf").onsubmit = async e => {
 function srcRow(f) {
   const last = f.last_checked ? `<span title="${esc(when(f.last_checked))}">${esc(ago(f.last_checked))}</span>` : "never";
   const next = !f.enabled ? "off" : f.next_check && new Date(f.next_check) > new Date() ? `next ${esc(when(f.next_check))}` : "due now";
-  const res = f.last_error ? `<div class="k err">${esc(f.last_error)}</div>` : "";
+  const tip = f.last_error_detail ? ` title="${esc(f.last_error_detail)}"` : "";
+  const res = f.status === "blocked"
+    ? `<div class="k err state"${tip}>Blocked: this site refuses automated access, so the app can't check it. Open the page in your browser, download any new files, and add them with <a href="${q("/add")}">Add documents</a>. The app tries again once a week.
+        <div><a href="${esc(f.url)}" rel="noreferrer" target="_blank">Open the page</a></div></div>`
+    : f.last_error ? `<div class="k err state"${tip}>${esc(f.last_error)}</div>` : "";
   return `<tr class="srow${f.enabled ? "" : " off"}" data-id="${f.id}">
     <td><div class="name">${esc(f.name)}</div><div class="url" title="${esc(f.url)}"><a href="${esc(f.url)}" rel="noreferrer" target="_blank">${esc(f.url)}</a></div>
       <div class="tys">${(f.types.length === TYPES.length ? ["every file"] : f.types.map(t => TYPELABEL[t] || t)).map(t => `<span class="pill muted">${esc(t)}</span>`).join("")}</div></td>
     <td data-l="Collection">${esc(f.collection)}</td>
     <td data-l="Every" class="nums">${f.every_hours} h</td>
-    <td data-l="Last check" class="res"><div><span>${last}</span> · <span>${next}</span><div>${esc(f.last_report || (f.first_check_baseline ? "first check: records the files the page has now" : ""))}</div></div>${res}</td>
+    <td data-l="Last check" class="res"><div><span>${last}</span> · <span>${next}</span><div>${esc(f.last_report || (f.first_check_baseline ? "The first check records the files the page has now." : ""))}</div></div>${res}</td>
     <td data-l="Files" class="nums">${plural(f.found, "found", "found")}<div class="k">${plural(f.imported, "imported", "imported")} · ${plural(f.checks, "check", "checks")}</div></td>
     <td data-l="On"><label class="sw"><input type="checkbox" data-act="enabled" ${f.enabled ? "checked" : ""} aria-label="${esc(f.name)} enabled">${f.enabled ? "on" : "off"}</label></td>
     <td><div class="acts2"><button data-act="check">Check now</button><button data-act="hist">History</button><button data-act="edit">Edit</button><button data-act="remove">Remove</button></div></td></tr>`;
@@ -906,7 +947,7 @@ async function showHistory(row, f) {
   if (open) { row.nextElementSibling.remove(); return; }
   const j = await (await fetch(q(`/news/source/${f.id}/history`))).json();
   const items = j.checks.map(c => {
-    const what = c.error ? `<span class="k err">${esc(c.error)}</span>` : c.baseline ? `baseline: ${plural(c.links, "link", "links")} recorded as seen`
+    const what = c.error ? `<span class="k err">${esc(c.error)}</span>${c.error_detail ? `<div class="k">${esc(c.error_detail)}</div>` : ""}` : c.baseline ? `baseline: ${plural(c.links, "link", "links")} recorded as seen`
       : c.new_links ? `${plural(c.new_links, "new file", "new files")}: ${c.downloaded} downloaded, ${c.imported} imported${c.failed ? `, ${c.failed} failed` : ""}`
       : `nothing new (${plural(c.links, "link", "links")})`;
     const docs = c.docs.map(d => `<a href="${q(`/doc/${d.id}`)}">doc ${d.id}: ${esc(d.title)}</a>`).join("") +

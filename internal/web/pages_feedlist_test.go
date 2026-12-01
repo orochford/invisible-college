@@ -68,7 +68,7 @@ func TestRecommendedListLineAndCheck(t *testing.T) {
 	}
 	l := f.ok("GET", "/news/sources", nil)
 	line := l["pack"].(map[string]any)["list"].(map[string]any)["line"].(string)
-	if line != "Recommended list: version 1, updated 2026-11-30, built into the app (not checked yet)." {
+	if line != "Recommended list: version 2, updated 2026-12-01, built into the app (not checked yet)." {
 		t.Errorf("line %q", line)
 	}
 	_, page := f.do("GET", "/news", nil, false)
@@ -77,7 +77,7 @@ func TestRecommendedListLineAndCheck(t *testing.T) {
 	}
 
 	// a list signed with another key: reported, not used
-	publish(2, other)
+	publish(3, other)
 	m := f.ok("POST", "/news/pack", map[string]any{"part": "check"})
 	if m["ok"] != false || !strings.Contains(m["error"].(string), "signature") || m["list"].(map[string]any)["bad_signature"] != true {
 		t.Fatalf("bad signature: %v", m)
@@ -86,9 +86,9 @@ func TestRecommendedListLineAndCheck(t *testing.T) {
 		t.Fatal("a list with a bad signature was applied")
 	}
 	// a good one: applied
-	publish(2, priv)
+	publish(3, priv)
 	m = f.ok("POST", "/news/pack", map[string]any{"part": "check"})
-	if m["ok"] != true || !strings.HasPrefix(m["text"].(string), "Recommended list: version 2, updated 2026-12-04, from 127.0.0.1 (checked ") ||
+	if m["ok"] != true || !strings.HasPrefix(m["text"].(string), "Recommended list: version 3, updated 2026-12-04, from 127.0.0.1 (checked ") ||
 		!strings.Contains(m["text"].(string), "Applied: feed New researcher added.") {
 		t.Fatalf("good list: %v", m)
 	}

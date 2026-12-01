@@ -548,6 +548,7 @@ func TestCycleRunsEachUnitOnce(t *testing.T) {
 }
 
 func TestBackfill(t *testing.T) {
+	backfillPace = 0
 	ctx := context.Background()
 	pool := newPool(t)
 	for _, q := range []string{
@@ -600,7 +601,17 @@ func TestBackfill(t *testing.T) {
 	if p := byType(es, "period"); p[0].Model != "" || !strings.Contains(p[0].Title, "60 reports dated then") {
 		t.Errorf("period row: %+v", p[0])
 	}
-	// with the model: 1952 is redone (it needs the model), 1950 (two items) is not
+	// a cut-off answer (a reasoning model out of tokens): counted as failed, said so, and retried next run
+	broken := &fakeModel{replies: [][2]string{{"for 1952", `{"title": "Radar returns", "summary": "Radar ret`}}}
+	var lines []string
+	r, err = Backfill(ctx, pool, s, o, bo, broken, now, func(l string) { lines = append(lines, l) })
+	if err != nil || r.ModelCalls != 1 || r.ModelFailed != 1 {
+		t.Fatalf("broken answer: %+v %v", r, err)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "1952: 1 row(s), counts only: the model call failed (the model's answer is not the JSON object asked for)") {
+		t.Errorf("progress hides the failure: %q", lines)
+	}
+	// with the model: 1952 is redone (its last call failed), 1950 (two items) is not
 	r, err = Backfill(ctx, pool, s, o, bo, m, now, nil)
 	if err != nil || r.ModelCalls != 1 || r.Periods != 1 {
 		t.Fatalf("backfill: %+v %v", r, err)

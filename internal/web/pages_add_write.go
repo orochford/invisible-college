@@ -78,13 +78,17 @@ func addSniff(head []byte, name string) (string, string) {
 		return ".pdf", ""
 	}
 	if strings.HasPrefix(h, "PK\x03\x04") {
-		if strings.Contains(h[:min(len(h), 200)], "mimetypeapplication/epub+zip") {
+		// A well-made EPUB starts with its "mimetype" entry, but many EPUBs in circulation are zipped in another
+		// order; a zip named .epub, or holding an EPUB's container file, is taken as one (the import reads it
+		// properly and says so if it is not).
+		if strings.Contains(h[:min(len(h), 200)], "mimetypeapplication/epub+zip") || suffix == ".epub" ||
+			strings.Contains(h, "META-INF/container.xml") {
 			return ".epub", ""
 		}
 		if addOfficeZip[suffix] {
 			return suffix, ""
 		}
-		return "", "a zip archive (only EPUB and Word/Excel/PowerPoint files are taken here)"
+		return "", "this is a zip archive. Only EPUB books and Word, Excel and PowerPoint files are accepted here"
 	}
 	for _, s := range addImageSig {
 		if strings.HasPrefix(h, s.sig) {
@@ -277,6 +281,9 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	suffix, why := addSniff(head, name)
 	if suffix == "" {
+		// read the rest of the upload first: answering while the browser is still sending makes it report a
+		// dropped connection instead of this reason
+		io.Copy(io.Discard, r.Body)
 		nwBad(w, r, http.StatusUnsupportedMediaType, name+": "+why)
 		return
 	}

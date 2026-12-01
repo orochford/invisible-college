@@ -8,9 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
+
+	"dixie/internal/fetcherr"
 )
 
 // releaseSite is a release page with files, pagination, chrome, a ZIP, a missing file and files over the cap.
@@ -94,6 +97,19 @@ func tree(t *testing.T, dir string) string {
 	return strings.Join(out, "\n")
 }
 
+// The Python app's httpx-style failure text and the Go app's plain sentences: only the wording differs, so the
+// Python side is reworded before comparing.
+var (
+	// the url may be cut short (a summary clips each error at 80 characters)
+	pyHTTP404 = regexp.MustCompile(`HTTPStatusError: Client error '404 Not Found' for url '[^'\n]*(?:'(?:(?:\n|\\n)For more information check: [^\s"]*)?)?`)
+	pyOverCap = regexp.MustCompile(`ValueError: over the (\d+) MB cap`)
+)
+
+func plainWording(s string) string {
+	s = pyHTTP404.ReplaceAllString(s, "Nothing found at this address.")
+	return pyOverCap.ReplaceAllString(s, "The file is over the ${1} MB limit.")
+}
+
 func TestFetchParity(t *testing.T) {
 	d := newDB(t)
 	venvPython(t)
@@ -109,7 +125,7 @@ func TestFetchParity(t *testing.T) {
 		args := []string{"fetch", start, "--follow", `page\d`, "--max-mb", "1"}
 		pout := runPython(t, d, append(args, "--into", pd)...)
 		gout, _ := runGo(t, d, append(args, "--into", gd)...)
-		sameLines(t, fmt.Sprintf("fetch round %d", round), norm(pout, pd), norm(gout, gd))
+		sameLines(t, fmt.Sprintf("fetch round %d", round), plainWording(norm(pout, pd)), norm(gout, gd))
 		if round == 0 {
 			t.Log(gout)
 		}
@@ -126,8 +142,7 @@ func TestFetchParity(t *testing.T) {
 		argv := append([]string{"fetch"}, extra...)
 		if extra[0] == srv.URL+"/release/gone.html" {
 			_, err := Run(t.Context(), &Env{Pool: d.Pool, Workspace: d.WS}, append(argv, "--into", gi))
-			want := "HTTPStatusError: Client error '404 Not Found' for url '" + srv.URL + "/release/gone.html'"
-			if err == nil || !strings.HasPrefix(err.Error(), want) {
+			if err == nil || err.Error() != "Nothing found at this address." || fetcherr.Detail(err) != "HTTP 404 Not Found from "+srv.URL+"/release/gone.html" {
 				t.Errorf("failing page: %v", err)
 			}
 			continue
@@ -135,11 +150,11 @@ func TestFetchParity(t *testing.T) {
 		pr := pyJobResult(t, d, append(argv, "--into", pi)...)
 		_, g := runGo(t, d, append(argv, "--into", gi)...)
 		gr := goJobResult(t, d, g)
-		pj, gj := norm(mustJSON(t, pr["result"]), pi), norm(mustJSON(t, gr["result"]), gi)
+		pj, gj := plainWording(norm(mustJSON(t, pr["result"]), pi)), norm(mustJSON(t, gr["result"]), gi)
 		if pj != gj {
 			t.Errorf("%v result:\n py %s\n go %s", extra, pj, gj)
 		}
-		if norm(pr["summary"].(string), pi) != norm(gr["summary"].(string), gi) {
+		if plainWording(norm(pr["summary"].(string), pi)) != norm(gr["summary"].(string), gi) {
 			t.Errorf("%v summary: %q / %q", extra, pr["summary"], gr["summary"])
 		}
 		if pt, gt := tree(t, pi), tree(t, gi); pt != gt {

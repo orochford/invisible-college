@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -63,7 +62,7 @@ func TestRefreshStoresNewItemsOnceAndRecordsErrors(t *testing.T) {
 	c.Release()
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/gone" {
+		if r.URL.Path == "/gone" || r.URL.Path == "/" { // the home page has no feed to rediscover
 			http.Error(w, "nope", 404)
 			return
 		}
@@ -84,7 +83,7 @@ func TestRefreshStoresNewItemsOnceAndRecordsErrors(t *testing.T) {
 	pool.QueryRow(ctx, "INSERT INTO rss_feeds(url, title) VALUES($1, 'gone') RETURNING id", srv.URL+"/gone").Scan(&gone)
 
 	res, err := Refresh(ctx, pool, nil, true, 2)
-	if err != nil || res.Feeds != 2 || res.New != 2 || len(res.Errors) != 1 || !strings.Contains(res.Errors[0][1], "404") {
+	if err != nil || res.Feeds != 2 || res.New != 2 || len(res.Errors) != 1 || res.Errors[0][1] != "Nothing found at this address." {
 		t.Fatalf("first refresh: %+v %v", res, err)
 	}
 	// not due again yet; forcing a refresh sends the ETag and gets 304: nothing new, nothing duplicated

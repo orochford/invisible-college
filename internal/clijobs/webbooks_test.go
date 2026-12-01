@@ -162,10 +162,10 @@ asyncio.run(_main())
 			pyLines = append(pyLines, l.(string))
 		}
 		t.Logf("%v:\n%s", argv[1:], strings.Join(lines, "\n"))
-		sameLines(t, fmt.Sprint(argv[1:]), strings.Join(pyLines, "\n"), strings.Join(lines, "\n"))
+		sameLines(t, fmt.Sprint(argv[1:]), plainWording(strings.Join(pyLines, "\n")), strings.Join(lines, "\n"))
 		pr, _ := json.Marshal(pySteps[i]["result"])
 		gr, _ := json.Marshal(result)
-		if string(pr) != string(gr) {
+		if plainWording(string(pr)) != string(gr) {
 			t.Errorf("%v: result\n py: %s\n go: %s", argv[1:], pr, gr)
 		}
 	}

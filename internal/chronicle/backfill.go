@@ -218,7 +218,7 @@ func Estimate(ctx context.Context, q Querier, s *Scope, o Options, bo BackfillOp
 	return p, nil
 }
 
-// periodItems reads what the model is shown for a period: the incidents told in the most documents, the documents
+// periodItems reads what the model is shown for a period: the incidents described in the most documents, the documents
 // published then, and the news items published then.
 func periodItems(ctx context.Context, q Querier, s *Scope, o Options, per Period) ([]item, error) {
 	var out []item
@@ -244,7 +244,7 @@ func periodItems(ctx context.Context, q Querier, s *Scope, o Options, per Period
 				return nil, err
 			}
 			where := strings.Join(nonEmpty(place, country), ", ")
-			text := fmt.Sprintf("Incident %s, %s, told in %d document(s)", date, firstNonEmpty(where, "place unknown"), ndoc)
+			text := fmt.Sprintf("Incident %s, %s, described in %d document(s)", date, firstNonEmpty(where, "place unknown"), ndoc)
 			if outcome != "" {
 				text += ", outcome: " + outcome
 			}
@@ -326,10 +326,14 @@ Answer with one JSON object only: {"title": "...", "summary": "...", "items": [n
 	return b.String()
 }
 
+// backfillPace is the pause between model calls (tests set it to 0).
+var backfillPace = 3 * time.Second
+
 // BackfillResult counts what a run did.
 type BackfillResult struct {
 	Periods, Rows, ModelCalls int
 	Left                      int // periods still to do after this run
+	ModelFailed               int // model calls whose answer could not be used (the period keeps its counts; retried next run)
 	Stopped                   string
 }
 
@@ -380,6 +384,14 @@ func Backfill(ctx context.Context, q Querier, s *Scope, o Options, bo BackfillOp
 			r.Stopped = fmt.Sprintf("reached the cap of %d model calls", maxCalls)
 			break
 		}
+		if needModel && r.ModelCalls > 0 && backfillPace > 0 { // keep under the provider's rate limit
+			select {
+			case <-ctx.Done():
+				r.Stopped = "stopped"
+				return r, nil
+			case <-time.After(backfillPace):
+			}
+		}
 		n, calls, err := backfillPeriod(ctx, q, s, o, per, c, m, needModel)
 		r.ModelCalls += calls
 		if err != nil {
@@ -388,7 +400,22 @@ func Backfill(ctx context.Context, q Querier, s *Scope, o Options, bo BackfillOp
 		}
 		r.Periods++
 		r.Rows += n
-		say(fmt.Sprintf("%s: %d row(s)%s", per.Label, n, map[bool]string{true: " (model)", false: ""}[calls > 0]))
+		line := fmt.Sprintf("%s: %d row(s)", per.Label, n)
+		if calls > 0 {
+			var st, note string
+			_ = q.QueryRow(ctx, "SELECT status, coalesce(note,'') FROM chronicle_runs WHERE scope_id=$1 AND run_type=$2 AND run_date=$3",
+				s.ID, per.RunType, per.Start.Format(time.DateOnly)).Scan(&st, &note)
+			switch {
+			case st == "failed":
+				r.ModelFailed++
+				line += ", counts only: the model call failed (" + note + ")"
+			case note != "":
+				line += ", written by the model (" + note + ")"
+			default:
+				line += ", written by the model"
+			}
+		}
+		say(line)
 	}
 	return r, nil
 }

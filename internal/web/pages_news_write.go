@@ -165,7 +165,7 @@ func (s *Server) newsSubscribe(ctx context.Context, raw, folder string, title *s
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := s.Pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL WHERE id=$1",
+	if _, err := s.Pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL, last_error_detail=NULL, status='' WHERE id=$1",
 		id, len(ids)); err != nil {
 		return nil, nil, err
 	}
@@ -221,7 +221,7 @@ func (s *Server) newsAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	feed, ids, err := s.newsSubscribe(ctx, u, anCut(nwStrip(data.Get("folder")), 80), nil, every, auto)
 	if err != nil {
-		nwBad(w, r, http.StatusUnprocessableEntity, anCut("no feed found there: "+err.Error(), 300))
+		nwBad(w, r, http.StatusUnprocessableEntity, anCut("Couldn't subscribe. "+err.Error(), 300))
 		return
 	}
 	out := grObj{{"feed", feed}, {"new", feed.get("new")}, {"scored", nil}, {"found_at", feed.get("url")}, {"asked", u}}
@@ -234,12 +234,21 @@ func (s *Server) newsAdd(w http.ResponseWriter, r *http.Request) {
 	nwWriteJSON(w, r, http.StatusOK, out)
 }
 
-// /news/feed/<id> (POST: edit) and /news/feed/<id>/remove (POST)
+// /news/feed/<id> (POST: edit), /news/feed/<id>/remove (POST), /news/feed/<id>/find (POST: "Find the new feed",
+// news.FindFor) and /news/feed/<id>/history (GET: the feed's address changes and states, rss_feed_events).
 func (s *Server) newsFeedRoute(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/news/feed/")
 	seg, remove := rest, false
 	if strings.HasSuffix(rest, "/remove") {
 		seg, remove = strings.TrimSuffix(rest, "/remove"), true
+	}
+	if id, ok := pyDigits(strings.TrimSuffix(rest, "/history")); ok && strings.HasSuffix(rest, "/history") {
+		s.newsFeedHistory(w, r, id)
+		return
+	}
+	find := false
+	if strings.HasSuffix(rest, "/find") {
+		seg, find = strings.TrimSuffix(rest, "/find"), true
 	}
 	id, ok := pyDigits(seg)
 	if !ok {
@@ -258,6 +267,10 @@ func (s *Server) newsFeedRoute(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if id > 1<<31-1 { // asyncpg refuses the value: Python answers 500
 		anServerErr(w, errors.New("value out of int32 range"))
+		return
+	}
+	if find {
+		s.newsFeedFind(w, r, id)
 		return
 	}
 	if remove {
@@ -727,4 +740,70 @@ func anToGr(v any) any {
 		return out
 	}
 	return v
+}
+
+// newsFeedFind is the "Find the new feed" button of a feed whose address is gone: the site's home page is searched
+// for its feed (news.FindFor); one found, the feed switches to it and its new items are queued for scoring.
+func (s *Server) newsFeedFind(w http.ResponseWriter, r *http.Request, id int64) {
+	ctx := r.Context()
+	if f, err := s.newsFeedRow(ctx, id); err != nil {
+		anServerErr(w, err)
+		return
+	} else if f == nil {
+		nwBad(w, r, http.StatusNotFound, "no such feed")
+		return
+	}
+	res, err := news.FindFor(ctx, s.Pool, id)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	cands := []any{}
+	for _, c := range res.Candidates {
+		cands = append(cands, c)
+	}
+	out := grObj{{"switched", res.Switched}, {"feed_id", res.FeedID}, {"url", res.URL}, {"new", int64(res.New)},
+		{"candidates", cands}, {"message", res.Message}}
+	if pid, err := s.newsQueueProcess(ctx, res.NewIDs, 1); err != nil {
+		anServerErr(w, err)
+		return
+	} else if pid > 0 {
+		out = append(out, grKV{"process_job", pid})
+	}
+	nwWriteJSON(w, r, http.StatusOK, out)
+}
+
+// newsFeedHistory is the feed's history, newest first: address changes and the times it was found gone or blocked.
+func (s *Server) newsFeedHistory(w http.ResponseWriter, r *http.Request, id int64) {
+	if !newsIsGet(r) {
+		stNoMethod(w)
+		return
+	}
+	if id > 1<<31-1 {
+		nwBad(w, r, http.StatusNotFound, "no such feed")
+		return
+	}
+	rows, err := s.Pool.Query(r.Context(), `SELECT at, kind, coalesce(old_url, ''), coalesce(new_url, ''), note,
+		coalesce(detail, '') FROM rss_feed_events WHERE feed_id=$1 ORDER BY id DESC LIMIT 100`, id)
+	if err != nil {
+		anServerErr(w, err)
+		return
+	}
+	defer rows.Close()
+	out := []any{}
+	for rows.Next() {
+		var at time.Time
+		var kind, oldURL, newURL, note, detail string
+		if err := rows.Scan(&at, &kind, &oldURL, &newURL, &note, &detail); err != nil {
+			anServerErr(w, err)
+			return
+		}
+		out = append(out, grObj{{"at", at.UTC().Format(time.RFC3339)}, {"kind", kind}, {"old_url", oldURL},
+			{"new_url", newURL}, {"note", note}, {"detail", detail}})
+	}
+	if err := rows.Err(); err != nil {
+		anServerErr(w, err)
+		return
+	}
+	nwWriteJSON(w, r, http.StatusOK, grObj{{"events", out}})
 }

@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"dixie/internal/news"
 )
 
 // StateKey is the setting holding what the area took from the pack.
@@ -153,6 +155,7 @@ func legacyState(ctx context.Context, tx pgx.Tx, id, area string) (State, bool, 
 	}
 	st := State{Version: b.Version, Feeds: true, Watches: true, FeedEntries: map[string]entry{}, WatchEntries: map[string]entry{}}
 	for _, f := range b.Feeds {
+		f.URL = news.MovedTo(ctx, tx, f.URL)
 		if _, ok := rows.feeds[f.URL]; ok {
 			st.FeedEntries[f.Title] = feedEntry(f)
 		} else {
@@ -251,6 +254,9 @@ func syncTx(ctx context.Context, tx pgx.Tx, p *Pack, st *State, readd, readdFeed
 	if st.Feeds {
 		force := readd && readdFeeds
 		for _, f := range p.Feeds {
+			// an address the app moved (a permanent redirect, a rediscovered feed) stands for the new one: the
+			// list never adds the old address back beside it
+			f.URL = news.MovedTo(ctx, tx, f.URL)
 			want := feedEntry(f)
 			if force {
 				st.RemovedFeeds = without(st.RemovedFeeds, f.Title)
@@ -259,6 +265,17 @@ func syncTx(ctx context.Context, tx pgx.Tx, p *Pack, st *State, readd, readdFeed
 				continue
 			}
 			if _, ok := rows.feeds[f.URL]; ok { // the area has this address (as the app set it, or the person's own)
+				// the list moved the feed to an address the area already has: the old subscription, if the
+				// person left it as the app set it, is merged into the one at the new address (never two)
+				if prev, seen := st.FeedEntries[f.Title]; seen && prev.URL != f.URL {
+					if row, present := rows.feeds[prev.URL]; present && row.same(prev) {
+						if err := relocateFeed(ctx, tx, prev.URL, f.URL); err != nil {
+							return res, err
+						}
+						delete(rows.feeds, prev.URL)
+						res.Changes = append(res.Changes, fmt.Sprintf("feed %s merged into %s", f.Title, f.URL))
+					}
+				}
 				if prev, seen := st.FeedEntries[f.Title]; !seen || prev.URL != f.URL || readd {
 					st.FeedEntries[f.Title] = want
 				}
@@ -292,8 +309,11 @@ func syncTx(ctx context.Context, tx pgx.Tx, p *Pack, st *State, readd, readdFeed
 					res.Kept++
 					continue
 				}
-				if _, err := tx.Exec(ctx, "UPDATE rss_feeds SET url=$2, title=$3, folder=$4, every_minutes=$5, etag=NULL, modified=NULL WHERE url=$1",
-					prev.URL, f.URL, f.Title, f.Folder, f.EveryMinutes); err != nil {
+				if err := relocateFeed(ctx, tx, prev.URL, f.URL); err != nil { // the address, with a note in its history
+					return res, err
+				}
+				if _, err := tx.Exec(ctx, "UPDATE rss_feeds SET title=$2, folder=$3, every_minutes=$4 WHERE url=$1",
+					f.URL, f.Title, f.Folder, f.EveryMinutes); err != nil {
 					return res, err
 				}
 				st.FeedEntries[f.Title] = want
@@ -395,6 +415,17 @@ func syncTx(ctx context.Context, tx pgx.Tx, p *Pack, st *State, readd, readdFeed
 		st.Version = p.Version
 	}
 	return res, nil
+}
+
+// relocateFeed moves the subscription at oldURL to newURL (news.RelocateTx: merged into the feed already there, if
+// any), noting that the recommended list gave the new address.
+func relocateFeed(ctx context.Context, tx pgx.Tx, oldURL, newURL string) error {
+	var id int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM rss_feeds WHERE url=$1", oldURL).Scan(&id); err != nil {
+		return err
+	}
+	_, _, err := news.RelocateTx(ctx, tx, id, oldURL, newURL, news.NoteList, "")
+	return err
 }
 
 // DroppedEntry is a feed or watch the area has from an earlier list that the current list no longer names.

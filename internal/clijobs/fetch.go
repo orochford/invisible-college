@@ -24,6 +24,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
+
+	"dixie/internal/fetcherr"
 )
 
 func init() {
@@ -333,12 +335,10 @@ func uniquePath(folder, name string) string {
 	}
 }
 
-// httpStatusError is httpx's raise_for_status message.
-func httpStatusError(resp *http.Response) error {
-	kind := map[int]string{1: "Informational response", 3: "Redirect response", 4: "Client error", 5: "Server error"}[resp.StatusCode/100]
-	return &PyError{"HTTPStatusError", fmt.Sprintf("%s '%d %s' for url '%s'\nFor more information check: "+
-		"https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/%d", kind, resp.StatusCode,
-		strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)+" "), resp.Request.URL.String(), resp.StatusCode)}
+// httpStatusError is an HTTP error reply as a plain sentence (fetcherr), the status and address kept for the
+// detail. noun says what was fetched (fetcherr.Page, fetcherr.File).
+func httpStatusError(resp *http.Response, noun string) error {
+	return fetcherr.Status(resp.StatusCode, resp.Request.URL.String(), noun, false)
 }
 
 // requestURL makes a URL Go's client can send from one Python built (spaces and the like escaped, as httpx does).
@@ -372,19 +372,38 @@ func newFetchResult() *fetchResult {
 	return &fetchResult{Links: []string{}, Pages: []string{}, Downloaded: []string{}, Skipped: [][2]string{}, Failed: [][2]string{}}
 }
 
+// pyExcName is the text of a fetch error for the person: a plain sentence for an HTTP or network failure
+// (fetcherr), the error's own text otherwise.
 func pyExcName(err error) string {
 	var pe *PyError
 	if errors.As(err, &pe) {
 		return pe.Error()
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		if ue.Timeout() {
-			return "ReadTimeout: " + ue.Err.Error()
-		}
-		return "ConnectError: " + ue.Err.Error()
+	if s := fetchErrText(err); s != "" {
+		return s
 	}
 	return "Exception: " + err.Error()
+}
+
+// plainError is an error already worded for the person (no exception name in front).
+type plainError string
+
+func (e plainError) Error() string { return string(e) }
+
+// fetchErrText is the plain sentence for an HTTP or network error (fetcherr) or a plainError, "" for any other
+// error.
+func fetchErrText(err error) string {
+	var pe plainError
+	if errors.As(err, &pe) {
+		return string(pe)
+	}
+	var se *fetcherr.StatusError
+	var ne *fetcherr.NetError
+	var ue *url.Error
+	if errors.As(err, &se) || errors.As(err, &ne) || errors.As(err, &ue) {
+		return fetcherr.Plain(err)
+	}
+	return ""
 }
 
 func runFetch(ctx context.Context, env *Env, a Args) (any, error) {
@@ -470,15 +489,15 @@ func fetchListing(ctx context.Context, env *Env, start, into string, maxMB int, 
 		seen[page] = true
 		resp, err := get("GET", page)
 		if err != nil {
-			return nil, &PyError{"ConnectError", err.Error()}
+			return nil, fetcherr.Net(page, err)
 		}
 		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
-			return nil, &PyError{"ReadError", err.Error()}
+			return nil, fetcherr.Net(page, err)
 		}
 		if resp.StatusCode >= 400 {
-			return nil, httpStatusError(resp)
+			return nil, httpStatusError(resp, fetcherr.Page)
 		}
 		full := resp.Header.Get("Content-Type")
 		ctype := PyLower(PyStrip(strings.SplitN(full, ";", 2)[0]))
@@ -552,7 +571,7 @@ func fetchListing(ctx context.Context, env *Env, start, into string, maxMB int, 
 			}
 			defer resp.Body.Close()
 			if resp.StatusCode >= 400 {
-				return "", httpStatusError(resp)
+				return "", httpStatusError(resp, fetcherr.File)
 			}
 			f, err := os.Create(part)
 			if err != nil {
@@ -566,7 +585,7 @@ func fetchListing(ctx context.Context, env *Env, start, into string, maxMB int, 
 					got += int64(n)
 					if got > capBytes {
 						f.Close()
-						return "", &PyError{"ValueError", fmt.Sprintf("over the %d MB cap", maxMB)}
+						return "", plainError(fmt.Sprintf("The file is over the %d MB limit.", maxMB))
 					}
 					if _, err := f.Write(buf[:n]); err != nil {
 						f.Close()

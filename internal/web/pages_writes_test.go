@@ -153,11 +153,11 @@ func TestNewsSubscribeEditRemove(t *testing.T) {
 		t.Errorf("again: %s", r.Body)
 	}
 	if r := do("POST", "/news/add?t=tok", J, `{"url": "`+feeds.URL+`/none"}`); r.Code != 422 ||
-		!strings.Contains(r.Body, "no feed found there: ValueError: no RSS or Atom feed found at") {
+		!strings.Contains(r.Body, "Couldn't subscribe. No RSS or Atom feed was found at") {
 		t.Errorf("no feed: %d %s", r.Code, r.Body)
 	}
 	if r := do("POST", "/news/add?t=tok", J, `{"url": "`+feeds.URL+`/gone"}`); r.Code != 422 ||
-		!strings.Contains(r.Body, "HTTPStatusError: Client error '404 Not Found' for url") {
+		!strings.Contains(r.Body, "Couldn't subscribe. Nothing found at this address.") {
 		t.Errorf("404: %d %s", r.Code, r.Body)
 	}
 	// edit
@@ -297,7 +297,10 @@ func TestAddSniffAndNames(t *testing.T) {
 	for _, c := range []struct{ head, name, ext, why string }{
 		{wrPDF, "report.pdf", ".pdf", ""}, {wrPDF, "no-extension", ".pdf", ""},
 		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "mimetypeapplication/epub+zip", "b.epub", ".epub", ""},
-		{"PK\x03\x04rest", "x.zip", "", "a zip archive"}, {"PK\x03\x04rest", "memo.docx", ".docx", ""},
+		{"PK\x03\x04rest", "x.zip", "", "a zip archive"},
+		// EPUBs zipped without "mimetype" first (common in the wild): by name, or by their container file
+		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "OEBPS/content.opf", "The three magical books.epub", ".epub", ""},
+		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "META-INF/container.xml", "book", ".epub", ""}, {"PK\x03\x04rest", "memo.docx", ".docx", ""},
 		{"\x89PNG\r\n\x1a\nxxxx", "pic", ".png", ""}, {"\xff\xd8\xffxx", "a.JPEG", ".jpeg", ""}, {"hello world", "notes.txt", ".txt", ""},
 		{"MZ\x90\x00 an exe", "evil.pdf", "", "says .pdf but is not a PDF"}, {"bin\x00ary", "x.txt", "", "binary data"},
 		{"#!/bin/sh\nrm -rf /", "run.sh", "", "not a supported file (.sh)"}, {"RIFFxxxxWEBPxx", "w", ".webp", ""},

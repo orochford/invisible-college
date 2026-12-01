@@ -26,6 +26,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"dixie/internal/extract"
+	"dixie/internal/fetcherr"
 )
 
 func init() {
@@ -481,16 +482,6 @@ func (f *bkFetcher) allowed(ctx context.Context, u string) (bool, error) {
 	return rb.canFetch(booksUA, u), nil
 }
 
-// httpStatusText is httpx's raise_for_status message.
-func httpStatusText(resp *http.Response, u string) string {
-	kind := map[int]string{1: "Informational response", 3: "Redirect response", 4: "Client error", 5: "Server error"}[resp.StatusCode/100]
-	if kind == "" {
-		kind = "Invalid status code"
-	}
-	return fmt.Sprintf("%s '%d %s' for url '%s'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/%d",
-		kind, resp.StatusCode, http.StatusText(resp.StatusCode), u, resp.StatusCode)
-}
-
 func readErr(err error) error {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -553,7 +544,7 @@ func (f *bkFetcher) get(ctx context.Context, u string) (string, error) {
 			"(offline edition or pages saved from your browser).", urlsplit(u, "").netloc, resp.StatusCode)}
 	}
 	if resp.StatusCode >= 400 {
-		return "", &PyError{"HTTPStatusError", httpStatusText(resp, u)}
+		return "", fetcherr.Status(resp.StatusCode, u, fetcherr.Page, false)
 	}
 	if cached != "" {
 		os.MkdirAll(filepath.Dir(cached), 0o755)

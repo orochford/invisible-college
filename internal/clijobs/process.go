@@ -10,6 +10,7 @@ package clijobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"dixie/internal/feedpack"
+	"dixie/internal/fetcherr"
 )
 
 func init() {
@@ -161,7 +163,15 @@ const feedLockKey = 0x0D1C5EE5 // feeds.LOCK_KEY: one feed checker at a time per
 
 func (e *Env) recordFeed(ctx context.Context, f watchFeed, nNew int, errText, report *string) {
 	e.Pool.Exec(ctx, "UPDATE feeds SET last_checked=now(), last_new=$2, last_error=$3, last_report=coalesce($4, "+
-		"last_report) WHERE id=$1", f.ID, nNew, errText, report)
+		"last_report), last_error_detail=NULL, status='' WHERE id=$1", f.ID, nNew, errText, report)
+}
+
+// recordFeedFailure records a check whose page could not be read: the plain sentence, its technical detail, and
+// the watch's status ('blocked' when the site refuses automated access: checked weekly from then on, and never
+// worked around; empty for any other failure).
+func (e *Env) recordFeedFailure(ctx context.Context, f watchFeed, msg, detail, status string) {
+	e.Pool.Exec(ctx, "UPDATE feeds SET last_checked=now(), last_new=0, last_error=$2, last_error_detail=$3, status=$4 "+
+		"WHERE id=$1", f.ID, msg, detail, status)
 }
 
 func sp(s string) *string { return &s }
@@ -172,7 +182,7 @@ type feedCheck struct {
 	Links, NewLinks, Downloaded, Failed, Imported int
 	DocIDs                                        []int64
 	Baseline                                      bool
-	Report, Error                                 string
+	Report, Error, ErrorDetail                    string
 }
 
 // recordCheck keeps the check in feed_checks. A failure is said (it is the history, not the check itself).
@@ -188,10 +198,14 @@ func (e *Env) recordCheck(ctx context.Context, f watchFeed, c feedCheck, say fun
 	if c.Error != "" {
 		errText = &c.Error
 	}
+	var detail *string
+	if c.ErrorDetail != "" {
+		detail = &c.ErrorDetail
+	}
 	if _, err := e.Pool.Exec(ctx, `INSERT INTO feed_checks(feed_id, feed_name, collection, links, new_links, downloaded,
-		failed, imported, document_ids, baseline, report, error) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		failed, imported, document_ids, baseline, report, error, error_detail) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		f.ID, f.Name, f.Collection, c.Links, c.NewLinks, c.Downloaded, c.Failed, c.Imported, ids, c.Baseline, report,
-		errText); err != nil {
+		errText, detail); err != nil {
 		say("could not record this check in its history: " + err.Error())
 	}
 }
@@ -244,10 +258,24 @@ func (e *Env) checkFeed(ctx context.Context, f watchFeed, baseline bool) (jdict,
 	}
 	links, err := listing()
 	if err != nil {
-		e.recordFeed(ctx, f, 0, sp(pyExcText(err)), nil)
-		e.recordCheck(ctx, f, feedCheck{Error: pyExcText(err)}, say)
-		say("could not read " + f.URL + ": " + pyExcText(err))
-		return jdict{{"new", 0}, {"error", excMsg(err)}}, nil
+		var se *fetcherr.StatusError
+		if errors.As(err, &se) {
+			se.Scheduled = true // a watch is checked again by itself
+		}
+		msg, detail, status := pyExcText(err), fetcherr.Detail(err), f.Status // a network hiccup keeps the status
+		if fetcherr.Blocked(err) {
+			status = "blocked"
+		} else if fetcherr.Code(err) != 0 {
+			status = ""
+		}
+		e.recordFeedFailure(ctx, f, msg, detail, status)
+		e.recordCheck(ctx, f, feedCheck{Error: msg, ErrorDetail: detail}, say)
+		say("could not read " + f.URL + ": " + msg)
+		out := jdict{{"new", 0}, {"error", msg}}
+		if status == "blocked" {
+			out = append(out, jkv{"status", status})
+		}
+		return out, nil
 	}
 	rows, err := e.Pool.Query(ctx, "SELECT url FROM feed_links WHERE feed_id=$1", f.ID)
 	if err != nil {
@@ -417,7 +445,7 @@ func (e *Env) watchCheck(ctx context.Context, names []string, onlyDue, baseline 
 		} else {
 			now := time.Now()
 			for _, f := range feeds {
-				due := f.LastChecked == nil || !f.LastChecked.Add(hoursDur(f.EveryHours)).After(now)
+				due := f.LastChecked == nil || !f.LastChecked.Add(watchEvery(f)).After(now)
 				if f.Enabled && (!onlyDue || due) {
 					todo = append(todo, f)
 				}

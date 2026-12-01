@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"dixie/internal/chronicle"
@@ -39,8 +40,17 @@ type chronModel struct {
 }
 
 func (m chronModel) Ask(ctx context.Context, prompt string) (string, error) {
-	return retry(ctx, 3, 2, func() (string, error) {
-		return m.e.complete(ctx, m.ref, prompt, call{Temp: 0.2, MaxTokens: 2500, Kind: "chronicle"})
+	// Reasoning models such as GLM-5.3-Flash think before they answer, and the thinking counts against the token
+	// limit: about 4 calls in 10 thought until the limit (even at 12,000 tokens) and returned no answer. A low
+	// reasoning effort cuts the thinking to a few tokens. Only Hugging Face's router is sent the field: some other
+	// OpenAI-compatible servers reject fields they don't know. Rate limits (429) say "try again in a minute":
+	// back off up to ~75 s.
+	c := call{Temp: 0.2, MaxTokens: 8000, Kind: "chronicle"}
+	if strings.HasPrefix(m.ref.Model, "huggingface/") {
+		c.Extra = map[string]any{"reasoning_effort": "low"}
+	}
+	return retry(ctx, 5, 5, func() (string, error) {
+		return m.e.complete(ctx, m.ref, prompt, c)
 	})
 }
 
@@ -129,8 +139,13 @@ func runChronicle(ctx context.Context, env *Env, a Args) (any, error) {
 	if r.Stopped != "" {
 		left = "; " + r.Stopped + ", run again to go on"
 	}
-	env.Say(fmt.Sprintf("backfill of %s: %d period(s), %d row(s), %d model call(s)%s", s.Label, r.Periods, r.Rows, r.ModelCalls, left))
-	return map[string]any{"scope": s.ID, "periods": r.Periods, "rows": r.Rows, "model_calls": r.ModelCalls, "stopped": r.Stopped}, nil
+	failed := ""
+	if r.ModelFailed > 0 {
+		failed = fmt.Sprintf(" (%d failed, so those periods have counts only and will be retried on the next run)", r.ModelFailed)
+	}
+	env.Say(fmt.Sprintf("backfill of %s: %d period(s), %d row(s), %d model call(s)%s%s", s.Label, r.Periods, r.Rows, r.ModelCalls, failed, left))
+	return map[string]any{"scope": s.ID, "periods": r.Periods, "rows": r.Rows, "model_calls": r.ModelCalls,
+		"model_failed": r.ModelFailed, "stopped": r.Stopped}, nil
 }
 
 func notes(ns []string) string {

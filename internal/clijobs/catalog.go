@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"dixie/internal/fetcherr"
 )
 
 func init() {
@@ -254,8 +256,7 @@ func newRangeFile(ctx context.Context, c *http.Client, url string) (*rangeFile, 
 	}
 	r.Body.Close()
 	if r.StatusCode >= 400 {
-		return nil, &PyError{"HTTPStatusError", fmt.Sprintf("Client error '%d %s' for url '%s'", r.StatusCode,
-			http.StatusText(r.StatusCode), url)}
+		return nil, fetcherr.Status(r.StatusCode, url, fetcherr.File, false)
 	}
 	n, err := strconv.ParseInt(r.Header.Get("Content-Length"), 10, 64)
 	if err != nil {

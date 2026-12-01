@@ -2,13 +2,17 @@ package news
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dixie/internal/fetcherr"
 )
 
 // LockKey matches rss.LOCK_KEY: one news refresh at a time per database, whether Go or Python runs it.
@@ -25,15 +29,20 @@ type Feed struct {
 	URL            string
 	Etag, Modified *string
 	AutoCollection *string
+	Site           *string
+	Status         string
 }
 
 type FeedResult struct {
 	Feed   string  `json:"feed"`
-	FeedID int64   `json:"feed_id"`
+	FeedID int64   `json:"feed_id"` // after a move into a feed already subscribed: that feed
 	New    int     `json:"new"`
 	NewIDs []int64 `json:"new_ids"`
 	Auto   *string `json:"auto_collection,omitempty"`
-	Error  string  `json:"error,omitempty"`
+	Error  string  `json:"error,omitempty"`  // the plain sentence
+	Detail string  `json:"detail,omitempty"` // the technical line behind it
+	Status string  `json:"status,omitempty"` // gone, blocked
+	Notice string  `json:"notice,omitempty"` // what the app did about it (switched to a new address)
 }
 
 type Result struct {
@@ -63,11 +72,13 @@ func Refresh(ctx context.Context, pool *pgxpool.Pool, feedIDs []int64, onlyDue b
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", int64(LockKey))
 
-	q := `SELECT id, title, url, etag, modified, auto_collection FROM rss_feeds WHERE enabled`
+	const cols = `SELECT id, title, url, etag, modified, auto_collection, site, status FROM rss_feeds`
+	q := cols + ` WHERE enabled`
 	if len(feedIDs) > 0 {
-		q = `SELECT id, title, url, etag, modified, auto_collection FROM rss_feeds WHERE id = ANY($1)`
-	} else if onlyDue {
-		q += ` AND (last_checked IS NULL OR last_checked + make_interval(mins => every_minutes) <= now())`
+		q = cols + ` WHERE id = ANY($1)`
+	} else if onlyDue { // a gone or blocked feed: at most weekly
+		q += fmt.Sprintf(` AND (last_checked IS NULL OR last_checked + make_interval(mins => CASE WHEN status IN ('gone', 'blocked')
+			THEN greatest(every_minutes, %d) ELSE every_minutes END) <= now())`, Weekly)
 	}
 	q += " ORDER BY id"
 	var args []any
@@ -81,7 +92,7 @@ func Refresh(ctx context.Context, pool *pgxpool.Pool, feedIDs []int64, onlyDue b
 	var feeds []Feed
 	for rows.Next() {
 		var f Feed
-		if err := rows.Scan(&f.ID, &f.Title, &f.URL, &f.Etag, &f.Modified, &f.AutoCollection); err != nil {
+		if err := rows.Scan(&f.ID, &f.Title, &f.URL, &f.Etag, &f.Modified, &f.AutoCollection, &f.Site, &f.Status); err != nil {
 			rows.Close()
 			return Result{}, err
 		}
@@ -117,16 +128,55 @@ func Refresh(ctx context.Context, pool *pgxpool.Pool, feedIDs []int64, onlyDue b
 	return out, nil
 }
 
+// trackingClient is client with the redirects watched: *permanent stays true while every redirect followed is a
+// 301 or 308.
+func trackingClient(permanent *bool) *http.Client {
+	c := *client
+	*permanent = true
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if req.Response != nil && req.Response.StatusCode != http.StatusMovedPermanently &&
+			req.Response.StatusCode != http.StatusPermanentRedirect {
+			*permanent = false
+		}
+		return nil
+	}
+	return &c
+}
+
+// errNotFeed is an address that answers with something that isn't a feed.
+func errNotFeed(ctype string) error {
+	if strings.Contains(strings.ToLower(ctype), "html") {
+		return errors.New("The address now returns a web page, not a feed.")
+	}
+	return errors.New("The address no longer returns a feed.")
+}
+
 func refreshFeed(ctx context.Context, pool *pgxpool.Pool, f Feed) FeedResult {
 	res := FeedResult{Feed: f.Title, FeedID: f.ID, Auto: f.AutoCollection, NewIDs: []int64{}}
-	fail := func(err error) FeedResult {
-		res.Error = clip(err.Error(), 500)
-		pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_error=$2 WHERE id=$1", f.ID, res.Error)
+	// fail records an error; status is the feed's new status ("" keeps it, for a passing failure such as a
+	// timeout, so a gone or blocked feed stays on its weekly schedule).
+	fail := func(err error, status string) FeedResult {
+		res.Error, res.Detail = clip(fetcherr.Plain(err), 500), clip(fetcherr.Detail(err), 1000)
+		if status != "" {
+			res.Status = status
+			if status != f.Status {
+				note := NoteFeedGone
+				if status == StatusBlocked {
+					note = NoteFeedBlocked
+				}
+				AddEvent(ctx, pool, f.ID, status, f.URL, "", note, res.Detail)
+			}
+		}
+		pool.Exec(ctx, `UPDATE rss_feeds SET last_checked=now(), last_error=$2, last_error_detail=$3,
+			status=CASE WHEN $4='' THEN status ELSE $4 END WHERE id=$1`, f.ID, res.Error, nullable(res.Detail), status)
 		return res
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
 	if err != nil {
-		return fail(err)
+		return fail(errors.New("The feed address isn't a valid web address."), "")
 	}
 	req.Header.Set("User-Agent", UA)
 	req.Header.Set("Accept", accept)
@@ -136,36 +186,90 @@ func refreshFeed(ctx context.Context, pool *pgxpool.Pool, f Feed) FeedResult {
 	if f.Modified != nil && *f.Modified != "" {
 		req.Header.Set("If-Modified-Since", *f.Modified)
 	}
-	resp, err := client.Do(req)
+	var permanent bool
+	resp, err := trackingClient(&permanent).Do(req)
 	if err != nil {
-		return fail(fmt.Errorf("ConnectError: %w", err))
+		return fail(fetcherr.Net(f.URL, err), "")
 	}
 	defer resp.Body.Close()
+	final := resp.Request.URL.String()
 	if resp.StatusCode == http.StatusNotModified {
-		pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_new=0, last_error=NULL WHERE id=$1", f.ID)
+		pool.Exec(ctx, `UPDATE rss_feeds SET last_checked=now(), last_new=0, last_error=NULL, last_error_detail=NULL,
+			status='' WHERE id=$1`, f.ID)
 		return res
 	}
 	if resp.StatusCode >= 400 {
-		return fail(HTTPStatusError{resp.StatusCode, resp.Request.URL.String()}) // httpx's raise_for_status text
+		se := fetcherr.Status(resp.StatusCode, final, fetcherr.Feed, true)
+		switch {
+		case fetcherr.Blocked(se): // never worked around: checked weekly, shown as blocked
+			return fail(se, StatusBlocked)
+		case fetcherr.Gone(se):
+			return rediscover(ctx, pool, f, &res, se, fail)
+		}
+		return fail(se, "")
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
 	if err != nil {
-		return fail(err)
+		return fail(fetcherr.Net(f.URL, err), "")
 	}
 	items, err := Parse(body)
 	if err != nil {
-		return fail(fmt.Errorf("ValueError: not a feed any more (HTTP %d, %s)", resp.StatusCode,
-			resp.Header.Get("Content-Type")))
+		return rediscover(ctx, pool, f, &res, errNotFeed(resp.Header.Get("Content-Type")), fail)
 	}
-	ids, err := Store(ctx, pool, f.ID, items)
+	id := f.ID
+	if final != f.URL && permanent { // moved for good: the feed keeps the new address
+		target, merged, err := Relocate(ctx, pool, f, final, NoteRedirected, fmt.Sprintf("permanent redirect from %s to %s", f.URL, final))
+		if err != nil {
+			return fail(err, "")
+		}
+		id, res.FeedID, res.Notice = target, target, NoteRedirected
+		if merged {
+			res.Notice = NoteMerged
+		}
+	}
+	ids, err := Store(ctx, pool, id, items)
 	if err != nil {
-		return fail(err)
+		return fail(err, "")
 	}
 	res.New, res.NewIDs = len(ids), ids
 	etag, mod := resp.Header.Get("Etag"), resp.Header.Get("Last-Modified")
-	pool.Exec(ctx, `UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL, etag=$3, modified=$4
-		WHERE id=$1`, f.ID, len(ids), nullable(etag), nullable(mod))
+	pool.Exec(ctx, `UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL, last_error_detail=NULL, status='',
+		etag=$3, modified=$4 WHERE id=$1`, id, len(ids), nullable(etag), nullable(mod))
 	return res
+}
+
+// rediscover handles a feed address that is gone (404/410) or no longer a feed: the site's home page is searched
+// for its new feed (FindNewFeed). One feed found: the feed switches to it (or merges into the feed that already
+// has it) and its items are stored. Otherwise the feed is marked gone.
+func rediscover(ctx context.Context, pool *pgxpool.Pool, f Feed, res *FeedResult, cause error,
+	fail func(error, string) FeedResult) FeedResult {
+	site := ""
+	if f.Site != nil {
+		site = *f.Site
+	}
+	found, ferr := FindNewFeed(ctx, f.URL, site)
+	if ferr != nil || found.Feed == nil {
+		return fail(cause, StatusGone)
+	}
+	detail := fetcherr.Detail(cause)
+	if detail == "" {
+		detail = cause.Error()
+	}
+	target, merged, err := Relocate(ctx, pool, f, found.Feed.URL, NoteSwitched, detail+"; new feed found on "+found.Home)
+	if err != nil {
+		return fail(err, "")
+	}
+	ids, err := Store(ctx, pool, target, found.Feed.Items)
+	if err != nil {
+		return fail(err, "")
+	}
+	pool.Exec(ctx, `UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL, last_error_detail=NULL,
+		status='' WHERE id=$1`, target, len(ids))
+	res.FeedID, res.New, res.NewIDs, res.Notice = target, len(ids), ids, NoteSwitched
+	if merged {
+		res.Notice = NoteMerged
+	}
+	return *res
 }
 
 func nullable(s string) *string {
@@ -175,7 +279,9 @@ func nullable(s string) *string {
 	return &s
 }
 
-// Store inserts items not seen before (by feed and guid) and returns the new item ids (rss._store).
+// Store inserts items not seen before and returns the new item ids (rss._store). An item is seen before when the
+// feed has its guid, its link, or its title with a publication time within two days: a feed that changed address
+// (a new platform) often gives the same stories new guids, and they must not come in twice.
 func Store(ctx context.Context, pool *pgxpool.Pool, feedID int64, items []Item) ([]int64, error) {
 	if len(items) == 0 {
 		return []int64{}, nil
@@ -193,6 +299,10 @@ func Store(ctx context.Context, pool *pgxpool.Pool, feedID int64, items []Item) 
 		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[], $8::text[],
 		            $9::text[])
 		AS x(guid,title,link,author,published,summary,content,image)
+		WHERE NOT EXISTS (SELECT 1 FROM rss_items r WHERE r.feed_id=$1 AND r.guid<>x.guid AND x.link IS NOT NULL AND r.link=x.link)
+		  AND NOT EXISTS (SELECT 1 FROM rss_items r WHERE r.feed_id=$1 AND r.guid<>x.guid AND x.title<>'' AND x.published IS NOT NULL
+		      AND lower(r.title)=lower(x.title) AND r.published IS NOT NULL
+		      AND r.published BETWEEN x.published - interval '2 days' AND x.published + interval '2 days')
 		ON CONFLICT (feed_id, guid) DO NOTHING RETURNING id`,
 		feedID, guids, titles, links, authors, pubs, summaries, contents, images)
 	if err != nil {

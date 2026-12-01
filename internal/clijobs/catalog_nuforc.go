@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"dixie/internal/fetcherr"
 	"dixie/internal/rag"
 )
 
@@ -55,12 +56,7 @@ func (e *Env) nuforcDownload(ctx context.Context, folder string) error {
 			return err
 		}
 		if r.StatusCode >= 400 {
-			kind := "Client"
-			if r.StatusCode >= 500 {
-				kind = "Server"
-			}
-			return &PyError{"HTTPStatusError", fmt.Sprintf("%s error '%d %s' for url '%s'", kind, r.StatusCode,
-				http.StatusText(r.StatusCode), nuforcBase+name)}
+			return fetcherr.Status(r.StatusCode, nuforcBase+name, fetcherr.File, false)
 		}
 		if err := os.WriteFile(filepath.Join(folder, name), b, 0o644); err != nil {
 			return err

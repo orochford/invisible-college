@@ -17,8 +17,9 @@ import (
 	"time"
 	_ "time/tzdata" // zone rules on systems without a tz database (Windows); /usr/share/zoneinfo wins where present
 
-	"dixie/internal/sky"
+	"dixie/internal/fetcherr"
 	"dixie/internal/paths"
+	"dixie/internal/sky"
 )
 
 // dixie skycheck (dixie/skycheck.py, dixie/skycontext.py): what was in the sky at each dated, geocoded sighting
@@ -478,7 +479,7 @@ func fetchToFile(url, path string, headers map[string]string, timeout time.Durat
 		return false, nil
 	}
 	if resp.StatusCode >= 400 {
-		return false, &PyError{"HTTPStatusError", fmt.Sprintf("Client error '%s' for url '%s'", resp.Status, url)}
+		return false, fetcherr.Status(resp.StatusCode, url, fetcherr.File, false)
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -575,7 +576,7 @@ func launches() ([]launch, map[string][2]float64, error) {
 				return nil, nil, err
 			}
 			if !ok {
-				return nil, nil, &PyError{"HTTPStatusError", "Client error '404 Not Found' for url '" + f[0] + "'"}
+				return nil, nil, fetcherr.Status(http.StatusNotFound, f[0], fetcherr.File, false)
 			}
 		}
 	}

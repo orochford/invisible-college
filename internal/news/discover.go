@@ -2,6 +2,7 @@ package news
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/mmcdole/gofeed"
+
+	"dixie/internal/fetcherr"
 )
 
 // FeedTypes are rss.FEED_TYPES: the <link type> values an HTML page advertises a feed with.
@@ -26,38 +29,23 @@ type Parsed struct {
 	Items []Item
 }
 
-// HTTPStatusError is httpx's raise_for_status error, worded as httpx words it.
-type HTTPStatusError struct {
-	Code int
-	URL  string
-}
-
-func (e HTTPStatusError) Error() string {
-	kind := "Client error"
-	if e.Code >= 500 {
-		kind = "Server error"
-	}
-	return fmt.Sprintf("HTTPStatusError: %s '%d %s' for url '%s'\nFor more information check: "+
-		"https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/%d", kind, e.Code, http.StatusText(e.Code), e.URL, e.Code)
-}
-
 // fetch is rss._get: one GET with the reader's user agent and Accept header, following redirects. It returns
 // the status, the final URL and the body (at most 50 MB).
 func fetch(ctx context.Context, u string) (int, string, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return 0, "", nil, fmt.Errorf("InvalidURL: %w", err)
+		return 0, "", nil, errors.New("This isn't a valid web address.")
 	}
 	req.Header.Set("User-Agent", UA)
 	req.Header.Set("Accept", accept)
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, "", nil, fmt.Errorf("ConnectError: %w", err)
+		return 0, "", nil, fetcherr.Net(u, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
 	if err != nil {
-		return 0, "", nil, fmt.Errorf("ReadError: %w", err)
+		return 0, "", nil, fetcherr.Net(u, err)
 	}
 	return resp.StatusCode, resp.Request.URL.String(), body, nil
 }
@@ -124,7 +112,7 @@ func Discover(ctx context.Context, u string) (*Parsed, error) {
 		return nil, err
 	}
 	if code >= 400 {
-		return nil, HTTPStatusError{code, final}
+		return nil, fetcherr.Status(code, final, fetcherr.Page, false)
 	}
 	if p, ok := parseFeed(final, body); ok {
 		return p, nil
@@ -153,5 +141,5 @@ func Discover(ctx context.Context, u string) (*Parsed, error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf("ValueError: no RSS or Atom feed found at %s", u)
+	return nil, fmt.Errorf("No RSS or Atom feed was found at %s.", u)
 }

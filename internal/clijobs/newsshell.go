@@ -91,7 +91,7 @@ func (e *Env) newsSubscribe(ctx context.Context, url, folder string, title *stri
 		newIDs[i] = x
 	}
 	feed["new_ids"] = newIDs
-	if _, err := e.Pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL WHERE id=$1", id, len(ids)); err != nil {
+	if _, err := e.Pool.Exec(ctx, "UPDATE rss_feeds SET last_checked=now(), last_new=$2, last_error=NULL, last_error_detail=NULL, status='' WHERE id=$1", id, len(ids)); err != nil {
 		return nil, err
 	}
 	feed["new"] = len(ids)
@@ -436,18 +436,17 @@ func (e *Env) newsImportOPML(ctx context.Context, path string) (jdict, error) {
 	return jdict{{"subscribed", ok}, {"failed", failed}, {"total", len(entries)}}, nil
 }
 
-// newsExc is f"{type(exc).__name__}: {exc}" for the feed reader's errors (news.Discover words them as httpx
-// does, "ConnectError: ...", "HTTPStatusError: ...", "ValueError: ...").
+// newsExc is the text of a feed reader error. news.Discover words its errors for the person (fetcherr: "Nothing
+// found at this address."); those are shown as they are, without an exception name in front.
 func newsExc(err error) string {
 	var pe *PyError
 	if errors.As(err, &pe) {
 		return pe.Error()
 	}
-	s := err.Error()
-	if i := strings.Index(s, ": "); i > 0 && !strings.ContainsAny(s[:i], " '") {
+	if s := fetchErrText(err); s != "" {
 		return s
 	}
-	return "Exception: " + s
+	return err.Error()
 }
 
 // newsBackfill is news_intel.backfill: every item not scored yet (or all with redo) scored and linked, 200 at a
@@ -503,6 +502,9 @@ func runNewsModel(ctx context.Context, env *Env, a Args, act string, args []stri
 		}
 		f, err := env.newsSubscribe(ctx, args[0], a.Str("folder"), nil, a.Int("every"), auto, true)
 		if err != nil {
+			if s := fetchErrText(err); s != "" { // already plain words
+				return nil, err
+			}
 			return nil, &PyError{newsExcType(err), newsExcMsg(err)}
 		}
 		env.Sayf("subscribed [%d] %s (%s): %d item(s)", asInt(f["id"]), pyStr(f["title"]), pyStr(f["url"]), asInt(f["new"]))

@@ -273,7 +273,7 @@ async function left(page) {
     L.innerHTML = `<div class="imgwrap"><img id="pimg" alt="page ${esc(page.label)}"></div>`;
     const img = $("#pimg");
     img.onload = () => { size(); boxes(page); annBoxes(page); };
-    img.onerror = () => { L.innerHTML = `<div class="none"><b>The page could not be rendered.</b></div>`; };
+    img.onerror = () => { L.innerHTML = `<div class="none"><b>The app couldn't display this page.</b></div>`; };
     img.src = q(`/doc/${DOC.id}/page/${page.idx}.jpg`, {dpi});
   } else if (DOC.view === "image") {
     L.innerHTML = `<div class="imgwrap"><img id="pimg" alt="${esc(DOC.title)}"></div>`;
@@ -283,20 +283,20 @@ async function left(page) {
     let html = `<video id="vid" controls preload="metadata" src="${q(`/doc/${DOC.id}/file`)}${t != null ? "#t=" + t : ""}"></video>`;
     if (DOC.frames) html += `<div class="frames">` + Array.from({length: DOC.frames}, (_, k) =>
       `<img loading="lazy" src="${q(`/doc/${DOC.id}/frame/${k}`)}" alt="keyframe ${k + 1}">`).join("") + `</div>`;
-    html += `<div class="none" id="vidfail" hidden><b>The video could not be played here.</b><p>This window may not play this ` +
+    html += `<div class="none" id="vidfail" hidden><b>The video can't be played here.</b><p>This browser may not play this ` +
       `format (${esc((DOC.file || "").split(".").pop().toUpperCase())}). <a style="color:#bfe0ff" href="${q(`/doc/${DOC.id}/file`)}" download>Save the file</a> ` +
-      `to play it in another player. The transcript is on the right.</p></div>`;
+      `to play it in another player. The transcript is shown on the right.</p></div>`;
     L.innerHTML = html;
     $("#vid").addEventListener("error", () => { $("#vidfail").hidden = false; });
     L.querySelectorAll(".frames img").forEach(im => im.onclick = () => { $("#zoomimg img").src = im.src; $("#zoomimg").style.display = "grid"; });
   } else if (DOC.missing_file && DOC.expect && DOC.expect !== "text") {
     missingFile(L);
   } else {
-    L.innerHTML = `<div class="none"><b>No page image for this document.</b><p>${
-      DOC.missing_file ? "The source file is no longer at the path recorded when it was imported." :
-      DOC.kind === "epub" ? "EPUB chapters are text; what is on the right is the chapter as stored." :
-      DOC.url ? `It came from the web: <a style="color:#bfe0ff" href="${esc(DOC.url)}" rel="noreferrer" target="_blank">open the original page</a>.` :
-      "It was stored as text."}</p></div>`;
+    L.innerHTML = `<div class="none"><b>This document has no page images.</b><p>${
+      DOC.missing_file ? "The original file is no longer where it was when it was imported. The text saved at import is on the right." :
+      DOC.kind === "epub" ? "EPUB books contain text, not pages. The chapter is on the right." :
+      DOC.url ? `It was imported from a web page. The text is on the right. <a style="color:#bfe0ff" href="${esc(DOC.url)}" rel="noreferrer" target="_blank">Open the original page</a>.` :
+      "It was imported as text. The text is on the right."}</p></div>`;
   }
 }
 // The document's file is not on this computer (a starter-pack document, or a file moved since the import):
@@ -305,7 +305,7 @@ function missingFile(L) {
   const what = {video: "video", image: "image", pdf: "PDF"}[DOC.expect] || "file";
   const ext = (DOC.expect_name || "").includes(".") ? "." + DOC.expect_name.split(".").pop().toLowerCase() : "";
   let h = `<div class="none missing"><b>The ${what} file is not on this computer.</b>` +
-    `<p>${DOC.expect === "video" ? "The transcript is on the right." : "The text read from it is on the right."} ` +
+    `<p>${DOC.expect === "video" ? "The transcript is shown on the right." : "Its text is shown on the right."} ` +
     `Documents from the starter collection come without their files; other files may have been moved or deleted.</p>` +
     (DOC.expect_name ? `<p>File: <code>${esc(DOC.expect_name)}</code></p>` : "");
   if (DOC.source_url) h += `<p>Get it from the source: <a style="color:#bfe0ff" href="${esc(DOC.source_url)}" rel="noreferrer" target="_blank">${esc(DOC.source_url)}</a></p>`;

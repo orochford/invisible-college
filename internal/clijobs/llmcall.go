@@ -47,6 +47,7 @@ type call struct {
 	Kind      string
 	Format    *llm.ResponseFormat
 	System    string // a system message first ("" = none)
+	Extra     map[string]any
 }
 
 func (e *Env) complete(ctx context.Context, ref llm.ModelRef, prompt string, c call) (string, error) {
@@ -55,7 +56,7 @@ func (e *Env) complete(ctx context.Context, ref llm.ModelRef, prompt string, c c
 		msgs = []llm.Message{llm.System(c.System), llm.User(prompt)}
 	}
 	res, err := e.model().Complete(ctx, ref, msgs, llm.Options{Temperature: llm.Temp(c.Temp), MaxTokens: c.MaxTokens,
-		ResponseFormat: c.Format, Meta: llm.Meta{Kind: c.Kind}})
+		ResponseFormat: c.Format, Extra: c.Extra, Meta: llm.Meta{Kind: c.Kind}})
 	if err != nil {
 		return "", err
 	}

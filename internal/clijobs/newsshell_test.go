@@ -125,7 +125,7 @@ func TestNewsShellParity(t *testing.T) {
 		lines = nil
 		_, gerr := Run(context.Background(), env, argv)
 		if wantErr {
-			if perr == nil || gerr == nil || !strings.Contains(errb.String(), "failed: "+gerr.Error()) {
+			if perr == nil || gerr == nil || !strings.Contains(plainWording(errb.String()), "failed: "+gerr.Error()) {
 				t.Errorf("%s: python %v %q; go %v", cmd, perr, errb.String(), gerr)
 			}
 			return
@@ -137,7 +137,7 @@ func TestNewsShellParity(t *testing.T) {
 		if len(lines) == 0 {
 			gout = ""
 		}
-		sameLines(t, cmd, out.String(), gout)
+		sameLines(t, cmd, plainWording(out.String()), gout)
 		t.Logf("%s:\n%s", cmd, gout)
 	}
 	step("news sightings off", false)
@@ -165,7 +165,13 @@ func TestNewsShellParity(t *testing.T) {
 		"SELECT item_id AS a, entity_id AS b FROM rss_item_entities",
 		"SELECT watch_id AS a, item_id AS b FROM news_watch_hits",
 		"SELECT name AS a, slug AS b, kind FROM collections"} {
-		sameRows(t, q, rows(t, py, q), rows(t, gd, q), pair)
+		pyRows := rows(t, py, q)
+		for _, r := range pyRows { // the Python app's httpx text, in the Go app's plain words
+			if e, ok := r["last_error"].(string); ok {
+				r["last_error"] = plainWording(e)
+			}
+		}
+		sameRows(t, q, pyRows, rows(t, gd, q), pair)
 	}
 	sameRows(t, "llm_usage", usageRows(t, py), usageRows(t, gd), usageKey)
 }

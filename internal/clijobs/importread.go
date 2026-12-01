@@ -39,6 +39,7 @@ import (
 	"dixie/internal/httperr"
 	"dixie/internal/asr"
 	"dixie/internal/extract"
+	"dixie/internal/fetcherr"
 	"dixie/internal/llm"
 	"dixie/internal/pdf"
 )
@@ -93,6 +94,10 @@ func excName(err error) string {
 	if errors.As(err, &pe) {
 		return pe.Type
 	}
+	var se *fetcherr.StatusError
+	if errors.As(err, &se) { // the class name the Python app put in a book's missing-chapter placeholder
+		return "HTTPStatusError"
+	}
 	var ae *llm.APIError
 	if errors.As(err, &ae) {
 		switch ae.Status {
@@ -138,6 +143,9 @@ func pyExcText(err error) string {
 	var pe *PyError
 	if errors.As(err, &pe) {
 		return pe.Error()
+	}
+	if s := fetchErrText(err); s != "" { // a failed fetch: the plain sentence, not a Python exception name
+		return s
 	}
 	return excName(err) + ": " + err.Error()
 }

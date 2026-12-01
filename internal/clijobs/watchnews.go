@@ -66,11 +66,12 @@ type watchFeed struct {
 	LastChecked           *time.Time
 	LastReport, LastError *string
 	Seen                  int64
+	Status                string // '' or 'blocked' (migration 0021)
 }
 
 func listWatchFeeds(ctx context.Context, env *Env) ([]watchFeed, error) {
 	rs, err := env.Pool.Query(ctx, "SELECT f.id, f.name, f.url, f.collection, f.match, f.follow, f.every_hours, f.enabled, "+
-		"f.last_checked, f.last_report, f.last_error, (SELECT count(*) FROM feed_links l WHERE l.feed_id=f.id) AS seen "+
+		"f.last_checked, f.last_report, f.last_error, (SELECT count(*) FROM feed_links l WHERE l.feed_id=f.id) AS seen, f.status "+
 		"FROM feeds f ORDER BY name")
 	if err != nil {
 		return nil, err
@@ -80,7 +81,7 @@ func listWatchFeeds(ctx context.Context, env *Env) ([]watchFeed, error) {
 	for rs.Next() {
 		var f watchFeed
 		if err := rs.Scan(&f.ID, &f.Name, &f.URL, &f.Collection, &f.Match, &f.Follow, &f.EveryHours, &f.Enabled,
-			&f.LastChecked, &f.LastReport, &f.LastError, &f.Seen); err != nil {
+			&f.LastChecked, &f.LastReport, &f.LastError, &f.Seen, &f.Status); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -89,6 +90,18 @@ func listWatchFeeds(ctx context.Context, env *Env) ([]watchFeed, error) {
 }
 
 func hoursDur(h float32) time.Duration { return time.Duration(float64(h) * float64(time.Hour)) }
+
+// blockedEveryHours is how often a watch whose site refuses automated access is still tried: weekly, so the app
+// isn't knocking on a closed door every day.
+const blockedEveryHours = 7 * 24
+
+// watchEvery is the watch's interval: its own, or at least weekly while its site blocks the app.
+func watchEvery(f watchFeed) time.Duration {
+	if f.Status == "blocked" && f.EveryHours < blockedEveryHours {
+		return hoursDur(blockedEveryHours)
+	}
+	return hoursDur(f.EveryHours)
+}
 
 // describeWatch is feeds.describe.
 func describeWatch(feeds []watchFeed) string {
