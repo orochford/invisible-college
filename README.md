@@ -1,13 +1,12 @@
 # Invisible College
 
-A research workbench for UAP, esoteric and cryptozoology research. Build your own library of documents,
-reports and news; read and annotate them; and ask questions that are answered from your sources, with
-citations.
+A research workbench for UAP research. Build your own library of documents,
+reports and news; read and annotate them; explore and analyse visually and ask questions via AI.
 
-It runs on your own computer. Your library stays there, and you choose which AI models it uses: online
-services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run on your computer.
+Runs locally and you can choose which AI models to use: online
+services (Hugging Face, OpenAI, Anthropic) with your own key, or local models that run on your computer.
 
-## What it does
+## Features
 
 - **Builds your own research library.** Import PDFs (including scans), books, Office files, images, web pages,
   and audio and video, which it transcribes. It never imports the same file twice.
@@ -45,7 +44,7 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
 
 ### 1. Download
 
-Pick the one for your computer. No GitHub account is needed.
+Pick the one. No GitHub account is needed.
 
 | Your computer | Download |
 |---|---|
@@ -100,15 +99,11 @@ which walks you through seven steps:
 
 The [setup wizard guide](docs/guide/setup-wizard.md) explains each step. Everything can be changed later.
 
-<img width="1621" height="750" alt="image" src="https://github.com/user-attachments/assets/8d456245-fecb-4024-a705-a26fdbf49d37" />
-
-
 ### 4. Next steps
 
 The **Get started** box on the dashboard lists what's left to do. To fill your library, see
 [Getting data into the app](docs/guide/getting-data-in.md). The [user guide](docs/guide/README.md)
 covers each part of the app in a few minutes' reading.
-<img width="893" height="688" alt="image" src="https://github.com/user-attachments/assets/73f9dc10-7151-4fcc-8496-257de2bdb992" />
 
 
 ## Your data
@@ -121,7 +116,6 @@ covers each part of the app in a few minutes' reading.
 The app makes a backup every day (**System → Backups**). Uninstalling keeps your data unless you ask for it to
 be deleted.
 
-<img width="910" height="670" alt="image" src="https://github.com/user-attachments/assets/0a237d25-359b-4890-9e8a-7974fc79fe11" />
 
 ## Updating
 
@@ -134,6 +128,12 @@ app is replaced, your research is kept, and the database is updated on the next 
 
 Test builds from before version 0.3.0 don't see the releases. Install the newest release by hand once, and
 updates come through the menu from then on.
+
+<img width="910" height="670" alt="image" src="https://github.com/user-attachments/assets/0a237d25-359b-4890-9e8a-7974fc79fe11" />
+
+<img width="1621" height="750" alt="image" src="https://github.com/user-attachments/assets/8d456245-fecb-4024-a705-a26fdbf49d37" />
+
+<img width="893" height="688" alt="image" src="https://github.com/user-attachments/assets/73f9dc10-7151-4fcc-8496-257de2bdb992" />
 
 ## Help
 
