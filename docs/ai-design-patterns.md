@@ -1,4 +1,4 @@
-# AI design patterns in Dixie
+# AI design patterns in Invisible College
 
 Techniques that have worked here, why, and where they live. Add to it when a trick earns its place; note the
 evidence (a number, a before/after) so we can tell a pattern from a habit.

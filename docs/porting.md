@@ -37,7 +37,7 @@ use, as `DixieHost.ensure_schema` does: they are not in migrations/). `textmatch
 offsets and Unicode `\b` (patterns run over a one-rune-per-rune word proxy). Known differences: HTML is extracted
 with go-trafilatura (`extract.TrafilaturaText`), so body and full text of fetched pages differ from Python
 trafilatura's in places (stored text and markdown are the same); transport error texts are Go's; `jev_paraphrase`
-has the method but no Dixie Jev reader yet. The chat tools that use it (`check_sources`, `check_text`,
+has the method but no Invisible College reader for Jev yet. The chat tools that use it (`check_sources`, `check_text`,
 `check_page`) and research's `verify_report` (`Env.verifyReport`) run in Go. Tests: the Python suite's cases
 (`tests/sourcecheck`, same fixture pages), `parity_test.go` (both sides on throwaway databases, saved pages from a
 local server), `agreement_test.go` (text matcher and dates against Python's over library text, read-only, with
@@ -73,7 +73,7 @@ UI, installed to `~/.local/share/dixie/bin`) serving GGUF files from `~/.cache/d
 (`DIXIE_MODELS_BACKEND=local`, the default; `worker` keeps the Python worker for one release), so chat, search,
 the tools and the importer need no change. A server starts on the first request on a free 127.0.0.1 port
 (`--embedding`/`--reranking`, `-np 1`, the model's context as batch and ubatch, `--metrics`) and stops after
-`DIXIE_MODEL_IDLE` seconds (600) without requests. Several Dixie processes share one server per model: the
+`DIXIE_MODEL_IDLE` seconds (600) without requests. Several app processes share one server per model: the
 starter holds `~/.cache/dixie/run/<model>.lock` (its pid) and writes the port and pids beside it; the others read
 that, use it, and take it over (adopt, then stop when idle) once its owner is gone; a stale lock (dead pid) is
 removed. Requests made by other processes count as use (the owner watches `llamacpp:prompt_tokens_total`). A

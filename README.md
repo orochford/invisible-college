@@ -25,6 +25,13 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or models that run
   Debrief and others; add any RSS feed), scores each item for relevance and flags reported sightings.
 - **Catches new government releases.** It watches the Department of War's PURSUE page and AARO's imagery page
   daily, imports new files as they appear, and writes a short report on each new release.
+- **Keeps a dated chronicle.** Each night it records what happened: new government releases, surges in reports
+  and news, and the main developments, each linked to its sources. It can also build the past years from your
+  library.
+- **Lets you explore the connections.** An interactive graph of the people, organisations, places and cases in
+  your documents, and a 3-D map of the library where similar passages sit together.
+- **Downloads public data sets:** the Project Blue Book index, GEIPAN, NUFORC and the US National Archives' UAP
+  records.
 - **Uses the AI you choose:** Hugging Face, OpenAI, Anthropic, or models on your own computer (including LM
   Studio and Ollama), with graphics-card acceleration.
 - **Keeps it private.** Everything stays on your computer, with daily backups and no telemetry.
@@ -79,17 +86,19 @@ xattr -dr com.apple.quarantine "/Applications/Invisible College.app"
 
 ### 3. First start
 
-The first start takes about a minute while it sets up its database. Your browser then opens the setup page,
-which walks you through:
+The first start takes about a minute while it sets up its database. Your browser then opens the setup wizard,
+which walks you through seven steps:
 
-1. **API keys** (optional). Paste a key for Hugging Face, OpenAI or Anthropic if you have one. You can skip
-   this and use models on your computer instead.
-2. **Search models.** A one-off download of about 1.2 GB that lets the app search your library.
-3. **Which model does what.** Pick a provider and model for each job, or leave it on **Automatic**.
-4. **Starter pack** (optional). Public disclosure records (PURSUE, AARO, Project Blue Book) to start with.
-5. **News feeds.** A ready-made list of UAP news sources.
+1. **Research areas.** Choose UAP, esoteric or cryptozoology research, or more than one.
+2. **API keys** (optional). Paste a key for Hugging Face, OpenAI or Anthropic if you have one.
+3. **Search models.** A one-off download of about 1.2 GB that lets the app search your library.
+4. **Models on this computer** (optional). Download a model that runs on your own computer, free and private.
+5. **Which model does what.** Pick a provider and model for each job, or leave it on **Automatic**.
+6. **Starter collection** (optional). Public US government records (PURSUE, AARO, Project Blue Book) to start
+   with.
+7. **News feeds** (optional). A ready-made list of UAP news sources.
 
-Everything can be changed later.
+The [setup wizard guide](docs/guide/setup-wizard.md) explains each step. Everything can be changed later.
 
 <img width="1621" height="750" alt="image" src="https://github.com/user-attachments/assets/8d456245-fecb-4024-a705-a26fdbf49d37" />
 
@@ -122,17 +131,21 @@ updates without that click. **Check for updates** in the same menu checks straig
 You can also download the newest release (step 1 above) and run it, just as you installed it. Either way the
 app is replaced, your research is kept, and the database is updated on the next start.
 
-Test builds from before the first release (version 0.1.0-dev) don't see the releases: install 0.2.0 by hand
-once, and updates come through the menu from then on.
+Test builds from before version 0.3.0 don't see the releases. Install the newest release by hand once, and
+updates come through the menu from then on.
 
 ## Help
 
 - [What changed in each release](CHANGELOG.md)
 - [User guide](docs/guide/README.md)
+- [Every page and what it does](docs/guide/pages.md)
 - [Troubleshooting](docs/guide/troubleshooting.md)
 - Something wrong? Open an issue on this repository, with what you did and what you saw.
 
 ## For developers
+
+The source code and the command-line program use the project's code name, `dixie` (for example
+`dixie job refcounts`).
 
 - [Packaging and the installers](docs/packaging.md)
 - [Updates and backups, in detail](docs/update-and-backup.md)

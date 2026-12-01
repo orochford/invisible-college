@@ -59,6 +59,28 @@ Filter by kind, tag, dossier, document or who added it, or search the text. Each
 lives. **Export Markdown** saves the list as it is filtered; **Manual sightings (CSV)** saves every sighting
 entered by hand as a spreadsheet.
 
+## Writing a note
+
+**New note** on the Notes page opens the editor. Write in Markdown and switch between **Write**, **Preview** and
+**Both**; the toolbar adds headings, bold, italics, lists, quotes, links and **#tags**. Ctrl+B, Ctrl+I and
+Ctrl+K are shortcuts, and Ctrl+Enter saves. Until you save, the draft is kept in your browser. A note can belong
+to a dossier or to none.
+
+**Voice notes.** Press the record button, speak, and press it again. The app transcribes the recording with its
+own speech-to-text on your computer, so nothing is sent online, and puts the text where your cursor is. Tick
+**Keep the recording with the note** to attach the audio. Browsers allow the microphone only on the computer
+that runs the app, so on another computer on your network the button is switched off and says why.
+
+## From the news
+
+Every news item has three buttons:
+
+- **Add note**: write a note about the item. It shows under the item, and its card shows how many notes it has.
+- **Add to notes**: save the item itself (title, link, summary, source, date and picture) to Notes, or to a
+  dossier.
+- **Chat about this**: open a new chat with the article filled in and a suggested question. Nothing is sent
+  until you send it.
+
 ## Agents
 
 Agents can do the same, always after you approve each call: `add_to_dossier` files a chat answer,

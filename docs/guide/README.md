@@ -5,6 +5,8 @@ or see the [feature list](../features.md) for everything the app does.
 
 | Page | What it covers |
 |---|---|
+| [The setup wizard](setup-wizard.md) | The seven steps of the first start, and how to change them later |
+| [Every page](pages.md) | One line on every page in the menu |
 | [Models](models.md) | Choosing which AI model does each job: online or on your computer |
 | [Your library](library.md) | Adding documents, reading them, and checking what the app pulled out |
 | [News](news.md) | The UAP news reader, feeds and sources |
@@ -18,20 +20,5 @@ or see the [feature list](../features.md) for everything the app does.
 
 ## Finding your way
 
-The menu on the left has four groups:
-
-- **Research**: the dashboard, **What's new**, **Chat**, **Library**, **Notes**, **News**, **Review**, and **Add
-  documents**.
-- **Explore**: the analysis pages: **Atlas**, **Trends**, **Graph**, **Timelines**, **Chronicle**, **Report families** and
-  **Flaps**.
-- **Evidence**: **Dossiers**, **Claims**, **Disputes**, **Retellings** and **Resembles explained**.
-- **System**: settings: **Agents**, **Models**, **Tools**, **Jobs**, **Analyses**, **Data sets**, **Backups**,
-  **Research areas** and the rest.
-
-The search box at the top (press **/**) searches your whole library.
-
-## Research areas
-
-One install can hold several research areas, each with its own library: UAP (Invisible College) for now, with
-esoteric (the Scriptorium) and cryptozoology (the Bestiary) to come. Switch between them with the area name at
-the top left. Each area shows only the pages that suit it.
+The menu on the left has four groups: **Research**, **Explore**, **Evidence** and **System**. Point at a menu
+item to see what it does, or read [Every page](pages.md) for the full list.

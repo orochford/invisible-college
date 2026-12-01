@@ -35,8 +35,8 @@ Cryptozoology (the Bestiary): **GBIF** occurrence records are looked up live by 
 
 The National Archives records arrive as one document per item: NARA's description, then the text NARA
 extracted from each file. Items NARA marks as possibly under copyright keep the description only. Their graph
-waits for **Graph of waiting documents** in System → Analyses; to find the sightings in them, run
-`process -c "NARA UAP Records Collection (RG 615)"`.
+is built by **Graph of waiting documents** in System → Analyses. To find the sightings in them, run the
+command-line job `process -c "NARA UAP Records Collection (RG 615)"`.
 
 ## Keeping them up to date
 

@@ -13,7 +13,9 @@ Items that report a sighting are marked, and their sightings are added to your r
 On each card:
 - the star keeps it;
 - **Library** saves the article into your library;
-- **Open** goes to the original article.
+- **Open** goes to the original article;
+- **Add note**, **Add to notes** and **Chat about this** let you write about the item, save it to Notes or a
+  dossier, or ask about it in chat (see [Notes and dossiers](notes.md#from-the-news)).
 
 ## Pictures
 
@@ -29,6 +31,11 @@ within minutes. **Fetch missing pictures** (on the **Feeds** tab) checks older i
 - **A source the app doesn't support yet** (a site with no feed, an archive, an API, a dataset): paste its
   address under **Ask the Source builder**. The Source builder checks whether the site allows automated
   access, proposes a way in, sets it up once you agree, tests it and records it in the note "Sources added".
+
+When a feed stops working, the app says why in plain words. If the site has moved its feed, the app finds the
+new address and switches to it. A site that refuses automated visitors is marked **Blocked**, with a link to open
+it in your browser; the app then checks it once a week instead of every day. The PURSUE and AARO pages currently
+refuse all automated access, so download their new files in your browser and add them with **Add documents**.
 
 The ready-made list updates itself. The app checks it once a day, adds new feeds and official pages, and never
 brings back one you removed. **Sources** shows which version you have, and **Check now** looks for a newer one.

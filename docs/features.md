@@ -14,13 +14,14 @@ reports and news, and answers questions from that library with citations.
 - **Reader:** the text beside the original page, with highlights, notes and the sightings found on each page.
 - **Research notes:** one page lists everything you wrote or added (reader highlights and notes, saved notes,
   dossier notes, sightings entered by hand, and what you filed in dossiers), newest first. Filter by kind, tag,
-  dossier or document, search the text, and export as Markdown (manual sightings also as CSV).
+  dossier or document, search the text, and export as Markdown (manual sightings also as CSV). Write new notes
+  in a Markdown editor, or speak them: the app transcribes voice notes on your computer.
 - **Starter pack:** public disclosure records (PURSUE, AARO, Project Blue Book) to begin with.
 
 ## Search and chat
 
 - **Answers from your sources,** citing the document and page. Click a citation to open it.
-- **Search that understands meaning,** not just words. It runs on your computer and needs no online service.
+- **Search by meaning as well as by words.** It runs on your computer and needs no online service.
 - **Agents with their own jobs:**
   - **Curator**: general questions (the default);
   - **Archivist**: finding documents and sources;
