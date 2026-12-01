@@ -841,6 +841,18 @@ func NewsProcess(ctx context.Context, env *Env, rawArgs json.RawMessage, q jobs.
 		}
 		out.Scored, out.Linked, out.Hits = &scored, &linked, hits
 	}
+	// Items whose scoring failed (the model was down, rate-limited, or answered nothing) used to stay "Not
+	// scored" for good: each run now retries up to 40 from the past week (older than 10 minutes, so the run that
+	// fetched them has had its turn).
+	if retry, err := queryDicts(ctx, env.Pool, "SELECT i.id, i.title, i.summary, i.content, i.link, f.title AS feed_title "+
+		"FROM rss_items i JOIN rss_feeds f ON f.id=i.feed_id WHERE i.relevance IS NULL AND i.created_at > now() - interval '7 days' "+
+		"AND i.created_at < now() - interval '10 minutes' AND NOT (i.id = ANY($1::int[])) ORDER BY i.id DESC LIMIT 40", newIDs); err == nil && len(retry) > 0 {
+		if _, fails, err := scoreItems(ctx, env, retry); err != nil {
+			out.ScoreErrors = append(out.ScoreErrors, pyExc(err))
+		} else {
+			out.ScoreErrors = append(out.ScoreErrors, fails...)
+		}
+	}
 
 	on := true
 	var setting *string

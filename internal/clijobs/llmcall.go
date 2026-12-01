@@ -55,8 +55,16 @@ func (e *Env) complete(ctx context.Context, ref llm.ModelRef, prompt string, c c
 	if c.System != "" {
 		msgs = []llm.Message{llm.System(c.System), llm.User(prompt)}
 	}
+	extra := c.Extra
+	if extra == nil && strings.HasPrefix(ref.Model, "huggingface/") {
+		// Batch jobs (news scoring, extraction, the chronicle) ask for short, structured answers. Reasoning models
+		// on Hugging Face (GLM-5.3-Flash) otherwise often think until the token limit and return no answer at all
+		// (news items were left "Not scored"). Only Hugging Face's router is sent the field: some other
+		// OpenAI-compatible servers reject fields they don't know.
+		extra = map[string]any{"reasoning_effort": "low"}
+	}
 	res, err := e.model().Complete(ctx, ref, msgs, llm.Options{Temperature: llm.Temp(c.Temp), MaxTokens: c.MaxTokens,
-		ResponseFormat: c.Format, Extra: c.Extra, Meta: llm.Meta{Kind: c.Kind}})
+		ResponseFormat: c.Format, Extra: extra, Meta: llm.Meta{Kind: c.Kind}})
 	if err != nil {
 		return "", err
 	}

@@ -13,7 +13,7 @@
     {"title": "The Black Vault", "url": "https://www.theblackvault.com/documentarchive/feed/", "every_minutes": 60, "folder": "News"},
     {"title": "Liberation Times", "url": "https://www.liberationtimes.com/home?format=rss", "every_minutes": 60, "folder": "News"},
     {"title": "The Debrief", "url": "https://thedebrief.org/rss/THEDEBRIEF/full", "every_minutes": 60, "folder": "News"},
-    {"title": "Google News: UAP / AARO", "url": "https://news.google.com/rss/search?q=UAP+OR+AARO+OR+%22unidentified+anomalous%22&hl=en-US&gl=US&ceid=US:en", "every_minutes": 120, "folder": "News"},
+    {"title": "Google News: UAP / AARO", "url": "https://news.google.com/rss/search?q=UAP+OR+%22unidentified+anomalous%22+OR+%22All-domain+Anomaly+Resolution+Office%22+OR+%28AARO+-%22Americans+Resident+Overseas%22+-overseas+-voters%29&hl=en-US&gl=US&ceid=US:en", "every_minutes": 120, "folder": "News"},
     {"title": "DefenseScoop: UAP", "url": "https://defensescoop.com/tag/uap/feed/", "every_minutes": 60, "folder": "News"},
     {"title": "A Different Perspective", "url": "https://kevinrandle.blogspot.com/feeds/posts/default", "every_minutes": 60, "folder": "Researchers"},
     {"title": "The UFO Trail", "url": "https://ufotrail.blogspot.com/feeds/posts/default", "every_minutes": 60, "folder": "Researchers"},
