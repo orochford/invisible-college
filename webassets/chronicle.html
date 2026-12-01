@@ -76,19 +76,19 @@
   __FLASH__
   <div class="ch-bar">
     <label for="ch-scope" class="ch-note">Scope</label>
-    <select id="ch-scope" aria-label="Scope"></select>
-    <button class="btn ghost" type="button" id="ch-addbtn">Add scope</button>
-    <button class="btn ghost" type="button" id="ch-delscope" hidden>Remove scope</button>
+    <select id="ch-scope" aria-label="Scope" title="Choose which chronicle to show: the whole area or one subject"></select>
+    <button class="btn ghost" type="button" id="ch-addbtn" title="Start a separate chronicle for some words, an entity or a dossier">Add scope</button>
+    <button class="btn ghost" type="button" id="ch-delscope" title="Delete this scope and all its entries" hidden>Remove scope</button>
   </div>
   <div class="card ch-add" id="ch-add" hidden>
     <h3>Add a scope</h3>
     <div class="row"><label for="ch-kind">Keep a chronicle of</label>
-      <select id="ch-kind"><option value="keywords">words (a keyword group)</option><option value="entity">a graph entity: person, programme, case</option><option value="dossier">a dossier</option></select></div>
+      <select id="ch-kind" title="What the new chronicle follows"><option value="keywords">words (a keyword group)</option><option value="entity">a graph entity: person, programme, case</option><option value="dossier">a dossier</option></select></div>
     <div class="row" id="ch-findrow" hidden><label for="ch-find">Find</label><input type="search" id="ch-find" placeholder="Name, e.g. AARO" style="flex:1"></div>
     <div class="ch-cands" id="ch-cands" hidden></div>
     <div class="row"><label for="ch-terms" id="ch-termslbl">Words</label><textarea id="ch-terms" placeholder="One per line or separated by commas, e.g. Skinwalker Ranch, Uinta Basin"></textarea></div>
     <div class="row"><label for="ch-label">Name</label><input type="text" id="ch-label" placeholder="(made from the above)" style="flex:1"></div>
-    <div class="row"><button class="btn" type="button" id="ch-addgo">Add</button><button class="btn ghost" type="button" id="ch-addcancel">Cancel</button><span class="ch-note" id="ch-addmsg"></span></div>
+    <div class="row"><button class="btn" type="button" id="ch-addgo" title="Create the new scope">Add</button><button class="btn ghost" type="button" id="ch-addcancel" title="Close this form without adding anything">Cancel</button><span class="ch-note" id="ch-addmsg"></span></div>
   </div>
   <div class="ch-grid">
     <section class="ch-main">
@@ -96,10 +96,10 @@
       <div class="card">
         <div class="ch-tlbar">
           <b>Timeline</b>
-          <span class="ch-seg" id="ch-lanes"><button type="button" data-v="type" class="on">by type</button><button type="button" data-v="sig">by significance</button></span>
+          <span class="ch-seg" id="ch-lanes"><button type="button" data-v="type" class="on" title="One row of the timeline for each kind of entry">by type</button><button type="button" data-v="sig" title="One row of the timeline for each level of significance">by significance</button></span>
           <span class="sp"></span>
-          <span class="ch-seg" id="ch-zoom"><button type="button" data-v="all" class="on">All</button><button type="button" data-v="3650">10 y</button><button type="button" data-v="365">Year</button><button type="button" data-v="90">3 mo</button><button type="button" data-v="30">Month</button></span>
-          <span class="ch-seg"><button type="button" id="ch-zin" aria-label="Zoom in">+</button><button type="button" id="ch-zout" aria-label="Zoom out">−</button></span>
+          <span class="ch-seg" id="ch-zoom"><button type="button" data-v="all" class="on" title="Show every entry on the timeline">All</button><button type="button" data-v="3650" title="Show the last ten years">10 y</button><button type="button" data-v="365" title="Show the last twelve months">Year</button><button type="button" data-v="90" title="Show the last three months">3 mo</button><button type="button" data-v="30" title="Show the last thirty days">Month</button></span>
+          <span class="ch-seg"><button type="button" id="ch-zin" aria-label="Zoom in" title="Zoom in on the timeline">+</button><button type="button" id="ch-zout" aria-label="Zoom out" title="Zoom out on the timeline">−</button></span>
         </div>
         <div class="ch-stage" id="ch-stage"><svg id="ch-svg" role="img" aria-label="Timeline of the chronicle's entries"></svg><div class="ch-tip" id="ch-tip"></div></div>
         <div class="ch-legend" id="ch-legend"></div>
@@ -112,7 +112,7 @@
           <input type="search" id="ch-q" placeholder="Search titles, text, names" style="flex:1 1 200px">
           <label class="ch-note">from <input type="date" id="ch-from"></label>
           <label class="ch-note">to <input type="date" id="ch-to"></label>
-          <button class="ch-sm" type="button" id="ch-clear">Clear</button>
+          <button class="ch-sm" type="button" id="ch-clear" title="Clear the search, the dates and the type and significance filters">Clear</button>
         </div>
       </div>
       <div class="ch-tabs" id="ch-tabs" role="tablist"></div>
@@ -122,8 +122,8 @@
       <div class="card">
         <h3>Generate now</h3>
         <div class="ch-filters"><label class="ch-note" for="ch-days">Days back</label>
-          <select id="ch-days"><option>1</option><option>3</option><option selected>7</option><option>14</option><option>__MAXDAYS__</option></select>
-          <button class="btn" type="button" id="ch-gen">Generate</button></div>
+          <select id="ch-days" title="How many past days to write entries for"><option>1</option><option>3</option><option selected>7</option><option>14</option><option>__MAXDAYS__</option></select>
+          <button class="btn" type="button" id="ch-gen" title="Write entries for those days now, as a background job">Generate</button></div>
         <p class="ch-note" id="ch-genest"></p>
         <p class="ch-note" id="ch-genmsg"></p>
       </div>
@@ -230,7 +230,7 @@
     api("/chronicle/pick.json", {kind: k, q: q}).then(function (j) {
       var c = j.candidates || [];
       $("ch-cands").innerHTML = c.length ? c.map(function (x) {
-        return '<button type="button" data-ref="' + esc(x.ref) + '" data-label="' + esc(x.label) + '">' + esc(x.label) +
+        return '<button type="button" data-ref="' + esc(x.ref) + '" data-label="' + esc(x.label) + '" title="Choose this one for the new scope">' + esc(x.label) +
           (x.note ? ' <span class="ch-note">' + esc(x.note) + "</span>" : "") + "</button>";
       }).join("") : '<span class="ch-note">' + (k === "entity" && q.length < 2 ? "Type at least two letters." : "Nothing found.") + "</span>";
     }).catch(function (e) { $("ch-cands").textContent = e.message; });
@@ -282,11 +282,11 @@
     var present = {};
     S.events.forEach(function (e) { present[e.event_type] = (present[e.event_type] || 0) + 1; });
     $("ch-types").innerHTML = TYPES.filter(function (t) { return present[t[0]]; }).map(function (t) {
-      return '<button type="button" class="ch-chip' + (S.offTypes[t[0]] ? " off" : "") + '" data-type="' + t[0] + '"><i style="background:' + t[2] + '"></i>' +
+      return '<button type="button" class="ch-chip' + (S.offTypes[t[0]] ? " off" : "") + '" data-type="' + t[0] + '" title="Show or hide this kind of entry"><i style="background:' + t[2] + '"></i>' +
         esc(t[1]) + " " + present[t[0]] + "</button>";
     }).join("") || '<span class="ch-note">No entries yet.</span>';
     $("ch-sigs").innerHTML = SIGS.map(function (t) {
-      return '<button type="button" class="ch-chip' + (S.offSigs[t[0]] ? " off" : "") + '" data-sig="' + t[0] + '"><i style="background:' + t[2] + '"></i>' + esc(t[1]) + "</button>";
+      return '<button type="button" class="ch-chip' + (S.offSigs[t[0]] ? " off" : "") + '" data-sig="' + t[0] + '" title="Show or hide entries of this significance"><i style="background:' + t[2] + '"></i>' + esc(t[1]) + "</button>";
     }).join("");
   }
   $("ch-types").addEventListener("click", function (ev) {
@@ -320,7 +320,8 @@
   }
 
   // ── buckets ──
-  var TABS = [["days", "Days"], ["weeks", "Weeks"], ["months", "Months"], ["past", "Past years"], ["pinned", "Pinned"]];
+  var TABS = [["days", "Days", "Entries for single days"], ["weeks", "Weeks", "Summaries of each week"], ["months", "Months", "Summaries of each month"],
+    ["past", "Past years", "Entries built from the library for earlier years and months"], ["pinned", "Pinned", "Entries you have pinned"]];
   function inTab(e, tab) {
     switch (tab) {
       case "days": return e.granularity === "daily";
@@ -334,7 +335,7 @@
   function renderTabs(vis) {
     $("ch-tabs").innerHTML = TABS.map(function (t) {
       var n = vis.filter(function (e) { return inTab(e, t[0]); }).length;
-      return '<button type="button" role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '">' + t[1] + " <b>" + n + "</b></button>";
+      return '<button type="button" role="tab" data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '" title="' + t[2] + '">' + t[1] + " <b>" + n + "</b></button>";
     }).join("");
   }
   $("ch-tabs").addEventListener("click", function (ev) {
@@ -365,8 +366,8 @@
       "<h4>" + esc(e.title) + "</h4>" + (e.description ? "<p>" + esc(e.description) + "</p>" : "") +
       (e.data && e.data.key_developments && e.data.key_developments.length ? "<p class=\"ch-note\">" + esc(e.data.key_developments.join(" · ")) + "</p>" : "") +
       evidenceHTML(e) +
-      '<div class="acts"><button type="button" data-act="' + (e.pinned ? "unpin" : "pin") + '" data-id="' + e.id + '">' + (e.pinned ? "Unpin" : "Pin") + "</button>" +
-      '<button type="button" data-act="delete" data-id="' + e.id + '">Delete</button></div></article>';
+      '<div class="acts"><button type="button" data-act="' + (e.pinned ? "unpin" : "pin") + '" data-id="' + e.id + '" title="' + (e.pinned ? "Take this entry off the Pinned tab" : "Keep this entry on the Pinned tab and in the chat agent&#39;s view") + '">' + (e.pinned ? "Unpin" : "Pin") + "</button>" +
+      '<button type="button" data-act="delete" data-id="' + e.id + '" title="Delete this entry for good; it will not be written again">Delete</button></div></article>';
   }
   function renderList(vis) {
     var rows = vis.filter(function (e) { return inTab(e, S.tab); });

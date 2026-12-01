@@ -388,6 +388,14 @@ func libBool(b bool) string {
 	return "false"
 }
 
+// libFacetTip is the tooltip of a filter link: it adds the filter, or takes it off when it is on.
+func libFacetTip(on bool) string {
+	if on {
+		return "Remove this filter"
+	}
+	return "Show only the documents that match this"
+}
+
 func libFacetHTML(token string, f libFilter, key, title string, items []libFacet, label func(string) string, more int, dot bool) string {
 	if len(items) == 0 {
 		return ""
@@ -411,12 +419,12 @@ func libFacetHTML(token string, f libFilter, key, title string, items []libFacet
 		if dot {
 			sw = fmt.Sprintf(`<i class="sw h%d"></i>`, libHue(it.V))
 		}
-		fmt.Fprintf(&lis, `<li%s><a href="%s" aria-pressed="%s"%s><span class="box" aria-hidden="true">%s</span><span class="lab">%s%s</span><span class="n">%s</span></a></li>`,
-			cls, H(f.toggle(key, it.V).url(token)), libBool(on), onc, box, sw, H(label(it.V)), N(it.N))
+		fmt.Fprintf(&lis, `<li%s><a href="%s" aria-pressed="%s" title="%s"%s><span class="box" aria-hidden="true">%s</span><span class="lab">%s%s</span><span class="n">%s</span></a></li>`,
+			cls, H(f.toggle(key, it.V).url(token)), libBool(on), libFacetTip(on), onc, box, sw, H(label(it.V)), N(it.N))
 	}
 	extra := ""
 	if len(items) > more && hidden > 0 {
-		extra = fmt.Sprintf(`<details class="morebox"><summary>%d more</summary></details>`, len(items)-more)
+		extra = fmt.Sprintf(`<details class="morebox"><summary title="Show or hide the rest of this list">%d more</summary></details>`, len(items)-more)
 	}
 	return `<section class="facet"><h3>` + H(title) + `</h3><ul>` + lis.String() + `</ul>` + extra + `</section>`
 }
@@ -539,8 +547,8 @@ func (s *Server) libRender(f libFilter, d *libData, token string) string {
 		if v == "yes" {
 			lab = "With sightings"
 		}
-		fmt.Fprintf(&sl, `<li><a href="%s" aria-pressed="%s"%s><span class="box" aria-hidden="true">%s</span><span class="lab">%s</span><span class="n">%s</span></a></li>`,
-			H(g.url(token)), libBool(f.S == v), onc, box, lab, N(n))
+		fmt.Fprintf(&sl, `<li><a href="%s" aria-pressed="%s" title="%s"%s><span class="box" aria-hidden="true">%s</span><span class="lab">%s</span><span class="n">%s</span></a></li>`,
+			H(g.url(token)), libBool(f.S == v), libFacetTip(f.S == v), onc, box, lab, N(n))
 	}
 	if sl.Len() > 0 {
 		side = append(side, `<section class="facet"><h3>Sightings</h3><ul>`+sl.String()+`</ul></section>`)
@@ -550,7 +558,7 @@ func (s *Server) libRender(f libFilter, d *libData, token string) string {
 			libHiddenInputs(f.hidden(token, "y0", "y1", "page"))+
 			fmt.Sprintf(`<input name="y0" inputmode="numeric" pattern="\d{4}" placeholder="%d" value="%s" aria-label="From year">`, *d.YLo, H(libItoa(f.Y0)))+
 			fmt.Sprintf(`<span>–</span><input name="y1" inputmode="numeric" pattern="\d{4}" placeholder="%d" value="%s" aria-label="To year">`, *d.YHi, H(libItoa(f.Y1)))+
-			`<button>Set</button></form><p class="k">`+N(d.YN)+` with a known year</p></section>`)
+			`<button title="Show only documents from these years">Set</button></form><p class="k">`+N(d.YN)+` with a known year</p></section>`)
 	}
 	side = append(side, libFacetHTML(token, f, "tag", "Tags", d.Tag, id, 10, false))
 
@@ -597,7 +605,7 @@ func (s *Server) libRender(f libFilter, d *libData, token string) string {
 	}
 	var ch strings.Builder
 	for _, c := range chips {
-		fmt.Fprintf(&ch, `<a class="chip" href="%s" aria-label="Remove filter %s">%s <span aria-hidden="true">×</span></a>`, H(c.u), H(c.t), H(c.t))
+		fmt.Fprintf(&ch, `<a class="chip" href="%s" title="Remove this filter" aria-label="Remove filter %s">%s <span aria-hidden="true">×</span></a>`, H(c.u), H(c.t), H(c.t))
 	}
 	if len(chips) > 0 {
 		ch.WriteString(`<a class="clear" href="/library?t=` + H(token) + `">Clear all</a>`)
@@ -695,8 +703,8 @@ func (s *Server) libRender(f libFilter, d *libData, token string) string {
 		if x.on {
 			on = " on"
 		}
-		fmt.Fprintf(&st, `<a class="stat %s%s" href="%s"><span class="lab">%s</span><span class="val">%s</span><span class="sub">%s</span></a>`,
-			x.g, on, x.u, H(x.lab), x.v, H(x.sub))
+		fmt.Fprintf(&st, `<a class="stat %s%s" href="%s" title="%s"><span class="lab">%s</span><span class="val">%s</span><span class="sub">%s</span></a>`,
+			x.g, on, x.u, libFacetTip(x.on), H(x.lab), x.v, H(x.sub))
 	}
 	nColl := int64(0)
 	for _, c := range d.C {

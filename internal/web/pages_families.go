@@ -970,10 +970,10 @@ func (s *Server) famOneHTML(p *famPages, f famRow, total int64, rows []famMember
 	st := f.Stats
 	var nav []string
 	if offset > 0 {
-		nav = append(nav, `<a class="btn ghost" href="`+H(p.q(fmt.Sprintf("/families/%d", f.ID), "o", strconv.Itoa(max(0, offset-famPageSize))))+`">← More typical</a>`)
+		nav = append(nav, `<a class="btn ghost" href="`+H(p.q(fmt.Sprintf("/families/%d", f.ID), "o", strconv.Itoa(max(0, offset-famPageSize))))+`" title="The previous page: reports closer to the family's centre">← More typical</a>`)
 	}
 	if int64(offset+famPageSize) < total {
-		nav = append(nav, `<a class="btn ghost" href="`+H(p.q(fmt.Sprintf("/families/%d", f.ID), "o", strconv.Itoa(offset+famPageSize)))+`">Less typical →</a>`)
+		nav = append(nav, `<a class="btn ghost" href="`+H(p.q(fmt.Sprintf("/families/%d", f.ID), "o", strconv.Itoa(offset+famPageSize)))+`" title="The next page: reports further from the family's centre">Less typical →</a>`)
 	}
 	kind := ""
 	if f.Kind != "" {
@@ -1000,8 +1000,8 @@ func (s *Server) famOneHTML(p *famPages, f famRow, total int64, rows []famMember
 	sources, verdicts := anJobj(st.Get("sources")), anJobj(st.Get("verdicts"))
 	body := `
 <div class="phead"><div><h1>` + H(anCapFirst(f.Name)) + ` ` + famStab(f.Stability) + `</h1><p>` + H(f.Description) + `</p></div>
-<span class="filters"><a class="btn" href="` + H(p.q("/atlas", "fam", fid)) + `">All on the atlas</a>
-<a class="btn ghost" href="` + H(p.q("/families")) + `">All families</a></span></div>
+<span class="filters"><a class="btn" href="` + H(p.q("/atlas", "fam", fid)) + `" title="Open the atlas showing only this family's reports">All on the atlas</a>
+<a class="btn ghost" href="` + H(p.q("/families")) + `" title="Back to the list of report families">All families</a></span></div>
 <div class="statgrid">
 ` + famStat("Reports", N(f.Size), "g3", "named by "+H(f.Named), "") + `
 ` + famStat("With a verdict"+helpQ("Reports whose source said explained, unexplained or not enough data. Explained includes hoaxes."), N(anJi(st.Get("adjudicated"))), "g2", share+"% of those explained"+mostly, "") + `

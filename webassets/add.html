@@ -49,7 +49,7 @@ __TOPBAR__
 <main>
   <div class="phead"><div><h1>Add documents</h1><p>PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON
     and HTML, up to __MAX__ MB each.</p></div>
-    <a class="btn ghost" href="/library?t=__T__&amp;sort=added">Library, newest first</a></div>
+    <a class="btn ghost" href="/library?t=__T__&amp;sort=added" title="Open the library with the most recently added documents first">Library, newest first</a></div>
   <div class="statgrid" aria-live="polite">
     <div class="stat g3"><span class="lab">In progress</span><span class="val" id="n-open">0</span><span class="sub">uploading, importing or processing</span></div>
     <div class="stat g2"><span class="lab">Imported</span><span class="val" id="n-done">0</span><span class="sub">in the library now</span></div>
@@ -63,11 +63,11 @@ __TOPBAR__
       <label>Tags (optional, separated by spaces)<input id="tags" placeholder="hearings 2023" autocomplete="off"></label>
     </div>
     <div class="ccs" aria-label="Existing collections">__CHIPS__</div>
-    <label class="check"><input type="checkbox" id="proc"> <span>Process after import: graph, sightings, places, sky checks
+    <label class="check" title="Process the collection once the files are imported"><input type="checkbox" id="proc"> <span>Process after import: graph, sightings, places, sky checks
       and incidents for the collection (the same as <code>process -c</code>). Uses the model and can take a long time;
       needs a collection.</span></label>
   </div>
-  <div id="drop" role="button" tabindex="0" aria-describedby="drophelp">
+  <div id="drop" role="button" tabindex="0" title="Choose files to upload, or drop them here" aria-describedby="drophelp">
     <span class="ico" aria-hidden="true">⇪</span>
     <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine.
     Files already in the library are recognised by their content and not imported twice. Imports run one at a time on the
@@ -79,7 +79,7 @@ __TOPBAR__
       files are listed first so you can choose. They go into the collection above (or one named after the site), are imported,
       then processed (graph, sightings, places) as with “Process after import”.</p>
     <form id="urlf" class="urlrow"><input id="url" type="url" placeholder="https://www.example.gov/releases/" aria-label="Link to import" required>
-      <button class="btn" id="url-go" type="submit">Look</button></form>
+      <button class="btn" id="url-go" type="submit" title="Fetch the link and list the files it offers, without importing anything yet">Look</button></form>
     <div id="urlres" aria-live="polite"></div>
     __SOURCEBUILDER__
   </div>
@@ -192,20 +192,20 @@ function showListing(l) {
   LIST = l;
   if (l.kind === "file") {
     $("urlres").innerHTML = `<div class="what">A single file: <b>${esc(l.name)}</b>${mb(l.size)} <span class="k">${esc(l.content_type)}</span></div>
-      <div class="urlacts"><button class="btn" id="u-imp">Import this file</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
+      <div class="urlacts"><button class="btn" id="u-imp" title="Download this file into the collection and import it">Import this file</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
     return;
   }
   if (!l.links.length) { $("urlres").innerHTML = `<div class="what">The page${l.title ? ` “${esc(l.title)}”` : ""} links to no documents this can import.</div>`; return; }
   const by = {}; l.links.forEach(x => { by[x.type] = (by[x.type] || 0) + 1; });
   $("urlres").innerHTML = `<div class="what">${l.title ? `<b>${esc(l.title)}</b>: ` : "This page: "}${l.links.length} linked file${l.links.length === 1 ? "" : "s"}.
       Tick the ones to import (PDF, zip, Word, images and video are ticked).</div>
-    <div class="tchips"><span class="k">Types:</span>${Object.keys(by).map(t => `<button type="button" class="pill" data-ty="${t}">${esc(TL[t] || t)} ${by[t]}</button>`).join("")}
-      <button type="button" class="pill" data-all="1">all</button><button type="button" class="pill" data-all="0">none</button></div>
+    <div class="tchips"><span class="k">Types:</span>${Object.keys(by).map(t => `<button type="button" class="pill" data-ty="${t}" title="Tick or untick every file of this type">${esc(TL[t] || t)} ${by[t]}</button>`).join("")}
+      <button type="button" class="pill" data-all="1" title="Tick every file">all</button><button type="button" class="pill" data-all="0" title="Untick every file">none</button></div>
     <div class="links">${l.links.map(x => `<label><input type="checkbox" value="${esc(x.url)}" data-ty="${x.type}" ${x.checked ? "checked" : ""}><span class="ty">${esc(x.ext || x.type)}</span><span>${esc(x.name)}</span></label>`).join("")}</div>
-    <div class="watchrow"><label><input type="checkbox" id="u-watch"> Also watch this page for new files</label>
+    <div class="watchrow"><label title="Check this page on a schedule and import the new files it links to"><input type="checkbox" id="u-watch"> Also watch this page for new files</label>
       <label>every <input type="number" id="u-every" min="1" max="720" value="24"> hours</label>
       <label>as <input type="text" id="u-wname" value="${esc(l.watch_name)}" aria-label="name of the watch"></label></div>
-    <div class="urlacts"><button class="btn" id="u-imp">Import</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
+    <div class="urlacts"><button class="btn" id="u-imp" title="Download the ticked files into the collection and import them">Import</button><span class="k">into “${esc($("coll").value.trim() || l.default_collection)}”</span></div>`;
   count();
 }
 $("urlf").onsubmit = async e => {

@@ -740,9 +740,9 @@ func (s *Server) dossierItemCard(it *dossierchat.Item, tq string) string {
 		fmt.Fprintf(&b, `<a class="btn ghost" href="%s" rel="noreferrer" target="_blank">%s</a>`, H(it.URL),
 			map[bool]string{true: "Read the article", false: "Open the link"}[it.Kind == "news"])
 	}
-	b.WriteString(`<button type="button" class="btn ghost" data-act="edit">Edit</button>` +
-		`<button type="button" class="btn ghost" data-act="history" aria-expanded="false">History</button>` +
-		`<button type="button" class="btn ghost danger" data-act="remove">Remove</button><span class="k st" aria-live="polite"></span></div>` +
+	b.WriteString(`<button type="button" class="btn ghost" data-act="edit" title="Change this item or your note on it">Edit</button>` +
+		`<button type="button" class="btn ghost" data-act="history" aria-expanded="false" title="Show who changed this item and when">History</button>` +
+		`<button type="button" class="btn ghost danger" data-act="remove" title="Take this item out of the dossier; its history is kept">Remove</button><span class="k st" aria-live="polite"></span></div>` +
 		`<div class="hist" hidden></div></article>`)
 	return b.String()
 }

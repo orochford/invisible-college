@@ -149,7 +149,7 @@ func (s *Server) backupsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, `<div class="%s" role="status">%s <span class="note">(%s)</span></div>`, cls, H(msg), st.Finished.Format("2 Jan 15:04"))
 		if len(st.Log) > 0 {
-			b.WriteString(`<details><summary class="note">log</summary><pre class="log">` + H(strings.Join(st.Log, "\n")) + `</pre></details>`)
+			b.WriteString(`<details><summary class="note" title="Show or hide what the last backup or restore did">log</summary><pre class="log">` + H(strings.Join(st.Log, "\n")) + `</pre></details>`)
 		}
 	}
 
@@ -167,7 +167,7 @@ func (s *Server) backupsPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		b.WriteString(`<form method="post" action="` + H(Q(t, "/system/backups")) + `" class="grid" style="margin-top:10px"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="create">` +
 			`<label class="check full"><input type="checkbox" name="with_files" value="1"> Include the library's original files (PDFs, images, video: this can be many GB)</label>` +
-			`<div class="actions"><button class="btn"` + map[bool]string{true: " disabled", false: ""}[st.Running != ""] + `>Back up now</button></div></form>`)
+			`<div class="actions"><button class="btn" title="Make a backup of every research area now"` + map[bool]string{true: " disabled", false: ""}[st.Running != ""] + `>Back up now</button></div></form>`)
 	}
 	b.WriteString(`</section>`)
 
@@ -179,7 +179,7 @@ func (s *Server) backupsPage(w http.ResponseWriter, r *http.Request) {
 		`<label class="check"><input type="checkbox" name="before_migrate" value="1"%s> Back up before an update changes the database</label>`+
 		`<label class="check"><input type="checkbox" name="with_files" value="1"%s> Daily backups include the original files</label>`+
 		`<p class="note full">Kept: the last %d daily backups, one a week for %d weeks before that, and the ones made before updates and by hand for %d days. The newest is always kept.</p>`+
-		`<div class="actions"><button class="btn ghost">Save</button></div></form></section>`,
+		`<div class="actions"><button class="btn ghost" title="Save the folder and schedule">Save</button></div></form></section>`,
 		H(Q(t, "/system/backups")), H(t), H(set.Folder()), checked(set.DailyOn()), checked(set.BeforeMigrateOn()), checked(set.WithFiles), d, wk, pre)
 
 	// the list
@@ -202,8 +202,8 @@ func (s *Server) backupsPage(w http.ResponseWriter, r *http.Request) {
 				files = ` <span class="pill">with files</span>`
 			}
 		}
-		restore := `<a class="btn ghost" href="` + H(Q(t, "/system/backups/restore", "name", m.Name)) + `">Restore…</a>`
-		del := form(`<input type="hidden" name="do" value="delete"><input type="hidden" name="name" value="` + H(m.Name) + `"><button class="link bad" onclick="return confirm('Delete this backup?')">delete</button>`)
+		restore := `<a class="btn ghost" title="See what this backup holds before you restore it" href="` + H(Q(t, "/system/backups/restore", "name", m.Name)) + `">Restore…</a>`
+		del := form(`<input type="hidden" name="do" value="delete"><input type="hidden" name="name" value="` + H(m.Name) + `"><button class="link bad" title="Delete this backup from the folder" onclick="return confirm('Delete this backup?')">delete</button>`)
 		fmt.Fprintf(&b, `<tr><td><b>%s</b><div class="note mono">%s</div></td><td>%s%s</td><td class="note">%s</td><td class="num">%s</td><td>%s %s</td></tr>`,
 			m.Created.Local().Format("Mon 2 Jan 2006, 15:04"), H(m.Name), H(m.Kind), files, strings.Join(areas, ", "), mb(m.Bytes), restore, del)
 	}
@@ -263,7 +263,7 @@ func (s *Server) backupRestorePage(w http.ResponseWriter, r *http.Request) {
 		`<label class="check full"><input type="checkbox" name="config" value="1" checked> Also restore settings, API keys and research-area profiles</label>`+
 		`<label class="check full"><input type="checkbox" name="workspace" value="1" checked> Also restore the workspace (notes, models%s)</label>`+
 		`<label class="check full"><input type="checkbox" name="confirm" value="1" required> I understand: replace my current research areas with this backup</label>`+
-		`<div class="actions"><button class="btn">Restore</button><a class="btn ghost" href="%s">Cancel</a></div></form></section></main>`,
+		`<div class="actions"><button class="btn" title="Replace your research areas with this backup">Restore</button><a class="btn ghost" href="%s">Cancel</a></div></form></section></main>`,
 		H(Q(t, "/system/backups/restore")), H(t), H(m.Name), map[bool]string{true: ", and the original files", false: ""}[hasFiles(m)], H(Q(t, "/system/backups")))
 	s.Page(w, r, "Restore", "Restore a backup", "backups", sysCSS+backupCSS, b.String())
 }

@@ -261,9 +261,9 @@ func pickFields(d chData, prov, role, cur, curLabel string) string {
 	if ok {
 		note, opts = p.Note, modelOptions(p, role, cur, curLabel)
 	}
-	return fmt.Sprintf(`<label class="mx-m"%s><span class="mx-lab">Model</span><select name="model">%s</select></label>`+
+	return fmt.Sprintf(`<label class="mx-m"%s><span class="mx-lab">Model</span><select name="model" title="The model that does this job">%s</select></label>`+
 		`<input type="text" name="other" class="mx-other" placeholder="model id, or the file's path" aria-label="Model id" hidden>`+
-		`<div class="mx-key"%s><input type="password" name="key" autocomplete="off" placeholder="paste your %s key" aria-label="%s key"> <a class="mx-getkey" href="%s" target="_blank" rel="noopener">get a key</a></div>`+
+		`<div class="mx-key"%s><input type="password" name="key" autocomplete="off" placeholder="paste your %s key" aria-label="%s key"> <a class="mx-getkey" href="%s" target="_blank" rel="noopener" title="Open the service's page for API keys in a new tab">get a key</a></div>`+
 		`<span class="mx-pnote">%s</span>`,
 		hide, opts, keyHide, H(p.Name), H(p.Name), H(orStr(p.KeyURL, "#")), H(note))
 }
@@ -347,10 +347,10 @@ func (s *Server) jobsSection(ctx context.Context, t string, snap modelroles.Snap
 		first := [][2]string{{"auto", "Automatic (the app picks)"}}
 		fmt.Fprintf(&b, `<form class="mx-jrow mx-f" method="post" action="%s" data-role="%s" data-cur-prov="%s" data-cur="%s" data-cur-label="%s">%s<input type="hidden" name="role" value="%s">`+
 			`<div class="mx-job"><b>%s</b><span>%s</span></div>`+
-			`<label class="mx-p"><span class="mx-lab">Provider</span><select name="provider" aria-label="Provider for %s">%s</select></label>`+
+			`<label class="mx-p"><span class="mx-lab">Provider</span><select name="provider" aria-label="Provider for %s" title="Who runs this job: the app's own choice, a service, or this computer">%s</select></label>`+
 			`<div class="mx-mcol">%s<span class="mx-now"%s>%s</span></div>`+
 			`<div class="mx-st"><span class="mx-state %s" title="%s"><span class="mx-dot %s"></span>%s</span>%s</div>`+
-			`<div class="mx-act"><button class="mx-btn mx-save" name="do" value="role_save">Save</button><button class="mx-btn ghost" name="do" value="role_test" formnovalidate>Test</button><span class="mx-saved" role="status"></span></div></form>`,
+			`<div class="mx-act"><button class="mx-btn mx-save" name="do" value="role_save" title="Use this choice for the job">Save</button><button class="mx-btn ghost" name="do" value="role_test" formnovalidate title="Try the model for this job and show whether it answers">Test</button><span class="mx-saved" role="status"></span></div></form>`,
 			action, H(v.Role.ID), H(prov), H(cur), H(curLabel), hidden, H(v.Role.ID),
 			H(v.Role.Label), H(capFirst(v.Role.What)),
 			H(v.Role.Label), providerOptions(first, d, prov),
@@ -402,13 +402,13 @@ func (s *Server) keyOfferLine(ctx context.Context, t string, snap modelroles.Sna
 			if !ok {
 				continue
 			}
-			fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><span>%s had nothing that worked, so it now uses %s.</span> <button class="mx-btn link" name="do" value="offer_undo">Undo</button></form>`,
+			fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s">%s<input type="hidden" name="role" value="%s"><span>%s had nothing that worked, so it now uses %s.</span> <button class="mx-btn link" name="do" value="offer_undo" title="Take this model off the job again">Undo</button></form>`,
 				action, hidden, H(r.ID), H(r.Label), H(f.Name))
 		}
 		if !unused || llm.Failures.Get(o.Provider.ID) != "" { // never offer a provider that is out of credit
 			continue
 		}
-		fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s" data-provider="%s">%s<input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><span>Your %s key works.</span> <button class="mx-btn" name="do" value="offer_all">Use %s for all jobs</button> <button class="mx-btn ghost" name="do" value="offer_dismiss">Not now</button></form>`,
+		fmt.Fprintf(&b, `<form class="mx-offer mx-f" method="post" action="%s" data-provider="%s">%s<input type="hidden" name="provider" value="%s"><input type="hidden" name="hash" value="%s"><span>Your %s key works.</span> <button class="mx-btn" name="do" value="offer_all" title="Give every job a suggested model from this service">Use %s for all jobs</button> <button class="mx-btn ghost" name="do" value="offer_dismiss" title="Hide this suggestion and keep your models as they are">Not now</button></form>`,
 			action, H(o.Provider.ID), hidden, H(o.Provider.ID), H(o.Hash), H(o.Provider.Label), H(o.Provider.Label))
 	}
 	return b.String()
@@ -460,7 +460,7 @@ func (s *Server) agentField(ctx context.Context, model string) string {
 	}
 	js, _ := json.Marshal(d)
 	return fmt.Sprintf(`<div class="mx-field" data-role="chat" data-cur-prov="%s" data-cur="%s" data-cur-label="%s"><input type="hidden" name="model" id="f-model" value="%s">`+
-		`<label class="mx-p"><span class="mx-lab">Provider</span><select name="mx_provider" aria-label="Provider">%s</select></label>`+
+		`<label class="mx-p"><span class="mx-lab">Provider</span><select name="mx_provider" aria-label="Provider" title="Who runs this agent: the app's own choice, a service, or this computer">%s</select></label>`+
 		`<div class="mx-mcol">%s</div><script type="application/json" class="mx-data">%s</script></div>`,
 		H(prov), H(cur), H(cur), H(model), providerOptions(first, d, prov), fieldPick(pickFields(d, prov, "chat", cur, cur)), string(js))
 }

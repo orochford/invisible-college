@@ -31,19 +31,19 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 
 <section id="s-new" hidden><h2 id="new-title">New setup steps</h2>
 <p class="note">This version of Invisible College adds these steps. Do them now, or later: the dashboard keeps them under "Get started".</p>
-<button id="b-later" class="ghost">Do it later</button><span class="status" id="st-later"></span></section>
+<button id="b-later" class="ghost" title="Go to the dashboard and finish these steps another time">Do it later</button><span class="status" id="st-later"></span></section>
 
 <section id="s-areas" data-step="areas"><h2><span class="num">1. </span>Research areas</h2>
 <p class="note">Each area has its own library, graph and chat.</p>
-<div id="areas"></div><button id="b-areas">Create these areas</button><span class="status" id="st-areas"></span></section>
+<div id="areas"></div><button id="b-areas" title="Create the ticked research areas">Create these areas</button><span class="status" id="st-areas"></span></section>
 
 <section id="s-keys" data-step="keys"><h2><span class="num">2. </span>API keys <small>(optional now)</small></h2>
 <p class="note">The chat and research tools use a hosted model. Keys are stored only on this computer, in a settings file only you can read. Leave a box empty to keep the current key.</p>
-<div id="keys"></div><button id="b-keys">Save keys</button><span class="status" id="st-keys"></span></section>
+<div id="keys"></div><button id="b-keys" title="Store the keys you pasted on this computer">Save keys</button><span class="status" id="st-keys"></span></section>
 
 <section id="s-models" data-step="models"><h2><span class="num">3. </span>Local models</h2>
 <p class="note">Search runs on this computer with these models. <span id="free"></span></p>
-<div id="models"></div><button id="b-models">Download selected</button><span class="status" id="st-models"></span></section>
+<div id="models"></div><button id="b-models" title="Download the ticked search models">Download selected</button><span class="status" id="st-models"></span></section>
 
 <section id="s-chat" data-step="chatmodel"><h2><span class="num">4. </span>Models on this computer <small>(optional)</small></h2>
 <p class="note">Free, private, and slower than online services. <span id="machine"></span></p>
@@ -57,14 +57,14 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 <p class="note">Public-domain disclosure records (US government releases) with their text, search index and extracted sightings, ready to explore. No books or copyrighted material.</p>
 <p id="starter-what"><b id="starter-name">Install the starter collection</b> <span class="note" id="starter-size"></span></p>
 <div class="bar" id="starter-bar" hidden><i></i></div>
-<button id="b-starter">Install the starter collection</button> <button id="b-starter-skip" class="ghost">Skip</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
+<button id="b-starter" title="Download the public records and add them to your library">Install the starter collection</button> <button id="b-starter-skip" class="ghost" title="Leave the starter collection out for now">Skip</button><span class="status" id="st-starter"></span><pre id="starter-log"></pre></section>
 
 <section id="s-feeds" data-step="feeds"><h2><span class="num">7. </span>News feeds <small>(optional)</small></h2>
 <p class="note">A research area can follow news sites and blogs, and watch official pages for new releases. A new area starts with its default list; an existing one gets it only when you click Subscribe.</p>
 <div id="feeds"></div><span class="status" id="st-feeds"></span></section>
 
 <section id="s-finish"><h2>Finish</h2><p class="note">You can come back to this page from the System menu at any time.</p>
-<button id="b-finish">Open Invisible College</button><span class="status" id="st-finish"></span></section>
+<button id="b-finish" title="Close the setup and go to the dashboard">Open Invisible College</button><span class="status" id="st-finish"></span></section>
 </main>
 <script>
 const T = new URLSearchParams(location.search).get('t') || '';
@@ -98,7 +98,7 @@ function layout(){
 function renderFeeds(){
   const F = S.feeds || [];
   $('feeds').innerHTML = F.length ? F.map(f => '<div class="pick"><div class="what"><b>'+esc(f.title)+': '+esc(f.pack)+'</b><span>'+esc(f.summary)+': '+esc((f.sources||[]).join(', '))+'</span></div>'+
-    (f.have ? '<span class="ok">subscribed ('+f.have+' feed'+(f.have===1?'':'s')+')</span>' : '<button data-feeds="'+esc(f.area)+'">Subscribe</button>')+'</div>').join('')
+    (f.have ? '<span class="ok">subscribed ('+f.have+' feed'+(f.have===1?'':'s')+')</span>' : '<button data-feeds="'+esc(f.area)+'" title="Add the default news feeds to this research area">Subscribe</button>')+'</div>').join('')
     : '<p class="note">None of your research areas has a default list yet. You can add feeds on each area\'s News page.</p>';
   document.querySelectorAll('[data-feeds]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -130,11 +130,11 @@ function renderRoles(){
     ' <a href="'+esc(q('/system/models'))+'#roles">Change</a></div></div>').join('') || '<p class="note">Create a research area first.</p>';
   $('offers').innerHTML = (R.offers||[]).map(o => '<div class="offer" data-provider="'+esc(o.Provider)+'"><h3>'+esc(o.Label)+' key works. Suggested models for your roles:</h3>'+
     '<p class="note">'+((o.Filled||[]).length ? 'Only the roles that had nothing that could run were given its models; the others keep theirs until you choose.' : 'Nothing changes until you choose: your roles keep their models.')+'</p>'+
-    (o.Filled||[]).map(f => '<div class="role filled"><div class="what"><b>Chosen for you: '+esc(f.RoleLabel)+'</b><span>it had no model that could run, so it now uses '+esc(f.Name)+'</span></div><div><button class="ghost" data-ra="undo" data-role="'+esc(f.Role)+'">Undo</button></div></div>').join('')+
+    (o.Filled||[]).map(f => '<div class="role filled"><div class="what"><b>Chosen for you: '+esc(f.RoleLabel)+'</b><span>it had no model that could run, so it now uses '+esc(f.Name)+'</span></div><div><button class="ghost" data-ra="undo" data-role="'+esc(f.Role)+'" title="Take this model off the job again">Undo</button></div></div>').join('')+
     (o.Suggestions||[]).map(g => '<div class="role"><div class="what"><b>'+esc(g.RoleLabel)+': '+esc(g.Name)+'</b><span>'+esc(g.Why)+' · '+esc(g.Cost)+' · '+
       esc(!g.Replaces ? 'already in use' : g.Pinned ? 'you chose '+g.Current+'; switch?' : 'now: '+g.Current)+'</span></div><div>'+
-      '<button class="ghost" data-ra="use" data-role="'+esc(g.Role)+'" data-id="'+esc(g.ID)+'">Use for this role</button> <button class="ghost" data-ra="auto" data-role="'+esc(g.Role)+'" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Let Automatic decide</button></div></div>').join('')+
-    '<div style="margin-top:8px"><button data-ra="all" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Apply all suggestions</button> <button class="ghost" data-ra="dismiss" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'">Not now</button></div></div>').join('');
+      '<button class="ghost" data-ra="use" data-role="'+esc(g.Role)+'" data-id="'+esc(g.ID)+'" title="Always use this model for this job">Use for this role</button> <button class="ghost" data-ra="auto" data-role="'+esc(g.Role)+'" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'" title="Let the app choose the model for this job">Let Automatic decide</button></div></div>').join('')+
+    '<div style="margin-top:8px"><button data-ra="all" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'" title="Use each suggested model for its job">Apply all suggestions</button> <button class="ghost" data-ra="dismiss" data-provider="'+esc(o.Provider)+'" data-hash="'+esc(o.Hash)+'" title="Hide these suggestions and keep your models as they are">Not now</button></div></div>').join('');
   document.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => {
     try { await post('/setup/api/role', {Do:b.dataset.ra, Role:b.dataset.role||'', ID:b.dataset.id||'', Provider:b.dataset.provider||'', Hash:b.dataset.hash||''});
       status('st-roles', {use:'pinned', auto:'Automatic', all:'suggestions applied', dismiss:'nothing changed', undo:'undone'}[b.dataset.ra], true); await load(); }
@@ -150,7 +150,7 @@ function renderChat(){
     const pct = p.total ? Math.floor(100*p.done/p.total) : 0;
     h += '<div class="pick"><div class="what"><b>Recommended: '+esc(r.label)+'</b>'+isDef('local/'+r.id)+'<span>'+esc(r.why)+'. '+esc(r.note)+' Download '+mb(r.size)+' from huggingface.co/'+esc(r.repo)+'; licence <a href="'+esc(r.licence_url)+'" target="_blank" rel="noopener">'+esc(r.licence)+'</a>.</span>'+
       (busy||p.status ? '<span>'+esc(p.status&&p.status.startsWith('failed')?p.status+' (click again to resume)':(p.status||'')+(busy?' '+pct+'%':''))+'</span><div class="bar"><i style="width:'+(p.status==='done'?100:pct)+'%"></i></div>' : '')+
-      '</div>'+(r.installed ? '<span class="ok">installed</span>' : '<button data-dl="'+esc(r.id)+'"'+(busy?' disabled':'')+'>Download</button>')+'</div>';
+      '</div>'+(r.installed ? '<span class="ok">installed</span>' : '<button data-dl="'+esc(r.id)+'" title="Download this model to run on this computer"'+(busy?' disabled':'')+'>Download</button>')+'</div>';
   }
   for (const sv of (M.servers||[])) for (const m of (sv.models||[])) {
     const alias = (sv.kind+'-'+m.id.split('/').pop().replace(/\.gguf$/i,'')).toLowerCase().replace(/[^a-z0-9.-]+/g,'-');

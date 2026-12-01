@@ -62,7 +62,7 @@ func (s *Server) addPage(w http.ResponseWriter, r *http.Request) {
 	var chips, opts strings.Builder
 	for i, c := range colls {
 		if i < 16 {
-			chips.WriteString(`<button type="button" class="pill cc">` + H(c) + `</button>`)
+			chips.WriteString(`<button type="button" class="pill cc" title="Put the files into this collection">` + H(c) + `</button>`)
 		}
 		opts.WriteString("<option>" + H(c) + "</option>")
 	}

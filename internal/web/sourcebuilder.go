@@ -32,6 +32,6 @@ func (s *Server) sourceBuilderHTML(ctx context.Context, t, id string) string {
 	b.WriteString(`<label for="` + H(id) + `" class="k">Add a source the app doesn't support (an archive, an API, a dataset, a site with no feed)? ` +
 		`The Source builder looks at it, proposes a way in and sets it up once you agree.</label>`)
 	b.WriteString(`<span class="srcbuilder-row"><input id="` + H(id) + `" name="url" type="url" placeholder="https://… (optional)">` +
-		`<button class="btn ghost" type="submit">Ask the Source builder</button></span></form>`)
+		`<button class="btn ghost" type="submit" title="Open a chat with the Source builder about this address">Ask the Source builder</button></span></form>`)
 	return b.String()
 }

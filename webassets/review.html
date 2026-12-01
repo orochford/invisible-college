@@ -78,7 +78,7 @@ mark { background: var(--mark); color: inherit }
 __TOPBAR__
 <div class="wrap">
   <div class="phead"><div><h1>Review</h1><p>Doubtful sightings one at a time beside their page: keep, fix or drop</p></div>
-    <a class="btn ghost" id="b-open" target="_blank" rel="noreferrer">Open the page view</a></div>
+    <a class="btn ghost" id="b-open" title="Open this sighting's document at its page, in a new tab" target="_blank" rel="noreferrer">Open the page view</a></div>
   <div class="statgrid">
     <div class="stat g1"><span class="lab">Open</span><span class="val" id="n-open">–</span><span class="sub" id="n-total">in this queue</span></div>
     <div class="stat g2"><span class="lab">Kept</span><span class="val" id="n-ok">–</span><span class="sub">quote or place confirmed</span></div>
@@ -88,14 +88,14 @@ __TOPBAR__
   <div class="filters ctl">
     <div class="grp">
       <span class="seg" id="scope" role="group" aria-label="Queue">
-        <button type="button" data-v="unlocated" aria-pressed="false">Quote not found</button>
-        <button type="button" data-v="unplaced" aria-pressed="false">Not on the map</button>
-        <button type="button" data-v="both" aria-pressed="false">Either</button></span>
-      <label class="inc"><input type="checkbox" id="all"> Include reviewed</label>
+        <button type="button" data-v="unlocated" aria-pressed="false" title="Sightings whose quote could not be found on their page">Quote not found</button>
+        <button type="button" data-v="unplaced" aria-pressed="false" title="Sightings with no place on the map">Not on the map</button>
+        <button type="button" data-v="both" aria-pressed="false" title="Sightings with either problem">Either</button></span>
+      <label class="inc" title="Also show sightings you have already kept, fixed or dropped"><input type="checkbox" id="all"> Include reviewed</label>
       <label class="inc" title="Puts the sightings the helper has already looked at first: likely drops, then fixes, then keeps. Nothing is changed."><input type="checkbox" id="hsort"> Helper's likely drops first</label>
     </div>
     <div id="prog"><span id="progt"></span><div id="bar"><i class="ok"></i><i class="fx"></i><i class="dr"></i></div></div>
-    <div class="grp nav"><button id="prev" title="previous (←)" aria-label="previous">←</button><button id="next" title="next / skip (→)" aria-label="next">→</button></div>
+    <div class="grp nav"><button id="prev" title="Go back to the previous sighting (←)" aria-label="Previous sighting">←</button><button id="next" title="Skip to the next sighting (→)" aria-label="Next sighting">→</button></div>
   </div>
   <div id="split">
     <div id="left"></div>
@@ -115,20 +115,20 @@ __TOPBAR__
           <label for="f-witnesses">witnesses</label><input id="f-witnesses" name="witnesses">
           <label for="f-outcome">outcome</label><input id="f-outcome" name="outcome" list="outcomes">
           <datalist id="outcomes"><option value="unresolved"><option value="resolved"><option value="insufficient data"><option value="under analysis"><option value="hoax"></datalist>
-          <label for="f-page">page</label><span class="pg"><button type="button" id="pg-prev" title="previous page ([)">‹</button>
-            <input id="f-page" name="page" placeholder="page label, e.g. 12"><button type="button" id="pg-next" title="next page (])">›</button>
+          <label for="f-page">page</label><span class="pg"><button type="button" id="pg-prev" title="Show the previous page of the document ([)" aria-label="Previous page">‹</button>
+            <input id="f-page" name="page" placeholder="page label, e.g. 12"><button type="button" id="pg-next" title="Show the next page of the document (])" aria-label="Next page">›</button>
             <span id="pg-note" class="mono"></span></span>
           <label for="f-summary">summary</label><textarea id="f-summary" name="summary"></textarea>
           <label for="f-quote">quote</label><textarea id="f-quote" name="quote"></textarea>
         </form>
         <div class="acts">
-          <button class="keep" id="b-ok">Keep <b>k</b></button>
-          <button class="fix" id="b-fix">Save fix <b>f</b></button>
-          <button class="drop" id="b-drop">Drop <b>d</b></button>
-          <button id="b-skip">Skip <b>s</b></button>
-          <button id="b-sel" title="put the text selected on the page into the quote field">Selection → quote <b>q</b></button>
-          <button id="b-undo" title="put back the values the last fix replaced">Undo fix <b>u</b></button>
-          <button id="b-dos" type="button" title="add this sighting to a case dossier">Add to dossier…</button>
+          <button class="keep" id="b-ok" title="Mark this sighting as correct and move on (k)">Keep <b>k</b></button>
+          <button class="fix" id="b-fix" title="Save the values in the form and move on (f)">Save fix <b>f</b></button>
+          <button class="drop" id="b-drop" title="Leave this sighting out of the results; it stays in the table (d)">Drop <b>d</b></button>
+          <button id="b-skip" title="Move on without deciding (s)">Skip <b>s</b></button>
+          <button id="b-sel" title="Put the text you selected on the page into the quote field (q)">Selection → quote <b>q</b></button>
+          <button id="b-undo" title="Put back the values the last fix replaced (u)">Undo fix <b>u</b></button>
+          <button id="b-dos" type="button" title="Add this sighting to a case dossier">Add to dossier…</button>
         </div>
         <div id="msg" role="status"></div>
       </div>
@@ -136,7 +136,7 @@ __TOPBAR__
         <div class="hhead"><h3>Helper</h3>
           <select id="ahead" aria-label="Prepare suggestions ahead" title="Ask the helper about the next sightings in the queue while you work, so their suggestions are ready when you get to them">
             <option value="0">Don't prepare ahead</option><option value="3">Prepare the next 3</option><option value="20">Prepare the next 20</option></select>
-          <button type="button" id="b-ask">Suggest <b>h</b></button></div>
+          <button type="button" id="b-ask" title="Ask the helper to check this sighting against its page (h)">Suggest <b>h</b></button></div>
         <p id="h-note">The helper reads this sighting beside its page and suggests whether to keep, fix or drop it. Nothing changes until you accept.</p>
         <div id="h-out"></div>
       </div>
@@ -252,7 +252,7 @@ async function show(i, keepMsg = false) {
   const r = await fetch(q(`/review/s/${ids[pos]}`)); cur = await r.json();
   $("#eyebrow").textContent = `sighting ${cur.id}`;
   $("#coll").innerHTML = (cur.collection ? `<span class="pill dot h3">${esc(cur.collection)}</span>` : "") +
-    (cur.origin === "manual" ? ` <span class="pill warn" title="entered by hand by the researcher or an agent; not extracted from a document">entered by hand</span>` : "");
+    (cur.origin === "manual" ? ` <span class="pill warn" title="Entered by hand by the researcher or an agent; not taken from a document">entered by hand</span>` : "");
   $("#state").innerHTML = cur.review ? `<span class="pill ${{ok: "ok", fixed: "info", dropped: "bad"}[cur.review] || "muted"}">${esc(cur.review)}</span>` : "";
   const page = cur.pages.find(p => p.idx === cur.page_idx);
   $("#doc").innerHTML = `<b>${esc(cur.document)}</b> <span class="mono">doc ${cur.document_id}` + (page ? ` · p. ${esc(page.label)}` : " · no page") +
@@ -331,7 +331,7 @@ async function helperStatus() {
   try { helper = await (await fetch(q("/review/s/helper"))).json(); } catch (e) { helper = {ready: false, reason: "The helper's status couldn't be loaded."}; }
   $("#b-ask").disabled = !helper.ready; $("#ahead").disabled = !helper.ready;
   if (!helper.ready) hnote(helper.reason || "The helper can't run.", true);
-  else $("#b-ask").title = `Ask ${shortModel(helper.model)} to check this sighting against its page`;
+  else $("#b-ask").title = `Ask ${shortModel(helper.model)} to check this sighting against its page (h)`;
   try { const a = localStorage.getItem("review.ahead"); if (a && helper.ready) $("#ahead").value = a; } catch (e) {}
 }
 function fval(k) { const el = $(`#f [name=${k}]`); return el ? el.value : ""; }
@@ -353,11 +353,11 @@ function render(s) {
   }
   if (s.note) h += `<p class="warn-line" style="color:var(--ink-2)">${esc(s.note)}</p>`;
   h += `<div class="hacts">`;
-  if (s.verdict === "keep") h += `<button class="accept" id="h-accept" type="button">Accept: keep <b>a</b></button>`;
-  if (s.verdict === "drop") h += `<button class="accept" id="h-accept" type="button">Accept: drop <b>a</b></button>`;
-  if (s.verdict === "fix") h += `<button class="accept" id="h-accept" type="button">Accept and save <b>a</b></button>` +
-    `<button id="h-fill" type="button" title="put the ticked values in the form, to check or edit them before you save">Put in the form</button>`;
-  h += `<button id="h-again" type="button">Ask again</button><button id="h-ignore" type="button">Ignore</button></div></div>`;
+  if (s.verdict === "keep") h += `<button class="accept" id="h-accept" type="button" title="Keep the sighting as the helper suggests (a)">Accept: keep <b>a</b></button>`;
+  if (s.verdict === "drop") h += `<button class="accept" id="h-accept" type="button" title="Drop the sighting as the helper suggests (a)">Accept: drop <b>a</b></button>`;
+  if (s.verdict === "fix") h += `<button class="accept" id="h-accept" type="button" title="Save the ticked values as the fix (a)">Accept and save <b>a</b></button>` +
+    `<button id="h-fill" type="button" title="Put the ticked values in the form, to check or edit them before you save">Put in the form</button>`;
+  h += `<button id="h-again" type="button" title="Ask the helper for a fresh suggestion">Ask again</button><button id="h-ignore" type="button" title="Dismiss the suggestion without changing anything">Ignore</button></div></div>`;
   out.innerHTML = h;
   const acc = $("#h-accept");
   if (acc) acc.onclick = () => {

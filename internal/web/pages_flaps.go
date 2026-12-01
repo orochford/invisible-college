@@ -481,8 +481,8 @@ func anE1(x float64) string {
 
 func (s *Server) flapIndexHTML(t string, run *flapRun, flaps []flapRow, kind, q, order string) string {
 	head := func(views string) string {
-		return "<div class='phead'><div><h1>Flaps</h1><p>Bursts of reports close in place and time, each tested against " +
-			"the same place's usual rate.</p></div>" + views + "</div>"
+		return "<div class='phead'><div><h1>Flaps</h1><p>Bursts of reports close together in place and time, each compared with " +
+			"the usual number of reports for that place.</p></div>" + views + "</div>"
 	}
 	if run == nil {
 		return head("") + anEmpty("flaps")
@@ -607,42 +607,46 @@ func (s *Server) flapIndexHTML(t string, run *flapRun, flaps []flapRow, kind, q,
 	return `
 ` + head(vb.String()) + `
 ` + stats + `
-<p class="note card">Most of these reports are NUFORC self-reports (US, 1974–2023), so most flaps are
-American and single-source. A single-source flap may be a real local burst or that source's intake; a high
-"source-wide" figure means the source's whole intake jumped those days, which usually points to something seen
-from far away (a launch, a fireball) or to how the source took reports in. Coincidences are listed, not claimed as
-explanations.</p>
-<div class="cols2"><div class="card"><h2>Where</h2><p class="k" style="margin:0">Dot area: reports in the flap. Click a
-dot for the flap; box, lasso or "near here" lists the flaps in an area; the strip under the map picks years.</p>` +
+<p class="note card">Most of these reports were submitted to NUFORC (US, 1974–2023), so most flaps are American
+and come from a single source. A single-source flap can be a real local burst, or a change in how many reports that
+source received. A high "source-wide" figure means the source received many more reports everywhere on those days,
+which usually points to something visible from far away, such as a launch or a fireball, or to a change in how the
+source collected reports. Coincidences are listed for you to check; they are not offered as explanations.</p>
+<div class="cols2"><div class="card"><h2>Where</h2><p class="k" style="margin:0">The larger the dot, the more reports
+in the flap. Click a dot to open the flap. Box, lasso or "near here" lists the flaps in an area, and the strip under
+the map selects years.</p>` +
 		flapGeo(t, shown) + `</div>
-<div class="card"><h2>When</h2><p class="k" style="margin:0 0 8px">Flaps per year by kind. The rise after
-1995 follows NUFORC's intake, not necessarily the sky.</p>` + flapTimeline(shown) + `</div></div>
+<div class="card"><h2>When</h2><p class="k" style="margin:0 0 8px">Flaps per year, by kind. The rise after
+1995 reflects how many reports NUFORC received, not necessarily what was in the sky.</p>` + flapTimeline(shown) + `</div></div>
 <form class="filters" method="get" action="/flaps"><input type="hidden" name="t" value="` + H(t) + `">
 ` + kindHidden + `
 <input type="search" name="q" value="` + H(q) + `" placeholder="Search flaps by name or place" aria-label="Search flaps">
-<select name="order" aria-label="Order">` + opts.String() + `</select><button class="btn">Show</button></form>
+<select name="order" aria-label="Order" title="Choose the order of the list">` + opts.String() + `</select><button class="btn" title="Search and sort the list below">Show</button></form>
 <div class="tblwrap"><table class="tbl"><thead><tr><th>Flap</th><th class="n sm-hide">Start</th><th class="n sm-hide">Reports</th>
 <th>Kind · sources</th><th class="n sm-hide" title="reports against the expected count for this place and these days">Excess</th>
 <th class="sm-hide">Coincides with</th></tr></thead><tbody>` + tbody + `</tbody></table></div>
-<p class="k" style="margin:-8px 0 0">` + strconv.Itoa(len(shown)) + ` of ` + strconv.Itoa(len(flaps)) + ` flaps. Names are written by the model from each flap's places, dates and
-reports. <b>Excess</b>: how many times the usual number of reports for that place and those days.</p>
+<p class="k" style="margin:-8px 0 0">` + strconv.Itoa(len(shown)) + ` of ` + strconv.Itoa(len(flaps)) + ` flaps. A language model names each flap from its places, dates and reports.
+<b>Excess</b> is how many times more reports there were than usual for that place and those days.</p>
 <details class="how card"><summary>How this works</summary>
-<p>Reports with a full date and a place precise to a town, site, grid square or coordinates are binned in grid cells
-about ` + anG(params.Get("eps_km")) + ` km across and by day. For each occupied cell-day, the local count is the reports in the
-3×3 block of cells around it within ±` + anPyStr(params.Get("eps_days")) + ` day(s). The expected count comes from the same block over
-±` + anPyStr(params.Get("base_years")) + ` years, leaving out ±` + anPyStr(params.Get("gap_days")) + ` days around the date, counting only the sources
-present and only the days those sources cover; this compares each place with itself, which accounts for population
-and each source's intake there. A cell-day is significant with at least ` + anPyStr(params.Get("min_reports")) + ` reports, at least
-` + anG(params.Get("ratio")) + `× the expected count, and a Poisson tail probability below ` + anG(params.Get("alpha")) + `; significant
-cell-days that touch form a flap, whose reports are those counted in its windows.
-` + orQ("significant_cell_days") + ` of ` + orQ("cell_days") + ` occupied cell-days were significant.</p>
+<p>Only reports with a full date and a precise place (a town, a site, a grid square or coordinates) are used. The map
+is divided into grid cells about ` + anG(params.Get("eps_km")) + ` km across, and each report is placed in a cell on its day.
+For each cell and day, the app counts the reports in that cell and the eight cells around it, within
+±` + anPyStr(params.Get("eps_days")) + ` day(s). It compares this with the usual count for the same cells over
+±` + anPyStr(params.Get("base_years")) + ` years, leaving out ±` + anPyStr(params.Get("gap_days")) + ` days around the date and counting only the
+sources that were collecting reports at the time. Because each place is compared with itself, differences in
+population and in how many reports each source receives are taken into account.</p>
+<p>A cell and day count as unusual when they have at least ` + anPyStr(params.Get("min_reports")) + ` reports, at least
+` + anG(params.Get("ratio")) + ` times the usual number, and a Poisson probability below ` + anG(params.Get("alpha")) + `. Unusual cells and days
+that touch each other form one flap. In this run, ` + orQ("significant_cell_days") + ` of ` + orQ("cell_days") + ` cell-days with
+reports were unusual.</p>
 <p>Sensitivity (number of flaps): ` + sensTxt + `.</p>
-<p>"Incidents" counts a flap's reports grouped by the incident table (several reports of one incident count once).
-Kind: ` + H(strings.Join(kh, "; ")) + `. Coincidences: orbital launches within 1,500 km
-from the day before; Starlink launches up to three days before (their trains are seen widely); CNEOS fireballs
-within 1,000 km (from April 1988); meteor-shower peaks within two days (ZHR 20+); 4 July and New Year in the US.
-Names are written by the model from each flap's places, dates, shapes and most typical reports.</p>
-<p>Rebuild with <code>invisible-college flaps --rebuild [--eps-km 50 --eps-days 3]</code>.</p></details>`
+<p>"Incidents" counts a flap's reports by incident, so several reports of the same incident count once.
+Kinds: ` + H(strings.Join(kh, "; ")) + `.</p>
+<p>The coincidences checked are: orbital launches within 1,500 km, from the day before; Starlink launches up to three
+days before, because their trains of satellites are visible over a wide area; CNEOS fireballs within 1,000 km (records
+start in April 1988); peaks of meteor showers with a rate of 20 or more an hour, within two days; and 4 July and New
+Year in the US. A language model names each flap from its places, dates, shapes and most typical reports.</p>
+<p>To rebuild the flaps, run <b>Flaps</b> in System → Analyses.</p></details>`
 }
 
 // keys is the object's keys in order (nil-safe).
@@ -740,8 +744,8 @@ func (s *Server) flapOneHTML(t string, f flapRow, reports []flapReport) string {
 	id := strconv.FormatInt(f.ID, 10)
 	return `
 <div class="phead"><div><h1>` + H(f.Name) + `</h1><p>` + H(f.Description) + `</p></div>
-<span class="filters"><a class="btn" href="` + H(Q(t, "/atlas", "flap", id)) + `">Show on the atlas</a>
-<a class="btn ghost" href="` + H(Q(t, "/flaps")) + `">All flaps</a></span></div>
+<span class="filters"><a class="btn" href="` + H(Q(t, "/atlas", "flap", id)) + `" title="Open the atlas showing only this flap's reports">Show on the atlas</a>
+<a class="btn ghost" href="` + H(Q(t, "/flaps")) + `" title="Back to the list of flaps">All flaps</a></span></div>
 <div class="statgrid">
 ` + flapStat("Reports", strconv.FormatInt(f.NReports, 10), "var(--hue-1)", fmt.Sprintf("from %d document(s)", f.NDocuments), "", false) + `
 ` + flapStat("Distinct incidents", strconv.FormatInt(f.NIncidents, 10), "", "retellings counted once", "", false) + `

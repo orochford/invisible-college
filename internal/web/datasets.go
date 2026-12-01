@@ -117,11 +117,11 @@ func (s *Server) dsButtons(ctx context.Context, t string, d *datasets.Dataset, l
 	var b strings.Builder
 	switch {
 	case last.Active():
-		b.WriteString(`<button class="btn" disabled>Running…</button>`)
+		b.WriteString(`<button class="btn" disabled title="This data set is being imported; see System → Jobs">Running…</button>`)
 	case d.Upload != "":
 		b.WriteString(form(` enctype="multipart/form-data"`, `<input type="hidden" name="do" value="upload">`+
 			`<label class="note">The CSV you downloaded <input type="file" name="file" accept=".csv,text/csv" required></label> `+
-			`<button class="btn" type="submit">Import</button>`))
+			`<button class="btn" type="submit" title="Import the CSV file you chose">Import</button>`))
 	default:
 		label := "Download & import"
 		if len(d.Files) > 0 {
@@ -130,12 +130,12 @@ func (s *Server) dsButtons(ctx context.Context, t string, d *datasets.Dataset, l
 		if n, _ := d.Count(ctx, s.Pool); n > 0 || (len(d.Files) > 0 && last != nil) {
 			label = "Update"
 		}
-		b.WriteString(form("", `<input type="hidden" name="do" value="run"><button class="btn" type="submit">`+H(label)+`</button>`))
+		b.WriteString(form("", `<input type="hidden" name="do" value="run"><button class="btn" type="submit" title="`+map[bool]string{true: "Download the latest files in the background", false: "Download this data set and import it in the background"}[len(d.Files) > 0]+`">`+H(label)+`</button>`))
 	}
 	if d.Every > 0 {
 		b.WriteString(` ` + form("", `<input type="hidden" name="do" value="auto"><input type="hidden" name="on" value="`+
 			map[bool]string{true: "0", false: "1"}[auto]+`"><span class="note">Keep up to date (`+H(datasets.EveryText(d.Every))+`):</span> `+
-			`<button class="pill dot `+map[bool]string{true: "ok", false: "muted"}[auto]+`" style="cursor:pointer" title="click to switch">`+
+			`<button class="pill dot `+map[bool]string{true: "ok", false: "muted"}[auto]+`" style="cursor:pointer" title="Switch automatic updates on or off">`+
 			map[bool]string{true: "on", false: "off"}[auto]+`</button>`))
 	}
 	return b.String()

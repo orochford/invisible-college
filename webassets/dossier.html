@@ -28,7 +28,7 @@ against the reports it cites, and sentences that fail are left out.</p></div></d
 <div class="find">
   <form id="f" class="filters" role="search">
     <input id="q" name="q" value="__Q__" type="search" placeholder="Incident: Socorro 1964, e:132305, s:4281, entity:35733" autocomplete="off" aria-label="Incident">
-    <button type="submit" class="btn">Find</button></form>
+    <button type="submit" class="btn" title="Look up the incidents that match what you typed">Find</button></form>
   <div id="msg" class="k" aria-live="polite"></div>
   <ul id="choices"></ul>
   <div id="jobs" aria-live="polite"></div>
@@ -50,7 +50,7 @@ async function post(path, data) {
   return j;
 }
 function offer(query, label, reports) {
-  return `<li>${esc(label)}${reports ? ` · ${reports} report(s)` : ""} <button type="button" class="btn" data-q="${esc(query)}">Build dossier</button></li>`;
+  return `<li>${esc(label)}${reports ? ` · ${reports} report(s)` : ""} <button type="button" class="btn" data-q="${esc(query)}" title="Make a dossier for this incident in the background">Build dossier</button></li>`;
 }
 $("#f").onsubmit = async e => {
   e.preventDefault();

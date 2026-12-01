@@ -152,7 +152,13 @@ func gsPost(t, do, label, cls string, kv ...string) string {
 	for i := 0; i+1 < len(kv); i += 2 {
 		fmt.Fprintf(&b, `<input type="hidden" name="%s" value="%s">`, H(kv[i]), H(kv[i+1]))
 	}
-	fmt.Fprintf(&b, `<button class="%s" type="submit">%s</button></form>`, H(cls), label)
+	tip := map[string]string{
+		"graph":   "Find the people, places and links in the waiting documents, in the background",
+		"feeds":   "Add the default news feeds for this research area",
+		"dismiss": "Take this step off the list",
+		"hide":    "Hide this list from the dashboard",
+	}[do]
+	fmt.Fprintf(&b, `<button class="%s" type="submit" title="%s">%s</button></form>`, H(cls), H(tip), label)
 	return b.String()
 }
 
@@ -165,7 +171,7 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 		text = "Chat uses " + m.Label + ", but " + m.Problem + ". Add a key, or download a model that runs on this computer."
 	}
 	items = append(items, gsItem{ID: "model", Title: "Choose a chat model", Text: text, Done: m.OK(),
-		Action: `<a class="btn" href="` + H(Q(t, "/system/models")) + `">System → Models</a>`})
+		Action: `<a class="btn" title="Choose which model answers in Chat" href="` + H(Q(t, "/system/models")) + `">System → Models</a>`})
 	// documents imported while no model could run (or whose extraction failed) wait for their graph; shown only
 	// while some do, and pointing at the model first when none is usable
 	if n := s.pendingGraphDocs(ctx); n > 0 {
@@ -182,7 +188,7 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 	if paths.AppLayout() && s.Profile.Name == "invisible-college" {
 		items = append(items, gsItem{ID: "starter", Title: "Install the starter collection",
 			Text: "Public-domain disclosure records (US government releases) with their text, search index and extracted sightings.",
-			Done: docs > 0, Action: `<a class="btn" href="` + H(Q(t, "/setup", "step", "starter")) + `">Install…</a>`})
+			Done: docs > 0, Action: `<a class="btn" title="Open the setup step that installs the starter collection" href="` + H(Q(t, "/setup", "step", "starter")) + `">Install…</a>`})
 	}
 	if p := feedpack.For(s.Profile.Name); !p.Empty() {
 		n, _, err := feedpack.Count(ctx, s.Pool)
@@ -192,7 +198,7 @@ func (s *Server) gsItems(ctx context.Context, t string, docs int64) []gsItem {
 	}
 	items = append(items, gsItem{ID: "import", Title: "Import your first document",
 		Text: "PDFs, scans, web pages, audio and video: they are read, indexed and searchable here.", Done: docs > 0,
-		Action: `<a class="btn ghost" href="` + H(Q(t, "/add")) + `">Add…</a>`})
+		Action: `<a class="btn ghost" title="Upload files or import from a link" href="` + H(Q(t, "/add")) + `">Add…</a>`})
 	return items
 }
 

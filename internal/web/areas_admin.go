@@ -152,13 +152,13 @@ func (s *Server) areasPage(w http.ResponseWriter, r *http.Request) {
 				note += ` This area is experimental: it works, but the setup wizard doesn't offer it yet.`
 			}
 			b.WriteString(form(`<input type="hidden" name="do" value="create"><input type="hidden" name="area" value="` + H(a.Name) + `">` +
-				`<p class="note">` + note + `</p><p><button class="btn">Create ` + H(a.Title) + `</button></p>`))
+				`<p class="note">` + note + `</p><p><button class="btn" title="Set up this research area on this computer">Create ` + H(a.Title) + `</button></p>`))
 			b.WriteString(`</section>`)
 			continue
 		}
 		var mods strings.Builder
 		mods.WriteString(`<input type="hidden" name="do" value="modules"><input type="hidden" name="area" value="` + H(a.Name) + `"><div class="mods">`)
-		mods.WriteString(`<label class="mod"><input type="checkbox" checked disabled><b>Core</b><span>always on: ` + H(profile.Modules[0].About) + `</span></label>`)
+		mods.WriteString(`<label class="mod" title="The core pages are always on"><input type="checkbox" checked disabled><b>Core</b><span>always on: ` + H(profile.Modules[0].About) + `</span></label>`)
 		for _, m := range optionalModules() {
 			on := a.Features.Has(m.Name)
 			var needs []string
@@ -186,7 +186,7 @@ func (s *Server) areasPage(w http.ResponseWriter, r *http.Request) {
 				}
 				why = `<span class="why" data-why` + hide + `>Needs ` + H(strings.Join(labels, ", ")) + `: switch it on first.</span>`
 			}
-			mods.WriteString(`<label class="` + cls + `"><input type="checkbox" name="m_` + H(m.Name) + `" value="1" data-mod="` + H(m.Name) +
+			mods.WriteString(`<label class="` + cls + `" title="Switch this module on or off in this area"><input type="checkbox" name="m_` + H(m.Name) + `" value="1" data-mod="` + H(m.Name) +
 				`" data-needs="` + H(strings.Join(needs, " ")) + `"` + checked(on))
 			if missing && !on {
 				mods.WriteString(` disabled`)
@@ -197,12 +197,12 @@ func (s *Server) areasPage(w http.ResponseWriter, r *http.Request) {
 			}
 			mods.WriteString(`</label>`)
 		}
-		mods.WriteString(`</div><div class="actions"><button class="btn">Apply</button>`)
+		mods.WriteString(`</div><div class="actions"><button class="btn" title="Switch the ticked modules on now">Apply</button>`)
 		if running > 0 && AreaCtl != nil {
-			mods.WriteString(`<button class="btn ghost" name="later" value="1">Save for the next start</button>`)
+			mods.WriteString(`<button class="btn ghost" name="later" value="1" title="Keep these modules and switch them on when the app next starts">Save for the next start</button>`)
 		}
 		if a.Overridden {
-			mods.WriteString(`<button class="btn ghost" name="do" value="reset">Back to the profile's modules</button>`)
+			mods.WriteString(`<button class="btn ghost" name="do" value="reset" title="Undo your choices and use the modules this area came with">Back to the profile's modules</button>`)
 		}
 		mods.WriteString(`<span class="note">Applies at once: the menu, pages, tools and jobs of ` + H(a.Title) + ` follow. Other areas are not affected.</span></div>`)
 		b.WriteString(form(mods.String()))

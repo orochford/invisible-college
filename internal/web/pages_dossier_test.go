@@ -41,7 +41,7 @@ func TestDossierPages(t *testing.T) {
 		t.Error("newest first")
 	}
 	code, body = get("/dossier/view/socorro-1964")
-	mustContain(t, "view", body, "<h1>Socorro</h1>", `<a href="/doc/4?p=1&amp;t=tok">the page</a>`, `?t=tok&amp;md=1">Markdown</a>`)
+	mustContain(t, "view", body, "<h1>Socorro</h1>", `<a href="/doc/4?p=1&amp;t=tok">the page</a>`, `?t=tok&amp;md=1" title="Get this dossier as plain Markdown text">Markdown</a>`)
 	if code, body := get("/dossier/view/socorro-1964?md=1"); code != 200 || body != "# Socorro\nSee [the page](/doc/4?p=1).\n" {
 		t.Errorf("markdown: %d %q", code, body)
 	}

@@ -12,12 +12,12 @@ func helpAbout(id, title, body string) string {
 	if title == "" {
 		title = "What this page shows"
 	}
-	return `<details class="about" data-help="` + H(id) + `"><summary>` + title + `</summary>` + body + `</details>`
+	return `<details class="about" data-help="` + H(id) + `"><summary title="Show or hide the explanation of this page">` + title + `</summary>` + body + `</details>`
 }
 
 // helpHowto is a small "How to read this" note beside a block; body is HTML.
 func helpHowto(body string) string {
-	return `<details class="howto"><summary>How to read this</summary><div>` + body + `</div></details>`
+	return `<details class="howto"><summary title="Show or hide notes on reading this section">How to read this</summary><div>` + body + `</div></details>`
 }
 
 // helpQ is a "?" that shows text (plain, escaped here) on hover, focus or tap.

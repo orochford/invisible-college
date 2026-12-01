@@ -74,24 +74,24 @@ __RUNBAR__
 __DESCBAR__
 <form class="panel em-bar" id="em-form" autocomplete="off">
   <details class="em-explain" id="em-explain"><summary><b>How to read this map:</b> each dot is a passage; dots close together say similar things. The directions and axes mean nothing, only closeness does.</summary>
-    <ul><li>A computer model turned every passage into a long list of numbers (an “embedding”) so that passages about the same thing get similar numbers. The map squeezes those lists down to three dimensions, keeping neighbours together.</li>
-    <li>Dense patches are topics the library has a lot about. Each patch is labelled with a name that a language model wrote after reading some of its passages; hover a name for its description. Without a model, or after pressing <b>Words</b>, the labels are the words that set each patch apart from the rest, counted from the text. Islands are passages unlike everything else, often a single source or language.</li>
-    <li>Distances between far-apart patches are only rough: two patches being far apart means “different”, not “twice as different”.</li>
-    <li>Type a question to see where it would land and which passages are nearest to it; box-select a patch to read it, see its distinctive words, compare it with another, chat about it or add it to a dossier.</li></ul>
+    <ul><li>A search model turns every passage into a long list of numbers, called an embedding, so that passages about the same thing get similar numbers. The map reduces those lists to three dimensions while keeping neighbouring passages together.</li>
+    <li>Dense patches are topics the library holds a lot about. A language model named each patch after reading some of its passages; point at a name to read its description. Without a model, or after you press <b>Words</b>, each patch is labelled instead with the words that set it apart from the rest of the library. Islands are passages unlike everything else, often from a single source or in another language.</li>
+    <li>Large distances are only approximate: two patches far apart are different, but twice the distance does not mean twice as different.</li>
+    <li>Type a question to see where it would land and which passages are nearest to it. Select a patch with <b>Box select</b> to read its passages, see its distinctive words, compare it with another patch, chat about it or add it to a dossier.</li></ul>
     <p class="em-note" id="em-about"></p></details>
   <input type="search" id="em-q" placeholder="Where would this land? Type a question or a phrase" aria-label="Place a query on the map">
-  <button class="btn" type="submit">Place</button>
-  <label>Colour <select id="em-colour"><option value="collection">by collection</option><option value="kind">by document kind</option>
+  <button class="btn" type="submit" title="Show where your text would sit and the passages nearest to it">Place</button>
+  <label>Colour <select id="em-colour" title="Choose what the dot colours stand for"><option value="collection">by collection</option><option value="kind">by document kind</option>
     <option value="family">by report family</option><option value="year">by year</option><option value="region">by region</option></select></label>
   <div class="em-time" id="em-time"><button type="button" id="em-play" title="Play the years: passages appear year by year (dated documents only)">▶ Play years</button>
     <input type="range" id="em-y0" aria-label="From year"><input type="range" id="em-y1" aria-label="To year"><output id="em-yout">all years</output>
-    <label><input type="checkbox" id="em-undated" checked> undated</label><button type="button" id="em-yclear" hidden>All years</button></div>
+    <label title="Also show passages from undated documents when a year range is set"><input type="checkbox" id="em-undated" checked> undated</label><button type="button" id="em-yclear" title="Remove the year range" hidden>All years</button></div>
 </form>
 <div class="em-main">
   <div class="panel em-stage" id="em-stage">
     <canvas class="main" id="em-gl" aria-label="3-D map of the passages" tabindex="0"></canvas><canvas class="main" id="em-2d" aria-label="Flat map of the passages" tabindex="0" hidden></canvas>
     <div class="em-labels" id="em-labels"></div><div class="em-legend" id="em-legend"></div>
-    <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true">3-D</button><button type="button" id="em-v2" aria-pressed="false">2-D</button></div>
+    <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true" title="Show the map in three dimensions; drag to turn it (3)">3-D</button><button type="button" id="em-v2" aria-pressed="false" title="Show the map flat (2)">2-D</button></div>
       <button type="button" id="em-lab" aria-pressed="true" title="Region labels (L)">Labels</button>
       <button type="button" id="em-words" aria-pressed="false" title="Label the regions with their distinctive words instead of their names (W)" hidden>Words</button>
       <button type="button" id="em-dens" aria-pressed="false" title="Show how crowded each part is (2-D, D)">Density</button>
@@ -199,10 +199,10 @@ function colourBy(how) {
 let legendFolded = matchMedia("(max-width: 640px)").matches;
 function legend() {
   const el = $("em-legend");
-  const chips = cats.map((c, i) => catN[i] ? '<button type="button" data-c="' + i + '" class="' + (hidden.has(i) ? "off" : "") + '" title="Click to hide or show; double-click to show only this"><i style="background:' + catColour[i] + '"></i>' + esc(c) +
+  const chips = cats.map((c, i) => catN[i] ? '<button type="button" data-c="' + i + '" class="' + (hidden.has(i) ? "off" : "") + '" title="Hide or show this category; double-click to show only this one"><i style="background:' + catColour[i] + '"></i>' + esc(c) +
     ' <span class=k>' + catN[i].toLocaleString() + "</span></button>" : "").join("");
   const name = {collection: "Collections", kind: "Kinds", family: "Report families", year: "Years", region: "Regions"}[$("em-colour").value] || "Colours";
-  el.innerHTML = '<div class="h"><button type="button" id="em-fold">' + (legendFolded ? "▸ " : "▾ ") + name + '</button><button type="button" class="lnk" id="em-all">show all</button></div>' + (legendFolded ? "" : chips);
+  el.innerHTML = '<div class="h"><button type="button" id="em-fold" title="Fold or unfold the key">' + (legendFolded ? "▸ " : "▾ ") + name + '</button><button type="button" class="lnk" id="em-all" title="Show the groups you have hidden again">show all</button></div>' + (legendFolded ? "" : chips);
   $("em-fold").onclick = () => { legendFolded = !legendFolded; legend(); };
   el.querySelectorAll("button[data-c]").forEach(b => {
     b.onclick = () => { const c = +b.dataset.c; hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle("off", hidden.has(c)); refilter(); };
@@ -376,7 +376,7 @@ function placeLabels() {
   if (!labelsOn || !CLUSTERS.length) { box.innerHTML = ""; box.dataset.n = ""; return; }
   const key = CLUSTERS.length + (wordsOn ? "w" : "n");
   if (box.dataset.n !== key) { box.dataset.n = key;
-    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" aria-label="' + esc(rname(c)) + ": " + c.n.toLocaleString() + ' passages; select the region"' +
+    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" aria-label="' + esc(rname(c)) + ": " + c.n.toLocaleString() + ' passages; select the region" data-notip' +
       (c.kind === "ocr_noise" || c.kind === "boilerplate" ? ' class="noise"' : "") + ">" + esc(rname(c)) + "</button>").join("");
     box.querySelectorAll("button").forEach(b => { const j = +b.dataset.j;
       b.onclick = () => { $("em-tip").style.display = "none"; selectRegion(j); };
@@ -535,10 +535,10 @@ async function listPassages(title, idx, note, extra) {
   const top = [...docsN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
   const pill = (c, t) => '<span class="em-pill" style="background:' + c + '">' + t + "</span> ";
   let h = "<h3>" + esc(title) + "</h3>" + (extra || "") + (note ? '<p class="k">' + note + "</p>" : "") +
-    '<div class="acts"><button type="button" id="em-terms">What sets it apart</button>' +
-    (selA ? '<button type="button" id="em-cmp">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection, then select another to compare">Keep as A</button>') +
-    '<button type="button" id="em-chat">Chat about these</button><button type="button" id="em-dos">Add to a dossier</button><button type="button" id="em-csv">CSV</button><button type="button" id="em-clear">Clear</button></div>' +
-    (selA && selA !== selCur ? '<p class="k">A: ' + esc(selA.title) + " (" + selA.idx.length.toLocaleString() + ' passages) <button type="button" id="em-dropa">forget A</button></p>' : "") +
+    '<div class="acts"><button type="button" id="em-terms" title="List the words these passages use more often than the map as a whole">What sets it apart</button>' +
+    (selA ? '<button type="button" id="em-cmp" title="List the words that set selection A and this one apart">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection, then select another to compare">Keep as A</button>') +
+    '<button type="button" id="em-chat" title="Open a new chat in another tab, asking about a sample of these passages">Chat about these</button><button type="button" id="em-dos" title="Add a note listing the first 25 passages to a dossier">Add to a dossier</button><button type="button" id="em-csv" title="Download the selected passages as a spreadsheet file">CSV</button><button type="button" id="em-clear" title="Clear the selection and the placed question (Esc)">Clear</button></div>' +
+    (selA && selA !== selCur ? '<p class="k">A: ' + esc(selA.title) + " (" + selA.idx.length.toLocaleString() + ' passages) <button type="button" id="em-dropa" title="Drop selection A so you can keep another">forget A</button></p>' : "") +
     '<div id="em-tout"></div><h4>By document</h4><ul>' + top.map(([d, n]) => { const r = META.docs[docRow.get(d)];
       return '<li><a href="/doc/' + d + "?t=" + encodeURIComponent(T) + '">' + esc(r ? r[1] : "document " + d) + '</a> <span class="k">' + n + " passage" + (n > 1 ? "s" : "") +
         ' · <a href="/map?' + qs({t: T, doc: d}) + '">only this</a> · <a href="/graph/explore?' + qs({t: T, doc: d}) + '">its graph</a></span></li>'; }).join("") +

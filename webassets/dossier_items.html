@@ -3,7 +3,7 @@
   <label for="dxi-note-title">Title <span>(optional)</span></label><input id="dxi-note-title" maxlength="300" autocomplete="off">
   <label for="dxi-note-text">Note</label><textarea id="dxi-note-text" rows="6" maxlength="20000" required placeholder="What you found, think or want to check… #followup"></textarea>
   <p class="st" aria-live="polite"></p>
-  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save note</button></div>
+  <div class="row"><button type="button" class="btn ghost" data-close title="Close without saving">Cancel</button><button class="btn" type="submit" title="Add the note to this dossier">Save note</button></div>
 </form></dialog>
 
 <dialog class="dxi" id="dxi-sighting" aria-labelledby="dxi-s-h"><form method="dialog">
@@ -12,7 +12,7 @@
     <b>entered by hand</b> and counted as one report from the source “Researcher”.</p>
   <div class="grid2">
     <div><label for="dxi-s-date">Date <span>(1964-04-24, 1964-04, 1964 or 1960s)</span></label><input id="dxi-s-date" name="date" maxlength="40" autocomplete="off"></div>
-    <div><label for="dxi-s-prec">How exact</label><select id="dxi-s-prec" name="date_precision"><option value="">from the date's form</option></select></div>
+    <div><label for="dxi-s-prec">How exact</label><select id="dxi-s-prec" name="date_precision" title="How exact the date is: to the day, month, year or decade, or approximate"><option value="">from the date's form</option></select></div>
     <div><label for="dxi-s-time">Time <span>(optional)</span></label><input id="dxi-s-time" name="time" maxlength="60" placeholder="21:30, dusk…" autocomplete="off"></div>
     <div><label for="dxi-s-country">Country <span>(optional)</span></label><input id="dxi-s-country" name="country" maxlength="80" autocomplete="off"></div>
   </div>
@@ -27,23 +27,23 @@
     <div><label for="dxi-s-wit">Witnesses</label><input id="dxi-s-wit" name="witnesses" maxlength="300" autocomplete="off"></div>
     <div><label for="dxi-s-shape">Shape <span>(optional)</span></label><input id="dxi-s-shape" name="shape" maxlength="80" autocomplete="off"></div>
     <div><label for="dxi-s-dur">Duration <span>(optional)</span></label><input id="dxi-s-dur" name="duration" maxlength="80" autocomplete="off"></div>
-    <div><label for="dxi-s-conf">Confidence</label><select id="dxi-s-conf" name="confidence"><option value="">not stated</option></select></div>
+    <div><label for="dxi-s-conf">Confidence</label><select id="dxi-s-conf" name="confidence" title="How far you trust this report"><option value="">not stated</option></select></div>
   </div>
   <label for="dxi-s-src">Source <span>(a citation or a link: where you have it from)</span></label><input id="dxi-s-src" name="source" maxlength="2000" required autocomplete="off">
   <label for="dxi-s-note">Note <span>(optional, #tags)</span></label><textarea id="dxi-s-note" name="note" rows="2" maxlength="4000"></textarea>
   <p class="st" aria-live="polite"></p>
-  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save sighting</button></div>
+  <div class="row"><button type="button" class="btn ghost" data-close title="Close without saving">Cancel</button><button class="btn" type="submit" title="Add the sighting to this dossier and to the Atlas">Save sighting</button></div>
 </form></dialog>
 
 <dialog class="dxi" id="dxi-link" aria-labelledby="dxi-l-h"><form method="dialog">
   <h3 id="dxi-l-h">Add a link or a file</h3>
-  <div class="seg" role="radiogroup" aria-label="what to add"><label><input type="radio" name="lk" value="link" checked> Link</label>
-    <label><input type="radio" name="lk" value="file"> File</label></div>
+  <div class="seg" role="radiogroup" aria-label="what to add"><label title="Add a web address"><input type="radio" name="lk" value="link" checked> Link</label>
+    <label title="Upload a file to the library and attach it here"><input type="radio" name="lk" value="file"> File</label></div>
   <div data-lk="link">
     <label for="dxi-l-url">Address</label><input id="dxi-l-url" type="url" maxlength="2000" placeholder="https://…" autocomplete="off">
     <label for="dxi-l-title">Title <span>(optional)</span></label><input id="dxi-l-title" maxlength="300" autocomplete="off">
     <label for="dxi-l-text">Why it matters <span>(optional, #tags)</span></label><textarea id="dxi-l-text" rows="3" maxlength="4000"></textarea>
-    <label class="check"><input type="checkbox" id="dxi-l-import"> Also import it into the library (as Add documents → From a link does); the document is attached when the import has finished</label>
+    <label class="check" title="Import the page into the library too, and attach the document when it is ready"><input type="checkbox" id="dxi-l-import"> Also import it into the library (as Add documents → From a link does); the document is attached when the import has finished</label>
   </div>
   <div data-lk="file" hidden>
     <label for="dxi-f-file">File <span>(PDF, image, text… imported into the library, collection “Dossier files”, as Add documents does, then attached here)</span></label>
@@ -52,7 +52,7 @@
     <label for="dxi-f-text">Why it matters <span>(optional, #tags)</span></label><textarea id="dxi-f-text" rows="3" maxlength="4000"></textarea>
   </div>
   <p class="st" aria-live="polite"></p>
-  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Add</button></div>
+  <div class="row"><button type="button" class="btn ghost" data-close title="Close without saving">Cancel</button><button class="btn" type="submit" title="Add the link or file to this dossier">Add</button></div>
 </form></dialog>
 
 <dialog class="dxi" id="dxi-edit" aria-labelledby="dxi-e-h"><form method="dialog">
@@ -62,12 +62,12 @@
   <div data-f="text"><label for="dxi-e-text" id="dxi-e-textl">Text</label><textarea id="dxi-e-text" rows="6" maxlength="20000"></textarea></div>
   <div data-f="note"><label for="dxi-e-note">Your note <span>(#tags)</span></label><textarea id="dxi-e-note" rows="3" maxlength="4000"></textarea></div>
   <p class="st" aria-live="polite"></p>
-  <div class="row"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn" type="submit">Save</button></div>
+  <div class="row"><button type="button" class="btn ghost" data-close title="Close without saving">Cancel</button><button class="btn" type="submit" title="Save your changes to this item">Save</button></div>
 </form></dialog>
 
 <dialog class="dxi" id="dxi-confirm"><h3>Remove this from the dossier?</h3>
   <p class="sub" id="dxi-c-sub">The item and its note are removed; its history is kept.</p>
-  <div class="row"><button type="button" class="btn ghost" value="no">Cancel</button><button type="button" class="btn danger" value="yes">Remove</button></div></dialog>
+  <div class="row"><button type="button" class="btn ghost" value="no" title="Keep the item in the dossier">Cancel</button><button type="button" class="btn danger" value="yes" title="Remove the item from the dossier">Remove</button></div></dialog>
 <script>
 (() => {
 const CFG = JSON.parse(document.getElementById("dxi-data").textContent);

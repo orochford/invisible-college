@@ -11,8 +11,8 @@ function stale() { previewed = null; $("sp-apply").disabled = true; }
 function drawGroups() {
   $("sp-groups").innerHTML = groups.map((g, i) => `<div class="sp-g" data-i="${i}">
     <b>Group ${i + 1}</b> <input class="sp-name" value="${esc(g.name)}" placeholder="full name of this person or thing" aria-label="group ${i + 1} name">
-    <select class="sp-type" aria-label="group ${i + 1} type">${TYPES.map(t => `<option${t === g.type ? " selected" : ""}>${t}</option>`).join("")}</select>
-    <button type="button" class="sp-del">remove</button></div>`).join("");
+    <select class="sp-type" aria-label="group ${i + 1} type" title="What kind of entity this group is">${TYPES.map(t => `<option${t === g.type ? " selected" : ""}>${t}</option>`).join("")}</select>
+    <button type="button" class="sp-del" title="Remove this group; its names stay with the entity">remove</button></div>`).join("");
   drawRows();
 }
 function drawRows() {
@@ -20,7 +20,7 @@ function drawRows() {
     `<option value="drop"${v === "drop" ? " selected" : ""}>drop (a description)</option>`,
     ...groups.map((g, i) => `<option value="${i}"${String(v) === String(i) ? " selected" : ""}>→ ${esc(g.name || "group " + (i + 1))}</option>`)].join("");
   $("sp-rows").innerHTML = ALIASES.map((a, k) => `<tr class="${where.get(a) === "stay" ? "" : "sp-moved"}"><td>${esc(a)}</td>
-    <td><select data-k="${k}" aria-label="where ${esc(a)} goes">${opts(where.get(a))}</select></td></tr>`).join("");
+    <td><select data-k="${k}" aria-label="where ${esc(a)} goes" title="Keep this name, move it to a group, or drop it as a description">${opts(where.get(a))}</select></td></tr>`).join("");
 }
 $("sp-groups").addEventListener("input", ev => {
   const box = ev.target.closest(".sp-g"); if (!box) return;

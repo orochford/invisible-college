@@ -108,7 +108,7 @@ func crCheckSources(c *creatures.ReportCheck) string {
 		b.WriteString(`<p class="srcs">Records by licence: ` + H(strings.Join(parts, "; ")) + `.</p>`)
 	}
 	if len(c.Datasets) > 0 {
-		b.WriteString(`<details class="srcs"><summary>The ` + strconv.Itoa(len(c.Datasets)) + ` GBIF dataset(s) behind the counts</summary><ul>`)
+		b.WriteString(`<details class="srcs"><summary title="Show or hide the list of data sets">The ` + strconv.Itoa(len(c.Datasets)) + ` GBIF dataset(s) behind the counts</summary><ul>`)
 		for _, d := range c.Datasets {
 			title := d.Title
 			if title == "" {

@@ -70,12 +70,12 @@ func (s *Server) integrationKeysSection(ctx context.Context, t string) string {
 		if os.Getenv(k.Var) != "" {
 			state = `<span class="mx-state ok"><span class="mx-dot"></span>saved</span>`
 			label = "Replace"
-			remove = fmt.Sprintf(`<button class="mx-btn link bad" name="do" value="ikey_remove" formnovalidate onclick="return confirm('Remove the key for %s?')">Remove</button>`, H(k.Name))
+			remove = fmt.Sprintf(`<button class="mx-btn link bad" name="do" value="ikey_remove" formnovalidate title="Delete this key from this computer" onclick="return confirm('Remove the key for %s?')">Remove</button>`, H(k.Name))
 		}
 		if !integrationKeyAllowed(k.Var) {
 			state = `<span class="mx-state bad"><span class="mx-dot bad"></span>` + H(k.Var) + ` can't be set here</span>`
 		}
-		fmt.Fprintf(&b, `<div class="mx-row" data-integration="%s"><div class="mx-job"><b>%s</b><span class="mono">%s · %s</span></div><div class="mx-use">%s</div><form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="integration" value="%s"><input type="password" name="key" autocomplete="off" placeholder="paste the key" aria-label="%s key"><button class="mx-btn ghost" name="do" value="ikey_add">%s</button>%s</form></div>`,
+		fmt.Fprintf(&b, `<div class="mx-row" data-integration="%s"><div class="mx-job"><b>%s</b><span class="mono">%s · %s</span></div><div class="mx-use">%s</div><form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="integration" value="%s"><input type="password" name="key" autocomplete="off" placeholder="paste the key" aria-label="%s key"><button class="mx-btn ghost" name="do" value="ikey_add" title="Save the key you pasted">%s</button>%s</form></div>`,
 			H(k.Name), H(k.Name), H(k.Var), H(k.Base), state, H(Q(t, "/system/models")), H(t), H(k.Name), H(k.Name), label, remove)
 	}
 	b.WriteString(`</div></section>`)

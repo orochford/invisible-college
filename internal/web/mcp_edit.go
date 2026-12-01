@@ -191,7 +191,7 @@ func (s *Server) mcpEditPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="old" value="` + H(name) + `">`)
 	b.WriteString(`<label>Name<input type="text" name="name" required pattern="[A-Za-z0-9_\-]{1,40}" value="` + H(e.Name) +
 		`" placeholder="e.g. notion"><span class="note">Letters, digits, - and _. Its tools are called mcp__name__tool.</span></label>`)
-	b.WriteString(`<label>Transport<select name="transport" id="transport">`)
+	b.WriteString(`<label>Transport<select name="transport" id="transport" title="How the app talks to this server">`)
 	for _, o := range [][2]string{{"http", "Streamable HTTP (a URL)"}, {"sse", "SSE (an older kind of URL)"}, {"stdio", "stdio (run a program on this computer)"}} {
 		b.WriteString(`<option value="` + o[0] + `"` + selected(e.Transport, o[0]) + `>` + o[1] + `</option>`)
 	}
@@ -205,7 +205,7 @@ func (s *Server) mcpEditPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(kvRows("h", e.Headers, true))
 	b.WriteString(`</div>`)
 	b.WriteString(`<div class="grid" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">`)
-	b.WriteString(`<label>Sign-in<select name="auth"><option value="none"` + selected(e.Auth, "") + `>None (or a header above)</option>` +
+	b.WriteString(`<label>Sign-in<select name="auth" title="Whether this server needs you to log in"><option value="none"` + selected(e.Auth, "") + `>None (or a header above)</option>` +
 		`<option value="oauth"` + selected(e.Auth, "oauth") + `>OAuth (log in from this page after saving)</option></select></label>`)
 	b.WriteString(`<label>OAuth scope<input type="text" name="scope" value="` + H(e.Scope) + `" placeholder="optional, space-separated"></label></div>`)
 	b.WriteString(`</fieldset>`)
@@ -222,13 +222,13 @@ func (s *Server) mcpEditPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<label class="check"><input type="checkbox" name="confirm_stdio" value="1"> I understand this runs the command above on this computer</label>`)
 	b.WriteString(`</fieldset>`)
 
-	b.WriteString(`<label>Approval<select name="approval">`)
+	b.WriteString(`<label>Approval<select name="approval" title="When an agent must ask you before it uses one of this server's tools">`)
 	for _, o := range [][2]string{{"auto", "auto: ask unless the tool is read-only"}, {"ask", "ask: before every call"}, {"never", "never ask"}} {
 		b.WriteString(`<option value="` + o[0] + `"` + selected(e.Approval, o[0]) + `>` + o[1] + `</option>`)
 	}
 	b.WriteString(`</select></label>`)
 	b.WriteString(`<label class="check" style="align-self:end"><input type="checkbox" name="enabled" value="1"` + checked(e.Enabled) + `> Enabled (offer its tools to agents)</label>`)
-	b.WriteString(`<div class="actions"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="mcptest">Test connection</button>` +
+	b.WriteString(`<div class="actions"><button class="btn" type="submit" title="Save this server to mcp.json">Save</button><button class="btn ghost" type="button" id="mcptest" title="Connect with the settings above, without saving, and list the server's tools">Test connection</button>` +
 		`<span class="result" id="mcpres" role="status"></span></div>`)
 	b.WriteString(`</form></section>`)
 	if name != "" {
@@ -236,7 +236,7 @@ func (s *Server) mcpEditPage(w http.ResponseWriter, r *http.Request) {
 			`" onsubmit="return confirm('Remove ` + H(name) + ` from mcp.json? Its login is forgotten too.')">` +
 			`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="server" value="` + H(name) + `">` +
 			`<p class="note">Takes the server out of mcp.json and forgets its login. Values kept in .env stay there.</p>` +
-			`<p><button class="btn ghost" style="color:var(--bad)">Remove ` + H(name) + `</button></p></form></section>`)
+			`<p><button class="btn ghost" style="color:var(--bad)" title="Take this server out of mcp.json and forget its login">Remove ` + H(name) + `</button></p></form></section>`)
 	}
 	b.WriteString(`</main>`)
 	b.WriteString(`<script>(function(){
@@ -247,7 +247,7 @@ f.querySelectorAll('button.addrow').forEach(function(btn){btn.addEventListener('
  var box=btn.parentNode.querySelector('.rows'),p=btn.dataset.p,i=+box.dataset.n;box.dataset.n=i+1;
  var row=document.createElement('div');row.className='row';
  row.innerHTML='<input type="text" name="'+p+i+'k" placeholder="name"><input type="text" name="'+p+i+'v" placeholder="value or ${NAME}" autocomplete="off">'+
-  '<label class="check"><input type="checkbox" name="'+p+i+'s" value="1"'+(p==='h'?' checked':'')+'> keep in .env</label><button type="button" class="link" onclick="this.parentNode.remove()">remove</button>';
+  '<label class="check"><input type="checkbox" name="'+p+i+'s" value="1"'+(p==='h'?' checked':'')+'> keep in .env</label><button type="button" class="link" title="Delete this row" onclick="this.parentNode.remove()">remove</button>';
  box.appendChild(row);});});
 var res=document.getElementById('mcpres');
 document.getElementById('mcptest').addEventListener('click',function(){
@@ -288,16 +288,16 @@ func kvRows(p string, vals []mcp.ShownValue, secretDefault bool) string {
 		case v.Ref != "": // a reference already: a value typed over it can still go to .env
 			b.WriteString(`<label class="check"><input type="checkbox" name="` + n + `s" value="1"> keep in .env</label>`)
 		case v.Set:
-			b.WriteString(`<label class="check" title="move the stored value out of mcp.json into .env"><input type="checkbox" name="` + n + `s" value="1"> move to .env</label>`)
+			b.WriteString(`<label class="check" title="Move the stored value out of mcp.json into .env"><input type="checkbox" name="` + n + `s" value="1"> move to .env</label>`)
 		default:
 			b.WriteString(`<label class="check"><input type="checkbox" name="` + n + `s" value="1"> keep in .env</label>`)
 		}
-		b.WriteString(`<span class="state">` + H(state) + ` · <button type="button" class="link" onclick="this.closest('.row').remove()">remove</button></span></div>`)
+		b.WriteString(`<span class="state">` + H(state) + ` · <button type="button" class="link" title="Delete this row" onclick="this.closest('.row').remove()">remove</button></span></div>`)
 	}
 	n := p + strconv.Itoa(len(vals))
 	b.WriteString(`<div class="row"><input type="text" name="` + n + `k" placeholder="name"><input type="text" name="` + n + `v" placeholder="value or ${NAME}" autocomplete="off">` +
 		`<label class="check"><input type="checkbox" name="` + n + `s" value="1"` + checked(secretDefault) + `> keep in .env</label><span></span></div>`)
-	b.WriteString(`</div><button type="button" class="link addrow" data-p="` + p + `">+ add a row</button></div>`)
+	b.WriteString(`</div><button type="button" class="link addrow" data-p="` + p + `" title="Add an empty row for another name and value">+ add a row</button></div>`)
 	return b.String()
 }
 

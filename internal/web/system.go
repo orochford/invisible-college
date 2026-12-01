@@ -310,7 +310,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString(s.keysSection(t, snap))
 	b.WriteString(s.integrationKeysSection(ctx, t))
-	b.WriteString(`<details class="card mx-adv" id="advanced"><summary><b>Advanced</b> <span class="mx-note">every model, the hardware, the search models and the model aliases</span></summary>`)
+	b.WriteString(`<details class="card mx-adv" id="advanced"><summary title="Show or hide the advanced model settings"><b>Advanced</b> <span class="mx-note">every model, the hardware, the search models and the model aliases</span></summary>`)
 	b.WriteString(s.availableCard(ctx, t, snap))
 	if !s.workerMode() {
 		b.WriteString(s.localMachineCard(ctx)) // where the local models run, with the GPU plan
@@ -330,7 +330,7 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 		if a.Alias == def {
 			mark = ` <span class="pill dot info">default</span>`
 		}
-		fmt.Fprintf(&b, `<tr><td><b>%s</b>%s<div class="note">%s</div></td><td class="mono">%s</td><td>%s</td><td>%s</td><td class="num">%.2f</td><td class="num">%.2f</td><td><details><summary class="note">edit</summary>%s</details></td></tr>`,
+		fmt.Fprintf(&b, `<tr><td><b>%s</b>%s<div class="note">%s</div></td><td class="mono">%s</td><td>%s</td><td>%s</td><td class="num">%.2f</td><td class="num">%.2f</td><td><details><summary class="note" title="Show or hide the form for this alias">edit</summary>%s</details></td></tr>`,
 			H(a.Alias), mark, H(clipText(a.Desc, 90)), H(a.Model), where, H(a.Mode), a.In, a.Out, aliasForm(t, a.Alias, a.Alias, a.Model, a.Base, a.Mode, a.Desc, a.In, a.Out))
 	}
 	q := r.URL.Query()
@@ -355,13 +355,13 @@ func (s *Server) modelsPage(w http.ResponseWriter, r *http.Request) {
 func aliasForm(t, old, alias, model, base, mode, desc string, in, out float64) string {
 	del := ""
 	if old != "" {
-		del = `<button class="link bad" name="do" value="delete" onclick="return confirm('Delete alias ` + H(alias) + `?')">delete</button>`
+		del = `<button class="link bad" name="do" value="delete" title="Delete this alias" onclick="return confirm('Delete alias ` + H(alias) + `?')">delete</button>`
 	}
 	return fmt.Sprintf(`<form class="grid" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="old" value="%s">
 <label>Alias<input type="text" name="alias" value="%s" required></label><label>Model<input type="text" name="model" value="%s" required></label>
-<label>api_base<input type="text" name="api_base" value="%s"></label><label>Tool calls<select name="tool_mode"><option%s>native</option><option%s>json</option></select></label>
+<label>api_base<input type="text" name="api_base" value="%s"></label><label>Tool calls<select name="tool_mode" title="Whether the model calls tools itself (native) or through JSON in its answer"><option%s>native</option><option%s>json</option></select></label>
 <label>$ in / 1M<input type="number" step="0.01" min="0" name="price_in" value="%.2f"></label><label>$ out / 1M<input type="number" step="0.01" min="0" name="price_out" value="%.2f"></label>
-<label class="full">Description<input type="text" name="description" value="%s"></label><div class="actions"><button class="btn" name="do" value="save">Save</button>%s</div></form>`,
+<label class="full">Description<input type="text" name="description" value="%s"></label><div class="actions"><button class="btn" name="do" value="save" title="Save this alias">Save</button>%s</div></form>`,
 		H(Q(t, "/system/models")), H(t), H(old), H(alias), H(model), H(base), selected(mode, "native"), selected(mode, "json"), in, out, H(desc), del)
 }
 
@@ -431,8 +431,8 @@ func (s *Server) toolsPage(w http.ResponseWriter, r *http.Request) {
 				return `<form class="inline" method="post" action="` + H(Q(t, "/system/tools")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="name" value="` + H(x.Name) + `">` + inner + `</form>`
 			}
 			en := map[bool]string{true: "1", false: "0"}
-			ap := `<select name="approval" onchange="this.form.submit()"><option value=""` + selected(x.Approval, "") + `>default (` + map[bool]string{true: "asks", false: "doesn't ask"}[x.ApprovalDefault] + `)</option><option value="always"` + selected(x.Approval, "always") + `>always ask</option><option value="never"` + selected(x.Approval, "never") + `>never ask</option></select><input type="hidden" name="enabled" value="` + en[x.Enabled] + `">`
-			tog := `<input type="hidden" name="enabled" value="` + en[!x.Enabled] + `"><input type="hidden" name="approval" value="` + H(x.Approval) + `"><button class="pill dot ` + map[bool]string{true: "ok", false: "muted"}[x.Enabled] + `" style="cursor:pointer" title="click to switch">` + map[bool]string{true: "on", false: "off"}[x.Enabled] + `</button>`
+			ap := `<select name="approval" onchange="this.form.submit()" title="Whether an agent must ask you before it uses this tool (saved at once)"><option value=""` + selected(x.Approval, "") + `>default (` + map[bool]string{true: "asks", false: "doesn't ask"}[x.ApprovalDefault] + `)</option><option value="always"` + selected(x.Approval, "always") + `>always ask</option><option value="never"` + selected(x.Approval, "never") + `>never ask</option></select><input type="hidden" name="enabled" value="` + en[x.Enabled] + `">`
+			tog := `<input type="hidden" name="enabled" value="` + en[!x.Enabled] + `"><input type="hidden" name="approval" value="` + H(x.Approval) + `"><button class="pill dot ` + map[bool]string{true: "ok", false: "muted"}[x.Enabled] + `" style="cursor:pointer" title="Switch this tool on or off for every agent">` + map[bool]string{true: "on", false: "off"}[x.Enabled] + `</button>`
 			fmt.Fprintf(&b, `<tr><td class="mono"><b>%s</b><div class="note" style="font-family:inherit">%s</div></td><td><span class="pill muted">%s</span></td><td>%s</td><td>%s</td><td class="note">%s</td></tr>`,
 				H(x.Name), H(clipText(x.Description, 140)), H(g), form(tog), form(ap), H(x.Source))
 		}
@@ -540,7 +540,7 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<form class="card grid" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="save">`)
 	b.WriteString(`<label>Passages handed to the model (top k)<input type="number" name="rag_top_k" min="1" max="200" value="` + H(topK) + `"></label>`)
 	b.WriteString(`<label>Candidates before re-ranking<input type="number" name="rag_candidates" min="1" max="200" value="` + H(cands) + `"></label>`)
-	b.WriteString(`<label>Re-ranker<select name="rerank_model">`)
+	b.WriteString(`<label>Re-ranker<select name="rerank_model" title="The model that puts the candidate passages in order of relevance">`)
 	known := false
 	for _, x := range rerankers {
 		b.WriteString(`<option value="` + H(x.ID) + `"` + selected(rerank, x.ID) + `>` + H(x.Label) + `</option>`)
@@ -565,9 +565,9 @@ func (s *Server) ragPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	b.WriteString(`</div></div></div><div class="actions"><button class="btn" type="submit">Save</button></div></form>`)
+	b.WriteString(`</div></div></div><div class="actions"><button class="btn" type="submit" title="Save the search settings and the library scope">Save</button></div></form>`)
 	if s.workerMode() {
-		b.WriteString(`<form class="card" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="warm"><h2>Search models</h2><p class="note">The embedder (~2 GB) and re-ranker load in the worker on the first search and unload after 10 idle minutes. Load them now to make the next search fast.</p><div class="actions" style="margin-top:8px"><button class="btn ghost" type="submit">Load now</button></div></form></main>`)
+		b.WriteString(`<form class="card" method="post" action="` + H(Q(t, "/system/rag")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="warm"><h2>Search models</h2><p class="note">The embedder (~2 GB) and re-ranker load in the worker on the first search and unload after 10 idle minutes. Load them now to make the next search fast.</p><div class="actions" style="margin-top:8px"><button class="btn ghost" type="submit" title="Load the search models in the worker now, so the next search is fast">Load now</button></div></form></main>`)
 	} else {
 		b.WriteString(s.searchModelsCard(ctx, t, "/system/rag") + s.localMachineCard(ctx) + `</main>`)
 	}
@@ -665,8 +665,8 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 		form := func(inner string) string {
 			return `<form class="inline" method="post" action="` + H(Q(t, "/system/jobs")) + `"><input type="hidden" name="t" value="` + H(t) + `">` + inner + `</form>`
 		}
-		tog := form(`<input type="hidden" name="do" value="toggle"><input type="hidden" name="key" value="` + sc.Key + `"><input type="hidden" name="on" value="` + map[bool]string{true: "0", false: "1"}[on] + `"><button class="pill dot ` + map[bool]string{true: "ok", false: "muted"}[on] + `" style="cursor:pointer" title="click to switch">` + map[bool]string{true: "on", false: "off"}[on] + `</button>`)
-		run := form(`<input type="hidden" name="do" value="run"><input type="hidden" name="kind" value="` + sc.Kind + `"><button class="btn ghost">Run now</button>`)
+		tog := form(`<input type="hidden" name="do" value="toggle"><input type="hidden" name="key" value="` + sc.Key + `"><input type="hidden" name="on" value="` + map[bool]string{true: "0", false: "1"}[on] + `"><button class="pill dot ` + map[bool]string{true: "ok", false: "muted"}[on] + `" style="cursor:pointer" title="Switch this schedule on or off">` + map[bool]string{true: "on", false: "off"}[on] + `</button>`)
+		run := form(`<input type="hidden" name="do" value="run"><input type="hidden" name="kind" value="` + sc.Kind + `"><button class="btn ghost" title="Start this job now instead of waiting for its schedule">Run now</button>`)
 		fmt.Fprintf(&b, `<tr><td><b>%s</b><div class="note mono">%s</div></td><td class="note">%s</td><td>%s</td><td>%s</td></tr>`, H(sc.Label), H(sc.Kind), H(sc.Every), tog, run)
 	}
 	b.WriteString(`</tbody></table></div></section>`)
@@ -706,11 +706,11 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 			outcome += `<div style="color:var(--bad)">` + H(clipText(jerr, 200)) + `</div>`
 		}
 		if pretty != "" {
-			outcome += `<details><summary class="note">details</summary><pre>` + H(pretty) + `</pre></details>`
+			outcome += `<details><summary class="note" title="Show or hide everything this job reported">details</summary><pre>` + H(pretty) + `</pre></details>`
 		}
 		cancel := ""
 		if st == "queued" || st == "running" {
-			cancel = `<form class="inline" method="post" action="` + H(Q(t, "/system/jobs")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="` + strconv.FormatInt(id, 10) + `"><button class="link bad">cancel</button></form>`
+			cancel = `<form class="inline" method="post" action="` + H(Q(t, "/system/jobs")) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="cancel"><input type="hidden" name="id" value="` + strconv.FormatInt(id, 10) + `"><button class="link bad" title="Stop this job">cancel</button></form>`
 		}
 		fmt.Fprintf(&b, `<tr><td class="num">%d</td><td><a class="mono" href="%s">%s</a><div class="note">by %s · attempt %d</div></td><td><span class="pill dot %s">%s</span></td><td class="note">%s</td><td class="num">%s</td><td>%s</td><td>%s</td></tr>`,
 			id, H(Q(t, "/system/jobs", "kind", k)), H(k), H(by), att, cls, H(st), created.UTC().Format("2 Jan 15:04:05"), took, outcome, cancel)

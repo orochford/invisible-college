@@ -315,26 +315,26 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<main class="notes"><div class="phead"><div><h1>Research notes</h1><p>Everything you (and your agents) wrote or ` +
 		`added, newest first: reader highlights and notes, notes saved to the library, what was added to dossiers, and sightings ` +
 		`entered by hand. Each links to where it lives.</p></div><div class="exp">`)
-	b.WriteString(`<button type="button" class="btn" id="nt-new">New note</button>`)
-	fmt.Fprintf(&b, `<a class="btn ghost" href="/notes/export.md?%s">Export Markdown</a><a class="btn ghost" href="/notes/sightings.csv?%s">Manual sightings (CSV)</a></div></div>`,
+	b.WriteString(`<button type="button" class="btn" id="nt-new" title="Write a note, optionally into a dossier">New note</button>`)
+	fmt.Fprintf(&b, `<a class="btn ghost" href="/notes/export.md?%s" title="Download the notes shown here as one Markdown file">Export Markdown</a><a class="btn ghost" href="/notes/sightings.csv?%s" title="Download every sighting entered by hand as a spreadsheet file">Manual sightings (CSV)</a></div></div>`,
 		H(notesQS(f, t)), H(tq))
 	// the filter bar
 	b.WriteString(`<form class="filters nf" method="get" action="/notes" role="search">`)
 	fmt.Fprintf(&b, `<input type="hidden" name="t" value="%s">`, H(t))
 	fmt.Fprintf(&b, `<input type="search" name="q" value="%s" placeholder="Search the notes" aria-label="Search the notes" autocomplete="off">`, H(f.q))
-	b.WriteString(`<select name="kind" aria-label="Kind"><option value="">Every kind</option>`)
+	b.WriteString(`<select name="kind" aria-label="Kind" title="Show only one kind of note"><option value="">Every kind</option>`)
 	for _, kv := range noteKinds {
 		fmt.Fprintf(&b, `<option value="%s"%s>%s (%d)</option>`, kv[0], map[bool]string{true: " selected", false: ""}[f.kind == kv[0]],
 			H(kv[1]), kindCounts[kv[0]])
 	}
-	b.WriteString(`</select><select name="tag" aria-label="Tag"><option value="">Every tag</option>`)
+	b.WriteString(`</select><select name="tag" aria-label="Tag" title="Show only notes with this tag"><option value="">Every tag</option>`)
 	for _, kv := range tags {
 		fmt.Fprintf(&b, `<option value="%s"%s>#%s (%s)</option>`, H(kv[0]), map[bool]string{true: " selected", false: ""}[f.tag == kv[0]], H(kv[0]), kv[1])
 	}
 	if f.tag != "" && !strings.Contains(b.String(), `value="`+H(f.tag)+`" selected`) {
 		fmt.Fprintf(&b, `<option value="%s" selected>#%s</option>`, H(f.tag), H(f.tag))
 	}
-	b.WriteString(`</select><select name="dossier" aria-label="Dossier"><option value="">Every dossier</option>`)
+	b.WriteString(`</select><select name="dossier" aria-label="Dossier" title="Show only what was added to this dossier"><option value="">Every dossier</option>`)
 	for _, d := range dossiers {
 		l := labels[d]
 		if l == "" {
@@ -342,18 +342,18 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, H(d), map[bool]string{true: " selected", false: ""}[f.dossier == d], H(cutRunes(l, 60)))
 	}
-	b.WriteString(`</select><select name="doc" aria-label="Document"><option value="">Every document</option>`)
+	b.WriteString(`</select><select name="doc" aria-label="Document" title="Show only notes on this document"><option value="">Every document</option>`)
 	for _, d := range docs {
 		fmt.Fprintf(&b, `<option value="%s"%s>%s (%s)</option>`, d[0], map[bool]string{true: " selected", false: ""}[strconv.FormatInt(f.doc, 10) == d[0]],
 			H(cutRunes(d[1], 60)), d[2])
 	}
-	b.WriteString(`</select><select name="by" aria-label="Added by">`)
+	b.WriteString(`</select><select name="by" aria-label="Added by" title="Show notes written by you, by agents, or by anyone">`)
 	for _, kv := range [][2]string{{"", "Anyone"}, {"you", "You"}, {"agents", "Agents"}} {
 		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, kv[0], map[bool]string{true: " selected", false: ""}[f.by == kv[0]], kv[1])
 	}
-	b.WriteString(`</select><button class="btn" type="submit">Filter</button>`)
+	b.WriteString(`</select><button class="btn" type="submit" title="Apply the search and filters">Filter</button>`)
 	if f != (notesFilter{limit: f.limit}) {
-		fmt.Fprintf(&b, `<a class="btn ghost" href="/notes?%s">Clear</a>`, H(tq))
+		fmt.Fprintf(&b, `<a class="btn ghost" href="/notes?%s" title="Remove the search and all filters">Clear</a>`, H(tq))
 	}
 	b.WriteString(`</form>`)
 	fmt.Fprintf(&b, `<p class="k count">%s of %s shown</p>`, N(int64(len(list))), N(total))
@@ -362,9 +362,9 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 			`dossier's page (Add), or use “Add to dossier” on a news item, a passage, a sighting or a chat answer.</p>`)
 	}
 	if len(hlIDs) > 0 {
-		b.WriteString(`<div class="nbulk" id="nt-bulk"><label><input type="checkbox" id="nt-all"> Select all highlights shown</label>` +
+		b.WriteString(`<div class="nbulk" id="nt-bulk"><label title="Tick or untick every highlight in the list"><input type="checkbox" id="nt-all"> Select all highlights shown</label>` +
 			`<span class="k" id="nt-selc" aria-live="polite">None selected</span>` +
-			`<button type="button" class="btn sm" id="nt-bulkadd" disabled>Add selected to dossier</button></div>`)
+			`<button type="button" class="btn sm" id="nt-bulkadd" disabled title="Add the ticked highlights to a dossier">Add selected to dossier</button></div>`)
 	}
 	b.WriteString(`<ol class="nl">`)
 	for _, x := range list {
@@ -388,7 +388,7 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		b.WriteString(`<div class="nh">`)
 		if toDos {
-			b.WriteString(`<input type="checkbox" class="npick" aria-label="Select this highlight">`)
+			b.WriteString(`<input type="checkbox" class="npick" aria-label="Select this highlight" title="Select this highlight to add it to a dossier with the others">`)
 		}
 		fmt.Fprintf(&b, `<span class="pill kind">%s</span>`, H(noteKindLabel(x.Kind)))
 		if noteByYou(x.By) {
@@ -467,13 +467,13 @@ func (s *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 			b.WriteString(ntInHTML(inDos[x.ID], labels, tq))
 		}
 		if editable {
-			b.WriteString(`<button type="button" class="btn ghost sm" data-act="edit">Edit</button>`)
+			b.WriteString(`<button type="button" class="btn ghost sm" data-act="edit" title="Change this note in the editor">Edit</button>`)
 		}
 		if toDos {
 			b.WriteString(`<button type="button" class="btn ghost sm" data-act="dos" title="Add this highlight to a case dossier, with a link back to the page">Add to dossier</button>`)
 		}
 		if href != "" {
-			fmt.Fprintf(&b, `<a class="go" href="%s">Open →</a>`, H(href))
+			fmt.Fprintf(&b, `<a class="go" href="%s" title="Go to where this item lives">Open →</a>`, H(href))
 		}
 		b.WriteString(`</div></li>`)
 	}

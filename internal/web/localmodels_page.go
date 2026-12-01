@@ -306,7 +306,19 @@ func lmButton(t, page, do, label, cls string, kv map[string]string, confirm ...s
 	if len(confirm) > 0 && confirm[0] != "" {
 		onclick = ` onclick="return confirm(this.dataset.c)" data-c="` + H(confirm[0]) + `"`
 	}
-	b.WriteString(`<button class="` + H(cls) + `" type="submit"` + onclick + `>` + H(label) + `</button></form>`)
+	tip := map[string]string{
+		"fetch_models":  "Download the search model files that are missing",
+		"warm_local":    "Start the search models now, so the next search or import does not wait for them",
+		"chat_download": "Download this model to run on this computer",
+		"chat_remove":   "Remove this model from the app",
+		"chat_test":     "Ask this model a short question and show how long it takes",
+		"redetect":      "Look for model servers and model files on this computer again",
+		"embed_local":   "Run the same search model on this computer instead of the online service",
+	}[do]
+	if tip != "" {
+		tip = ` title="` + H(tip) + `"`
+	}
+	b.WriteString(`<button class="` + H(cls) + `" type="submit"` + tip + onclick + `>` + H(label) + `</button></form>`)
 	return b.String()
 }
 

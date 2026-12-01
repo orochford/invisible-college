@@ -1628,8 +1628,8 @@ func (s *Server) graphIndex(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`</div>`)
 	b.WriteString(`<form class="s filters" method="get" action="/graph" role="search"><input type="hidden" name="t" value="` + H(token) + `">` +
 		`<input type="search" name="q" value="` + H(q) + `" placeholder="Name or alias: Hynek, Nimitz, Project Blue Book" ` +
-		`aria-label="Search the graph"><select name="type" aria-label="type"><option value="">All types</option>` + opts.String() +
-		`</select><button class="btn">Search</button></form>`)
+		`aria-label="Search the graph"><select name="type" aria-label="type" title="Search only one type of entity"><option value="">All types</option>` + opts.String() +
+		`</select><button class="btn" title="Find entities whose name or alias matches">Search</button></form>`)
 	if searched {
 		var trs strings.Builder
 		for _, x := range rows {
@@ -2402,13 +2402,13 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="phead"><div><h1>` + H(e.Name) + ` ` + grType(e.Type) + `</h1><p>` + desc + `</p></div>` +
-		`<div class="acts"><a class="btn ghost" href="/graph/explore?t=` + H(token) + `&amp;entity=` + id + `">Explore around this</a>` +
-		`<a class="btn ghost" href="/timelines?t=` + H(token) + `&amp;e=` + id + `">Timeline</a>`)
+		`<div class="acts"><a class="btn ghost" href="/graph/explore?t=` + H(token) + `&amp;entity=` + id + `" title="Open this entity and its neighbours in the graph explorer">Explore around this</a>` +
+		`<a class="btn ghost" href="/timelines?t=` + H(token) + `&amp;e=` + id + `" title="See this entity's dated facts on a time axis">Timeline</a>`)
 	if len(e.Aliases) > 0 {
-		b.WriteString(`<a class="btn ghost" href="#split">Split</a>`)
+		b.WriteString(`<a class="btn ghost" href="#split" title="Jump to the form for splitting one entity into several">Split</a>`)
 	}
 	if n, ok := e.Attrs.get("creature_id").(json.Number); ok && e.Type == "creature" { // its creature register entry
-		b.WriteString(`<a class="btn ghost" href="/creatures/` + H(n.String()) + `?t=` + H(token) + `">Register entry</a>`)
+		b.WriteString(`<a class="btn ghost" href="/creatures/` + H(n.String()) + `?t=` + H(token) + `" title="Open this creature's entry in the creature register">Register entry</a>`)
 	}
 	b.WriteString(`</div></div>`)
 	gs := "s"
@@ -2537,7 +2537,7 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 		grp.WriteString("</ul>")
 		if g.N > int64(len(g.Rows)) {
 			grp.WriteString(`<button class="more" data-rel="` + H(g.Rel) + `" data-dir="` + g.Dir + `" data-off="` + strconv.Itoa(len(g.Rows)) +
-				`" data-n="` + strconv.FormatInt(g.N, 10) + `">show more (` + N(g.N-int64(len(g.Rows))) + `)</button>`)
+				`" data-n="` + strconv.FormatInt(g.N, 10) + `" title="Load more links of this kind">show more (` + N(g.N-int64(len(g.Rows))) + `)</button>`)
 		}
 		grp.WriteString("</div>")
 	}
@@ -2550,7 +2550,7 @@ func grEntityHTML(token string, e *grEntity, groups []grGroup, warns []grProblem
 		`<div class="panel" id="evidence"><h2>Evidence <span class="pill h1">` + N(evN) + `</span></h2><ul class="ev" id="ev">` +
 		grEvidenceItems(token, evs) + `</ul>`)
 	if evN > int64(len(evs)) {
-		b.WriteString(`<button class="more" id="evmore" data-off="` + strconv.Itoa(len(evs)) + `">show more (` + N(evN-int64(len(evs))) + `)</button>`)
+		b.WriteString(`<button class="more" id="evmore" data-off="` + strconv.Itoa(len(evs)) + `" title="Load more quotes about this entity">show more (` + N(evN-int64(len(evs))) + `)</button>`)
 	}
 	if len(items) > 0 {
 		b.WriteString(`<h2 style="margin-top:16px">In the news</h2><ul>`)
@@ -2626,8 +2626,8 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 		nNodes, nEdges        *int64
 		params, excluded      []byte
 	}
-	notYet := `<div class="phead"><div><h1>Communities</h1><p>Who clusters with whom in the ` +
-		`graph, and who brokers between clusters</p></div></div><div class="panel">Not ` +
+	notYet := `<div class="phead"><div><h1>Communities</h1><p>Groups of entities that are closely linked ` +
+		`to each other, and the entities that connect the groups</p></div></div><div class="panel">Not ` +
 		`computed yet.</div>` + anEmpty("graph-communities")
 	if !ok {
 		return notYet, nil
@@ -2706,8 +2706,8 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 	}
 	typesS := H(strings.Join(types, ", "))
 	var b strings.Builder
-	b.WriteString(`<div class="phead"><div><h1>Communities</h1><p>Who clusters with whom in the graph, and who brokers between ` +
-		`clusters · run ` + strconv.FormatInt(run.id, 10) + `, ` + run.at.UTC().Format("2006-01-02 15:04") + `</p></div>` +
+	b.WriteString(`<div class="phead"><div><h1>Communities</h1><p>Groups of entities that are closely linked to each other, and the entities that connect the ` +
+		`groups · run ` + strconv.FormatInt(run.id, 10) + `, ` + run.at.UTC().Format("2006-01-02 15:04") + `</p></div>` +
 		`<nav class="seg" aria-label="Views"><a href="/graph?t=` + H(token) + `">Most connected</a>` +
 		`<a href="/graph?t=` + H(token) + `&amp;view=outliers">Outliers</a><a class="on" href="/graph/communities?t=` + H(token) + `">` +
 		`Communities</a><a href="/graph/explore?t=` + H(token) + `">Explorer</a><a href="/map?t=` + H(token) + `">Map</a></nav></div>` +
@@ -2722,15 +2722,16 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 		`<span class="sub">between communities</span></a>` +
 		`<div class="stat g2"><span class="lab">Modularity</span><span class="val">` + fmt.Sprintf("%.3f", f(run.modularity)) + `</span>` +
 		`<span class="sub">stability ` + fmt.Sprintf("%.2f", f(run.stability)) + `</span></div></div>` +
-		`<details class="note"><summary>How this is worked out</summary>People, organisations and programmes ` +
-		`(` + typesS + `) ` +
-		`linked by relations quoted from documents; ties weighted by the number of relations plus the number of ` +
-		`documents behind them. Louvain communities (seed ` + grStr(pr.get("louvain_seed")) + `), modularity ` +
-		fmt.Sprintf("%.3f", f(run.modularity)) + `; membership stability ` + fmt.Sprintf("%.2f", f(run.stability)) + ` (best-match overlap with ` +
-		strconv.Itoa(len(grList(pr.get("stability_seeds")))) + ` other seeds, 1 = identical). Names were written by the model from ` +
-		`each community's top members and documents; check them against the members. Brokers: betweenness ` +
-		`sampled from ` + grStr(pr.get("betweenness_k")) + ` sources, and how evenly a member's ties spread across ` +
-		`communities (participation, 0–1).</details>`)
+		`<details class="note"><summary>How this is worked out</summary>The analysis uses the people, organisations and ` +
+		`programmes in the graph (` + typesS + `) and the relations between them that documents quote. A tie counts for more ` +
+		`when it has more relations and more documents behind it. The Louvain method then divides the entities into communities ` +
+		`(seed ` + grStr(pr.get("louvain_seed")) + `). Modularity is ` + fmt.Sprintf("%.3f", f(run.modularity)) + `: the higher it is, ` +
+		`the more the ties stay inside communities. Stability is ` + fmt.Sprintf("%.2f", f(run.stability)) + `: how closely the ` +
+		`communities match when the method is run with ` + strconv.Itoa(len(grList(pr.get("stability_seeds")))) + ` other seeds ` +
+		`(1 means identical). A language model named each community from its main members and documents, so check each name ` +
+		`against the members. Brokers are entities that many shortest paths between communities run through (estimated from ` +
+		grStr(pr.get("betweenness_k")) + ` starting points) and whose ties are spread across several communities ` +
+		`(participation, from 0 to 1).</details>`)
 	nodes := []grObj{}
 	shown := map[int64]bool{}
 	for _, c := range comms {
@@ -2751,8 +2752,8 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 			}
 		}
 	}
-	b.WriteString(`<div class="panel"><h2>Community map</h2><div class="k">The largest communities: circle size is ` +
-		`members, line width the ties between them. Click a circle to jump to its list.</div><div id="hood">` +
+	b.WriteString(`<div class="panel"><h2>Community map</h2><div class="k">The largest communities. The size of a circle ` +
+		`shows its members, and the width of a line the ties between two communities. Click a circle to go to its list.</div><div id="hood">` +
 		`<svg role="img" aria-label="map of communities and the ties between them"></svg><div id="tip"></div>` +
 		`</div></div>`)
 	var brk strings.Builder
@@ -2770,9 +2771,9 @@ func (s *Server) grCommunitiesHTML(ctx context.Context, token string) (string, e
 			strings.Join(via, "; ") + `</td></tr>`)
 	}
 	b.WriteString(`<section id="brokers" style="display:grid;gap:10px"><div class="phead"><div><h2 style="margin:0">Brokers</h2>` +
-		`<p class="k" style="font-size:13px">Entities that sit between communities: high betweenness (many shortest ` +
-		`paths run through them) and ties spread across communities. Each bridge shows the strongest tie to the ` +
-		`other community and a quote behind it.</p></div>` +
+		`<p class="k" style="font-size:13px">Entities that connect communities: many shortest paths run through them, ` +
+		`and their ties are spread across several communities. Each one shows its strongest tie to the other community, ` +
+		`with a quote behind it.</p></div>` +
 		`<span class="seg" role="radiogroup" aria-label="Broker type">` +
 		`<label><input type="radio" name="bt" value="" checked>All</label>` +
 		`<label><input type="radio" name="bt" value="person">People</label>` +

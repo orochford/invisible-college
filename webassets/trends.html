@@ -77,16 +77,16 @@ __TOPBAR__
 <main class="viz-root">
   <div class="phead"><div><h1>Patterns in reported UFO sightings</h1><p id="scope"></p></div>
     <span class="seg" role="radiogroup" aria-label="count reports or incidents">
-      <label><input type="radio" name="mode" value="reports" checked>Reports</label>
-      <label><input type="radio" name="mode" value="incidents">Incidents</label></span></div>
+      <label title="Count every account in every document"><input type="radio" name="mode" value="reports" checked>Reports</label>
+      <label title="Count each incident once, however many documents tell it"><input type="radio" name="mode" value="incidents">Incidents</label></span></div>
   <!--an-empty:events--><!--an-bar:events-->
   <div class="statgrid" id="tiles"></div>
   <div class="filters bar" role="group" aria-label="filters">
-    <select id="coll" aria-label="Collection"><option value="">All collections</option>__COLLS__</select>
+    <select id="coll" aria-label="Collection" title="Show only reports from one collection"><option value="">All collections</option>__COLLS__</select>
     <label class="fld">Years <input id="y0" inputmode="numeric" placeholder="from" aria-label="from year"> – <input id="y1" inputmode="numeric" placeholder="to" aria-label="to year"></label>
     <nav class="seg jump" aria-label="Jump to a section"><a href="#s-when">When</a><a href="#s-what">What</a><a href="#s-time">Over time</a><a href="#s-out">Outcomes</a><a href="#s-src">Sources</a><a href="#s-trust">Trust</a></nav>
     <span class="sub" id="status" aria-live="polite"></span>
-    <button id="reset" class="btn ghost push">Reset</button>
+    <button id="reset" class="btn ghost push" title="Clear the collection and years, and count reports again">Reset</button>
   </div>
   <div id="app">
     <div class="card"><h3>How complete the data is</h3><div class="excl" id="comp-sub"></div><div id="compl"></div></div>
@@ -134,11 +134,11 @@ __TOPBAR__
       <p class="sub" id="flow-how">Read left to right: each band is the reports that share both values, and its width is how
         many. Pick the stages to follow; click a band or a box to see those reports on the atlas.</p>
       <div class="flowctl" role="group" aria-label="Stages of the flow chart">
-        <label>1 <select id="fs1" aria-label="first stage"></select></label>
-        <label>2 <select id="fs2" aria-label="second stage"></select></label>
-        <label>3 <select id="fs3" aria-label="third stage"></select></label>
-        <label>4 <select id="fs4" aria-label="fourth stage"></select></label>
-        <label><input type="checkbox" id="fsm" checked> include “not stated”</label></div>
+        <label>1 <select id="fs1" aria-label="first stage" title="What the first column of boxes shows"></select></label>
+        <label>2 <select id="fs2" aria-label="second stage" title="What the second column of boxes shows"></select></label>
+        <label>3 <select id="fs3" aria-label="third stage" title="What the third column of boxes shows"></select></label>
+        <label>4 <select id="fs4" aria-label="fourth stage" title="What the fourth column of boxes shows"></select></label>
+        <label title="Keep reports where the source does not state a value"><input type="checkbox" id="fsm" checked> include “not stated”</label></div>
       <div class="excl" id="flow-sub"></div><div id="flow"></div><div class="legend" id="flow-leg"></div>
       <details><summary>The flows as a table</summary><div id="flow-t" style="overflow-x:auto"></div></details></div>
     <div class="grid2" id="comps-out"></div>
@@ -148,8 +148,8 @@ __TOPBAR__
       and a pooled difference can simply reflect which collection the reports come from — compare within each
       collection before reading much into a gap.</p>
     <div class="filters"><span class="seg" role="radiogroup" aria-label="pooled or within each collection">
-      <label><input type="radio" name="within" value="pooled" checked>All pooled</label>
-      <label><input type="radio" name="within" value="within">Within each collection</label></span></div>
+      <label title="Compare all reports together, whatever their collection"><input type="radio" name="within" value="pooled" checked>All pooled</label>
+      <label title="Compare reports only with others from the same collection"><input type="radio" name="within" value="within">Within each collection</label></span></div>
     <div class="grid2" id="rates"></div>
     <div class="card"><h3>What was in the sky at the time</h3><div class="excl" id="sky-sub"></div><div id="sky"></div>
       <details><summary>By outcome and by decade</summary><div id="sky-t"></div></details></div>

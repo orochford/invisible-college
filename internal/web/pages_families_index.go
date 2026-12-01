@@ -380,7 +380,7 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow, d famInde
 			desc = `<span class="kdesc">` + H(d) + `</span>`
 		}
 		fmt.Fprintf(&rows, `<tbody class="kgroup" id="%s" data-kind="%s" data-ord="%d"><tr class="khead"><th colspan="6" scope="rowgroup">`+
-			`<span class="kname">%s</span> <span class="k">%s · %s reports</span> <button type="button" class="linkbtn" data-kshow="%s">show these on the map</button>%s</th></tr>`,
+			`<span class="kname">%s</span> <span class="k">%s · %s reports</span> <button type="button" class="linkbtn" data-kshow="%s" title="Draw every family of this kind on the map">show these on the map</button>%s</th></tr>`,
 			gid, gid, gi, H(kname[g]), nf, N(kindSize), gid, desc)
 		for _, f := range members {
 			rows.WriteString(s.famRow(p, f, gid, kname[g], biggest, decades))
@@ -401,33 +401,34 @@ func (s *Server) famIndexHTML(p *famPages, run *famRun, fams []famRow, d famInde
 	// ---- summary numbers
 	unplaced := run.NRows - run.NClustered
 	stats := `<div class="statgrid">` +
-		famStat("Families"+helpQ("A family is a group of reports that describe the same kind of thing."), N(int64(len(fams))), "g3",
+		famStat("Families"+helpQ("A group of reports that describe the same kind of thing."), N(int64(len(fams))), "g3",
 			"built "+anPyDate(run.CreatedAt, "2 Jan 2006"), "#families")
 	if nKinds > 0 {
-		stats += famStat("Broad kinds"+helpQ("Families that are alike, gathered under one heading, such as all the families about lights in the night sky."),
+		stats += famStat("Broad kinds"+helpQ("Similar families grouped under one heading, for example all the families about lights in the night sky."),
 			strconv.Itoa(nKinds), "g2", "families that are alike", "#families")
 	}
-	stats += famStat("Reports in a family"+helpQ("Reports with at least "+minTok+" describing words are placed in a family. "+
-		"The rest say too little to group (for example index cards with only a place and a date)."), N(run.NClustered), "",
+	stats += famStat("Reports in a family"+helpQ("A report needs at least "+minTok+" descriptive words to be placed in a family. "+
+		"The others say too little to group, such as index cards that give only a place and a date."), N(run.NClustered), "",
 		"of "+N(run.NRows)+"; "+N(unplaced)+" say too little", "") +
-		famStat("Look like explained ones"+helpQ("Unexplained reports that sit near the middle of a family whose reports were mostly explained. Worth a second read; not a verdict."),
+		famStat("Look like explained ones"+helpQ("Unexplained reports that closely match a family whose other reports were mostly explained. They are worth a second look, but this is not a verdict."),
 			N(nRes), "g4", "unexplained, in a mostly explained family", p.q("/families/list/resembles")) +
-		famStat("Fit no family well"+helpQ("Reports that sit far from the middle of their family: unusual descriptions."),
+		famStat("Fit no family well"+helpQ("Reports whose descriptions are unusual even within their own family."),
 			N(nOut), "g1", "unusual descriptions", p.q("/families/list/outliers")) +
 		"</div>"
 
-	about := helpAbout("families", "", `<p>A <b>report family</b> is a group of reports that describe the same kind of thing,
-such as “orange balls of light moving in a line” or “a dark triangle hovering low”. Families that are alike are gathered
-into a few <b>broad kinds</b>.</p>
-<p><b>How it is built.</b> The computer reads each report's summary and its shape, time of day, duration, number of
-objects and sensors. Reports that use similar words go into the same family. It does not look at the verdict, so a
-family tells you what people saw, not how it was judged. A language model then writes a short name and description
-for each family. Reports with fewer than `+H(minTok)+` describing words are left out.</p>
-<p><b>How to use it.</b> The list shows every family; filter it by words, broad kind, verdicts or decade, and sort it
-by any column. Tick families to put them on the map together, each in its own colour, to compare where their reports
-come from. Click a family's row to bring it to the front of the map and see its details. Open a family to read its
-reports, most typical first. The two lists, <i>Fit no family</i> and <i>Look explained</i>, point to reports worth a
-second read. Nothing on this page decides what a report was.</p>`)
+	about := helpAbout("families", "", `<p>A <b>report family</b> is a group of reports that describe the same kind of thing, for example
+“orange balls of light moving in a line” or “a dark triangle hovering low”. Similar families are grouped into a few
+<b>broad kinds</b>.</p>
+<p><b>How families are built.</b> The app compares the wording of each report's summary, together with its shape,
+time of day, duration, number of objects and the sensors involved. Reports that are described in similar words end up
+in the same family. The verdict plays no part, so a family shows what people saw, not how the sighting was judged. A
+language model then gives each family a short name and description. Reports with fewer than `+H(minTok)+` descriptive
+words are left out.</p>
+<p><b>How to use this page.</b> The list shows every family. You can filter it by words, broad kind, verdicts or
+decade, and sort it by any column. Tick families to show them on the map together, each in its own colour, and compare
+where their reports come from. Click a family's row to bring it to the front of the map and see its details, or open
+the family to read its reports, the most typical first. The lists <i>Fit no family well</i> and <i>Look like
+explained ones</i> point to reports that deserve a second look. This page never decides what a report was.</p>`)
 
 	// ---- the map
 	type mapFam struct {
@@ -445,7 +446,7 @@ second read. Nothing on this page decides what a report was.</p>`)
 known town or exact place are drawn. Bigger dot: more reports in that area. Box, lasso or "near here" counts each
 family's reports in an area and lists them in the Atlas.</p></div>
 <div class="mbtns"><button type="button" class="btn ghost" id="m-all" title="Show every family the list shows now">Show all listed</button>
-<button type="button" class="btn ghost" id="m-clear">Clear</button></div></div>
+<button type="button" class="btn ghost" id="m-clear" title="Take every family off the map">Clear</button></div></div>
 <div class="mlegend" id="mlegend" aria-live="polite"></div>
 <div class="mbox"><div id="fammap" role="group" aria-label="World map of the chosen families' reports"></div></div>
 <div id="fam-sel" class="famsel" hidden></div>
@@ -454,19 +455,19 @@ family's reports in an area and lists them in the Atlas.</p></div>
 <script id="fam-map-data" type="application/json">` + jsonForScript(mapData) + `</script></div>`
 
 	filters := `<div class="filters ffilters" id="families"><input type="search" id="f-q" placeholder="Filter by words, e.g. triangle" aria-label="Filter families by words">
-<select id="f-kind" aria-label="Broad kind"><option value="">All broad kinds</option>` + kindOpts.String() + `</select>
-<select id="f-verd" aria-label="Verdicts"><option value="">Any verdicts</option><option value="expl">Mostly explained</option>
+<select id="f-kind" aria-label="Broad kind" title="List only families of one broad kind"><option value="">All broad kinds</option>` + kindOpts.String() + `</select>
+<select id="f-verd" aria-label="Verdicts" title="List only families whose reports were mostly explained, mostly not, or mixed"><option value="">Any verdicts</option><option value="expl">Mostly explained</option>
 <option value="mixed">Mixed</option><option value="unexpl">Mostly not explained</option><option value="few">Few verdicts (under 10)</option></select>
-<select id="f-dec" aria-label="Decade"><option value="">Any decade</option>` + decOpts.String() + `</select>
-<select id="f-sort" aria-label="Order"><option value="size-desc">Largest first</option><option value="size-asc">Smallest first</option>
+<select id="f-dec" aria-label="Decade" title="List only families whose main years take in the chosen decade"><option value="">Any decade</option>` + decOpts.String() + `</select>
+<select id="f-sort" aria-label="Order" title="Choose the order of the list"><option value="size-desc">Largest first</option><option value="size-asc">Smallest first</option>
 <option value="name-asc">Name A–Z</option><option value="when-asc">Earliest first</option><option value="when-desc">Latest first</option>
 <option value="expl-desc">Most explained first</option><option value="expl-asc">Least explained first</option></select>
-<label class="fgroup"><input type="checkbox" id="f-group" checked> Group by broad kind</label>
+<label class="fgroup" title="Put families of the same broad kind together under a heading"><input type="checkbox" id="f-group" checked> Group by broad kind</label>
 <span class="k" id="f-count" aria-live="polite"></span></div>`
 	legend := `<div class="filters flegend"><span class="k">Verdict bar:</span>` + famLegend(famVerdicts, famVerdictColor) +
 		helpQ("The share of the family's reports by the verdict their source gave. Explained includes hoaxes. Not stated: the source gave no verdict.") + `</div>`
 	sortBtn := func(key, label, cls string) string {
-		return `<th class="` + cls + `" data-sort="` + key + `"><button type="button">` + label + `<span class="arr" aria-hidden="true"></span></button></th>`
+		return `<th class="` + cls + `" data-sort="` + key + `"><button type="button" title="Sort by this column; click again to reverse">` + label + `<span class="arr" aria-hidden="true"></span></button></th>`
 	}
 	table := `<div class="tblwrap flistwrap"><table class="flist" id="flist"><thead><tr><th class="sel"><span class="vh">On the map</span></th>` +
 		sortBtn("name", "Family", "") + sortBtn("kind", "Broad kind", "kcol") + sortBtn("size", "Reports", "n") +
@@ -531,7 +532,7 @@ func (s *Server) famRow(p *famPages, f famRow, gid, kind string, biggest int64, 
 	var b strings.Builder
 	fmt.Fprintf(&b, `<tr class="frow" id="fam-row-%s" data-id="%s" data-kind="%s" data-size="%d" data-expl="%s" data-verd="%s" data-y0="%d" data-y1="%d" data-dec="%s" data-name="%s" data-kname="%s" data-text="%s">`,
 		id, id, gid, size, expl, verd, lo, hi, strings.Join(decs, " "), H(strings.ToLower(f.Name)), H(strings.ToLower(kind)), H(text))
-	b.WriteString(`<td class="sel"><label class="fchk"><input type="checkbox" value="` + id + `" aria-label="Show ` + H(anCapFirst(f.Name)) +
+	b.WriteString(`<td class="sel"><label class="fchk" title="Show or hide this family on the map"><input type="checkbox" value="` + id + `" aria-label="Show ` + H(anCapFirst(f.Name)) +
 		` on the map"><i class="sw" aria-hidden="true"></i></label></td>`)
 	var flags []string
 	for _, x := range anJlist(st.Get("signatures")) {
@@ -639,8 +640,8 @@ func (s *Server) famCard(p *famPages, f famRow, gid string, examples map[int64]f
 				H(anJoinNonEmpty(" · ", anWhen(e.Date, e.Year), where)) + `</a></blockquote>`)
 		}
 	}
-	b.WriteString(`<footer><a class="btn ghost" href="` + H(p.q("/families/"+id)) + `">Read the reports</a>` +
-		`<button type="button" class="btn ghost" data-map="` + id + `">Show on map</button>`)
+	b.WriteString(`<footer><a class="btn ghost" href="` + H(p.q("/families/"+id)) + `" title="Open the family's page, its most typical reports first">Read the reports</a>` +
+		`<button type="button" class="btn ghost" data-map="` + id + `" title="Add this family to the map above">Show on map</button>`)
 	var flags []string
 	if n := anJi(st.Get("n_outliers")); n > 0 {
 		flags = append(flags, `<a href="`+H(p.q("/atlas", "fam", id, "fl", "outliers"))+`">`+N(n)+` fit poorly</a>`)

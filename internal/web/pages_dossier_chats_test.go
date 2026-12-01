@@ -280,8 +280,8 @@ func TestDossierChats(t *testing.T) {
 		`<span class="pill dot ok" title="the quoted words are on doc 1 p. 12">verified</span> <a href="/doc/1?label=12&amp;t=tok">doc 1 p. 12</a>`,
 		`<span class="pill dot bad" title="not on doc 1 p. 12: Roswell">mismatch</span>`,
 		`<a href="https://example.org/bb/8766" rel="noreferrer" target="_blank">the record card</a>`,
-		`<p class="ntext">Ask the police.</p>`, `<a class="btn ghost" href="/chat?c=1&amp;m=5&amp;t=tok">Open in chat</a>`,
-		`data-act="remove">Remove</button>`, `id="dcconfirm"`)
+		`<p class="ntext">Ask the police.</p>`, `<a class="btn ghost" href="/chat?c=1&amp;m=5&amp;t=tok" title="Open the conversation this answer came from">Open in chat</a>`,
+		`data-act="remove" title="Take this answer out of the dossier; the conversation stays in Chat">Remove</button>`, `id="dcconfirm"`)
 	if strings.Count(view, "From research chats") != 1 {
 		t.Error("the file's own section is not shown as well as the cards")
 	}

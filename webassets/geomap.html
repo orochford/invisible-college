@@ -234,7 +234,7 @@ window.GeoMap = (function () {
     }); else toolGrp.remove();
     var kmSel = null;
     if (tools.indexOf("radius") >= 0) {
-      kmSel = el("select", "gm-km", bar); kmSel.setAttribute("aria-label", "Distance for Near here");
+      kmSel = el("select", "gm-km", bar); kmSel.setAttribute("aria-label", "Distance for Near here"); kmSel.title = "How far from the chosen place Near here reaches";
       [10, 25, 50, 100, 250, 500, 1000].forEach(function (k) { var op = el("option", "", kmSel); op.value = k; op.textContent = k + " km"; if (k === st.radiusKm) op.selected = true });
       kmSel.onchange = function () { st.radiusKm = +kmSel.value; if (st.area && st.area.type === "radius") setArea({type: "radius", lat: st.area.lat, lon: st.area.lon, km: st.radiusKm}, true) };
     }
@@ -242,12 +242,12 @@ window.GeoMap = (function () {
     // the map menu: projection and base layers
     var lm = menu(bar, "Map", "Projection and base map layers");
     var plab = el("label", "", lm.box); plab.appendChild(document.createTextNode("Projection "));
-    var projSel = el("select", "", plab); projSel.setAttribute("aria-label", "Projection");
+    var projSel = el("select", "", plab); projSel.setAttribute("aria-label", "Projection"); projSel.title = "Choose how the globe is laid flat";
     Object.keys(PROJ).forEach(function (k) { var op = el("option", "", projSel); op.value = k; op.textContent = PROJ[k][0]; if (k === st.proj) op.selected = true });
     projSel.onchange = function () { setProjection(projSel.value) };
     [["grat", "Graticule (10° lines)"], ["borders", "Country borders"], ["admin1", "States and provinces (zoom in)"], ["water", "Lakes and rivers"], ["labels", "City names"]].forEach(function (x) {
       var lab = el("label", "", lm.box), cb = el("input", "", lab); cb.type = "checkbox"; cb.checked = st.layers[x[0]];
-      lab.appendChild(document.createTextNode(x[1]));
+      lab.appendChild(document.createTextNode(x[1])); lab.title = x[0] === "grat" ? "Show or hide lines every 10 degrees of latitude and longitude" : "Show or hide this layer of the base map";
       cb.onchange = function () { st.layers[x[0]] = cb.checked; baseVisibility(); if (x[0] === "labels") drawLabels() };
     });
     // export menu
@@ -255,6 +255,8 @@ window.GeoMap = (function () {
     [["png", "Image (PNG)"], ["svg", "Vector (SVG)"], ["csv", "Data shown (CSV)"], ["link", "Link to this view"]].forEach(function (x) {
       if (x[0] === "csv" && !o.csv) return;
       var b = el("button", "", em.box); b.type = "button"; b.textContent = x[1];
+      b.title = {png: "Download the map as an image", svg: "Download the map as a drawing you can edit or scale",
+        csv: "Download the reports shown as a spreadsheet file", link: "Copy a link that reopens this view"}[x[0]];
       b.onclick = function () { exportAs(x[0]); if (x[0] !== "link") em.close() };
     });
     var shareBox = el("div", "gm-share", em.box); shareBox.hidden = true;
@@ -281,7 +283,7 @@ window.GeoMap = (function () {
     btn(zb, "+", "Zoom in", function () { svg.transition().duration(250).call(zoom.scaleBy, 2) });
     btn(zb, "−", "Zoom out", function () { svg.transition().duration(250).call(zoom.scaleBy, .5) });
     btn(zb, "Fit", "Fit the map to the reports", function () { fit() }).className = "t";
-    btn(zb, "⌂", "The whole world", function () { svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) });
+    btn(zb, "⌂", "Zoom out to the whole world", function () { svg.transition().duration(350).call(zoom.transform, d3.zoomIdentity) });
     var areaBar = el("div", "gm-area-bar", host); areaBar.hidden = true;
     var legend = el("div", "gm-legend", host);
     if (o.legend === false) legend.style.display = "none";
@@ -807,11 +809,11 @@ window.GeoMap = (function () {
     o = o || {};
     host.classList.add("gmt");
     host.innerHTML = '<div class="gmt-head"><div class="gmt-t">' + esc(o.title || "Reports per year") + ' · drag to pick years, or press play · <b></b></div>' +
-      '<div class="gmt-tools" role="group" aria-label="Play the years"><button type="button" data-a="back" aria-label="Back one year" title="back one year (←)">◀</button>' +
-      '<button type="button" data-a="play" title="play or pause (space)">▶ play</button><button type="button" data-a="fwd" aria-label="Forward one year" title="forward one year (→)">▶</button>' +
-      '<label>window <select data-a="win" aria-label="How many years are shown at once"><option value="1">1 year</option><option value="5" selected>5 years</option><option value="10">10 years</option><option value="0">all so far</option></select></label>' +
-      '<label>speed <select data-a="speed" aria-label="Playback speed"><option value="1100">slow</option><option value="600" selected>normal</option><option value="300">fast</option></select></label>' +
-      '<button type="button" data-a="all">all years</button></div></div><div class="gmt-chart"></div>';
+      '<div class="gmt-tools" role="group" aria-label="Play the years"><button type="button" data-a="back" aria-label="Back one year" title="Back one year (←)">◀</button>' +
+      '<button type="button" data-a="play" title="Play the years in turn, or pause (Space)">▶ play</button><button type="button" data-a="fwd" aria-label="Forward one year" title="Forward one year (→)">▶</button>' +
+      '<label>window <select data-a="win" aria-label="How many years are shown at once" title="How many years are shown at once"><option value="1">1 year</option><option value="5" selected>5 years</option><option value="10">10 years</option><option value="0">all so far</option></select></label>' +
+      '<label>speed <select data-a="speed" aria-label="Playback speed" title="How fast the years go by when playing"><option value="1100">slow</option><option value="600" selected>normal</option><option value="300">fast</option></select></label>' +
+      '<button type="button" data-a="all" title="Stop and show every year again">all years</button></div></div><div class="gmt-chart"></div>';
     var q = function (a) { return host.querySelector('[data-a="' + a + '"]') }, rangeEl = host.querySelector(".gmt-t b");
     var narrowT = host.clientWidth && host.clientWidth < 600, TW = narrowT ? 480 : 960, TH = o.height || (narrowT ? 120 : 110), M = {l: 34, r: 8, t: 8, b: 20};
     var svg = d3.select(host.querySelector(".gmt-chart")).append("svg").attr("viewBox", "0 0 " + TW + " " + TH).attr("role", "img").attr("aria-label", o.title || "Reports per year");
@@ -926,7 +928,7 @@ window.GeoMap = (function () {
       var T = new URLSearchParams(location.search).get("t") || "";
       var top = sel.slice().sort(function (a, b) { return (b.w || 1) - (a.w || 1) }).slice(0, 200);
       selEl.innerHTML = '<div class="gm-area-bar" style="border-top:1px solid var(--gm-rule)"><b>' + fmt(sel.length) + " " + esc(cfg.unit || "reports") + " selected</b>" +
-        (cfg.sightings && T && sel.length && window.dossierPick ? ' <button type="button" data-dos>Add ' + (sel.length > 100 ? "first 100" : sel.length > 1 ? "all " + sel.length : "it") + " to dossier…</button>" : "") + "</div>" +
+        (cfg.sightings && T && sel.length && window.dossierPick ? ' <button type="button" data-dos title="Add the selected reports (at most 100) to a dossier">Add ' + (sel.length > 100 ? "first 100" : sel.length > 1 ? "all " + sel.length : "it") + " to dossier…</button>" : "") + "</div>" +
         '<ul style="margin:0;padding:6px 12px 10px 28px;max-height:260px;overflow:auto;font-size:13px;columns:2 260px">' +
         top.map(function (p) { return "<li>" + (p.href ? '<a href="' + esc(p.href) + '">' + esc(p.label) + "</a>" : esc(p.label)) + (p.sub ? ' <span style="color:var(--gm-ink-3)">' + esc(p.sub) + "</span>" : "") + "</li>" }).join("") +
         (sel.length > top.length ? "<li>… " + fmt(sel.length - top.length) + " more</li>" : "") + "</ul>";

@@ -150,7 +150,8 @@ func evIndexHTML(t string, all, shown []creatures.EvidenceItem, reg []creatures.
 	}
 	b.WriteString(`</div>`)
 	opt := func(name, cur string, vals []string, label func(string) string, any string) string {
-		o := `<select name="` + name + `" aria-label="` + H(any) + `"><option value="">` + H(any) + `</option>`
+		o := `<select name="` + name + `" aria-label="` + H(any) + `" title="` + H(map[string]string{"kind": "Show only this kind of evidence",
+			"status": "Show only items with this status", "creature": "Show only evidence for this creature"}[name]) + `"><option value="">` + H(any) + `</option>`
 		for _, v := range vals {
 			o += `<option value="` + H(v) + `"` + selected(cur, v) + `>` + H(label(v)) + `</option>`
 		}
@@ -169,7 +170,7 @@ func evIndexHTML(t string, all, shown []creatures.EvidenceItem, reg []creatures.
 		opt("kind", f.Kind, creatures.EvidenceKinds, func(k string) string { return creatures.EvidenceKindLabel[k] }, "Any kind") +
 		opt("status", f.Status, creatures.EvidenceStatuses, creatures.Label, "Any status") +
 		opt("creature", cid, cids, func(id string) string { return names[id] }, "Any creature") +
-		`<button class="btn">Show</button></form>`)
+		`<button class="btn" title="Show the items that match the search and filters">Show</button></form>`)
 	var rows strings.Builder
 	for i := range shown {
 		e := &shown[i]
@@ -205,7 +206,7 @@ func evIndexHTML(t string, all, shown []creatures.EvidenceItem, reg []creatures.
 	for _, st := range creatures.EvidenceStatuses {
 		help = append(help, "<b>"+H(st)+"</b>: "+H(creatures.EvidenceStatusHelp[st]))
 	}
-	b.WriteString(`<details class="how card"><summary>How this works</summary><p>Each item has a chain of custody ` +
+	b.WriteString(`<details class="how card"><summary title="Show or hide how the register works">How this works</summary><p>Each item has a chain of custody ` +
 		`(who collected it, each hand-over, samples taken, where it is now) and its examinations (lab, method, date, ` +
 		`result, report). A library document and page can back every step. An item with a recorded chain of custody ` +
 		`and a test with a report is <b>tier 1</b> in the curator's evidence tiers: a primary record.</p><p>Status: ` +
@@ -510,7 +511,8 @@ func removeBtn(t string, itemID int64, part string, id int64) string {
 	return `<form class="inline" method="post" action="` + H(Q(t, fmt.Sprintf("/evidence/%d/remove", itemID))) + `">` +
 		`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="part" value="` + part + `">` +
 		`<input type="hidden" name="id" value="` + strconv.FormatInt(id, 10) + `"><button class="rm" ` +
-		`aria-label="Remove">remove</button></form>`
+		`aria-label="Remove" title="` + map[string]string{"custody": "Remove this custody step", "test": "Remove this examination",
+		"source": "Detach this document from the item", "report": "Unlink this report from the item"}[part] + `">remove</button></form>`
 }
 
 func evOneHTML(t string, d *creatures.EvidenceDetail, docs []evDoc) string {
@@ -599,12 +601,12 @@ func evOneHTML(t string, d *creatures.EvidenceDetail, docs []evDoc) string {
 	for _, a := range creatures.CustodyActions {
 		acts.WriteString(`<option>` + a + `</option>`)
 	}
-	b.WriteString(`<details><summary>Add a custody step</summary><form class="evform" method="post" action="` + action("custody") +
-		`">` + hidden + `<label>Date<input name="on_date" placeholder="1967-10-21"></label><label>Step<select name="action">` +
+	b.WriteString(`<details><summary title="Show or hide the form for a new custody step">Add a custody step</summary><form class="evform" method="post" action="` + action("custody") +
+		`">` + hidden + `<label>Date<input name="on_date" placeholder="1967-10-21"></label><label>Step<select name="action" title="What happened to the item at this step">` +
 		acts.String() + `</select></label><label>From<input name="from"></label><label>To<input name="to"></label>` +
 		`<label class="check"><input type="checkbox" name="now_held" value="1" checked> the item is held there now</label>` +
 		docField(docs) + `<label class="wide">Note<input name="note" placeholder="what the source says about this step"></label>` +
-		`<div class="act"><button class="btn">Add step</button></div></form></details></div>`)
+		`<div class="act"><button class="btn" title="Add this step to the chain of custody">Add step</button></div></form></details></div>`)
 	// tests
 	b.WriteString(`<div class="card"><h2>Examinations</h2>`)
 	if len(d.Tested) == 0 {
@@ -626,12 +628,12 @@ func evOneHTML(t string, d *creatures.EvidenceDetail, docs []evDoc) string {
 		}
 		b.WriteString(`</tbody></table></div>`)
 	}
-	b.WriteString(`<details><summary>Add an examination</summary><form class="evform" method="post" action="` + action("test") +
+	b.WriteString(`<details><summary title="Show or hide the form for a new examination">Add an examination</summary><form class="evform" method="post" action="` + action("test") +
 		`">` + hidden + `<label>Lab or examiner<input name="lab"></label><label>Method<input name="method" ` +
 		`placeholder="mtDNA, hair microscopy, morphology"></label><label>Date<input name="tested_on"></label>` +
 		`<label>Identified as<input name="identified_as"></label><label class="wide">Result<textarea name="result"></textarea></label>` +
 		`<label class="wide">Published report<input name="published_ref" placeholder="authors (year), title, journal"></label>` +
-		docField(docs) + `<div class="act"><button class="btn">Add examination</button></div></form></details></div></div>`)
+		docField(docs) + `<div class="act"><button class="btn" title="Add this examination to the item">Add examination</button></div></form></details></div></div>`)
 	// documents and reports
 	b.WriteString(`<div class="cols2"><div class="card"><h2>Library documents</h2>`)
 	if len(d.Docs) == 0 {
@@ -649,9 +651,9 @@ func evOneHTML(t string, d *creatures.EvidenceDetail, docs []evDoc) string {
 		}
 		b.WriteString(`</ul>`)
 	}
-	b.WriteString(`<details><summary>Attach a document</summary><form class="evform" method="post" action="` + action("source") +
+	b.WriteString(`<details><summary title="Show or hide the form for attaching a library document">Attach a document</summary><form class="evform" method="post" action="` + action("source") +
 		`">` + hidden + docField(docs) + `<label class="wide">Note<input name="note"></label><div class="act">` +
-		`<button class="btn">Attach</button></div></form></details></div>`)
+		`<button class="btn" title="Attach this library document as a source for the item">Attach</button></div></form></details></div>`)
 	b.WriteString(`<div class="card"><h2>Sighting reports</h2>`)
 	if len(d.Linked) == 0 {
 		b.WriteString(`<p class="k">Not tied to a sighting report.</p>`)
@@ -663,12 +665,12 @@ func evOneHTML(t string, d *creatures.EvidenceDetail, docs []evDoc) string {
 		}
 		b.WriteString(`</ul>`)
 	}
-	b.WriteString(`<details><summary>Link a report</summary><form class="evform" method="post" action="` + action("report") +
+	b.WriteString(`<details><summary title="Show or hide the form for linking a sighting report">Link a report</summary><form class="evform" method="post" action="` + action("report") +
 		`">` + hidden + `<label>Sighting id<input type="number" name="sighting_id" min="1"></label><div class="act">` +
-		`<button class="btn">Link</button></div></form></details></div></div>`)
-	b.WriteString(`<details class="card"><summary>Delete this item</summary><form class="evform" method="post" action="` +
+		`<button class="btn" title="Link the sighting with this id to the item">Link</button></div></form></details></div></div>`)
+	b.WriteString(`<details class="card"><summary title="Show or hide the delete form">Delete this item</summary><form class="evform" method="post" action="` +
 		action("delete") + `">` + hidden + `<label class="check"><input type="checkbox" name="confirm" value="yes"> delete ` +
-		`it with its custody steps, examinations and attached documents</label><div class="act"><button class="btn ghost">` +
+		`it with its custody steps, examinations and attached documents</label><div class="act"><button class="btn ghost" title="Delete the item for good, once the box is ticked">` +
 		`Delete</button></div></form></details>`)
 	return b.String()
 }
@@ -688,7 +690,7 @@ func (s *Server) evForm(w http.ResponseWriter, r *http.Request, e *creatures.Evi
 	b.WriteString(flashHTML(r) + `<div class="phead"><div><h1>` + H(title) + `</h1><p>Record what a source says; ` +
 		`attach the library page that says it on the item's page.</p></div></div>`)
 	sel := func(name, cur string, vals []string, label func(string) string) string {
-		o := `<select name="` + name + `">`
+		o := `<select name="` + name + `" title="` + H(map[string]string{"kind": "What sort of evidence this is", "status": "What examination has found so far"}[name]) + `">`
 		for _, v := range vals {
 			o += `<option value="` + H(v) + `"` + selected(cur, v) + `>` + H(label(v)) + `</option>`
 		}
@@ -707,7 +709,7 @@ func (s *Server) evForm(w http.ResponseWriter, r *http.Request, e *creatures.Evi
 		}
 		return strconv.FormatFloat(*p, 'f', -1, 64)
 	}
-	creatureOpts := `<select name="creature_id"><option value="">none</option>`
+	creatureOpts := `<select name="creature_id" title="The creature this item is said to come from"><option value="">none</option>`
 	for _, c := range reg {
 		cur := ""
 		if e.CreatureID != nil && *e.CreatureID == c.ID {
@@ -737,7 +739,7 @@ func (s *Server) evForm(w http.ResponseWriter, r *http.Request, e *creatures.Evi
 		in("Identified as (misidentified)", "identified_as", optS(e.IdentifiedAs), "a known animal, person or object", false) +
 		in("Hoax: shown by", "hoax_source", optS(e.HoaxSource), "who showed it, where", false) +
 		in("Status notes", "status_notes", optS(e.StatusNotes), "", true) +
-		`<div class="act"><button class="btn">Save</button><a class="btn ghost" href="` + H(Q(t, "/evidence")) + `">Cancel</a></div></form>`)
+		`<div class="act"><button class="btn" title="Save this item in the register">Save</button><a class="btn ghost" href="` + H(Q(t, "/evidence")) + `">Cancel</a></div></form>`)
 	s.evShell(w, r, title, b.String())
 }
 
@@ -813,7 +815,7 @@ func (s *Server) rediscoveriesPage(w http.ResponseWriter, r *http.Request) {
 		`Declared extinct or unknown</th><th class="sm-hide">Rediscovered or described</th><th class="sm-hide">Regions</th>` +
 		`</tr></thead><tbody>` + rows.String() + `</tbody></table></div>`)
 	fmt.Fprintf(&b, `<p class="k" style="margin:-8px 0 0">%d of %d cases.</p>`, n, len(all))
-	b.WriteString(`<details class="how card"><summary>How to use this</summary><p>Set a survival or discovery claim ` +
+	b.WriteString(`<details class="how card"><summary title="Show or hide how to use these sections">How to use this</summary><p>Set a survival or discovery claim ` +
 		`against the real cases: how long the gap since the last record was, how big the animal is, how remote and ` +
 		`how searched its habitat is, and what settled it (nearly always a specimen). Each creature page shows the ` +
 		`cases that share its category or region.</p><p>The entries are a small hand-checked reference: the source ` +
@@ -835,7 +837,7 @@ func crTierForm(t string, creatureID int64, r creatures.Report) string {
 	return `<span class="sub">` + tierHTML(cur) + `<form class="inline" method="post" action="` +
 		H(Q(t, fmt.Sprintf("/creatures/%d/tier", creatureID))) + `"><input type="hidden" name="t" value="` + H(t) + `">` +
 		`<input type="hidden" name="sighting_id" value="` + strconv.FormatInt(r.SightingID, 10) + `">` +
-		`<select name="tier" aria-label="Report tier">` + o.String() + `</select><button class="rm">set</button></form></span>`
+		`<select name="tier" aria-label="Report tier" title="What kind of report this is: tradition, historical account or modern sighting">` + o.String() + `</select><button class="rm" title="Save the kind you chose for this report">set</button></form></span>`
 }
 
 // creaturePost handles POST /creatures/<id>/tier.

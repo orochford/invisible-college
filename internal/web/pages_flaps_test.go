@@ -34,8 +34,8 @@ func TestFlapsPages(t *testing.T) {
 		t.Fatalf("/flaps: %d", code)
 	}
 	mustContain(t, "index", body, "<title>Flaps · Test</title>", "built 07 Nov 2026", "Washington 1952", "Paris 1954",
-		"source-wide ×5.0", "launch: a rocket", "about 50 km across", "below 1e-05", "at least\n4× the expected",
-		"? of 96221 occupied", "25 km / 1 d: 238, 50 km / 3 d: 312", "2 of 2 flaps", `<svg viewBox=`, "Flaps per year, 1952–1954",
+		"source-wide ×5.0", "launch: a rocket", "about 50 km across", "below 1e-05", "at least\n4 times the usual number",
+		"? of 96221 cell-days with", "25 km / 1 d: 238, 50 km / 3 d: 312", "2 of 2 flaps", `<svg viewBox=`, "Flaps per year, 1952–1954",
 		`id="flapmap-cfg"`, `"cat":"multi-source","w":2,"y":1952,"label":"Washington 1952"`, `GeoMap.mount("flapmap")`)
 	_, body = get("/flaps?kind=one+document&q=par")
 	mustContain(t, "filtered", body, "1 of 2 flaps", `<input type="hidden" name="kind" value="one document">`)

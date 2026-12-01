@@ -71,17 +71,17 @@ details.side > summary { list-style: none; cursor: pointer; padding: 8px 12px; b
 __TOPBAR__
 <div class="wrap">
   <div class="phead"><div><h1>Library</h1><p>__SUB__</p></div>
-    <a class="btn" href="/add?t=__T__">+ Add documents</a></div>
+    <a class="btn" href="/add?t=__T__" title="Upload files or import them from a link">+ Add documents</a></div>
   <div class="statgrid">__STATS__</div>
   <form method="get" action="/library" class="search filters" role="search">
     <input type="hidden" name="t" value="__T__">__HIDDEN__
     <input type="search" name="q" value="__Q__" placeholder="Search the library" aria-label="Search the library">
-    <span class="seg" role="radiogroup" aria-label="Search in"><label><input type="radio" name="in" value="title"__INTITLE__>Titles and authors</label><label><input type="radio" name="in" value="text"__INTEXT__>Full text</label></span>
-    <label class="sortl">Sort <select name="sort" onchange="this.form.submit()">__SORTOPTS__</select></label>
-    <button class="btn">Search</button>
+    <span class="seg" role="radiogroup" aria-label="Search in"><label title="Search only titles and authors"><input type="radio" name="in" value="title"__INTITLE__>Titles and authors</label><label title="Search the words inside the documents"><input type="radio" name="in" value="text"__INTEXT__>Full text</label></span>
+    <label class="sortl">Sort <select name="sort" onchange="this.form.submit()" title="Change the order of the list">__SORTOPTS__</select></label>
+    <button class="btn" title="Search with the words and filters above">Search</button>
   </form>
   <div class="layout">
-    <details class="side" open><summary>Filters</summary>
+    <details class="side" open><summary title="Show or hide the filters">Filters</summary>
     <aside class="card" aria-label="Filters">
       __SIDE__
       <p class="k" style="margin:10px 0 8px">Elsewhere: <a href="/add?t=__T__">add documents</a> ·

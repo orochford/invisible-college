@@ -63,8 +63,8 @@ dialog.dxne .k { font-size: 12px; color: var(--ink-3, #737887) } dialog.dxne a.k
     <button type="button" data-md="tag" title="Tag: #word becomes a tag">#tag</button>
     <span class="grow"></span>
     <span class="tabs" role="group" aria-label="View">
-      <button type="button" data-view="write" aria-pressed="true">Write</button>
-      <button type="button" data-view="preview" aria-pressed="false">Preview</button>
+      <button type="button" data-view="write" aria-pressed="true" title="Show only the Markdown you write">Write</button>
+      <button type="button" data-view="preview" aria-pressed="false" title="Show the note as it will look when saved">Preview</button>
       <button type="button" data-view="split" aria-pressed="false" title="Write and preview side by side">Both</button>
     </span>
   </div>
@@ -76,21 +76,21 @@ dialog.dxne .k { font-size: 12px; color: var(--ink-3, #737887) } dialog.dxne a.k
     <button type="button" id="dxne-mic" title="Record your voice; the text is put where the cursor is">● Record</button>
     <span id="dxne-recst" aria-live="polite"></span>
     <progress id="dxne-prog" max="100" hidden></progress>
-    <label class="k"><input type="checkbox" id="dxne-keep"> Keep the recording with the note</label>
+    <label class="k" title="Save the audio file with the note as well as its transcript"><input type="checkbox" id="dxne-keep"> Keep the recording with the note</label>
     <span class="why" id="dxne-why" hidden></span>
   </div>
   <div class="aud" id="dxne-aud"></div>
   <div class="dos">
     <div><label class="l" for="dxne-dos">Dossier <span>(optional)</span></label>
-      <select id="dxne-dos"><option value="">No dossier: keep it in Notes</option></select></div>
+      <select id="dxne-dos" title="The dossier this note goes in, or a new one"><option value="">No dossier: keep it in Notes</option></select></div>
     <div><label class="l" for="dxne-find">Find a dossier</label><input type="search" id="dxne-find" placeholder="Search by title" autocomplete="off"></div>
   </div>
   <input type="text" id="dxne-new" placeholder="Title of the new dossier" maxlength="200" hidden autocomplete="off" style="margin-top:6px">
   <div class="st" id="dxne-st" aria-live="polite"></div>
   <div class="row">
-    <button type="button" class="danger" id="dxne-del" hidden>Delete note</button>
+    <button type="button" class="danger" id="dxne-del" hidden title="Delete this note; its history is kept">Delete note</button>
     <span class="k" id="dxne-draft"></span><span class="grow"></span>
-    <button type="button" id="dxne-cancel">Cancel</button><button type="submit" class="go" id="dxne-save">Save note</button>
+    <button type="button" id="dxne-cancel" title="Close the editor without saving">Cancel</button><button type="submit" class="go" id="dxne-save" title="Save the note (Ctrl+Enter)">Save note</button>
   </div>
 </form></dialog>
 <script>

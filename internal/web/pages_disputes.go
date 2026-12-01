@@ -277,7 +277,9 @@ func dpIndexHTML(t string, rows []anRow, pos map[int64][]anRow, comms []dpComm, 
 		if f.kind == k[0] {
 			on = " class=on aria-current=true"
 		}
-		seg += `<a href="/disputes?` + H(dpQ(t, append(append([]string(nil), keep...), "kind", k[0])...)) + `"` + on + `>` + clH(k[1]) + `</a>`
+		tip := map[string]string{"": "Show every kind of dispute", "contested": "Show only claims that some sources state and others contradict",
+			"rival": "Show only pairs of claims that contradict each other", "verdicts": "Show only incidents that collections judged differently"}[k[0]]
+		seg += `<a href="/disputes?` + H(dpQ(t, append(append([]string(nil), keep...), "kind", k[0])...)) + `"` + on + ` title="` + tip + `">` + clH(k[1]) + `</a>`
 	}
 	seg += "</span>"
 	body := []string{`<div class="phead"><div><h1>Disputes</h1><p>Where the sources disagree, each side with its sources and ` +
@@ -313,14 +315,14 @@ that they do not support.</p>
 	form += `<input type="search" name="q" value="` + H(f.q) + `" placeholder="Search disputes" ` +
 		`aria-label="Words in the dispute">` + seg
 	if len(comms) > 0 {
-		form += `<select name="c" aria-label="Topic"><option value="">All topics</option>` + optsComm.String() + `</select>`
+		form += `<select name="c" aria-label="Topic" title="Show only disputes on this topic"><option value="">All topics</option>` + optsComm.String() + `</select>`
 	}
 	checked := ""
 	if f.live {
 		checked = " checked"
 	}
-	form += `<label class="chk"><input type="checkbox" name="live" value="1"` + checked + `> Still live</label>` +
-		`<select name="order" aria-label="Order">` + optsOrder.String() + `</select><button class="btn">Show</button></form>`
+	form += `<label class="chk" title="Show only disputes with a source on some side dated in the last ten years"><input type="checkbox" name="live" value="1"` + checked + `> Still live</label>` +
+		`<select name="order" aria-label="Order" title="The order of the list">` + optsOrder.String() + `</select><button class="btn" title="Show the disputes that match the search and filters">Show</button></form>`
 	body = append(body, form)
 	if len(rows) == 0 {
 		body = append(body, `<div class="card"><p class="k" style="margin:0">No disputes match.</p></div>`+anEmpty("disputes"))
@@ -359,7 +361,7 @@ group of people and organisations in the graph that the dispute's people mostly 
 			`</tr></thead><tbody>`+trs.String()+`</tbody></table></div>`+
 			fmt.Sprintf(`<p class="k" style="margin:-8px 0 0">%d shown%s.</p>`, len(rows), of))
 	}
-	how := `<details class="how card"><summary>How this works</summary><div class="kinds">`
+	how := `<details class="how card"><summary title="Show or hide how disputes are found">How this works</summary><div class="kinds">`
 	for _, k := range [][2]string{{"contested", "a claim some sources assert and others contradict"},
 		{"rival", "two claims that contradict each other"},
 		{"verdicts", "an incident whose official verdicts differ between collections"}} {
@@ -469,7 +471,7 @@ order, with a dot in its side's colour. Nothing here says which side is right.</
 		}
 		dropped := ""
 		if dl := anJlist(p["dropped"]); len(dl) > 0 {
-			dropped = fmt.Sprintf("<details><summary>%d sentence(s) left out: not supported by the quotes</summary><ul class=\"sum\">", len(dl))
+			dropped = fmt.Sprintf("<details><summary title=\"Show or hide the sentences the summary left out\">%d sentence(s) left out: not supported by the quotes</summary><ul class=\"sum\">", len(dl))
 			for _, x := range dl {
 				o := anJobj(x)
 				why := ""
@@ -523,7 +525,7 @@ order, with a dot in its side's colour. Nothing here says which side is right.</
 		}
 		fmt.Fprintf(&cols, `<section class="card pos" style="border-top-color:%s" aria-label="Position %d">`+
 			`<div class="eyebrow">Position %d · %s</div><h3>%s</h3>`+
-			`<div class="stats">%d source(s), %s %s · %s–%s%s</div>%s%s<details%s><summary>%d quote(s)</summary><ul class="ass">%s</ul></details></section>`,
+			`<div class="stats">%d source(s), %s %s · %s–%s%s</div>%s%s<details%s><summary title="Show or hide the quotes for this side">%d quote(s)</summary><ul class="ass">%s</ul></details></section>`,
 			colour, i+1, i+1, clH(stance), clH(p.S("label")), p.I("n_sources"), ind, what, p.OrQ("first_year"), p.OrQ("last_year"),
 			lineage, summary, dropped, open, len(as), items.String())
 	}

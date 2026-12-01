@@ -1246,13 +1246,14 @@ and how it spread. It does not say whether the claim is true.</p>`)
 			if view == v[0] {
 				on = " class=on aria-current=true"
 			}
-			seg += `<a href="/claims?` + clQ(t, "view", vv) + `"` + on + `>` + v[1] + `</a>`
+			tip := map[string]string{"attested": "List the claims with the most sources first", "disputed": "List the claims that the most sources dispute"}[v[0]]
+			seg += `<a href="/claims?` + clQ(t, "view", vv) + `"` + on + ` title="` + tip + `">` + v[1] + `</a>`
 		}
 		seg += "</span>"
 	}
 	form := `<form class="filters" method="get" action="/claims"><input type="hidden" name="t" value="` + H(t) + `">` +
 		`<input type="search" name="q" value="` + H(q) + `" placeholder="Search claims, e.g. swamp gas" ` +
-		`aria-label="Search claims">` + seg + `<button class="btn">Search</button></form>`
+		`aria-label="Search claims">` + seg + `<button class="btn" title="Find claims with these words">Search</button></form>`
 	body := head + cards + form + helpHowto(`<p>Each row is a claim thread, titled with its most-linked wording.</p>
 <ul><li><i>Wordings</i> is the number of differently worded claims in the thread.</li>
 <li><i>Earliest</i> is the oldest year among its sources.</li>
@@ -1401,7 +1402,7 @@ placed from left to right by year, with undated sources at the right edge. An ar
 <p>Follow the arrows to the sources that cite nothing: these are the likely origins. Red arrows form a loop, and the
 outlined dot is the earliest source. A missing arrow does not prove that two sources are independent, because the
 evidence can miss a link.</p>`) + `<div id="dag"></div>` +
-			`<details><summary class="k" style="cursor:pointer">As a list</summary><ul class="bul">`)
+			`<details><summary class="k" style="cursor:pointer" title="Show or hide the same links as a list">As a list</summary><ul class="bul">`)
 		for _, e := range lin.Edges {
 			d := ""
 			if e.Detail != "" {

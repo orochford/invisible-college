@@ -60,7 +60,7 @@ func (s *Server) addSourcesHTML(ctx context.Context, t, flash string) string {
 		if src.Do == "geipan" {
 			enc = ` enctype="multipart/form-data"`
 		}
-		fmt.Fprintf(&b, `<details data-source="%s"><summary><b>%s</b></summary><p class="k">%s</p>`, H(src.Do), H(src.Title), H(src.What))
+		fmt.Fprintf(&b, `<details data-source="%s"><summary title="Show or hide the form for this source"><b>%s</b></summary><p class="k">%s</p>`, H(src.Do), H(src.Title), H(src.What))
 		if src.Model != "" {
 			label, problem := modelcheck.State(ctx, s.Pool, src.Model, "")
 			if problem != "" {
@@ -81,10 +81,10 @@ func (s *Server) addSourcesHTML(ctx context.Context, t, flash string) string {
 				`<label>Collection <input name="collection" placeholder="e.g. Web books"></label>`)
 		case "research":
 			b.WriteString(`<label style="flex:1 1 100%">Question <textarea name="question" required rows="2" placeholder="What did the 1952 Washington flap involve?"></textarea></label>` +
-				`<label>Depth <select name="depth"><option value="quick">quick</option><option value="standard" selected>standard</option><option value="deep">deep</option></select></label>` +
-				`<label class="check"><input type="checkbox" name="library_only" value="1"> library only (no web search)</label>`)
+				`<label>Depth <select name="depth" title="How far the research goes: deeper runs read more sources and take longer"><option value="quick">quick</option><option value="standard" selected>standard</option><option value="deep">deep</option></select></label>` +
+				`<label class="check" title="Research only the documents in your library, without searching the web"><input type="checkbox" name="library_only" value="1"> library only (no web search)</label>`)
 		}
-		b.WriteString(`<button class="btn" type="submit">Start</button></form></details>`)
+		b.WriteString(`<button class="btn" type="submit" title="Start this as a background job; follow it in System → Jobs">Start</button></form></details>`)
 	}
 	b.WriteString(`</section>`)
 	return b.String()

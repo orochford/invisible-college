@@ -218,7 +218,7 @@ func (s *Server) dossierChatsHTML(ctx context.Context, slug, t string) (string, 
 		b.WriteString(`</div>`)
 		fmt.Fprintf(&b, `<h3 class="q">%s</h3>`, H(dossierchat.Title(a)))
 		if q := strings.TrimSpace(a.Question); q != "" && strings.Contains(q, "\n") || len([]rune(q)) > 140 {
-			fmt.Fprintf(&b, `<details class="fullq"><summary>Full question</summary><p>%s</p></details>`,
+			fmt.Fprintf(&b, `<details class="fullq"><summary title="Show the whole question that was asked">Full question</summary><p>%s</p></details>`,
 				strings.ReplaceAll(H(q), "\n", "<br>"))
 		}
 		fmt.Fprintf(&b, `<div class="ans">%s</div>`, withToken(markdownToHTML(dossierchat.AnswerMarkdown(a)), t))
@@ -253,14 +253,14 @@ func (s *Server) dossierChatsHTML(ctx context.Context, slug, t string) (string, 
 		fmt.Fprintf(&b, `<div class="note"%s><h4>Note</h4><p class="ntext">%s</p></div>`, map[bool]string{true: " hidden", false: ""}[a.Note == ""],
 			strings.ReplaceAll(H(a.Note), "\n", "<br>"))
 		fmt.Fprintf(&b, `<form class="nedit" hidden><label class="k" for="n-%d">Note</label><textarea id="n-%d" rows="3" maxlength="4000">%s</textarea>`+
-			`<div class="cacts"><button type="submit" class="btn">Save note</button><button type="button" class="btn ghost" data-act="cancel">Cancel</button></div></form>`,
+			`<div class="cacts"><button type="submit" class="btn" title="Save your note on this answer">Save note</button><button type="button" class="btn ghost" data-act="cancel" title="Close the note without saving">Cancel</button></div></form>`,
 			a.ID, a.ID, H(a.Note))
 		b.WriteString(`<div class="cacts">`)
 		if h := dossierchat.ChatHref(a); h != "" {
-			fmt.Fprintf(&b, `<a class="btn ghost" href="%s&amp;%s">Open in chat</a>`, H(h), tq)
+			fmt.Fprintf(&b, `<a class="btn ghost" href="%s&amp;%s" title="Open the conversation this answer came from">Open in chat</a>`, H(h), tq)
 		}
-		fmt.Fprintf(&b, `<button type="button" class="btn ghost" data-act="note">%s</button>`+
-			`<button type="button" class="btn ghost danger" data-act="remove">Remove</button><span class="k st" aria-live="polite"></span></div></article>`,
+		fmt.Fprintf(&b, `<button type="button" class="btn ghost" data-act="note" title="Write or change your note on this answer">%s</button>`+
+			`<button type="button" class="btn ghost danger" data-act="remove" title="Take this answer out of the dossier; the conversation stays in Chat">Remove</button><span class="k st" aria-live="polite"></span></div></article>`,
 			map[bool]string{true: "Add note", false: "Edit note"}[a.Note == ""])
 	}
 	b.WriteString(`</section>`)
@@ -269,7 +269,7 @@ func (s *Server) dossierChatsHTML(ctx context.Context, slug, t string) (string, 
 
 const dcViewScript = `<dialog class="card dcconfirm" id="dcconfirm"><h3>Remove this answer from the dossier?</h3>
 <p class="k">The copy, its citation checks and the note are deleted. The conversation itself stays in the chat.</p>
-<div class="cacts"><button type="button" class="btn ghost" value="no">Cancel</button><button type="button" class="btn danger" value="yes">Remove</button></div></dialog>
+<div class="cacts"><button type="button" class="btn ghost" value="no" title="Keep the answer in the dossier">Cancel</button><button type="button" class="btn danger" value="yes" title="Remove the answer, its citation checks and the note">Remove</button></div></dialog>
 <script>
 (() => {
 const T = new URLSearchParams(location.search).get("t") || "";

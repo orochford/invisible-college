@@ -81,13 +81,13 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 		FROM documents WHERE id=$1`, id).Scan(&graphAt, &pending, &pendingReason)
 	s.Pool.QueryRow(ctx, `SELECT count(DISTINCT entity_id), count(DISTINCT relation_id) FROM evidence WHERE document_id=$1`, id).
 		Scan(&nEnt, &nRel)
-	form := func(what, label, confirm string) string {
+	form := func(what, label, tip, confirm string) string {
 		c := ""
 		if confirm != "" {
 			c = ` onsubmit="return confirm(` + H(strconv.Quote(confirm)) + `)"`
 		}
 		return `<form method="post" action="` + H(Q(t, fmt.Sprintf("/doc/%d/%s", id, what))) + `"` + c + `><input type="hidden" name="t" value="` +
-			H(t) + `"><button type="submit">` + H(label) + `</button></form>`
+			H(t) + `"><button type="submit" title="` + H(tip) + `">` + H(label) + `</button></form>`
 	}
 	job := func(what string) string {
 		jid, st := s.rdDocJobState(ctx, id, what)
@@ -120,13 +120,13 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 	var b string
 	b += `<p><b>Graph.</b> ` + H(g) + job("graph") + `</p><p>`
 	if _, st := s.rdDocJobState(ctx, id, "graph"); st == "queued" || st == "running" {
-		b += `<button disabled>Graph extraction running…</button>`
+		b += `<button disabled title="A graph job for this document is queued or running">Graph extraction running…</button>`
 	} else if !modelOK("role:extraction") {
 		b += `<a href="` + H(Q(t, "/system/models")) + `">Choose a chat model</a> to build the graph.`
 	} else if graphAt != "" {
-		b += form("graph", "Rebuild graph", "Extract this document's graph again? What it adds is merged into the graph.")
+		b += form("graph", "Rebuild graph", "Read this document again for the graph, in the background, and merge in what it finds", "Extract this document's graph again? What it adds is merged into the graph.")
 	} else {
-		b += form("graph", "Build graph", "")
+		b += form("graph", "Build graph", "Read this document for people, places and links, in the background, and add them to the graph", "")
 	}
 	b += `</p>`
 	if nEnt+nRel > 0 {
@@ -137,11 +137,11 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 		s.Pool.QueryRow(ctx, "SELECT count(*) FROM sightings WHERE document_id=$1", id).Scan(&nSig)
 		b += `<p><b>Sightings.</b> ` + N(nSig) + ` reported sighting(s) from this document.` + job("sightings") + `</p><p>`
 		if _, st := s.rdDocJobState(ctx, id, "sightings"); st == "queued" || st == "running" {
-			b += `<button disabled>Extraction running…</button>`
+			b += `<button disabled title="A sightings job for this document is queued or running">Extraction running…</button>`
 		} else if !modelOK(rdGLM) {
 			b += `<a href="` + H(Q(t, "/system/models")) + `">Set up the extraction model</a> (a Hugging Face key) to re-extract sightings.`
 		} else {
-			b += form("sightings", "Re-extract sightings", "Extract this document's sightings again? They replace the ones it has now (links made by hand are kept).")
+			b += form("sightings", "Re-extract sightings", "Find this document's sightings again in the background, replacing the current ones", "Extract this document's sightings again? They replace the ones it has now (links made by hand are kept).")
 		}
 		b += `</p>`
 	}
@@ -157,5 +157,5 @@ func (s *Server) rdDocActions(ctx context.Context, t string, id int64, flash str
 	if flash != "" {
 		open = " open"
 	}
-	return fl + `<details class="docact"` + open + `><summary title="graph and sightings of this document">Document ▾</summary><div class="box">` + b + `</div></details>`
+	return fl + `<details class="docact"` + open + `><summary title="Build the graph or extract sightings for this document">Document ▾</summary><div class="box">` + b + `</div></details>`
 }

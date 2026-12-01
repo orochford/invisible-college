@@ -218,9 +218,18 @@ var homeIcons = map[string]string{
 	"review":    `<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>`,
 }
 
+// homeTips are the tooltips of the stat cards, by icon.
+var homeTips = map[string]string{
+	"docs":      "Open the library",
+	"sightings": "Show the sightings on the atlas",
+	"multi":     "Show the incidents on the atlas",
+	"new":       "See what arrived recently",
+	"review":    "Check the doubtful sightings one at a time",
+}
+
 func homeStat(href, label string, value *int64, icon string, hue int, sub string) string {
-	out := fmt.Sprintf(`<a class="stat g%d" href="%s"><span class="lab">%s</span><span class="val"><svg viewBox="0 0 24 24" aria-hidden="true">%s</svg>%s</span>`,
-		hue, href, H(label), homeIcons[icon], homeN(value))
+	out := fmt.Sprintf(`<a class="stat g%d" href="%s" title="%s"><span class="lab">%s</span><span class="val"><svg viewBox="0 0 24 24" aria-hidden="true">%s</svg>%s</span>`,
+		hue, href, homeTips[icon], H(label), homeIcons[icon], homeN(value))
 	if sub != "" {
 		out += `<span class="sub">` + H(sub) + `</span>`
 	}

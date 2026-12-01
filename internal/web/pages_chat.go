@@ -616,7 +616,7 @@ func (s *Server) chatOptions(ctx context.Context) (grObj, error) {
 
 func (s *Server) chatPage(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("t")
-	bar := webassets.Get("topbar.html") + s.Nav(tok, "Chat", "chat", `<button id="toggle" class="tb" type="button" aria-controls="side" aria-expanded="true">`+
+	bar := webassets.Get("topbar.html") + s.Nav(tok, "Chat", "chat", `<button id="toggle" class="tb" type="button" aria-controls="side" aria-expanded="true" title="Show or hide the list of conversations" aria-label="Show or hide the list of conversations">`+
 		`☰<span class="tbl"> Conversations</span></button>`)
 	site := s.Title
 	if site == "" {

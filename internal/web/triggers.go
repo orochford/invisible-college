@@ -422,9 +422,11 @@ func (s *Server) triggersPage(w http.ResponseWriter, r *http.Request, agentID in
 			msg = "(default message)"
 		}
 		form := func(do, label, cls, confirm string) string {
-			oc := ""
+			oc := ` title="` + map[string]string{"run": "Run this trigger once now, without waiting for it to fire",
+				"toggle": map[bool]string{true: "Stop this trigger from firing until you switch it on again", false: "Let this trigger fire again"}[tr.Enabled],
+				"delete": "Delete this trigger for good"}[do] + `"`
 			if confirm != "" {
-				oc = ` onclick="return confirm('` + H(confirm) + `')"`
+				oc += ` onclick="return confirm('` + H(confirm) + `')"`
 			}
 			return `<form class="inline" method="post" action="` + H(Q(t, base)) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="id" value="` + strconv.FormatInt(tr.ID, 10) + `"><button class="` + cls + `" name="do" value="` + do + `"` + oc + `>` + label + `</button></form>`
 		}
@@ -508,8 +510,8 @@ func (s *Server) triggersPage(w http.ResponseWriter, r *http.Request, agentID in
 	b.WriteString(`<form class="card grid" id="form" method="post" action="` + H(Q(t, base)) + `"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="save"><input type="hidden" name="id" value="` + strconv.FormatInt(cur.ID, 10) + `">`)
 	b.WriteString(`<h2 class="full" style="grid-column:1/-1;margin:0">` + H(title) + `</h2>`)
 	b.WriteString(`<label>Name<input type="text" name="name" required value="` + H(cur.Name) + `" placeholder="e.g. New sightings in the news"></label>`)
-	b.WriteString(`<label>Fires<select name="kind" id="kindsel"><option value="event"` + selected(cur.Kind, "event") + `>when something happens</option><option value="schedule"` + selected(cur.Kind, "schedule") + `>on a schedule</option></select></label>`)
-	b.WriteString(`<fieldset data-kind="event" class="full" style="grid-column:1/-1"><legend>When</legend><div class="kindsel"><label>Event<select name="event">`)
+	b.WriteString(`<label>Fires<select name="kind" id="kindsel" title="Fire when something happens, or at set times"><option value="event"` + selected(cur.Kind, "event") + `>when something happens</option><option value="schedule"` + selected(cur.Kind, "schedule") + `>on a schedule</option></select></label>`)
+	b.WriteString(`<fieldset data-kind="event" class="full" style="grid-column:1/-1"><legend>When</legend><div class="kindsel"><label>Event<select name="event" title="The kind of event that fires this trigger">`)
 	for _, k := range eventOrder {
 		b.WriteString(`<option value="` + k + `"` + selected(val(cur.Event), k) + `>` + H(eventSources[k].Label) + `</option>`)
 	}
@@ -532,15 +534,15 @@ func (s *Server) triggersPage(w http.ResponseWriter, r *http.Request, agentID in
 	}
 	b.WriteString(`</datalist>`)
 	b.WriteString(`<fieldset data-kind="schedule" class="full" style="grid-column:1/-1"><legend>Schedule</legend><div class="kindsel">`)
-	b.WriteString(`<label>Every<input type="number" name="every" min="1" max="10000" value="` + H(every) + `"></label><label>Unit<select name="unit"><option value="1"` + selected(unit, "1") + `>minutes</option><option value="60"` + selected(unit, "60") + `>hours</option><option value="1440"` + selected(unit, "1440") + `>days</option></select></label>`)
+	b.WriteString(`<label>Every<input type="number" name="every" min="1" max="10000" value="` + H(every) + `"></label><label>Unit<select name="unit" title="Minutes, hours or days between runs"><option value="1"` + selected(unit, "1") + `>minutes</option><option value="60"` + selected(unit, "60") + `>hours</option><option value="1440"` + selected(unit, "1440") + `>days</option></select></label>`)
 	b.WriteString(`<label>…or daily at (HH:MM, UTC)<input type="text" name="at_time" pattern="[0-2][0-9]:[0-5][0-9]" value="` + H(val(cur.At)) + `" placeholder="07:30"></label></div></fieldset>`)
 	b.WriteString(`<label class="full">What the agent is told<textarea name="message" style="min-height:120px" placeholder="Default: says the trigger fired and lists the new items, asking the agent to look into them and report what matters.">` + H(cur.Message) + `</textarea><span class="note">{events} is replaced by the list of new items, {count} by how many, {trigger} by this trigger's name.</span></label>`)
-	b.WriteString(`<label>Conversation<select name="conversation_mode"><option value="thread"` + selected(cur.ConvMode, "thread") + `>one conversation for all runs</option><option value="new"` + selected(cur.ConvMode, "new") + `>a new conversation each run</option></select></label>`)
-	b.WriteString(`<label>Run mode<select name="run_mode"><option value="serial"` + selected(cur.RunMode, "serial") + `>one at a time (queued)</option><option value="parallel"` + selected(cur.RunMode, "parallel") + `>in parallel</option></select></label>`)
+	b.WriteString(`<label>Conversation<select name="conversation_mode" title="Keep every run in one conversation, or start a new one each time"><option value="thread"` + selected(cur.ConvMode, "thread") + `>one conversation for all runs</option><option value="new"` + selected(cur.ConvMode, "new") + `>a new conversation each run</option></select></label>`)
+	b.WriteString(`<label>Run mode<select name="run_mode" title="Whether a run waits for the one before it to finish"><option value="serial"` + selected(cur.RunMode, "serial") + `>one at a time (queued)</option><option value="parallel"` + selected(cur.RunMode, "parallel") + `>in parallel</option></select></label>`)
 	fmt.Fprintf(&b, `<label>Most runs per day<input type="number" name="max_runs_per_day" min="1" max="500" value="%d"></label>`, cur.MaxPerDay)
 	b.WriteString(`<label class="check full"><input type="checkbox" name="enabled" value="1"` + checked(cur.Enabled) + `> Switched on</label>`)
 	b.WriteString(`<div class="full warnbox" style="grid-column:1/-1"><label class="check"><input type="checkbox" name="allow_approval_tools" value="1"` + checked(cur.AllowApproval) + `> Let it use tools that normally ask you first</label>Nobody is there to approve during a triggered run, so those tools are refused unless you tick this. Every run is in its conversation and on the Jobs page.</div>`)
-	b.WriteString(`<div class="actions"><button class="btn" type="submit">Save trigger</button>`)
+	b.WriteString(`<div class="actions"><button class="btn" type="submit" title="Save this trigger for the agent">Save trigger</button>`)
 	if cur.ID != 0 {
 		b.WriteString(`<a class="btn ghost" href="` + H(Q(t, base)) + `">Cancel</a>`)
 	}

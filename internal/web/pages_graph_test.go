@@ -214,7 +214,7 @@ func TestGraphPages(t *testing.T) {
 		t.Errorf("outliers page: %.300s", outl)
 	}
 	if _, comm := get(tq("/graph/communities")); !strings.Contains(comm, `id="c1"`) || !strings.Contains(comm, "stability 0.40 (unstable)") ||
-		!strings.Contains(comm, "Louvain communities (seed 0)") || !strings.Contains(comm, `"weight": 3`) {
+		!strings.Contains(comm, "into communities (seed 0)") || !strings.Contains(comm, `"weight": 3`) {
 		t.Error("communities page")
 	}
 	// timelines

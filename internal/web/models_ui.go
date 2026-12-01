@@ -199,7 +199,7 @@ func (s *Server) localSection(ctx context.Context, t string, snap modelroles.Sna
 		}
 		act := ""
 		if m.Available && opts.Len() > 0 {
-			act = fmt.Sprintf(`<form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="choice" value="%s"><select name="role" aria-label="Use %s for">%s</select><button class="mx-btn ghost" name="do" value="role_set">Use for this</button></form>`,
+			act = fmt.Sprintf(`<form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="choice" value="%s"><select name="role" aria-label="Use %s for" title="The job to give this model">%s</select><button class="mx-btn ghost" name="do" value="role_set" title="Use this model for the job you chose">Use for this</button></form>`,
 				H(Q(t, page)), H(t), H(m.ID()), H(m.Name), opts.String())
 		}
 		if m.Provider == "local" && m.File == "" {
@@ -217,7 +217,7 @@ func (s *Server) localSection(ctx context.Context, t string, snap modelroles.Sna
 	for _, m := range localmodels.Library() {
 		installed[m.ID] = true
 	}
-	b.WriteString(`<details class="mx-more" id="catalog"><summary>Download a model</summary><p class="mx-note">Free models, checked after download. Sizes are the download.</p><div class="mx-rows">`)
+	b.WriteString(`<details class="mx-more" id="catalog"><summary title="Show or hide the free models you can download">Download a model</summary><p class="mx-note">Free models, checked after download. Sizes are the download.</p><div class="mx-rows">`)
 	for _, e := range localmodels.ChatCatalog {
 		est := estimateFor(ctx, e.Size, e.ParamsB, "", e.Ctx)
 		tag := `<span class="mx-tag warn">too big for your graphics card: slower</span>`
@@ -240,9 +240,9 @@ func (s *Server) localSection(ctx context.Context, t string, snap modelroles.Sna
 			H(e.Label), tag, H(gb(e.Size)), H(e.Note), action)
 	}
 	b.WriteString(`</div></details>`)
-	b.WriteString(`<details class="mx-more"><summary>Add a model file (.gguf)</summary><form method="post" action="` + H(Q(t, page)) + `" style="margin-top:8px"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="chat_add_file">
+	b.WriteString(`<details class="mx-more"><summary title="Show or hide the form for a model file already on this computer">Add a model file (.gguf)</summary><form method="post" action="` + H(Q(t, page)) + `" style="margin-top:8px"><input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="chat_add_file">
 <label class="mx-note" style="display:block">Where the file is on this computer<br><input type="text" name="path" placeholder="C:\Users\you\Models\model.Q4_K_M.gguf" required style="width:100%"></label>
-<button class="mx-btn" type="submit">Add</button> <span class="mx-note">It stays where it is: nothing is copied.</span></form></details></section>`)
+<button class="mx-btn" type="submit" title="Make this model file available to the app">Add</button> <span class="mx-note">It stays where it is: nothing is copied.</span></form></details></section>`)
 	return b.String()
 }
 
@@ -274,9 +274,9 @@ func (s *Server) keysSection(t string, snap modelroles.Snapshot) string {
 		label, remove := "Add", ""
 		if ks.Set {
 			label = "Replace"
-			remove = fmt.Sprintf(`<button class="mx-btn link bad" name="do" value="key_remove" formnovalidate onclick="return confirm('Remove the %s key?')">Remove</button>`, H(p.Label))
+			remove = fmt.Sprintf(`<button class="mx-btn link bad" name="do" value="key_remove" formnovalidate title="Delete this key from this computer" onclick="return confirm('Remove the %s key?')">Remove</button>`, H(p.Label))
 		}
-		fmt.Fprintf(&b, `<div class="mx-row" data-provider="%s"><div class="mx-job"><b>%s</b><span><a href="%s" target="_blank" rel="noopener">get a key</a></span></div><div class="mx-use">%s</div><form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="provider" value="%s"><input type="password" name="key" autocomplete="off" placeholder="paste the key" aria-label="%s key"><button class="mx-btn ghost" name="do" value="key_add">%s</button>%s</form></div>`,
+		fmt.Fprintf(&b, `<div class="mx-row" data-provider="%s"><div class="mx-job"><b>%s</b><span><a href="%s" target="_blank" rel="noopener" title="Open the service's page for API keys in a new tab">get a key</a></span></div><div class="mx-use">%s</div><form class="mx-inline" method="post" action="%s"><input type="hidden" name="t" value="%s"><input type="hidden" name="provider" value="%s"><input type="password" name="key" autocomplete="off" placeholder="paste the key" aria-label="%s key"><button class="mx-btn ghost" name="do" value="key_add" title="Save the key you pasted">%s</button>%s</form></div>`,
 			H(p.ID), H(p.Label), H(p.KeyURL), state, H(Q(t, "/system/models")), H(t), H(p.ID), H(p.Label), label, remove)
 	}
 	b.WriteString(`</div></section>`)

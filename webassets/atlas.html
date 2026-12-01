@@ -107,19 +107,19 @@ input[type="search"] { flex: 1 1 220px; min-width: 0 }
 __TOPBAR__
 <div class="wrap">
   <header class="phead">
-    <div><h1><span class="site">__SITE__ </span>Atlas</h1><p>Reports on a world map: clusters, density, time, selection
-      and case cards. <span class="built" id="built"></span></p></div>
+    <div><h1><span class="site">__SITE__ </span>Atlas</h1><p>Reports on a world map. Zoom in from clusters to single reports, play the years, and select an area
+to list its reports. <span class="built" id="built"></span></p></div>
   </header>
   <div class="only" id="only" hidden></div>
   <div class="statgrid" id="stats" aria-live="polite"></div>
   <div class="filters" role="group" aria-label="Filters">
     <input type="search" id="f-text" placeholder="Search place, summary or document" aria-label="Search place, summary or document">
     <span class="seg" id="groups" role="group" aria-label="Outcome"></span>
-    <select id="f-light" aria-label="Sky"><option value="">Any sky</option><option value="night">Night</option>
+    <select id="f-light" aria-label="Sky" title="Show only reports whose sky at the time was night, twilight or day"><option value="">Any sky</option><option value="night">Night</option>
       <option value="twilight">Twilight</option><option value="day">Day</option><option value="none">No sky check</option></select>
-    <select id="f-coll" aria-label="Collection"><option value="">All collections</option></select>
-    <label class="box"><input type="checkbox" id="f-corr"> Corroborated (2+ documents)</label>
-    <label class="box"><input type="checkbox" id="f-region"> Region-level places</label>
+    <select id="f-coll" aria-label="Collection" title="Show only reports from one collection"><option value="">All collections</option></select>
+    <label class="box" title="Show only reports from two or more documents"><input type="checkbox" id="f-corr"> Corroborated (2+ documents)</label>
+    <label class="box" title="Also draw reports placed only to a region, not to a town or site"><input type="checkbox" id="f-region"> Region-level places</label>
     <label class="box" title="What the colours and the legend's keys show">Colour by <select id="f-cb" aria-label="Colour by"></select></label>
   </div>
   <div class="main">
@@ -171,7 +171,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
   document.getElementById("f-text").value = state.text;
   if (ONLY) {
     const box = document.getElementById("only"), t = TOKEN ? {t: TOKEN} : {};
-    box.innerHTML = `<span>Filtered: <b>${esc(ONLY.label)}</b> · ${fmt(ONLY.n)} report(s)</span><a href="/atlas?${new URLSearchParams(t)}">clear</a>` +
+    box.innerHTML = `<span>Filtered: <b>${esc(ONLY.label)}</b> · ${fmt(ONLY.n)} report(s)</span><a href="/atlas?${new URLSearchParams(t)}" title="Remove this filter and show every report">clear</a>` +
       (ONLY.back && Object.keys(ONLY.back).length ? `<a href="/trends?${new URLSearchParams({...t, ...ONLY.back})}">back to Trends</a>` : "");
     box.hidden = false;
   }
@@ -179,7 +179,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
   const gbox = document.getElementById("groups");
   GROUPS.forEach(([k, label]) => {
     const b = document.createElement("button");
-    b.className = "chip"; b.type = "button"; b.setAttribute("aria-pressed", state.groups.has(k)); b.dataset.k = k;
+    b.className = "chip"; b.type = "button"; b.setAttribute("aria-pressed", state.groups.has(k)); b.dataset.k = k; b.title = "Show or hide reports with this outcome";
     b.innerHTML = `<i style="background:var(--g-${k})"></i>${label}`;
     b.onclick = () => { state.groups.has(k) ? state.groups.delete(k) : state.groups.add(k); b.setAttribute("aria-pressed", state.groups.has(k)); changed() };
     gbox.appendChild(b);
@@ -263,11 +263,11 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
     map.setCategories(state.cats, state.hide);
     tl.setCounts(j.hist);
     document.getElementById("note").textContent =
-      `Dots are reports placed to a town, site, grid reference or coordinates (OpenStreetMap geocoding of the place in the source)` +
-      `${state.region ? ", and to a region" : ""}; ${fmt(s.match - s.placed)} matching report(s) placed only to a country or region, or without a usable place, ` +
-      `are counted but not drawn. Zoomed out, nearby reports are drawn as clusters (the server groups them by the view, so the page never loads all ` +
-      `${fmt(s.total)}); zoom in to reach single reports. Outcomes are as the source states them; GEIPAN classes C and D count as insufficient data ` +
-      `and unexplained. Base map: Natural Earth (public domain).`;
+      `The map shows reports whose place is a town, site, grid reference or coordinates, located with OpenStreetMap` +
+      `${state.region ? ", and reports placed only to a region" : ""}. ${fmt(s.match - s.placed)} matching report(s) have only a country or region, ` +
+      `or no usable place; they are counted but not drawn. When you zoom out, nearby reports are drawn as one cluster, so the page never ` +
+      `has to load all ${fmt(s.total)} reports at once. Outcomes are as the source gives them; GEIPAN's classes C and D count as ` +
+      `"insufficient data" and "unexplained". Base map: Natural Earth (public domain).`;
   }
   // ---- the list: what matches (in the drawn area when there is one), most-reported first
   let listSeq = 0, listRows = [];
@@ -281,7 +281,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
       (TOKEN && r.n ? `<button type="button" id="adddos-all" title="Add the listed reports (at most 100) to a dossier">Add ${r.n > 100 ? "first 100" : r.n > 1 ? "all " + r.n : "it"} to dossier…</button>` : "") +
       (r.n ? `<a href="/atlas/api/export.csv?${tq(params())}" title="Every matching report as CSV">CSV</a>` : "") + `</div>` +
       `<h3>${r.rows.length < r.n ? "first " + r.rows.length + " of " + fmt(r.n) : fmt(r.n)} · most-reported first</h3>` +
-      r.rows.map(x => `<button data-id="${x.id}" class="${state.sel && state.sel.id === x.id ? "on" : ""}"><span class="d">${esc(x.date || "undated")}</span>` +
+      r.rows.map(x => `<button data-id="${x.id}" class="${state.sel && state.sel.id === x.id ? "on" : ""}" title="Show this report's case card and find it on the map"><span class="d">${esc(x.date || "undated")}</span>` +
         `<span class="p"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${map.catColor((state.cats[x.cat] || {}).k)};margin-right:6px"></i>${esc(x.place)}${x.manual ? ` <b class="manual" title="entered by hand">· by hand</b>` : ""}</span>` +
         `<span class="n">${x.ev_docs >= 2 ? x.ev_docs + " docs" : ""}</span></button>`).join("");
     const add = document.getElementById("adddos-all");
@@ -310,9 +310,9 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
     const el = document.getElementById("card");
     if (!d) {
       el.style.removeProperty("--card-hue");
-      el.innerHTML = `<div class="eyebrow">Case card</div><p class="empty">Pick a dot on the map or a row in the list to see the report:
-        where and when, what the source says, the outcome, the sky at that hour, and other documents reporting the same incident.
-        Use <b>Box</b>, <b>Lasso</b> or <b>Near here</b> above the map to list the reports in an area.</p>`;
+      el.innerHTML = `<div class="eyebrow">Case card</div><p class="empty">Click a dot on the map or a row in the list to see the report: where and when it happened,
+        what the source says, the outcome, the sky at that hour, and other documents that report the same incident.
+        To list the reports in an area, use <b>Box</b>, <b>Lasso</b> or <b>Near here</b> above the map.</p>`;
       return;
     }
     const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : "";
@@ -333,8 +333,8 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
       </dl>
       ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>looking up the sky check…</div>` : ""}
       ${TOKEN ? `<div class="dacts"><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
-        <button type="button" class="adddos" data-dossier>Add to dossier…</button>
-        ${d.lat != null ? `<button type="button" class="adddos" data-near>Reports near here</button>` : ""}</div>` : ""}`;
+        <button type="button" class="adddos" data-dossier title="Add this sighting to one of your dossiers">Add to dossier…</button>
+        ${d.lat != null ? `<button type="button" class="adddos" data-near title="Select the reports within the map's radius of this one and zoom in">Reports near here</button>` : ""}</div>` : ""}`;
     el.style.setProperty("--card-hue", `var(--g-${d.group})`);
     const add = el.querySelector("[data-dossier]");
     if (add && window.dossierPick) add.onclick = () => window.dossierPick({heading: "Add this sighting to a dossier",

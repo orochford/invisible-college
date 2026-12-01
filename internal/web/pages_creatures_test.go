@@ -67,7 +67,7 @@ func TestCreaturePages(t *testing.T) {
 	// the graph node links back to the register
 	var ent int64
 	pool.QueryRow(ctx, "SELECT entity_id FROM creatures WHERE id=$1", bigfoot).Scan(&ent)
-	if _, body := get("/graph/entity/" + itoa64(ent)); !strings.Contains(body, `href="/creatures/`+itoa64(bigfoot)+`?t=tok">Register entry`) {
+	if _, body := get("/graph/entity/" + itoa64(ent)); !strings.Contains(body, `href="/creatures/`+itoa64(bigfoot)+`?t=tok" title="Open this creature's entry in the creature register">Register entry`) {
 		t.Error("graph entity page: no link to the register entry")
 	}
 }

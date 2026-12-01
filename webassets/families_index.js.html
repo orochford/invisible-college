@@ -118,7 +118,7 @@
       b.appendChild(document.createTextNode(f.name + " (" + fmt(f.size) + ")"));
       b.onclick = function () { setFocus(focus === id ? null : id, true) };
       var x = document.createElement("button"); x.type = "button"; x.className = "cx"; x.textContent = "×";
-      x.setAttribute("aria-label", "Take " + f.name + " off the map"); x.onclick = function () { remove(id) };
+      x.setAttribute("aria-label", "Take " + f.name + " off the map"); x.title = "Take this family off the map"; x.onclick = function () { remove(id) };
       chip.appendChild(b); chip.appendChild(x); legendEl.appendChild(chip);
     });
     rows.forEach(function (r) {
@@ -134,7 +134,7 @@
         var c = card.cloneNode(true); c.removeAttribute("id");
         var mb = c.querySelector("[data-map]"); if (mb) mb.remove();
         var close = document.createElement("button"); close.type = "button"; close.className = "btn ghost fclose";
-        close.textContent = "Close"; close.onclick = function () { setFocus(null) };
+        close.textContent = "Close"; close.title = "Close this card and stop highlighting the family"; close.onclick = function () { setFocus(null) };
         c.querySelector("footer").appendChild(close);
         if (colour[focus]) c.style.borderLeft = "4px solid " + colour[focus];
         focusEl.appendChild(c);

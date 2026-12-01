@@ -112,7 +112,7 @@ func TestFamiliesPages(t *testing.T) {
 		`width:50.00%;background:#1baf7a`,
 		// the plain intro, the summary numbers with their help, the map and the cards
 		`<details class="about" data-help="families">`, "What this page shows", "A <b>report family</b> is a group of reports",
-		"How it is built.", "How to use it.", "fewer than 4 describing words", `class="q"`, "Reports in a family",
+		"How families are built.", "How to use this page.", "fewer than 4 descriptive\nwords", `class="q"`, "Reports in a family",
 		"of 10; 7 say too little", "Look like explained ones", "Fit no family well",
 		`id="fam-map-data"`, `id="mlegend"`, `id="m-all"`, `id="m-clear"`, "grey: all families together", `"bg":[[39,-77,1]]`,
 		// every family is one row of the list: filters, sort headers, a heading row per broad kind

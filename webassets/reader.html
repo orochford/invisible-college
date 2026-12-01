@@ -160,22 +160,22 @@ __TOPBAR__
   <a class="back" href="/library?t=__T__" title="Back to the library">← Library</a>
   <div class="t"><b id="dtitle"></b><span id="dcoll"></span><span id="dmeta"></span></div>
   <div class="nav">
-    <button id="prev" title="previous page (←)">←</button>
+    <button id="prev" title="Previous page (←)" aria-label="Previous page">←</button>
     <input id="goto" aria-label="page"><span id="of" class="mono"></span>
-    <button id="next" title="next page (→)">→</button>
+    <button id="next" title="Next page (→)" aria-label="Next page">→</button>
   </div>
   <div class="nav" id="zoombar">
-    <button id="zout" title="smaller (-)">−</button><button id="fit" title="fit width (0)">fit</button>
-    <button id="zin" title="larger (+)">+</button>
+    <button id="zout" title="Zoom out (-)" aria-label="Zoom out">−</button><button id="fit" title="Fit the page to the width (0)">fit</button>
+    <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
   </div>
   <form id="findf" class="nav"><input id="find" type="search" placeholder="find in document" style="width:180px">
   </form>
-  <button id="b-text" title="show the stored text beside the page (t)">Text</button>
-  <button id="b-side" title="this page's people and places, cross-references, notes and Ask (x)">Hide panel</button>
+  <button id="b-text" title="Show the stored text beside the page (t)">Text</button>
+  <button id="b-side" title="Show or hide the side panel with people, places, notes and Ask (x)">Hide panel</button>
   __DOCACTIONS__
 </header>
 <div id="split">
-  <div id="left"></div><div id="drag" title="drag to resize"></div>
+  <div id="left"></div><div id="drag" title="Drag to resize the columns"></div>
   <div id="right">
     <div class="src" id="src"></div>
     <div id="editmsg" role="status"></div>
@@ -183,32 +183,32 @@ __TOPBAR__
     <div class="keys">← → pages · + − 0 zoom · / find · e edit the text · t text · x side panel · a ask · select text, then h highlight · n note · Esc leaves a field · drag the divider to resize</div>
   </div>
   <aside id="side">
-    <div class="tabs" role="tablist"><button data-tab="xref" class="on">This page</button><button data-tab="notes">Notes <span class="n" id="ncount"></span></button><button data-tab="ask">Ask</button></div>
+    <div class="tabs" role="tablist"><button data-tab="xref" class="on" title="People, places and cross-references for the page you are on">This page</button><button data-tab="notes" title="Your highlights and notes in this document">Notes <span class="n" id="ncount"></span></button><button data-tab="ask" title="Ask questions about this document and get answers with page references (a)">Ask</button></div>
     <div id="xref" class="pane"><div id="extra"></div><div id="xrefs"></div></div>
     <div id="notes" class="pane" hidden></div>
     <div id="ask" class="pane" hidden>
       <div id="msgs" aria-live="polite"></div>
-      <div class="quick"><label class="k">Ask about <select id="askscope">
+      <div class="quick"><label class="k">Ask about <select id="askscope" title="How much of the library the answers draw on">
         <option value="doc">this document</option><option value="collection">its whole collection</option>
         <option value="library">the whole library</option></select></label></div>
       <div class="quick">
-        <button data-q="Summarise this page.">Summarise this page</button>
-        <button data-q="Who and what is mentioned on this page, and what does the rest of the document say about them?">Who is mentioned here</button>
-        <button data-q="What else does the library say about what this page describes? Search the whole library.">Elsewhere in the library</button>
+        <button data-q="Summarise this page." title="Ask for a summary of the page you are on">Summarise this page</button>
+        <button data-q="Who and what is mentioned on this page, and what does the rest of the document say about them?" title="Ask who and what this page mentions, and what the rest of the document says about them">Who is mentioned here</button>
+        <button data-q="What else does the library say about what this page describes? Search the whole library." title="Ask what the rest of the library says about what this page describes">Elsewhere in the library</button>
       </div>
-      <form id="askf"><textarea id="askt" placeholder="Ask about this document… (Enter sends, Shift+Enter new line; /model to change the model)"></textarea><button id="askb">Ask</button></form>
+      <form id="askf"><textarea id="askt" placeholder="Ask about this document… (Enter sends, Shift+Enter new line; /model to change the model)"></textarea><button id="askb" title="Send your question (Enter)">Ask</button></form>
     </div>
   </aside>
 </div>
 <div id="zoomimg"><img alt=""></div>
 <div id="seltool" role="toolbar" aria-label="selected text">
-  <span id="swatches"></span><button id="st-hl" title="highlight the selection (h)">Highlight</button>
-  <button id="st-note" title="highlight it and write a note (n)">Note</button><span class="sep"></span>
-  <button id="st-copy" title="copy the selected text">Copy</button>
-  <button id="st-ask" title="ask about the selected text in the Ask tab">Ask about this</button>
-  <button id="st-dos" title="add the selected passage to a case dossier, with a link back to this page">Add to dossier</button>
+  <span id="swatches"></span><button id="st-hl" title="Highlight the selected text (h)">Highlight</button>
+  <button id="st-note" title="Highlight the selected text and write a note on it (n)">Note</button><span class="sep"></span>
+  <button id="st-copy" title="Copy the selected text">Copy</button>
+  <button id="st-ask" title="Ask about the selected text in the Ask tab">Ask about this</button>
+  <button id="st-dos" title="Add the selected passage to a dossier, with a link back to this page">Add to dossier</button>
   <form id="st-form" hidden><textarea id="st-text" placeholder="Your note… #tags become tags. Ctrl+Enter saves, Esc cancels"></textarea>
-    <div style="display:flex;gap:6px;align-items:center"><button>Save note</button><button type="button" id="st-cancel">Cancel</button>
+    <div style="display:flex;gap:6px;align-items:center"><button title="Highlight the selection and save the note with it (Ctrl+Enter)">Save note</button><button type="button" id="st-cancel" title="Close the note without saving (Esc)">Cancel</button>
     <span class="k" id="st-msg"></span></div></form>
 </div>
 <script>
@@ -381,9 +381,9 @@ async function show(i, push = true) {
   if (seq !== showSeq) return;        // a later page was asked for while this one loaded
   $("#src").innerHTML = `<span>page <b>${esc(d.label)}</b></span><span>text from <b>${esc(d.source)}</b></span>` +
     (d.history ? `<span>${d.history} earlier version(s) kept</span>` : "") +
-    `<span class="tools"><button id="b-edit" title="correct the stored text by hand (e)">Edit text</button>` +
-    (DOC.view === "pdf" || DOC.view === "image" ? `<button id="b-reread" title="transcribe this page again from the image with the vision model">Re-read with vision</button>` : "") +
-    (d.history ? `<button id="b-revert" title="put back the previous text">Revert</button>` : "") + `</span>`;
+    `<span class="tools"><button id="b-edit" title="Correct the stored text by hand (e)">Edit text</button>` +
+    (DOC.view === "pdf" || DOC.view === "image" ? `<button id="b-reread" title="Transcribe this page again from the image with the vision model">Re-read with vision</button>` : "") +
+    (d.history ? `<button id="b-revert" title="Put back the previous version of the text">Revert</button>` : "") + `</span>`;
   current = d;
   $("#b-edit").onclick = editText;
   if ($("#b-reread")) $("#b-reread").onclick = rereadPage;
@@ -391,10 +391,10 @@ async function show(i, push = true) {
   $("#text").innerHTML = highlight(d.text || "(no text stored for this page)");
   const m = $(FOUND); if (m) m.scrollIntoView({block: "center"}); else $("#right").scrollTop = 0;
   let extra = "";
-  const badge = r => r === "ok" ? '<span class="rb ok" title="checked by hand and kept">reviewed</span>'
-    : r === "fixed" ? '<span class="rb fixed" title="corrected by hand">fixed</span>'
-    : r === "dropped" ? '<span class="rb dropped" title="dropped in review: left out of the atlas, stats and exports">dropped</span>'
-    : '<span class="rb open" title="not checked by hand yet">not reviewed</span>';
+  const badge = r => r === "ok" ? '<span class="rb ok" title="Checked by hand and kept">reviewed</span>'
+    : r === "fixed" ? '<span class="rb fixed" title="Corrected by hand">fixed</span>'
+    : r === "dropped" ? '<span class="rb dropped" title="Dropped in review: left out of the atlas, statistics and exports">dropped</span>'
+    : '<span class="rb open" title="Not checked by hand yet">not reviewed</span>';
   if (d.sightings.length) extra += `<div class="card"><h3>Sightings from this page</h3><ul>` + d.sightings.map(s =>
     `<li${s.review === "dropped" ? ' class="sg-dropped"' : ""}>${badge(s.review)} ` +
     (s.review === "dropped" ? `sighting ${s.id}` : `<a href="${q("/atlas", {s: s.id})}">sighting ${s.id}</a>`) +
@@ -427,7 +427,7 @@ function editText() {
   if (document.body.classList.contains("notext")) { document.body.classList.remove("notext"); size(); }
   $("#text").style.display = "none";
   $("#text").insertAdjacentHTML("afterend", `<div id="editor"><textarea id="edtext" spellcheck="true"></textarea>
-    <div class="edbar"><button id="ed-save">Save <b>ctrl+enter</b></button><button id="ed-cancel">Cancel <b>esc</b></button>
+    <div class="edbar"><button id="ed-save" title="Save your corrected text and update the search index for this page">Save <b>ctrl+enter</b></button><button id="ed-cancel" title="Close the editor and keep the text as it was">Cancel <b>esc</b></button>
     <span class="mono">the old text is kept; Revert puts it back</span></div></div>`);
   const ta = $("#edtext"); ta.value = current.text || ""; ta.focus();
   const close = () => { $("#editor").remove(); $("#text").style.display = ""; };
@@ -514,7 +514,7 @@ function applyText() {
   document.body.classList.toggle("notext", !on);
   $("#b-text").classList.toggle("on", on);
   $("#b-text").setAttribute("aria-pressed", on);
-  $("#b-text").title = (on ? "hide" : "show") + " the stored text beside the page (t)";
+  $("#b-text").title = (on ? "Hide" : "Show") + " the stored text beside the page (t)";
   if (was !== on) size();
 }
 function toggleText() {
@@ -741,8 +741,8 @@ function noteItem(a) {
     `<div class="meta"><span>p. ${esc(a.label ?? labelOf(a.page))}</span><span>${esc(a.kind)}</span>` +
     a.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join("") +
     (a.by && a.by !== "you" ? `<span>by ${esc(a.by)}</span>` : "") +
-    (lost ? `<span title="the page's text has changed and this quote is no longer on it">not found on the page now</span>` : "") +
-    (a.pending ? `<span>saving…</span>` : `<button data-edit>${a.note ? "Edit" : "Add note"}</button><button data-dos title="add this ${a.quote ? "passage" : "note"} to a case dossier">Dossier</button><button data-del>Delete</button>`) + `</div></div>`;
+    (lost ? `<span title="The page's text has changed and this quote is no longer on it">not found on the page now</span>` : "") +
+    (a.pending ? `<span>saving…</span>` : `<button data-edit title="${a.note ? "Change this note or its tags" : "Write a note on this highlight"}">${a.note ? "Edit" : "Add note"}</button><button data-dos title="Add this ${a.quote ? "passage" : "note"} to a dossier">Dossier</button><button data-del title="Delete this ${a.note ? "note" : "highlight"}">Delete</button>`) + `</div></div>`;
 }
 function renderNotes() {
   const N = $("#notes"); if (!N) return;
@@ -750,7 +750,7 @@ function renderNotes() {
   const page = DOC.pages[pos], here = pageAnns(), rest = ANNS.filter(a => !page || a.page !== page.idx);
   N.innerHTML = `<h3>This page${page ? ` (p. ${esc(page.label)})` : ""}</h3>` +
     (here.length ? here.map(noteItem).join("") : `<p class="empty">Nothing marked on this page yet. Select text in the text column, then Highlight or Note (keys h and n).</p>`) +
-    `<div style="margin:8px 0"><button id="pagenote" title="a note on the whole page, without a quote">+ Note on this page</button></div>` +
+    `<div style="margin:8px 0"><button id="pagenote" title="Write a note on the whole page, without a quote">+ Note on this page</button></div>` +
     `<h3>Elsewhere in this document</h3>` +
     (rest.length ? rest.map(noteItem).join("") : `<p class="empty">No other highlights or notes in this document.</p>`);
   N.querySelectorAll("[data-go]").forEach(el => el.onclick = e => { e.preventDefault(); goTo(+el.dataset.go); });
@@ -781,7 +781,7 @@ function editor(el, a, onSave) {
   el.querySelector(".nedit")?.remove();
   const text = a ? (a.note + (a.tags.length ? " " + a.tags.map(t => "#" + t).join(" ") : "")).trim() : "";
   el.insertAdjacentHTML("beforeend", `<form class="nedit"><textarea placeholder="Your note… #tags become tags">${esc(text)}</textarea>` +
-    `<div class="row">${a && a.quote ? swatchHtml(a.colour) : ""}<button>Save</button><button type="button" data-x>Cancel</button>` +
+    `<div class="row">${a && a.quote ? swatchHtml(a.colour) : ""}<button title="Save the note (Ctrl+Enter)">Save</button><button type="button" data-x title="Close without saving (Esc)">Cancel</button>` +
     `<span class="k">ctrl+enter saves · esc cancels</span></div></form>`);
   const f = el.querySelector(".nedit"), ta = f.querySelector("textarea"); let c = a ? a.colour : colour;
   f.querySelectorAll(".sw").forEach(b => b.onclick = () => { c = b.dataset.c; f.querySelectorAll(".sw").forEach(x => x.classList.toggle("cur", x === b)); });
@@ -826,7 +826,7 @@ function md(text) {        // a little markdown: paragraphs, bullets, **bold**, 
     if (lines.every(l => /^\s*[-*] /.test(l))) return "<ul>" + lines.map(l => "<li>" + l.replace(/^\s*[-*] /, "") + "</li>").join("") + "</ul>";
     return "<p>" + lines.join("<br>") + "</p>";
   }).join("").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>")
-    .replace(/\[doc (\d+),? p\. ?([^\]]+)\]/g, (m, d, l) => `<a class="cite" href="${q(`/doc/${d}`, {label: l.trim()})}" title="document ${d}">doc ${d} p. ${l}</a>`)
+    .replace(/\[doc (\d+),? p\. ?([^\]]+)\]/g, (m, d, l) => `<a class="cite" href="${q(`/doc/${d}`, {label: l.trim()})}" title="Open document ${d} at this page">doc ${d} p. ${l}</a>`)
     .replace(/\[pp?\. ?([^\]]+)\]/g, (m, l) => l.split(/[,;] ?/).map(x => { const lab = x.trim().split(/[–-]/)[0].trim();
       const i = DOC.pages.findIndex(p => p.label === lab);
       return i < 0 ? `[p. ${x}]` : `<a class="cite" href="#" data-pos="${i}">p. ${x}</a>`; }).join(" "));
@@ -839,7 +839,7 @@ function addMsg(role, html) {
 function saveButton(el, question, answer, pageIdx, model) {
   if (!el || !answer.trim()) return;
   const b = document.createElement("button"); b.className = "savenote"; b.textContent = "Save to page notes";
-  b.title = "keep this answer as a note on the page it was asked from (tag: ask)";
+  b.title = "Keep this answer as a note on the page it was asked from, tagged ask";
   b.onclick = async () => { b.disabled = true;
     try { await post(`/doc/${DOC.id}/note`, {page: pageIdx, question, answer, model}); b.textContent = "Saved as a note ✓"; }
     catch (e) { b.disabled = false; b.textContent = "Couldn't save: " + e.message; } };

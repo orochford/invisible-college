@@ -44,11 +44,11 @@
 </aside>
 <div class="dx-scrim" id="dx-scrim" hidden></div>
 <header class="topbar">
-  <button type="button" class="dx-iconbtn" id="dx-side-toggle" aria-label="Show or hide the menu" aria-controls="dx-side"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg></button>
+  <button type="button" class="dx-iconbtn" id="dx-side-toggle" aria-label="Show or hide the menu" title="Show or hide the menu" aria-controls="dx-side"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg></button>
   <span class="dx-here">__HERE__</span>
-  <form class="dx-search" action="/search" method="get" role="search"><input type="hidden" name="t" value="__T__"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" name="q" id="dx-search-q" placeholder="Search" aria-label="Search the library, graph and incidents"><kbd>/</kbd></form>
+  <form class="dx-search" action="/search" method="get" role="search"><input type="hidden" name="t" value="__T__"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" name="q" id="dx-search-q" placeholder="Search" aria-label="Search the library, graph and incidents" title="Search the library, graph and incidents (/)"><kbd>/</kbd></form>
   <span class="extra">__EXTRA__</span>
-  <button type="button" class="dx-iconbtn" id="dx-theme" aria-label="Theme: auto" title="Theme: auto"><svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+  <button type="button" class="dx-iconbtn" id="dx-theme" aria-label="Switch between light and dark" title="Switch between light and dark"><svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
 </header>
 <script>
 (function () {
@@ -73,7 +73,8 @@
   });
   var KEY = "dixie-theme", order = ["auto", "light", "dark"], btn = document.getElementById("dx-theme");
   function apply(v) { if (v === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", v);
-    btn.setAttribute("aria-label", "Theme: " + v); btn.title = "Theme: " + v }
+    var t = "Switch between light and dark (now " + (v === "auto" ? "following your system" : v) + ")";
+    btn.setAttribute("aria-label", t); btn.title = t }
   apply(get(KEY, "auto"));
   btn.addEventListener("click", function () { var v = order[(order.indexOf(get(KEY, "auto")) + 1) % 3]; put(KEY, v); apply(v) });
   // the research area this page was rendered for (internal/web/areas.go): its fetches, uploads and form posts
@@ -95,7 +96,7 @@
         bar = document.getElementById("dx-moved");
       if (c && c !== prof) { if (bar) return; bar = document.createElement("div"); bar.id = "dx-moved"; bar.setAttribute("role", "status");
         bar.innerHTML = "The research area was switched in another tab: this page stays with its own, but its links now open the other one. ";
-        var b = document.createElement("button"); b.type = "button"; b.textContent = "Reload"; b.onclick = function () { location.reload() };
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "Reload"; b.title = "Reload this page in the area chosen in the other tab"; b.onclick = function () { location.reload() };
         bar.appendChild(b); document.querySelector(".topbar").insertAdjacentElement("afterend", bar) }
       else if (bar) bar.remove() };
     window.addEventListener("focus", checkArea);

@@ -113,7 +113,7 @@ func (s *Server) anModelNote(ctx context.Context, a *analyses.Analysis) string {
 // run, or the running job.
 func (s *Server) anButton(ctx context.Context, t string, a *analyses.Analysis, back, label string) string {
 	if r := a.Last(ctx, s.Pool); r.Active() {
-		return `<button class="btn" disabled>Running…</button>`
+		return `<button class="btn" disabled title="This analysis is running in the background; see System → Jobs">Running…</button>`
 	}
 	if why := a.Blocked(ctx, s.Pool); why != "" {
 		return `<a class="btn ghost" href="` + H(Q(t, "/system/models")) + `">Choose a chat model</a>`
@@ -131,7 +131,7 @@ func (s *Server) anButton(ctx context.Context, t string, a *analyses.Analysis, b
 	return `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `"` + confirm + `>` +
 		`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="run">` +
 		`<input type="hidden" name="id" value="` + H(a.ID) + `"><input type="hidden" name="back" value="` + H(back) + `">` +
-		`<button class="btn" type="submit">` + H(label) + `</button></form>`
+		`<button class="btn" type="submit" title="Run this analysis now in the background">` + H(label) + `</button></form>`
 }
 
 // anCovers is what a first run would work on ("12,345 reports").
@@ -297,7 +297,7 @@ func (s *Server) analysesPage(w http.ResponseWriter, r *http.Request) {
 			night = `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `"><input type="hidden" name="t" value="` + H(t) +
 				`"><input type="hidden" name="do" value="nightly"><input type="hidden" name="id" value="` + H(a.ID) +
 				`"><input type="hidden" name="on" value="` + map[bool]string{true: "0", false: "1"}[on] + `"><button class="pill dot ` +
-				map[bool]string{true: "ok", false: "muted"}[on] + `" style="cursor:pointer" title="click to switch">` +
+				map[bool]string{true: "ok", false: "muted"}[on] + `" style="cursor:pointer" title="Switch the nightly run on or off: it runs only when there is something new">` +
 				map[bool]string{true: "on", false: "off"}[on] + `</button></form>`
 		}
 		fmt.Fprintf(&b, `<tr data-analysis="%s"><td><b>%s</b><div class="note">%s</div><div class="note">Takes %s. %s%s</div><div class="note mono">%s</div></td><td>%s</td><td class="note">%s</td><td>%s</td><td>%s</td></tr>`,

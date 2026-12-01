@@ -363,7 +363,7 @@ func TestGetStartedPendingGraph(t *testing.T) {
 	anModel(t, pool)
 	homeCache.Delete(s)
 	page = startGet(t, ts, "/?t=tok")
-	if !strings.Contains(page, `<input type="hidden" name="do" value="graph"><button class="btn" type="submit">Run now</button>`) {
+	if !strings.Contains(page, `<input type="hidden" name="do" value="graph"><button class="btn" type="submit" title="Find the people, places and links in the waiting documents, in the background">Run now</button>`) {
 		t.Error("no Run now")
 	}
 	if loc := startPost(t, ts, url.Values{"do": {"graph"}}); !strings.Contains(loc, "graph+extraction+queued") {

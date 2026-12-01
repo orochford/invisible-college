@@ -857,7 +857,7 @@ func tlPageHTML(token string, data []*grTimeline, q string, matches []tlMatch, e
 			}
 		}
 		chips.WriteString(`<span class="pill info">` + H(t.Name) + `<a href="/timelines?` + H(tlQS(token, rest)) + `" ` +
-			`aria-label="remove ` + H(t.Name) + `">×</a></span>`)
+			`aria-label="remove ` + H(t.Name) + `" title="Take ` + H(t.Name) + ` off the timeline">×</a></span>`)
 	}
 	var form strings.Builder
 	form.WriteString(`<form class="tl-form filters" method="get" action="/timelines"><input type="hidden" name="t" value="` + H(token) + `">`)
@@ -865,9 +865,9 @@ func tlPageHTML(token string, data []*grTimeline, q string, matches []tlMatch, e
 		form.WriteString(`<input type="hidden" name="e" value="` + strconv.FormatInt(i, 10) + `">`)
 	}
 	form.WriteString(`<input type="search" name="q" value="` + H(q) + `" placeholder="Add a person, organisation or programme" ` +
-		`aria-label="Add an entity"><button class="btn">Add</button>`)
+		`aria-label="Add an entity"><button class="btn" title="Add this entity's timeline beside the others">Add</button>`)
 	if len(ids) > 0 {
-		form.WriteString(`<a class="btn ghost" href="/timelines?t=` + H(token) + `">Clear</a>`)
+		form.WriteString(`<a class="btn ghost" href="/timelines?t=` + H(token) + `" title="Remove every entity and start again">Clear</a>`)
 	}
 	form.WriteString(`</form>`)
 	found := ""

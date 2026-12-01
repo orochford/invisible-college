@@ -156,8 +156,8 @@ func crIndexHTML(t string, all, shown []creatures.Creature, f creatures.Filter) 
 	b.WriteString(`<form class="filters" method="get" action="/creatures"><input type="hidden" name="t" value="` + H(t) + `">` +
 		catHidden + `<input type="search" name="q" value="` + H(f.Q) + `" placeholder="Name, alias or regional name: Sasquatch, Nessie, ` +
 		`orang pendek" aria-label="Search the register"><input type="text" name="region" value="` + H(f.Region) +
-		`" placeholder="Region" aria-label="Region"><select name="status" aria-label="Status">` + opts.String() +
-		`</select><button class="btn">Show</button></form>`)
+		`" placeholder="Region" aria-label="Region"><select name="status" aria-label="Status" title="Show only creatures with this status">` + opts.String() +
+		`</select><button class="btn" title="Show the creatures that match the search and filters">Show</button></form>`)
 	var rows strings.Builder
 	for i := range shown {
 		c := &shown[i]
@@ -184,7 +184,7 @@ func crIndexHTML(t string, all, shown []creatures.Creature, f creatures.Filter) 
 	for _, st := range creatures.Statuses {
 		help = append(help, "<b>"+H(st)+"</b>: "+H(creatures.StatusHelp[st]))
 	}
-	b.WriteString(`<details class="how card"><summary>How this works</summary><p>Each creature has a node of type ` +
+	b.WriteString(`<details class="how card"><summary title="Show or hide how the register is built">How this works</summary><p>Each creature has a node of type ` +
 		`<i>creature</i> in the graph, so documents and people link to it there. Reports reach a creature when the ` +
 		`sighting extraction of this research area (which asks for creature reports: size, gait, colour, distance, light, ` +
 		`habitat, witnesses, evidence left) names it, or when an agent links one with <code>creature_link</code>.</p>` +

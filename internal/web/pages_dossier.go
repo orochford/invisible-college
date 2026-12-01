@@ -405,14 +405,14 @@ func (s *Server) dossierView(w http.ResponseWriter, r *http.Request) {
 		anServerErr(w, err)
 		return
 	}
-	acts := `<div class="acts"><a class="btn ghost" href="/dossier?t=` + clH(t) + `">All dossiers</a>` +
-		`<a class="btn ghost" href="/dossier/view/` + clH(slug) + `?t=` + clH(t) + `&amp;md=1">Markdown</a>` +
-		`<a class="btn ghost" href="/notes?dossier=` + clH(slug) + `&amp;t=` + clH(t) + `">Notes</a>` +
+	acts := `<div class="acts"><a class="btn ghost" href="/dossier?t=` + clH(t) + `" title="Back to the list of dossiers">All dossiers</a>` +
+		`<a class="btn ghost" href="/dossier/view/` + clH(slug) + `?t=` + clH(t) + `&amp;md=1" title="Get this dossier as plain Markdown text">Markdown</a>` +
+		`<a class="btn ghost" href="/notes?dossier=` + clH(slug) + `&amp;t=` + clH(t) + `" title="See this dossier's notes and highlights on the Notes page">Notes</a>` +
 		`<span class="grow"></span><div class="addmenu"><button type="button" class="btn" id="dxi-add" aria-haspopup="menu" ` +
-		`aria-expanded="false" aria-controls="dxi-menu">Add ▾</button><div class="menu" id="dxi-menu" role="menu" hidden>` +
-		`<button type="button" role="menuitem" data-add="note"><b>Note</b><small>free text, with #tags</small></button>` +
-		`<button type="button" role="menuitem" data-add="sighting"><b>Sighting by hand</b><small>date, place, what was seen, source</small></button>` +
-		`<button type="button" role="menuitem" data-add="link"><b>Link or file</b><small>an address, or a file into the library</small></button>` +
+		`aria-expanded="false" aria-controls="dxi-menu" title="Add a note, a sighting, a link or a file to this dossier">Add ▾</button><div class="menu" id="dxi-menu" role="menu" hidden>` +
+		`<button type="button" role="menuitem" data-add="note" title="Write a note in this dossier"><b>Note</b><small>free text, with #tags</small></button>` +
+		`<button type="button" role="menuitem" data-add="sighting" title="Record a sighting yourself; it also appears in the Atlas"><b>Sighting by hand</b><small>date, place, what was seen, source</small></button>` +
+		`<button type="button" role="menuitem" data-add="link" title="Add a web address, or upload a file to the library and attach it"><b>Link or file</b><small>an address, or a file into the library</small></button>` +
 		`</div></div></div>`
 	page := "<title>Dossier · " + clH(s.Title) + "</title><style>" + webassets.Get("style.css") + webassets.Get("dossier_view.css") + "</style>" +
 		webassets.Get("topbar.html") + s.Nav(t, "Dossiers", "dossier", "") + "<main>" + acts + `<article class="card">` + inner + "</article>" +

@@ -56,7 +56,9 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 		}
 		b.WriteString(`<div class="actions">`)
 		act := func(path, label string) {
-			b.WriteString(`<form class="inline" method="post" action="` + H(Q(t, "/system/mcp/"+path, "server", sv.Name)) + `"><button class="link">` + label + `</button></form>`)
+			tip := map[string]string{"logout": "Forget the login to this server", "login": "Open the sign-in page of this server",
+				"reconnect": "Connect to this server again and reload its tools"}[path]
+			b.WriteString(`<form class="inline" method="post" action="` + H(Q(t, "/system/mcp/"+path, "server", sv.Name)) + `"><button class="link" title="` + H(tip) + `">` + label + `</button></form>`)
 		}
 		if sv.OAuth {
 			if sv.LoggedIn {
@@ -65,7 +67,7 @@ func (s *Server) mcpPage(w http.ResponseWriter, r *http.Request) {
 			act("login", "Log in")
 		}
 		act("reconnect", "Reconnect")
-		b.WriteString(`<a style="font-size:13px;text-decoration:none" href="` + H(Q(t, "/system/mcp/edit", "server", sv.Name)) + `">Edit</a>`)
+		b.WriteString(`<a style="font-size:13px;text-decoration:none" title="Change this server's address, sign-in and approval" href="` + H(Q(t, "/system/mcp/edit", "server", sv.Name)) + `">Edit</a>`)
 		b.WriteString(`</div></section>`)
 	}
 	b.WriteString(`</main>`)

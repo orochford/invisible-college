@@ -195,7 +195,7 @@ func TestModelsPageRoles(t *testing.T) {
 		}
 		for _, want := range []string{`<option value="auto" selected>Automatic (the app picks)</option>`, `<option value="huggingface">Hugging Face (needs a key)</option>`,
 			`<option value="openai">OpenAI (needs a key)</option>`, `<option value="anthropic">Anthropic (needs a key)</option>`,
-			`<option value="local">Local (this computer)</option>`, `value="role_save">Save</button>`, `value="role_test"`, "<b>" + r.Label + "</b>"} {
+			`<option value="local">Local (this computer)</option>`, `value="role_save" title="Use this choice for the job">Save</button>`, `value="role_test"`, "<b>" + r.Label + "</b>"} {
 			if !strings.Contains(row, want) {
 				t.Errorf("%s row lacks %q", r.ID, want)
 			}
@@ -228,8 +228,8 @@ func TestModelsPageRoles(t *testing.T) {
 	if !strings.Contains(roleRow(page, "chat"), `<option value="anthropic">Anthropic</option>`) {
 		t.Error("Anthropic still needs a key in the dropdown")
 	}
-	for _, want := range []string{"Reading images had nothing that worked, so it now uses Claude Sonnet 5.5.", `value="offer_undo">Undo</button>`,
-		"<span>Your Anthropic key works.</span>", `value="offer_all">Use Anthropic for all jobs</button>`, `value="offer_dismiss">Not now</button>`} {
+	for _, want := range []string{"Reading images had nothing that worked, so it now uses Claude Sonnet 5.5.", `value="offer_undo" title="Take this model off the job again">Undo</button>`,
+		"<span>Your Anthropic key works.</span>", `value="offer_all" title="Give every job a suggested model from this service">Use Anthropic for all jobs</button>`, `value="offer_dismiss" title="Hide this suggestion and keep your models as they are">Not now</button>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the line under the table lacks %q", want)
 		}
@@ -335,7 +335,7 @@ func TestAgentEditorModelMenu(t *testing.T) {
 		`<option value="role:extraction">`, `<option value="role:offline">`,
 		`<option value="huggingface">Hugging Face</option>`, `<option value="openai">OpenAI (needs a key)</option>`,
 		`<option value="anthropic">Anthropic (needs a key)</option>`, `<option value="local">Local (this computer)</option>`,
-		`<option value="saved">A saved model name</option>`, `<select name="mx_model">`}
+		`<option value="saved">A saved model name</option>`, `<select name="mx_model" title="The model that does this job">`}
 	at := 0
 	for _, w := range order {
 		j := strings.Index(field[at:], w)

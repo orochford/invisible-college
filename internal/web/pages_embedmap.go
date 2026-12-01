@@ -312,17 +312,17 @@ func (s *Server) emDescBar(ctx context.Context, t string, run *emRun) string {
 	calls := fmt.Sprintf("%d model calls, one per region", k)
 	var btn string
 	if r := a.Last(ctx, s.Pool); r.Active() {
-		btn = `<button class="btn ghost" disabled>Naming the regions…</button> ` + anJobLink(t, r.ID)
+		btn = `<button class="btn ghost" title="A job is naming the regions now" disabled>Naming the regions…</button> ` + anJobLink(t, r.ID)
 	} else {
-		label, ask := "Name the regions", "A language model will read sample passages from each region and name it: about "+calls+
-			" (a few cents). Go on?"
+		label, ask := "Name the regions", "A language model will read sample passages from each region and give it a name. This takes about "+calls+
+			" (a few cents). Continue?"
 		if d != nil {
-			label, ask = "Name them again", "This replaces the current names: about "+calls+" (a few cents). Go on?"
+			label, ask = "Name them again", "This replaces the current names and takes about "+calls+" (a few cents). Continue?"
 		}
 		btn = `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `" onsubmit="return confirm(` + H(strconv.Quote(ask)) + `)">` +
 			`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="run">` +
 			`<input type="hidden" name="id" value="` + H(a.ID) + `"><input type="hidden" name="back" value="/map">` +
-			`<button class="btn ghost" type="submit">` + H(label) + `</button></form>`
+			`<button class="btn ghost" type="submit" title="Have a language model read sample passages and name each region (costs a few cents)">` + H(label) + `</button></form>`
 	}
 	more := ""
 	if d == nil {
@@ -640,8 +640,8 @@ func (s *Server) embedMapPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var body string
 	if run == nil {
-		body = `<div class="phead"><div><h1>Embedding map</h1><p>Every passage of the library as a point, placed by meaning: ` +
-			`nearby points are similar text.</p></div></div>` + anEmpty("embed-map")
+		body = `<div class="phead"><div><h1>Embedding map</h1><p>Every passage in the library as a point, placed by meaning: ` +
+			`points close together are similar text.</p></div></div>` + anEmpty("embed-map")
 	} else {
 		start := map[string]any{}
 		if d := grxInt(qp.Get("doc"), 0); d > 0 {

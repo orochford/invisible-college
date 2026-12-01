@@ -212,7 +212,7 @@ func wnSection(anchor, hue, title, count, head string, rows []string, sub, befor
 	}
 	more := ""
 	if len(rows) > wnShow {
-		more = `<details class="more"><summary><span class="o">Show all ` + N(int64(len(rows))) +
+		more = `<details class="more"><summary title="Show or hide the rest of the list"><span class="o">Show all ` + N(int64(len(rows))) +
 			`</span><span class="c">Show fewer</span></summary></details>`
 	}
 	return `<section class="sec" id="` + anchor + `">` + top + before + `<div class="tblwrap"><table class="tbl ` + cls +
@@ -256,7 +256,11 @@ func (s *Server) whatsnewHTML(token string, d *wnDigest) string {
 		if o.n == days {
 			on = " class=on"
 		}
-		fmt.Fprintf(&sel, `<a href="%s"%s>%s</a>`, Q(token, "/whatsnew", "days", strconv.Itoa(o.n)), on, o.lab)
+		tip := "Show what arrived in the last " + o.lab
+		if o.n == 1 {
+			tip = "Show what arrived in the last 24 hours"
+		}
+		fmt.Fprintf(&sel, `<a href="%s" title="%s"%s>%s</a>`, Q(token, "/whatsnew", "days", strconv.Itoa(o.n)), tip, on, o.lab)
 	}
 	out := []string{`<div class="phead"><div><h1>What's new</h1><p>Arrived in ` + period + `: new incidents, new accounts of old ones, ` +
 		`documents and news</p></div><nav class="seg" aria-label="Period">` + sel.String() + `</nav></div>`}

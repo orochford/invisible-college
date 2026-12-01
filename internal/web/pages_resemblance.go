@@ -433,7 +433,7 @@ learned carries over to a source the model never saw.</p><div class="tblwrap">` 
 <div class="card"><h2>What pushes a report toward each class</h2><p class="lead">The largest weights of the model,
 per class. Words are from the description; fields are shape, time, duration, sensors, sky and context checks,
 country, decade and source.</p><div class="cols">` + impHTML.String() + `</div></div>
-<details class="how card"><summary>How this works</summary><p>` + anHs(pr.Get("model")) + `. Features: ` + anHs(pr.Get("features")) + `.
+<details class="how card"><summary title="Show or hide how the scores are worked out">How this works</summary><p>` + anHs(pr.Get("model")) + `. Features: ` + anHs(pr.Get("features")) + `.
 Evaluation: ` + anHs(pr.Get("cv")) + `. Unexplained reports that were in the training set are scored out of fold. Neighbours
 are the three most similar explained reports of the same family (cosine similarity on the same features). Run
 ` + strconv.FormatInt(run.ID, 10) + `, ` + anPyDate(run.CreatedAt, "2006-01-02 15:04") + `, model ` + H(run.ModelVersion) + `, trained on ` + N(run.NTrain) + `
@@ -471,8 +471,8 @@ func resListHTML(t, which, fam string, total int64, rows []resRow, offset int, c
 	}
 	form := "<form class='filters' method='get' action='/resemblance/list/" + which + "'>" +
 		"<input type='hidden' name='t' value='" + H(t) + "'>" +
-		"<select name='fam' aria-label='Family'><option value=''>All families</option>" + opts.String() + "</select>" +
-		"<button class='btn ghost'>Show</button>" +
+		"<select name='fam' aria-label='Family' title='Show only reports from this family'><option value=''>All families</option>" + opts.String() + "</select>" +
+		"<button class='btn ghost' title='Show the reports from the family you chose'>Show</button>" +
 		"<span class='k'>" + N(total) + " report(s)" + in + "; " +
 		fmt.Sprintf("showing %d–%d, highest first</span></form>", first, offset+len(rows))
 	var out strings.Builder
@@ -508,7 +508,7 @@ func resListHTML(t, which, fam string, total int64, rows []resRow, offset int, c
 		wh := H(anWhen(r.Date, r.Year))
 		details := ""
 		if nbs.Len() > 0 {
-			details = "<details><summary class='k'>most similar explained reports</summary><ul class='nb'>" + nbs.String() + "</ul></details>"
+			details = "<details><summary class='k' title='Show or hide the explained reports this one is most like'>most similar explained reports</summary><ul class='nb'>" + nbs.String() + "</ul></details>"
 		}
 		out.WriteString("<tr><td class='n sm-hide'>" + wh + "</td>" +
 			"<td class='sm-hide'>" + place + "<span class='sub'>" + H(r.Coll) + "</span></td>" +

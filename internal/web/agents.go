@@ -273,13 +273,16 @@ func sameAgent(a, b agentRow) bool {
 		a.UseRAG == b.UseRAG && sameSet(a.Tools, b.Tools)
 }
 
-func postButton(t, action, label, cls, confirm string) string {
-	on := ""
+func postButton(t, action, label, cls, confirm string, tip ...string) string {
+	on, ti := "", ""
+	if len(tip) > 0 && tip[0] != "" {
+		ti = ` title="` + H(tip[0]) + `"`
+	}
 	if confirm != "" {
 		on = ` onsubmit="return confirm('` + H(confirm) + `')"`
 	}
 	return `<form class="inline" method="post" action="` + H(Q(t, action)) + `"` + on + `><input type="hidden" name="t" value="` + H(t) +
-		`"><button class="link` + cls + `">` + H(label) + `</button></form>`
+		`"><button class="link` + cls + `"` + ti + `>` + H(label) + `</button></form>`
 }
 
 // ── list ──────────────────────────────────────────────────────────────────────────────────────────
@@ -350,9 +353,9 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, `<div class="abadges"><span class="cnt">Tools %d</span><span class="cnt">MCP %d</span>%s%s</div>`, len(plain), len(mcp), lib, model)
 		b.WriteString(`<div class="aacts">`)
 		if a.Name != cur {
-			b.WriteString(postButton(t, fmt.Sprintf("/system/agents/%d/use", a.ID), "Make chat agent", "", ""))
+			b.WriteString(postButton(t, fmt.Sprintf("/system/agents/%d/use", a.ID), "Make chat agent", "", "", "Let this agent answer your questions in Chat"))
 		}
-		b.WriteString(postButton(t, fmt.Sprintf("/system/agents/%d/duplicate", a.ID), "Duplicate", "", ""))
+		b.WriteString(postButton(t, fmt.Sprintf("/system/agents/%d/duplicate", a.ID), "Duplicate", "", "", "Make a copy of this agent that you can change"))
 		b.WriteString(`</div></article>`)
 	}
 	b.WriteString(`</div>`)
@@ -361,7 +364,7 @@ func (s *Server) agentsPage(w http.ResponseWriter, r *http.Request) {
 		var hs []string
 		for _, h := range hidden {
 			have[h.Name] = true
-			hs = append(hs, H(h.Name)+" "+postButton(t, fmt.Sprintf("/system/agents/%d/unhide", h.ID), "Show again", "link", ""))
+			hs = append(hs, H(h.Name)+" "+postButton(t, fmt.Sprintf("/system/agents/%d/unhide", h.ID), "Show again", "link", "", "Put this agent back on the list"))
 		}
 		b.WriteString(`<p class="note missing">Hidden: the generic agents of the development harness (kept with their conversations): ` + strings.Join(hs, " · ") + `</p>`)
 	}
@@ -524,8 +527,8 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 	}
 	right := ""
 	if idStr != "new" && saved.Name != cur {
-		right = postButton(t, "/system/agents/"+idStr+"/use", "Make chat agent", "", "")
-		right = strings.Replace(right, `<button class="link">`, `<button class="btn ghost">`, 1)
+		right = postButton(t, "/system/agents/"+idStr+"/use", "Make chat agent", "", "", "Let this agent answer your questions in Chat")
+		right = strings.Replace(right, `<button class="link"`, `<button class="btn ghost"`, 1)
 	}
 	var b strings.Builder
 	b.WriteString(`<main class="sys">` + head(title, sub, right) + flashHTML(r))
@@ -576,7 +579,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		src := map[string]string{"profile": "this profile's profile.toml", "stock": "Dixie's stock agents"}[d.Source]
 		b.WriteString(`<div class="defbox"><div class="defbar"><b>Built-in default (read-only, for reference)</b>` + state + `</div>`)
 		b.WriteString(`<pre id="defprompt">` + H(d.Prompt) + `</pre>`)
-		b.WriteString(`<div class="defbar"><button type="button" class="btn ghost" data-restore="prompt">Restore default</button><span class="note" data-restored hidden>Default copied into the editor. Save to keep it.</span></div>`)
+		b.WriteString(`<div class="defbar"><button type="button" class="btn ghost" data-restore="prompt" title="Copy the built-in instructions into the editor (nothing changes until you save)">Restore default</button><span class="note" data-restored hidden>Default copied into the editor. Save to keep it.</span></div>`)
 		b.WriteString(`<p class="note">From ` + H(src) + `. Restoring fills the editor only; nothing changes until you save.</p></div>`)
 	case defErr != nil:
 		b.WriteString(`<div class="defbox"><p class="note">Couldn't read the built-in defaults: ` + H(defErr.Error()) + `.</p></div>`)
@@ -603,7 +606,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 			dmv = *d.Model
 		}
 		dmJS, _ := json.Marshal(map[string]any{"model": dmv, "temperature": fmtTemp(d.Temperature), "use_rag": d.UseRAG})
-		fmt.Fprintf(&b, `<div class="defbar note"><span>Built-in default: model <b class="mono">%s</b> · temperature <b>%s</b> · library <b>%s</b></span><button type="button" class="btn ghost" data-restore-model='%s'>Restore defaults</button></div>`,
+		fmt.Fprintf(&b, `<div class="defbar note"><span>Built-in default: model <b class="mono">%s</b> · temperature <b>%s</b> · library <b>%s</b></span><button type="button" class="btn ghost" data-restore-model='%s' title="Put back the built-in model, temperature and library setting (nothing changes until you save)">Restore defaults</button></div>`,
 			H(dm), fmtTemp(d.Temperature), map[bool]string{true: "on", false: "off"}[d.UseRAG], H(string(dmJS)))
 	}
 	b.WriteString(`<p class="note">Which model each job uses is set under <a href="` + H(Q(t, "/system/models")) + `">Models</a>; how many passages the library search brings is under <a href="` + H(Q(t, "/system/rag")) + `">Retrieval</a>.</p></section>`)
@@ -629,14 +632,14 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 		sort.Strings(names)
 		for _, k := range names {
 			js, _ := json.Marshal(cat.Presets[k])
-			b.WriteString(`<button type="button" class="link" data-preset='` + H(string(js)) + `'>` + H(k) + `</button> · `)
+			b.WriteString(`<button type="button" class="link" data-preset='` + H(string(js)) + `' title="Also tick every tool in this set">` + H(k) + `</button> · `)
 		}
 		if isBuiltin {
 			dt, _ := splitGrants(d.Tools)
 			js, _ := json.Marshal(dt)
-			b.WriteString(`<button type="button" class="link" data-preset='` + H(string(js)) + `' data-exact="1" title="untick everything, then tick the built-in set">built-in default</button> · `)
+			b.WriteString(`<button type="button" class="link" data-preset='` + H(string(js)) + `' data-exact="1" title="Untick everything, then tick the built-in set">built-in default</button> · `)
 		}
-		b.WriteString(`<button type="button" class="link bad" data-preset="[]">clear all</button></p>`)
+		b.WriteString(`<button type="button" class="link bad" data-preset="[]" title="Untick every tool">clear all</button></p>`)
 		groups, by := groupTools(cat.Tools)
 		for _, g := range groups {
 			n := 0
@@ -645,7 +648,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 					n++
 				}
 			}
-			fmt.Fprintf(&b, `<details class="toolgrp"%s><summary>%s <span class="note">%d of %d</span></summary><div class="opts">`,
+			fmt.Fprintf(&b, `<details class="toolgrp"%s><summary title="Show or hide the tools in this group">%s <span class="note">%d of %d</span></summary><div class="opts">`,
 				map[bool]string{true: " open"}[n > 0], H(g), n, len(by[g]))
 			for _, x := range by[g] {
 				warn := ""
@@ -779,10 +782,10 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request) {
 
 	// save bar
 	b.WriteString(`<div class="bar2"><input type="text" name="note" maxlength="200" value="` + H(note) + `" placeholder="Note for this change (optional, kept in Versions)" aria-label="Note for this change">`)
-	b.WriteString(`<button class="btn" type="submit">` + map[bool]string{true: "Create agent", false: "Save"}[idStr == "new"] + `</button><a class="btn ghost" href="` + H(Q(t, "/system/agents")) + `">Cancel</a></div></form>`)
+	b.WriteString(`<button class="btn" type="submit"` + map[bool]string{true: ` title="Create the agent with these settings"`, false: ` title="Save your changes (the agent as it was is kept under Versions)"`}[idStr == "new"] + `>` + map[bool]string{true: "Create agent", false: "Save"}[idStr == "new"] + `</button><a class="btn ghost" href="` + H(Q(t, "/system/agents")) + `">Cancel</a></div></form>`)
 	if idStr != "new" {
-		b.WriteString(`<div>` + postButton(t, "/system/agents/"+idStr+"/duplicate", "Duplicate this agent", "", "") + ` · ` +
-			postButton(t, "/system/agents/"+idStr+"/delete", "Delete this agent", " bad", "Delete this agent and its versions?") + `</div>`)
+		b.WriteString(`<div>` + postButton(t, "/system/agents/"+idStr+"/duplicate", "Duplicate this agent", "", "", "Make a copy of this agent that you can change") + ` · ` +
+			postButton(t, "/system/agents/"+idStr+"/delete", "Delete this agent", " bad", "Delete this agent and its versions?", "Delete this agent and all its saved versions") + `</div>`)
 	}
 	b.WriteString(`<script>(function(){
 var f=document.getElementById("agentform"),tabIn=f.querySelector("input[name=tab]");

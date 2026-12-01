@@ -342,18 +342,18 @@ __TOPBAR__
   <aside id="side" class="col" aria-label="Conversations">
     <div class="sidetop">
       <div class="newrow">
-        <button class="dark" id="new" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New conversation</button>
+        <button class="dark" id="new" type="button" title="Start a new conversation with the agent you filter by, or the default agent"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New conversation</button>
         <button class="dark" id="newPick" type="button" aria-haspopup="menu" aria-label="New conversation with another agent" title="Choose the agent">▾</button>
       </div>
       <label class="agsel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r=".6"/><path d="M9 13.5v1M15 13.5v1"/></svg>
-        <select id="agentFilter" aria-label="Show the conversations of"><option value="">All agents</option></select></label>
+        <select id="agentFilter" aria-label="Show the conversations of" title="Show only one agent's conversations"><option value="">All agents</option></select></label>
       <input type="search" id="q" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off">
       <div class="countrow"><span id="count"></span>
-        <button type="button" id="selBtn" class="ghost" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11"/></svg>Select</button></div>
+        <button type="button" id="selBtn" class="ghost" aria-pressed="false" title="Tick several conversations to delete them together"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11"/></svg>Select</button></div>
     </div>
     <div class="selbar" id="selbar" hidden><span id="selN">0 selected</span>
-      <button type="button" id="selAll">All</button><button type="button" id="selDel" class="danger">Delete</button>
-      <button type="button" id="selCancel">Done</button></div>
+      <button type="button" id="selAll" title="Select every conversation in the list, or none if all are selected">All</button><button type="button" id="selDel" class="danger" title="Delete the selected conversations after asking you to confirm">Delete</button>
+      <button type="button" id="selCancel" title="Stop selecting (Esc)">Done</button></div>
     <nav id="convs" aria-label="Conversation list"></nav>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -365,11 +365,11 @@ __TOPBAR__
       <button type="button" class="sidebtn" id="sideBtn" aria-controls="sq" aria-expanded="false" title="Ask something on the side: it is not added to this conversation"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></svg><span class="lbl">Side question</span></button>
     </header>
     <div id="log" aria-live="polite" aria-atomic="false" aria-relevant="additions"></div>
-    <div class="statusrow"><button class="jump" id="jump" type="button">↓ New text below</button>
+    <div class="statusrow"><button class="jump" id="jump" type="button" title="Scroll down to the latest text">↓ New text below</button>
       <div class="status" id="status" role="status" aria-live="polite"></div></div>
     <form id="form" class="composer">
       <div class="editing" id="editing" hidden><span>Editing an earlier prompt: sending replaces it and every
-        message after it.</span><button type="button" id="cancelEdit">Cancel</button></div>
+        message after it.</span><button type="button" id="cancelEdit" title="Stop editing and leave the earlier prompt as it was (Esc)">Cancel</button></div>
       <div class="chips" id="chips" aria-label="Attachments and references"></div>
       <div class="crow">
         <button type="button" class="clip" id="attach" title="Add files to the library (collection “Chat uploads”) and reference them" aria-label="Attach files"><svg class="i" viewBox="0 0 24 24"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
@@ -379,12 +379,12 @@ __TOPBAR__
             placeholder="Type a message, @ to reference records, Enter to send"></textarea>
           <div class="mpick" id="mpick" role="listbox" aria-label="Records" hidden></div>
         </div>
-        <button class="sendbtn" id="send" type="submit" aria-label="Send"></button>
+        <button class="sendbtn" id="send" type="submit" aria-label="Send" title="Send your message (Enter)"></button>
       </div>
       <div class="cfoot">
         <span class="mdl"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span id="mname"></span>
           <button type="button" id="mchange" aria-haspopup="menu" title="The model this conversation uses">Change ▾</button></span>
-        <button type="button" class="todo" id="todoBtn" aria-haspopup="menu"><svg class="i" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><rect x="3" y="4.5" width="3.5" height="3.5" rx=".5"/><rect x="3" y="10.5" width="3.5" height="3.5" rx=".5"/><rect x="3" y="16.5" width="3.5" height="3.5" rx=".5"/></svg><span id="todoN">Tasks</span></button>
+        <button type="button" class="todo" id="todoBtn" aria-haspopup="menu" title="Open tasks on the board"><svg class="i" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><rect x="3" y="4.5" width="3.5" height="3.5" rx=".5"/><rect x="3" y="10.5" width="3.5" height="3.5" rx=".5"/><rect x="3" y="16.5" width="3.5" height="3.5" rx=".5"/></svg><span id="todoN">Tasks</span></button>
         <span class="hint">Shift+Enter new line · /model lists models · tools that change things ask first</span>
       </div>
     </form>
@@ -395,15 +395,15 @@ __TOPBAR__
   <header><div><b><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></svg>Side question</b>
     <p id="sqsub">Uses this conversation's recent messages as context. Nothing asked here is added to it.</p></div>
     <button type="button" id="sqClear" title="Delete this side thread">Clear</button>
-    <button type="button" id="sqClose" aria-label="Close the side question panel">✕</button></header>
+    <button type="button" id="sqClose" aria-label="Close the side question panel" title="Close the side question panel (Esc)">✕</button></header>
   <div class="slog" id="sqlog" aria-live="polite"></div>
   <div class="statusrow"><div class="status" id="sqstatus" role="status" aria-live="polite"></div></div>
   <form id="sqform"><div class="tawrap"><textarea id="sqtext" rows="1" aria-label="Side question"
-    placeholder="Ask on the side, Enter to send"></textarea></div><button class="sendbtn" id="sqsend" type="submit" aria-label="Send"></button></form>
+    placeholder="Ask on the side, Enter to send"></textarea></div><button class="sendbtn" id="sqsend" type="submit" aria-label="Send" title="Send your message (Enter)"></button></form>
 </aside>
 <div class="menu" id="menu" role="menu" hidden></div>
 <dialog class="confirm" id="confirm"><h3 id="cfH"></h3><p id="cfP"></p>
-  <div class="row"><button type="button" id="cfNo">Cancel</button><button type="button" class="danger" id="cfYes">Delete</button></div></dialog>
+  <div class="row"><button type="button" id="cfNo" title="Keep everything as it is (Esc)">Cancel</button><button type="button" class="danger" id="cfYes" title="Delete for good; this cannot be undone">Delete</button></div></dialog>
 <script>
 const CFG = __CFG__;
 const T = encodeURIComponent(CFG.token);
@@ -563,6 +563,7 @@ function menu(anchor, items, up) {
     if (it.head) { menuEl.append(el("div", "mh", esc(it.head))); continue; }
     const b = el("button", it.danger ? "danger" : ""); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = `<span class="ck">${it.check ? "✓" : ""}</span><span>${esc(it.label)}</span>` + (it.sub ? `<small>${esc(it.sub)}</small>` : "");
+    if (it.tip || it.sub) b.title = it.tip || it.sub;
     if (it.disabled) b.disabled = true;
     b.onclick = () => { closeMenu(); it.fn && it.fn(); };
     menuEl.append(b);
@@ -632,7 +633,7 @@ function splitLabel(label) {                            // "search_knowledge(que
 }
 function toolRow(c, name, args, kind) {
   const d = el("div", "tool " + (kind || "run"));
-  const r = el("button", "trow"); r.type = "button"; r.setAttribute("aria-expanded", "false");
+  const r = el("button", "trow"); r.type = "button"; r.setAttribute("aria-expanded", "false"); r.title = "Show or hide what the tool was given and what it returned";
   r.innerHTML = `<span class="chev" aria-hidden="true">›</span><span class="apill">${esc(c.agent || "agent")}</span>` +
                 `<span class="tname">${esc(name)}</span><span class="targs">${esc(args)}</span><span class="tst"></span>`;
   const det = el("div", "tdet"); det.hidden = true;
@@ -682,7 +683,7 @@ function capTall(body) {
     const w = el("div", "cap"); x.replaceWith(w); w.append(x);
     const b = btn("Expand", null, () => { const o = w.classList.toggle("open"); b.textContent = o ? "Collapse" : "Expand";
       b.setAttribute("aria-expanded", String(o)); });
-    b.className = "expand"; b.setAttribute("aria-expanded", "false"); w.after(b);
+    b.className = "expand"; b.title = "Show all of this block, or shrink it again"; b.setAttribute("aria-expanded", "false"); w.after(b);
   }
 }
 async function sourceCards(c) {
@@ -796,7 +797,7 @@ function renderList() {
   for (const c of pinned) nav.append(convRow(c, q));
   for (const [k, list] of groups) {
     const key = String(k), open = !collapsedGroups[key];
-    const g = el("button", "grp"); g.type = "button"; g.setAttribute("aria-expanded", String(open));
+    const g = el("button", "grp"); g.type = "button"; g.setAttribute("aria-expanded", String(open)); g.title = "Show or hide this agent's conversations";
     g.innerHTML = `<span class="chev" aria-hidden="true">▾</span>${ICON.bot}<span>${esc(agentName(k === "none" ? null : k))}</span><span class="n">${list.length}</span>`;
     const box = el("div", "grpbox"); box.hidden = !open; box.setAttribute("role", "list");
     g.onclick = () => { const o = box.hidden; box.hidden = !o; g.setAttribute("aria-expanded", String(o));
@@ -824,12 +825,12 @@ function convRow(c, q) {
   b.onclick = () => { if (selecting) { const cb = row.querySelector("input"); cb.checked = !cb.checked; cb.onchange(); return; } open(c.id); drawer(false); };
   b.ondblclick = e => { e.preventDefault(); if (!selecting) rename(c, row); };
   const more = el("button", "cmore", "⋯"); more.type = "button"; more.setAttribute("aria-haspopup", "menu");
-  more.setAttribute("aria-label", "Actions for " + c.title);
+  more.setAttribute("aria-label", "Actions for " + c.title); more.title = "Rename, pin, file or delete this conversation";
   more.onclick = () => menu(more, [
-    {label: "Rename", fn: () => rename(c, row)},
-    {label: c.pinned ? "Unpin" : "Pin to the top", fn: () => update(c.id, {pinned: !c.pinned})},
-    {label: "Add conversation to a dossier…", fn: () => dossierPicker({conversation_id: c.id}, c.title)},
-    "-", {label: "Delete…", danger: true, fn: () => removeConvs([c.id], `“${c.title}”`)}]);
+    {label: "Rename", tip: "Give this conversation a new title", fn: () => rename(c, row)},
+    {label: c.pinned ? "Unpin" : "Pin to the top", tip: c.pinned ? "Let this conversation move down the list again" : "Keep this conversation at the top of the list", fn: () => update(c.id, {pinned: !c.pinned})},
+    {label: "Add conversation to a dossier…", tip: "File the whole conversation in a case dossier", fn: () => dossierPicker({conversation_id: c.id}, c.title)},
+    "-", {label: "Delete…", tip: "Delete this conversation and all its messages", danger: true, fn: () => removeConvs([c.id], `“${c.title}”`)}]);
   row.append(b, more); return row;
 }
 function rename(c, row) {
@@ -900,14 +901,14 @@ $("#agentBtn").onclick = () => {
   for (const a of AGENTS) items.push({label: a.name, sub: a.desc, check: eff && a.id === eff.id && ownId != null,
     fn: () => conv ? update(current, {agent_id: a.id}) : (pendingAgent = a.id, header())});
   const d = agentById(CFG.agent_id);
-  items.push("-", {label: `Follow the current agent${d ? " (" + d.name + ")" : ""}`, check: ownId == null,
+  items.push("-", {label: `Follow the current agent${d ? " (" + d.name + ")" : ""}`, check: ownId == null, tip: "Keep this conversation on the current agent, even when that changes",
     fn: () => conv ? update(current, {agent_id: null}) : (pendingAgent = null, header())});
   menu($("#agentBtn"), items);
 };
 $("#mchange").onclick = () => {
   const own = conv ? conv.model : pendingModel, a = effAgent();
   const items = [{head: "Model for this conversation"},
-    {label: "Agent default", sub: (a && a.model) || CFG.default_model, check: !own,
+    {label: "Agent default", tip: "Use the model the agent is set up with", sub: (a && a.model) || CFG.default_model, check: !own,
      fn: () => conv ? update(current, {model: null}) : (pendingModel = undefined, header())}, "-"];
   for (const m of CFG.models || []) items.push({label: m.alias, sub: m.ok ? m.desc : "not set up · " + m.desc, check: own === m.alias,
     disabled: !m.ok, fn: () => conv ? update(current, {model: m.alias}) : (pendingModel = m.alias, header())});
@@ -1048,7 +1049,7 @@ function approval(c, ev) {
   const box = el("div", "approve"); box.id = "ap-" + ev.id; box.setAttribute("role", "group");
   box.innerHTML = `<div><b>⚠ ${esc(c.agent || "The agent")} wants to run a tool that needs your approval</b></div>
     <div><code>${esc(ev.label)}</code></div><pre></pre>
-    <div class="row"><button class="dark" type="button">Allow once</button><button type="button">Deny</button>
+    <div class="row"><button class="dark" type="button" title="Let the agent run this tool this one time">Allow once</button><button type="button" title="Stop the agent from running this tool">Deny</button>
     <span>Denied automatically after ${Math.round(ev.timeout / 60)} minutes.</span></div>`;
   box.querySelector("pre").textContent = ev.args;
   const [allow, deny] = box.querySelectorAll("button");
@@ -1160,7 +1161,7 @@ function drawPicker() {
   let kind = null;
   pick.items.forEach((it, i) => {
     if (it.kind !== kind) { kind = it.kind; picker.append(el("div", "mk", names[kind] || kind)); }
-    const b = el("button", "mi"); b.type = "button"; b.id = "mi-" + i; b.setAttribute("role", "option");
+    const b = el("button", "mi"); b.type = "button"; b.id = "mi-" + i; b.setAttribute("role", "option"); b.title = "Put a reference to this in your message";
     b.setAttribute("aria-selected", String(i === pick.i)); b.tabIndex = -1;
     b.innerHTML = `<b>${esc(it.label)}</b><span>${esc(it.kind + " " + it.id + (it.sub ? " · " + it.sub : ""))}</span>`;
     b.onmousedown = e => { e.preventDefault(); choose(i); };
