@@ -321,3 +321,36 @@ func (p *Pool) Info(ctx context.Context, path string) (*DocInfo, error) {
 	info.Year = Year(info.CreationDate)
 	return info, nil
 }
+
+// HasImage reports whether page idx draws an image (or a form object, which can hold one). A page with a
+// little text and no image is a short page (a chapter title, a watermark line), not a scan: OCR and a picture
+// description would add nothing.
+func (p *Pool) HasImage(ctx context.Context, path string, idx int) (bool, error) {
+	var found bool
+	err := p.withDoc(ctx, path, func(in pdfium.Pdfium, doc references.FPDF_DOCUMENT) error {
+		if _, err := checkPage(in, doc, idx); err != nil {
+			return err
+		}
+		pg := requests.Page{ByIndex: &requests.PageByIndex{Document: doc, Index: idx}}
+		n, err := in.FPDFPage_CountObjects(&requests.FPDFPage_CountObjects{Page: pg})
+		if err != nil {
+			return err
+		}
+		for i := 0; i < n.Count; i++ {
+			o, err := in.FPDFPage_GetObject(&requests.FPDFPage_GetObject{Page: pg, Index: i})
+			if err != nil {
+				return err
+			}
+			t, err := in.FPDFPageObj_GetType(&requests.FPDFPageObj_GetType{PageObject: o.PageObject})
+			if err != nil {
+				return err
+			}
+			if t.Type == enums.FPDF_PAGEOBJ_IMAGE || t.Type == enums.FPDF_PAGEOBJ_FORM {
+				found = true
+				return nil
+			}
+		}
+		return nil
+	})
+	return found, err
+}

@@ -269,10 +269,27 @@ func (e *Env) readPDFOCR(ctx context.Context, path string, o mediaOpts) (*extrac
 	}
 	var ocrPages, described []any
 	name := filepath.Base(path)
+	need := 0
+	for i := range src.Pages {
+		if runeLen(PyStrip(src.Pages[i].Text)) < ocrMinChars {
+			need++
+		}
+	}
+	if need > 0 {
+		e.Sayf("%s: %d of %d pages have little or no text and may be scans; checking them", name, need, len(src.Pages))
+	}
+	seen := 0
 	for i := range src.Pages {
 		page := &src.Pages[i]
 		if runeLen(PyStrip(page.Text)) >= ocrMinChars || i >= len(src.Pages) {
 			continue
+		}
+		seen++
+		// some text but no image on the page: a short page of an ebook (a title, a watermark), not a scan
+		if PyStrip(page.Text) != "" {
+			if img, err := pdfPool().HasImage(ctx, path, i); err == nil && !img {
+				continue
+			}
 		}
 		png, err := pdfPool().RenderPNG(ctx, path, i, 200)
 		if err != nil {
@@ -315,9 +332,7 @@ func (e *Env) readPDFOCR(ctx context.Context, path string, o mediaOpts) (*extrac
 			page.Text = t
 			ocrPages = append(ocrPages, i+1)
 		}
-		if len(ocrPages)%10 == 1 {
-			e.Sayf("%s: OCR page %d/%d", name, i+1, len(src.Pages))
-		}
+		e.Sayf("%s: read page %d by OCR (%d of %d pages to check)", name, i+1, seen, need)
 	}
 	if len(ocrPages) > 0 {
 		src.Meta["ocr_pages"] = ocrPages

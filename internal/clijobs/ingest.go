@@ -268,9 +268,18 @@ func (e *Env) ingestSource(ctx context.Context, src *extract.Source, key string,
 	if len(pieces) == 0 {
 		return 0, 0, nil
 	}
-	vectors, err := e.embedder().Embed(ctx, embeddingModel(), pieces)
-	if err != nil {
-		return 0, 0, err
+	// in batches, so a long book shows progress (on a computer without a GPU this step can take many minutes)
+	const embedBatch = 64
+	var vectors [][]float32
+	for at := 0; at < len(pieces); at += embedBatch {
+		if len(pieces) > embedBatch {
+			e.Sayf("computing search vectors: passages %d to %d of %d", at+1, min(at+embedBatch, len(pieces)), len(pieces))
+		}
+		v, err := e.embedder().Embed(ctx, embeddingModel(), pieces[at:min(at+embedBatch, len(pieces))])
+		if err != nil {
+			return 0, 0, err
+		}
+		vectors = append(vectors, v...)
 	}
 	if len(vectors) != len(pieces) {
 		return 0, 0, fmt.Errorf("embedding: %d vectors for %d chunks", len(vectors), len(pieces))

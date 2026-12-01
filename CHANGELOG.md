@@ -17,6 +17,12 @@
   reporting success.
 - **Uploading EPUBs.** EPUB files that are not zipped in the standard order were refused, and the browser showed
   "the connection dropped" instead of the reason. Both are fixed.
+- **Importing ebook PDFs.** Short pages of an ebook (a chapter title, a watermark line) were treated as scans and
+  sent through OCR and the picture-description model, which made a 388-page book take most of an hour. Only pages
+  that actually contain an image are read that way now. The progress line counts the pages being checked
+  ("3 of 23 pages to check") instead of showing the book's full page count, and computing search vectors now shows
+  progress too.
+- **Menu tooltips.** Every item in the menu shows a one-line description when you point at it.
 - **Wording.** The reader's "no page images" notices are rewritten.
 
 ## 0.3.3 (1 December 2026)

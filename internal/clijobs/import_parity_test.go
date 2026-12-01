@@ -247,7 +247,12 @@ var (
 	importTS = regexp.MustCompile(`\d{8}-\d{6}\.jsonl`)
 )
 
+// ocrProgressRe matches the OCR progress lines, which Go words differently from Python (it counts the pages to
+// check, not the whole document); the parity tests compare everything else.
+var ocrProgressRe = regexp.MustCompile(`(?m)^.*(: OCR page \d+/\d+|pages have little or no text and may be scans; checking them|by OCR \(\d+ of \d+ pages to check\)|computing search vectors: passages \d+ to \d+ of \d+)\n`)
+
 func normImport(s string, d *tdb) string {
+	s = ocrProgressRe.ReplaceAllString(s, "")
 	s = pyImportWording(s)
 	s = strings.ReplaceAll(s, d.WS, "<ws>")
 	s = minRe.ReplaceAllString(s, "N min")
@@ -385,14 +390,22 @@ func compareLibrary(t *testing.T, py, gd *tdb) {
 // spacing differs (chars/4 of the chunks), and logged.
 func sameUsage(t *testing.T, py, gd *tdb) {
 	t.Helper()
+	// embedding usage is compared as "there was some": Go embeds a long document in batches of 64 passages (to
+	// show progress), so it writes more, smaller rows than Python's single call
 	strip := func(rs []map[string]any) []map[string]any {
+		var out []map[string]any
+		embeds := 0
 		for _, r := range rs {
 			if r["kind"] == "embed" {
-				t.Logf("embed usage: %v", r)
-				delete(r, "prompt_tokens")
+				embeds++
+				continue
 			}
+			out = append(out, r)
 		}
-		return rs
+		if embeds > 0 {
+			out = append(out, map[string]any{"kind": "embed", "model": "any", "n": "any", "ok": true})
+		}
+		return out
 	}
 	key := func(r map[string]any) string { return fmt.Sprint(r["model"], r["kind"], r["prompt_tokens"], r["n"], r["ok"]) }
 	sameRows(t, "llm_usage", strip(usageRows(t, py)), strip(usageRows(t, gd)), key)
