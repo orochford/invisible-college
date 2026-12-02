@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.7 (2 December 2026)
+
+- **Logo.** Invisible College has a logo: the vesica eye. It appears beside the name in the menu, as the browser
+  tab icon, as the tray icon (a plain version on the macOS menu bar, which macOS tints), and as the icon of the
+  app, the installers and the Windows shortcuts.
+- **Embedding map:**
+  - When the map is coloured by report family, the labels show the largest families' names. Point at a name to
+    read the family's description; click it to open the family or select its passages.
+  - The colour key is a panel beside the map, with full names, counts and a filter box. The map fills the height
+    of the window.
+  - A region whose text is mostly scanning debris is labelled as such.
+  - The page's text is rewritten in plainer English.
+
 ## 0.3.6 (2 December 2026)
 
 - **Tooltips everywhere.** Every button, menu and toggle in the app says what it does when you point at it, with
