@@ -350,3 +350,31 @@ func TestExtractionRecordsQuoteCheck(t *testing.T) {
 		t.Errorf("rows %v, want %v", got, want)
 	}
 }
+
+// --ocr-all reads every page of a long document whose likely pages don't hold the quote; without it a long
+// document is read only on its likely pages.
+func TestRecheckQuotesOCRAll(t *testing.T) {
+	ctx := context.Background()
+	old := recheckSmallDoc
+	recheckSmallDoc = 1 // the 2-page scan now counts as long
+	t.Cleanup(func() { recheckSmallDoc = old })
+	read := func(all bool) float64 {
+		d := newDB(t)
+		rcSeed(t, d)
+		f := &rcFakeOCR{}
+		f.install(t)
+		env := &Env{Pool: d.Pool, Workspace: d.WS, recheckAllPages: all}
+		if _, err := env.RecheckQuotes(ctx, true, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		ocr5, _ := rcRows(t, d)[5].Check["ocr"].(map[string]any)
+		n, _ := ocr5["read"].(float64)
+		return n
+	}
+	if n := read(false); n >= 2 {
+		t.Errorf("without --ocr-all a long document was read in full: %v pages", n)
+	}
+	if n := read(true); n != 2 {
+		t.Errorf("with --ocr-all: %v pages read, want 2", n)
+	}
+}

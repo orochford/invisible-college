@@ -47,6 +47,10 @@ type Env struct {
 	say       func(string)
 	stop      func() bool
 	scoreSink func(id int64, score int, why string) // ScoreNewsDry
+
+	// sightings --recheck-quotes --ocr-all: read every page of a document, not only the likely ones
+	recheckAllPages bool
+	recheckDocs     []int64 // sightings --recheck-quotes --docs: only these documents
 }
 
 // Say adds one line to the job's output (Python's `await progress(msg)`).

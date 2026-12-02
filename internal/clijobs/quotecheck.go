@@ -40,7 +40,7 @@ const recheckDPI = 300
 
 // recheckSmallDoc: a document with at most this many pages is read whole when the quote's page is unknown and
 // no page looks like a likely place.
-const recheckSmallDoc = 40
+var recheckSmallDoc = 40 // a var so tests can make a short document count as long
 
 // recheckPageImage renders one page of a document's file for OCR (tests replace it).
 var recheckPageImage = func(ctx context.Context, path string, idx int) ([]byte, error) {
@@ -161,7 +161,15 @@ type rcSighting struct {
 // that many sightings.
 func (e *Env) RecheckQuotes(ctx context.Context, ocr bool, limit, ocrPages int) (*RecheckResult, error) {
 	q := "SELECT id, document_id, page_idx, quote FROM sightings WHERE NOT quote_located AND review IS NULL " +
-		"AND quote <> '' ORDER BY document_id, id"
+		"AND quote <> ''"
+	if len(e.recheckDocs) > 0 { // --docs: only these documents
+		ids := make([]string, len(e.recheckDocs))
+		for i, d := range e.recheckDocs {
+			ids[i] = strconv.FormatInt(d, 10)
+		}
+		q += " AND document_id IN (" + strings.Join(ids, ",") + ")"
+	}
+	q += " ORDER BY document_id, id"
 	if limit > 0 {
 		q += " LIMIT " + strconv.Itoa(limit)
 	}
@@ -386,7 +394,7 @@ func (r *rcReader) candidates(s rcSighting) []int {
 	for _, i := range r.qd.RankPages(s.quote, 3) {
 		add(i)
 	}
-	if len(r.pages) <= recheckSmallDoc {
+	if len(r.pages) <= recheckSmallDoc || r.e.recheckAllPages {
 		for _, p := range r.pages {
 			add(p.Idx)
 		}
@@ -493,7 +501,21 @@ func fileExists(p string) bool {
 
 // runRecheckQuotes is `sightings --recheck-quotes`.
 func runRecheckQuotes(ctx context.Context, env *Env, a Args) (any, error) {
-	ocr := a.Bool("ocr")
+	ocr := a.Bool("ocr") || a.Bool("ocr_all")
+	// --ocr-all reads every page of a sighting's document when its likely pages don't hold the quote (long scanned
+	// files whose page is unknown); without it, only documents of up to recheckSmallDoc pages are read in full
+	env.recheckAllPages = a.Bool("ocr_all")
+	env.recheckDocs = nil
+	for _, f := range strings.Split(a.Str("docs"), ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		n, err := strconv.ParseInt(f, 10, 64)
+		if err != nil || n <= 0 {
+			return nil, valueError("--docs takes document numbers separated by commas, not %q", f)
+		}
+		env.recheckDocs = append(env.recheckDocs, n)
+	}
 	res, err := env.RecheckQuotes(ctx, ocr, a.Int("limit"), a.Int("ocr_pages"))
 	if err != nil {
 		return nil, err
