@@ -25,6 +25,7 @@ func attachFixture(t *testing.T) (*tdb, *Env, *[]string) {
 	t.Helper()
 	d := newDB(t)
 	t.Setenv("DIXIE_LIBRARY", d.WS)
+	t.Setenv("DIXIE_EMBEDDING_MODEL", "fastembed/BAAI/bge-m3") // the fake worker embeds; never an online service in tests
 	fm := newFakeModel(t, d, nil)
 	fw := newFakeWorker(t)
 	var lines []string
