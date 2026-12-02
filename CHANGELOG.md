@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.8 (2 December 2026)
+
+- **Original files for the starter collection.** The starter collection comes with the text of the PURSUE and AARO
+  records but not their PDFs, videos and images (about 24 GB). The government sites refuse automated downloads,
+  so download the files in your browser and drop them on **Add documents**: each file that matches a starter
+  document is attached to it, so the reader shows the original pages or plays the video. Nothing is read or
+  indexed again.
+- **Release zips.** Add documents accepts zip files up to 8 GB. The app unpacks them, attaches the files that match
+  starter documents, imports the others as new documents and lists anything it skipped, with the reason.
+- **System → Data sets** shows how many starter documents lack their files, by kind and size, with links to the
+  release pages.
+- Files over the 200 MB upload limit are accepted when they match a starter document (one PURSUE PDF is 243 MB, and
+  some videos are up to 3 GB). Other files over the limit get a clear reason before the upload starts.
+
 ## 0.3.7 (2 December 2026)
 
 - **Logo.** Invisible College has a logo: the vesica eye. It appears beside the name in the menu, as the browser
