@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
@@ -47,6 +48,9 @@ func TestJobToolsParity(t *testing.T) {
 	for i := range gol {
 		gol[i].Output = replaceAll(gol[i].Output, goDB.WS, pyDB.WS)
 	}
+	for i := range py { // Go words fetch errors plainly; Python printed httpx's exception text
+		py[i].Output = pyHTTP404.ReplaceAllString(py[i].Output, "Nothing found at this address.")
+	}
 	same(t, calls, py, gol)
 	for _, d := range []*tdb{pyDB, goDB} {
 		if b, err := os.ReadFile(filepath.Join(d.WS, "collections", "test-release", "notes.txt")); err != nil || string(b) != "some notes" {
@@ -55,3 +59,6 @@ func TestJobToolsParity(t *testing.T) {
 	}
 	t.Log(gol[1].Output)
 }
+
+// pyHTTP404 is httpx's text for a 404, which the Go app replaces with a plain sentence (internal/fetcherr).
+var pyHTTP404 = regexp.MustCompile(`HTTPStatusError: Client error '404 Not Found' for url '[^'\n]*'(?:(?:\n|\\n)For more information check: [^\s"]*)?`)

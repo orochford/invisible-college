@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -293,6 +294,9 @@ func goToolsEnv(t *testing.T, d *tdb, env *agent.NativeEnv, calls []tcall) []tou
 // same compares both sides call by call.
 func same(t *testing.T, calls []tcall, py, gol []tout) {
 	t.Helper()
+	for i := range py { // Go words fetch errors plainly; Python printed httpx's exception text
+		py[i].Output = pyHTTP404.ReplaceAllString(py[i].Output, "Nothing found at this address.")
+	}
 	if len(py) != len(gol) {
 		t.Fatalf("%d Python results, %d Go", len(py), len(gol))
 	}
@@ -323,3 +327,6 @@ func sameRows(t *testing.T, sql string, dp, dg *tdb) {
 		t.Errorf("%s:\n py: %s\n go: %s", sql, a, b)
 	}
 }
+
+// pyHTTP404 is httpx's text for a 404, which the Go app replaces with a plain sentence (internal/fetcherr).
+var pyHTTP404 = regexp.MustCompile(`HTTPStatusError: Client error '404 Not Found' for url '[^'\n]*'(?:(?:\n|\\n)For more information check: [^\s"]*)?`)

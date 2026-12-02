@@ -10,6 +10,7 @@ package library
 import (
 	"bytes"
 	"context"
+	"dixie/internal/fetcherr"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -125,7 +126,16 @@ func errText(err error) string {
 	if errors.As(err, &pe) {
 		return pe.Type + ": " + pe.Msg
 	}
+	if isFetchErr(err) { // a plain sentence already ("Nothing found at this address."), no type name in front
+		return fetcherr.Plain(err)
+	}
 	return errTypeName(err) + ": " + err.Error()
+}
+
+func isFetchErr(err error) bool {
+	var se *fetcherr.StatusError
+	var ne *fetcherr.NetError
+	return errors.As(err, &se) || errors.As(err, &ne)
 }
 
 func errTypeName(err error) string {

@@ -7,6 +7,7 @@ package library
 
 import (
 	"context"
+	"dixie/internal/fetcherr"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +59,9 @@ func newsErrText(err error) string {
 	var pe *clijobs.PyError
 	if errors.As(err, &pe) {
 		return pe.Error()
+	}
+	if isFetchErr(err) {
+		return fetcherr.Plain(err)
 	}
 	s := err.Error()
 	if i := strings.Index(s, ": "); i > 0 && !strings.ContainsAny(s[:i], " '") {

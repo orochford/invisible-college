@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.9 (2 December 2026)
+
+- **Sighting quotes are checked properly.** Every extracted sighting carries a quote from its page as proof. The app
+  often failed to find genuine quotes: the wording differed slightly, a quote ran across a page break, the stored
+  text had lost its word spaces, or the quote was a table row written as cell fragments ("Unk 2 objects ... faded
+  from ... silver"). One stricter, better matcher now handles all of these and records how each quote was found.
+- **Re-check quotes** (on the Review page, and in System → Analyses) runs the new matcher on the sightings waiting
+  for review and can read their pages again with OCR. It changes only whether a quote counts as found and which page
+  it is on; it never changes a sighting's details, and it leaves sightings you have reviewed alone. On the
+  developer's library it cleared 305 of 446 sightings from the review queue.
+- **Tables and forms.** The extraction instructions ask the model to copy the cells of a table row in reading order,
+  separated by "…", and never to add words of its own.
+- **Plainer tool errors in chat.** A failed fetch reads "Nothing found at this address." instead of carrying an
+  internal error name.
+
 ## 0.3.8 (2 December 2026)
 
 - **Original files for the starter collection.** The starter collection comes with the text of the PURSUE and AARO
