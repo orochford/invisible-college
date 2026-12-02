@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.6 (2 December 2026)
+
+- **Tooltips everywhere.** Every button, menu and toggle in the app says what it does when you point at it, with
+  its keyboard shortcut where it has one.
+- **Help text rewritten** on Report families, Flaps, the Atlas, the embedding map, the graph explorer and Graph →
+  Communities, in plainer English. The Flaps page no longer gives a command that doesn't exist; it points to System
+  → Analyses.
+- **Graph explorer:** **Connect to…** in a node's panel did nothing, and clicking the "From year" box opened the
+  connect panel instead. Fixed.
+- **News:** the built-in Google News search no longer picks up the Association of Americans Resident Overseas.
+
 ## 0.3.5 (1 December 2026)
 
 - **Themes.** The light theme has an esoteric feel (parchment, indigo and gold, EB Garamond headings) and the dark
