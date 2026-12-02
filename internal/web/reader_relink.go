@@ -9,41 +9,27 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
-	"dixie/internal/paths"
+	"dixie/internal/docfile"
 )
 
 // rdRelinkMax is the largest file a relink accepts (a long video).
 const rdRelinkMax = 16 << 30
 
 // rdBase is the last part of a recorded path, whichever OS recorded it (C:\Users\me\clip.mp4 or /home/me/clip.mp4).
-func rdBase(p string) string {
-	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
-		return p[i+1:]
-	}
-	return p
-}
+func rdBase(p string) string { return docfile.Base(p) }
 
 // rdExpectedName is the file name the document's meta records, found on disk or not.
-func rdExpectedName(m rdMeta) string {
-	for _, k := range []string{"library_path", "original_path", "file_name"} {
-		if b := rdBase(m.str(k)); b != "" {
-			return b
-		}
-	}
-	return ""
-}
+func rdExpectedName(m rdMeta) string { return m.ref().ExpectedName() }
 
 // rdView is the viewer for a found file: by its extension, else by the document's kind (a video saved without
 // an extension is still a video).
@@ -69,22 +55,11 @@ func rdExpectView(m rdMeta, kind string) string {
 
 // rdMissingFile: the meta names a file (an absolute path from the import, or a place in the library) and it is
 // not found.
-func rdMissingFile(m rdMeta, path string) bool {
-	return path == "" && (rdTruthy(m.o.get("original_path")) || m.str("library_path") != "")
-}
+func rdMissingFile(m rdMeta, path string) bool { return path == "" && m.ref().NamesFile }
 
 // rdRelinkTarget is where a relinked file goes: its place in the library when the meta records one, else a
 // folder of its own in the library. "" when no file name is known.
-func rdRelinkTarget(id int64, m rdMeta) string {
-	if p := paths.LibraryAbs(m.str("library_path")); p != "" {
-		return p
-	}
-	name := rdExpectedName(m)
-	if name == "" || name == "." || name == ".." || paths.Library() == "" {
-		return ""
-	}
-	return filepath.Join(paths.Library(), "relinked", strconv.FormatInt(id, 10), name)
-}
+func rdRelinkTarget(id int64, m rdMeta) string { return m.ref().Target(id) }
 
 // rdMissingInfo is what the page needs to explain a missing file: the viewer it would have, the file's name,
 // where to get it (the document's URL, else its collection's source page), and where a relinked copy goes.
@@ -233,13 +208,9 @@ func (s *Server) readerRelink(w http.ResponseWriter, r *http.Request, id int64) 
 		return
 	}
 	done = true
-	if rel := paths.LibraryRel(target); rel != "" && rel != m.str("library_path") {
-		js, _ := json.Marshal(rel)
-		if _, err := s.Pool.Exec(ctx, `UPDATE documents SET meta = jsonb_set(meta, '{library_path}', $2::jsonb) WHERE id=$1`,
-			id, string(js)); err != nil {
-			fail(http.StatusInternalServerError, "The file was saved at "+target+", but the document could not be updated: "+err.Error())
-			return
-		}
+	if err := docfile.Record(ctx, s.Pool, id, m.ref(), target); err != nil {
+		fail(http.StatusInternalServerError, "The file was saved at "+target+", but the document could not be updated: "+err.Error())
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(grDumps(grObj{{"ok", true}, {"saved_to", target}})))

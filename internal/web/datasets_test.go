@@ -175,3 +175,59 @@ func TestDatasetsAuto(t *testing.T) {
 		t.Errorf("Bestiary: %q", st)
 	}
 }
+
+// The starter collection's original files: counted by kind with their sizes when every one records it, only in an
+// area that has the starter collection, with the sources to download from and a way to add them.
+func TestDatasetsStarterFiles(t *testing.T) {
+	s, pool, ts := anFixture(t, "sightings", "uap-stats", "sky")
+	lib := t.TempDir()
+	t.Setenv("DIXIE_LIBRARY", lib)
+	ctx := context.Background()
+	if page := startGet(t, ts, "/system/datasets?t=tok"); strings.Contains(page, `data-dataset="starter-files"`) {
+		t.Error("shown without the starter collection")
+	}
+	os.MkdirAll(lib+"/collections/aaro-imagery", 0o755)
+	os.WriteFile(lib+"/collections/aaro-imagery/here.pdf", []byte("%PDF-"), 0o644)
+	for _, q := range []string{
+		`INSERT INTO collections(id, name, slug, source_url) VALUES(2, 'PURSUE releases', 'pursue-releases', 'https://www.war.gov/ufo/'),
+			(3, 'AARO imagery', 'aaro-imagery', 'https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/'),
+			(4, 'Project Blue Book index', 'project-blue-book-index', 'https://archive.org/details/bluebook'),
+			(5, 'My books', 'my-books', NULL)`,
+		`INSERT INTO documents(title, source, kind, collection_id, meta) VALUES
+			('a', 'a', 'pdf', 2, '{"sha256": "a", "library_path": "collections/pursue-releases/a.pdf", "size": 1000000}'),
+			('b', 'b', 'pdf', 2, '{"sha256": "b", "library_path": "collections/pursue-releases/b.pdf", "size": 2500000}'),
+			('c', 'c', 'video', 2, '{"sha256": "c", "library_path": "collections/pursue-releases/c.mp4", "size": 2000000000}'),
+			('d', 'd', 'image', 3, '{"sha256": "d", "library_path": "collections/aaro-imagery/d.jpg"}'),
+			('e', 'e', 'pdf', 3, '{"sha256": "e", "library_path": "collections/aaro-imagery/here.pdf", "size": 5}'),
+			('f', 'f', 'text', 4, '{}'),
+			('g', 'g', 'pdf', 5, '{"sha256": "g", "library_path": "collections/my-books/g.pdf", "size": 9}')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := startGet(t, ts, "/system/datasets?t=tok")
+	for _, want := range []string{`data-dataset="starter-files"`, "Original files for the starter collection",
+		"4 of 5 documents lack their file: 2 PDFs (4 MB), 1 video (2.0 GB), 1 image.", "Download the release files or zips in your browser, then add them under Add documents.",
+		`href="https://www.war.gov/ufo/"`, `href="https://www.aaro.mil/UAP-Cases/Official-UAP-Imagery/"`,
+		`title="Open Add documents to add the files or zips you downloaded">Add documents</a>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "archive.org/details/bluebook</a><br>") || strings.Contains(page, "My books:") {
+		t.Error("a collection without files, or not the starter's, is listed as a source")
+	}
+	// all here: said so, no instruction
+	pool.Exec(ctx, "DELETE FROM documents WHERE title IN ('a','b','c','d')")
+	page = startGet(t, ts, "/system/datasets?t=tok")
+	if !strings.Contains(page, "None: every starter document has its file on this computer.") ||
+		strings.Contains(page, "Download the release files or zips") {
+		t.Error("nothing missing: wrong text")
+	}
+	// another area: never
+	s.Profile.Name = "another-uap-area"
+	if page := startGet(t, ts, "/system/datasets?t=tok"); strings.Contains(page, `data-dataset="starter-files"`) {
+		t.Error("shown outside its area")
+	}
+}

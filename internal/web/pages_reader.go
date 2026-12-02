@@ -35,8 +35,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"dixie/webassets"
+	"dixie/internal/docfile"
 	"dixie/internal/paths"
+	"dixie/webassets"
 )
 
 func (s *Server) registerReader() {
@@ -192,50 +193,12 @@ func rdFail(w http.ResponseWriter, err error) {
 
 // ── files on disk ──────────────────────────────────────────────────────────────────────────────────────
 
-// readerRoots are the folders the reader may serve files from: the profile's workspace and the folders the
-// worker container mounts (the workspaces, the old upload folder), plus DIXIE_FILE_ROOTS (":"-separated).
-func (s *Server) readerRoots() []string {
-	home, _ := os.UserHomeDir()
-	roots := []string{s.Profile.Workspace, paths.Library()}
-	if home != "" && !paths.AppLayout() {
-		roots = append(roots, filepath.Join(home, "dixie-workspace"), filepath.Join(home, "dixie-osint-workspace"),
-			filepath.Join(home, "dixie", "uploads"))
-	}
-	roots = append(roots, filepath.SplitList(os.Getenv("DIXIE_FILE_ROOTS"))...)
-	var out []string
-	for _, r := range roots {
-		if r == "" {
-			continue
-		}
-		if real, err := filepath.EvalSymlinks(r); err == nil {
-			out = append(out, real)
-		}
-	}
-	return out
-}
+// readerRoots are the folders the reader may serve files from (docfile.Roots: the profile's workspace, the
+// library root, the folders the worker container mounts, DIXIE_FILE_ROOTS).
+func (s *Server) readerRoots() []string { return docfile.Roots(s.Profile.Workspace) }
 
 // rdAllowedFile is Path(p).is_file() (symlinks followed) for a file whose real path lies under a root.
-func rdAllowedFile(p string, roots []string) bool {
-	if p == "" || !filepath.IsAbs(p) {
-		return false
-	}
-	real, err := filepath.EvalSymlinks(p)
-	if err != nil {
-		return false
-	}
-	st, err := os.Stat(real)
-	if err != nil || !st.Mode().IsRegular() {
-		return false
-	}
-	for _, root := range roots {
-		// filepath.Rel's separator is the OS's: on Windows an outside file is `..\x`, not `../x`
-		if rel, err := filepath.Rel(root, real); err == nil && !filepath.IsAbs(rel) && rel != ".." &&
-			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
-}
+func rdAllowedFile(p string, roots []string) bool { return docfile.Allowed(p, roots) }
 
 // rdMeta is a document's meta as Python's json.loads gives it (key order kept, numbers as json.Number).
 type rdMeta struct{ o grObj }
@@ -273,11 +236,13 @@ func rdTruthy(v any) bool {
 }
 
 // sourceFile is pageview.source_file: meta.original_path when it is a file (and, here, under a root).
-func (s *Server) rdSourceFile(m rdMeta, roots []string) string {
-	if p := paths.ResolveDocFile(m.str("library_path"), m.str("original_path")); p != "" && rdAllowedFile(p, roots) {
-		return p
-	}
-	return ""
+func (s *Server) rdSourceFile(m rdMeta, roots []string) string { return m.ref().Find(roots) }
+
+// ref is what the meta records about the document's file (docfile's rules, shared with Add documents and the
+// importer).
+func (m rdMeta) ref() docfile.Ref {
+	return docfile.Ref{LibraryPath: m.str("library_path"), OriginalPath: m.str("original_path"), FileName: m.str("file_name"),
+		SHA256: strings.ToLower(m.str("sha256")), NamesFile: m.str("library_path") != "" || rdTruthy(m.o.get("original_path"))}
 }
 
 func (s *Server) rdFrames(m rdMeta, roots []string) []string {

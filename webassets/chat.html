@@ -1227,7 +1227,7 @@ async function upload(f) {
     j = await r.json().catch(() => ({}));
     if (!r.ok) { say(j.error || r.statusText, "bad"); refChips(); return; }
   } catch (e) { say("upload failed: " + e.message, "bad"); refChips(); return; }
-  if (j.status === "duplicate" && j.doc_id) { done(j.doc_id, j.title); refChips(); return; }
+  if ((j.status === "duplicate" || j.status === "attached") && j.doc_id) { done(j.doc_id, j.title); refChips(); return; }
   say("importing… (OCR can take a while)", "wait"); refChips();
   for (let i = 0; i < 900; i++) {
     await new Promise(r => setTimeout(r, 2000));

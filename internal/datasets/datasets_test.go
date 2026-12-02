@@ -21,7 +21,7 @@ func TestForAreas(t *testing.T) {
 	uap, _ := profile.ParseFeatures([]string{"sightings", "uap-stats", "sky"})
 	crypto, _ := profile.ParseFeatures([]string{"sightings", "creatures"})
 	eso, _ := profile.ParseFeatures([]string{"texts"})
-	if got := ids(For(uap, "invisible-college")); got != "bluebook,geipan,nuforc,nara-uap,skydata,refcounts,starter" {
+	if got := ids(For(uap, "invisible-college")); got != "bluebook,geipan,nuforc,nara-uap,skydata,refcounts,starter,starter-files" {
 		t.Errorf("UAP: %s", got)
 	}
 	if got := ids(For(uap, "another-uap-area")); strings.Contains(got, "starter") {

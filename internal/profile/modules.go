@@ -56,7 +56,7 @@ func ModuleLabel(name string) string {
 var Routes = map[string]string{
 	"/": Core, "/search": Core, "/getstarted": Core, "/whatsnew": Core,
 	"/library": Core, "/doc/": Core,
-	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/source": Core, "/add/url/list": Core, "/add/url/import": Core,
+	"/add": Core, "/add/upload": Core, "/add/status": Core, "/add/check": Core, "/add/source": Core, "/add/url/list": Core, "/add/url/import": Core,
 	"/chat": Core, "/chat/": Core,
 	"/graph": Core, "/graph/communities": Core, "/graph/entity/": Core, "/graph/explore": Core, "/graph/explore/": Core,
 	"/map": Core, "/map/": Core,

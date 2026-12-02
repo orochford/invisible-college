@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"dixie/internal/analyses"
+	"dixie/internal/docfile"
 	"dixie/internal/jobs"
 	"dixie/internal/paths"
 	"dixie/internal/profile"
@@ -146,6 +147,15 @@ var All = []Dataset{
 		Licence: "Public-domain US Government records; each collection's licence is in the pack's manifest.",
 		Size:    "shown in the setup wizard", Takes: "a few minutes", Upstream: "a new pack comes with new releases",
 		Link: "/setup?step=starter", LinkLabel: "Install in the setup wizard"},
+	{ID: "starter-files", Title: "Original files for the starter collection", Group: gStarter, Areas: []string{"invisible-college"},
+		What: "The starter collection comes with the text of its PURSUE and AARO documents, not the files themselves. With a " +
+			"document's file in place, the reader shows the scanned pages, the image or the video.",
+		Publisher: "US Department of War (PURSUE releases) and the All-domain Anomaly Resolution Office (AARO)",
+		Licence:   "Public-domain US Government records.",
+		Size:      "about 5.4 GB of PDFs, 18.4 GB of videos and 29 MB of images, if you add them all",
+		Takes:     "as long as the downloads take; matching a file to its document takes seconds",
+		Upstream:  "new PURSUE releases come out from time to time",
+		Link:      "/add", LinkLabel: "Add documents"},
 	{ID: "gbif", Title: "GBIF occurrence records", Group: gLive, Modules: []string{profile.Creatures},
 		What: "Records of known animals near each report's place, asked from GBIF one report at a time by the " +
 			"Known-animal check. Nothing is downloaded in bulk: GBIF's download service needs an account, and the " +
@@ -426,4 +436,92 @@ func Auto(ctx context.Context, pool *pgxpool.Pool, f profile.Features, area stri
 		return "no data set due", nil
 	}
 	return "queued " + strings.Join(queued, ", "), nil
+}
+
+// StarterSlugs are the collections of the starter pack. An installed pack's collections also carry their licence
+// flag (settings.licence.shippable); the slugs find them in the database the pack was made from as well.
+var StarterSlugs = []string{"pursue-releases", "aaro-imagery", "project-blue-book-index"}
+
+// KindCount is the starter documents of one kind that lack their file, and the files' total size (Bytes, when
+// every one of them records its size in meta.size; else SizeKnown is false).
+type KindCount struct {
+	Kind      string // pdf, video, image, other
+	Missing   int
+	Bytes     int64
+	SizeKnown bool
+}
+
+// StarterSource is a starter collection that has documents with files, and the page its files come from.
+type StarterSource struct{ Name, URL string }
+
+// StarterFiles is what the starter collection lacks on this computer.
+type StarterFiles struct {
+	Installed bool // the area has starter collections with documents
+	WithFile  int  // starter documents whose meta names a file
+	Missing   int
+	Kinds     []KindCount // pdf, video, image, other: only kinds with missing files
+	Sources   []StarterSource
+}
+
+// StarterMissing counts the starter documents whose file is not on this computer (internal/docfile's rule, the
+// reader's), by kind, with the sources to download them from. roots are the folders files may be read from.
+func StarterMissing(ctx context.Context, pool *pgxpool.Pool, roots []string) (*StarterFiles, error) {
+	out := &StarterFiles{}
+	rows, err := pool.Query(ctx, `SELECT coalesce(d.kind, ''), d.meta, c.name, coalesce(c.source_url, '') FROM documents d
+		JOIN collections c ON c.id = d.collection_id
+		WHERE c.slug = ANY($1) OR c.settings->'licence'->>'shippable' = 'true' ORDER BY c.id, d.id`, StarterSlugs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	by := map[string]*KindCount{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var kind, name, src string
+		var raw []byte
+		if err := rows.Scan(&kind, &raw, &name, &src); err != nil {
+			return nil, err
+		}
+		out.Installed = true
+		var meta map[string]any
+		_ = json.Unmarshal(raw, &meta)
+		ref := docfile.FromMeta(meta)
+		if !ref.NamesFile {
+			continue
+		}
+		out.WithFile++
+		if !seen[name] {
+			seen[name] = true
+			out.Sources = append(out.Sources, StarterSource{name, src})
+		}
+		if !ref.Missing(roots) {
+			continue
+		}
+		out.Missing++
+		switch kind {
+		case "pdf", "video", "image":
+		default:
+			kind = "other"
+		}
+		k := by[kind]
+		if k == nil {
+			k = &KindCount{Kind: kind, SizeKnown: true}
+			by[kind] = k
+		}
+		k.Missing++
+		if n, ok := meta["size"].(float64); ok && n > 0 {
+			k.Bytes += int64(n)
+		} else {
+			k.SizeKnown = false
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, kind := range []string{"pdf", "video", "image", "other"} {
+		if k := by[kind]; k != nil {
+			out.Kinds = append(out.Kinds, *k)
+		}
+	}
+	return out, nil
 }

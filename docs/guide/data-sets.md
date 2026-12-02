@@ -28,6 +28,14 @@ UAP (the Invisible College):
 | Fireballs and launches (sky checks) | NASA/JPL CNEOS; J. McDowell's GCAT | CNEOS: US Government work; GCAT: CC BY 4.0 | keep up to date: weekly |
 | Official report counts | Canadian UFO Survey; AARO (Senate transcript) | figures with citations, shipped with the app | with the app |
 | Starter collection | US Government releases | public domain | install in the setup wizard |
+| Original files for the starter collection | US Department of War (PURSUE), AARO | public domain; war.gov and AARO refuse automated downloads, so you download the files in a browser | new PURSUE releases |
+
+**Original files for the starter collection** appears once the starter collection is installed. The
+collection ships the text of its PURSUE and AARO documents, not their PDFs, videos and images. The entry
+counts the documents whose file is not on this computer, by kind and with their total size, and links to the
+source pages. Download the release files or zips in your browser, then add them under **Add documents**;
+matching files are attached to their documents automatically (see
+[Getting data into the app](getting-data-in.md#the-starter-collection)).
 
 Cryptozoology (the Bestiary): **GBIF** occurrence records are looked up live by the **Known-animal check**
 (System → Analyses), a few per report; nothing is downloaded in bulk. Esoteric texts: no data set yet; use

@@ -189,6 +189,10 @@ func (s *Server) datasetsPage(w http.ResponseWriter, r *http.Request) {
 			if d.Group != g {
 				continue
 			}
+			if d.ID == "starter-files" {
+				sec.WriteString(s.dsStarterFiles(ctx, t, d))
+				continue
+			}
 			last := d.Last(ctx, s.Pool)
 			key := "none"
 			if d.Key != "" {
@@ -287,6 +291,79 @@ func (s *Server) datasetsPost(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}
+}
+
+// dsStarterFiles is the entry for the starter collection's original files: how many starter documents lack their
+// file here, by kind and size, where to download them, and how to add them. "" when the area has no starter
+// collection.
+func (s *Server) dsStarterFiles(ctx context.Context, t string, d *datasets.Dataset) string {
+	st, err := datasets.StarterMissing(ctx, s.Pool, s.readerRoots())
+	if err != nil {
+		return `<div class="ds" data-dataset="` + H(d.ID) + `"><h3>` + H(d.Title) + `</h3><p class="flash err">Could not count the files: ` +
+			H(err.Error()) + `</p></div>`
+	}
+	if !st.Installed || st.WithFile == 0 {
+		return ""
+	}
+	missing := "None: every starter document has its file on this computer."
+	if st.Missing > 0 {
+		var parts []string
+		for _, k := range st.Kinds {
+			p := dsKindCount(k.Kind, k.Missing)
+			if k.SizeKnown && k.Bytes > 0 {
+				p += " (" + dsBytes(k.Bytes) + ")"
+			}
+			parts = append(parts, p)
+		}
+		missing = fmt.Sprintf("%s of %s documents lack their file: %s.", N(int64(st.Missing)), N(int64(st.WithFile)), strings.Join(parts, ", "))
+		if st.Missing == 1 {
+			missing = fmt.Sprintf("1 of %s documents lacks its file: %s.", N(int64(st.WithFile)), strings.Join(parts, ", "))
+		}
+	}
+	var src []string
+	for _, c := range st.Sources {
+		if strings.HasPrefix(c.URL, "https://") || strings.HasPrefix(c.URL, "http://") {
+			src = append(src, H(c.Name)+": "+dsLink(c.URL, strings.TrimPrefix(strings.TrimPrefix(c.URL, "https://"), "www.")))
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<div class="ds" data-dataset="%s"><h3>%s</h3><p class="k">%s</p><dl class="dsmeta">`, H(d.ID), H(d.Title), H(d.What))
+	b.WriteString(dsField("Published by", H(d.Publisher)) + dsField("Licence / terms", H(d.Licence)) +
+		dsField("Missing here", H(missing)) + dsField("Download from", strings.Join(src, "<br>")) +
+		dsField("Downloaded by", "You, in a browser. war.gov and AARO refuse automated downloads, so the app never fetches these files itself.") +
+		dsField("Source changes", H(d.Upstream)))
+	b.WriteString(`</dl>`)
+	if st.Missing > 0 {
+		b.WriteString(`<p>Download the release files or zips in your browser, then add them under Add documents. ` +
+			`Files that match a document are attached to it automatically.</p>`)
+	}
+	b.WriteString(`<div class="dsact"><a class="btn ghost" href="` + H(Q(t, "/add")) +
+		`" title="Open Add documents to add the files or zips you downloaded">Add documents</a></div></div>`)
+	return b.String()
+}
+
+// dsKindCount is "347 PDFs", "1 video", "38 images".
+func dsKindCount(kind string, n int) string {
+	w, ok := map[string][2]string{"pdf": {"PDF", "PDFs"}, "video": {"video", "videos"}, "image": {"image", "images"}}[kind]
+	if !ok {
+		w = [2]string{"other file", "other files"}
+	}
+	one, many := w[0], w[1]
+	if n == 1 {
+		return "1 " + one
+	}
+	return N(int64(n)) + " " + many
+}
+
+// dsBytes is a size in words: "5.4 GB", "29 MB", "800 KB".
+func dsBytes(n int64) string {
+	switch {
+	case n >= 1e9:
+		return fmt.Sprintf("%.1f GB", float64(n)/1e9)
+	case n >= 1e6:
+		return fmt.Sprintf("%.0f MB", float64(n)/1e6)
+	}
+	return fmt.Sprintf("%.0f KB", max(float64(n)/1e3, 1))
 }
 
 const dsCSS = `

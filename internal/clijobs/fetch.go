@@ -26,6 +26,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"dixie/internal/fetcherr"
+	"dixie/internal/localmodels"
 )
 
 func init() {
@@ -44,7 +45,8 @@ func importFlags() []Opt {
 	return []Opt{Str("--collection", nil).S("-c"), Str("--kind", nil).OneOf("records", "books", "research", "web", "mixed"),
 		Bool("--copy"), appendStr("--tag").S("-t"), Bool("--graph"), Int("--graph-pages", 40),
 		Str("--ocr", "local").OneOf("local", "hosted", "off"), Bool("--no-vision"), Bool("--no-transcribe"),
-		Int("--max-frames", 24), Bool("--no-folder-tags"), Bool("--reverse"), Str("--created-by", "import")}
+		Int("--max-frames", 24), Bool("--no-folder-tags"), Bool("--reverse"), Str("--created-by", "import"),
+		Bool("--from-upload")}
 }
 
 func appendStr(long string) Opt { return Opt{Long: long, Kind: kAppendStr} }
@@ -676,9 +678,27 @@ func directFile(env *Env, resp *http.Response, body []byte, start, into, ctype s
 
 // safeUnzip is fetcher.safe_unzip: the importable files of a ZIP, never outside dest, no links, at most 40 GB.
 func safeUnzip(zipPath, dest string) ([]string, error) {
+	out, _, err := safeUnzipReport(zipPath, dest, unzipLimits{})
+	return out, err
+}
+
+// unzipLimits bound what an archive may unpack to: MaxFiles entries (0 = any number) and FreeFor, when set, the
+// folder whose disk must keep 512 MB free after unpacking.
+type unzipLimits struct {
+	MaxFiles int
+	FreeFor  string
+}
+
+// unzipSkip is an archive entry left out, with the reason in words.
+type unzipSkip struct{ Name, Why string }
+
+// safeUnzipReport is safeUnzip that also names the entries it leaves out (a type the importer can't read, a
+// link) and checks the limits before writing anything. An entry that would land outside dest refuses the
+// whole archive.
+func safeUnzipReport(zipPath, dest string, lim unzipLimits) ([]string, []unzipSkip, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		return nil, &PyError{"BadZipFile", err.Error()}
+		return nil, nil, &PyError{"BadZipFile", err.Error()}
 	}
 	defer zr.Close()
 	if abs, err := filepath.Abs(dest); err == nil {
@@ -687,7 +707,9 @@ func safeUnzip(zipPath, dest string) ([]string, error) {
 	if parent, err := filepath.EvalSymlinks(filepath.Dir(dest)); err == nil {
 		dest = filepath.Join(parent, filepath.Base(dest))
 	}
+	base := filepath.Base(zipPath)
 	var infos []*zip.File
+	var skipped []unzipSkip
 	var total int64
 	for _, f := range zr.File {
 		if strings.HasSuffix(f.Name, "/") {
@@ -702,39 +724,58 @@ func safeUnzip(zipPath, dest string) ([]string, error) {
 		if junk {
 			continue
 		}
+		target := filepath.Clean(filepath.Join(dest, f.Name))
+		if !strings.HasPrefix(target, dest+string(filepath.Separator)) {
+			return nil, nil, valueError("%s: entry %s would escape the folder", base, PyRepr(f.Name))
+		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			skipped = append(skipped, unzipSkip{f.Name, "a link, not a file"})
+			continue
+		}
+		if !unzipTypes[pySuffix(filepath.ToSlash(target))] {
+			suf := pySuffix(filepath.ToSlash(target))
+			if suf == "" {
+				suf = "no extension"
+			}
+			skipped = append(skipped, unzipSkip{f.Name, suf + " not supported"})
+			continue
+		}
 		infos = append(infos, f)
 		total += int64(f.UncompressedSize64)
 	}
-	base := filepath.Base(zipPath)
 	if total > maxUnzipped {
-		return nil, valueError("%s would expand to %.1f GB (limit %.0f GB)", base, float64(total)/1e9, float64(maxUnzipped)/1e9)
+		return nil, nil, valueError("%s would expand to %.1f GB (limit %.0f GB)", base, float64(total)/1e9, float64(maxUnzipped)/1e9)
+	}
+	if lim.MaxFiles > 0 && len(infos) > lim.MaxFiles {
+		return nil, nil, valueError("%s holds %d files; at most %d are unpacked at once. Unpack it yourself and add the files in smaller groups",
+			base, len(infos), lim.MaxFiles)
+	}
+	if lim.FreeFor != "" {
+		if free, err := localmodels.FreeBytes(lim.FreeFor); err == nil && free < total+unzipFreeMargin {
+			return nil, nil, valueError("%s would expand to %.1f GB, but the disk has only %.1f GB free. Free some space and try again",
+				base, float64(total)/1e9, float64(free)/1e9)
+		}
 	}
 	var out []string
 	for _, f := range infos {
-		if f.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
 		target := filepath.Clean(filepath.Join(dest, f.Name))
-		if !strings.HasPrefix(target, dest+string(filepath.Separator)) {
-			return nil, valueError("%s: entry %s would escape the folder", base, PyRepr(f.Name))
-		}
-		if !unzipTypes[pySuffix(filepath.ToSlash(target))] {
-			continue
-		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if st, err := os.Stat(target); err == nil && st.Size() == int64(f.UncompressedSize64) {
 			out = append(out, target)
 			continue
 		}
 		if err := extractOne(f, target); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, target)
 	}
-	return out, nil
+	return out, skipped, nil
 }
+
+// unzipFreeMargin is what unpacking leaves free on the disk at least.
+const unzipFreeMargin = int64(512) << 20
 
 func extractOne(f *zip.File, target string) error {
 	src, err := f.Open()

@@ -50,7 +50,9 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 		"route /system/datasets": true, "command skydata": true,
 		// the graph explorer and the embedding map (with its embed-map analysis)
 		"route /graph/explore": true, "route /graph/explore/": true, "route /map": true, "route /map/": true, "command embed-map": true,
-		"command embed-map-describe": true} // its region names
+		"command embed-map-describe": true, // its region names
+		// Add documents: whether a file larger than the limit is the missing file of a document
+		"route /add/check": true}
 	var kept []string
 	for _, l := range strings.Split(v, "\n") {
 		if added[l] {

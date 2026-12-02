@@ -322,7 +322,7 @@ func TestAddPage(t *testing.T) {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 	wantAll(t, "add", r.Body, "<title>Add documents · Test College</title>", "up to 50 MB each",
-		`const CFG = {"token": "tok", "max": 52428800}`, `<option>Books</option>`, `<option>Cr &amp; co</option>`,
+		`const CFG = {"token": "tok", "max": 52428800, "zipmax": 8589934592}`, "and zips of them up to 8 GB", `<option>Books</option>`, `<option>Cr &amp; co</option>`,
 		`<button type="button" class="pill cc" title="Put the files into this collection">Books</button>`, `href="/library?t=tok&amp;sort=added"`)
 	if n := strings.Count(r.Body, `class="pill cc"`); n != 16 {
 		t.Errorf("chips: %d, want 16", n)

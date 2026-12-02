@@ -9,9 +9,14 @@ package web
 // after import" queues one `process --collection C` job per collection behind the imports (priority 200: the
 // imports, at 100, go first, as the Python queue processed when it was empty).
 //
+// A file whose content matches a document that lacks its file (the starter pack's) is attached to it instead
+// (add_attach.go): status "attached", recorded as a finished job of kind upload.attached. A zip is checked
+// (readable, no entry outside its folder, file count, room on the disk to unpack it) and queued as
+// `import <zip> … --from-upload`, which attaches, imports or skips each file in it.
+//
 // /add/status answers from the jobs table in web_add's JSON shape: {jobs: [{id, at, status, doc_id, message,
 // name, collection, tags, process, size}], queued}, statuses queued, importing, waiting to process, processing,
-// done, duplicate, failed. Differences from Python: the ids are job ids; a job lists from the table, so the
+// done, duplicate, attached, failed. Differences from Python: the ids are job ids; a job lists from the table, so the
 // page sees uploads from any session of the last day (Python: since its process started); a running import's
 // message is its newest progress line, and a finished one carries the document's title.
 
@@ -32,6 +37,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/docfile"
 	"dixie/internal/jobs"
 )
 
@@ -88,7 +94,7 @@ func addSniff(head []byte, name string) (string, string) {
 		if addOfficeZip[suffix] {
 			return suffix, ""
 		}
-		return "", "this is a zip archive. Only EPUB books and Word, Excel and PowerPoint files are accepted here"
+		return ".zip", "" // unpacked by the import: each file in it is attached, imported or skipped
 	}
 	for _, s := range addImageSig {
 		if strings.HasPrefix(h, s.sig) {
@@ -229,23 +235,27 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 		nwBad(w, r, http.StatusUnsupportedMediaType, "send the file's bytes as application/octet-stream")
 		return
 	}
-	maxMB := addMaxMB()
-	limit := maxMB * 1024 * 1024
+	limit := addMaxMB() * 1024 * 1024
 	length := r.ContentLength
 	if length < 0 {
 		nwBad(w, r, http.StatusLengthRequired, "the size must be given (Content-Length)")
 		return
 	}
-	if length > limit {
-		nwBad(w, r, http.StatusRequestEntityTooLarge, fmt.Sprintf("too big: %s MB; the limit is %d MB per file",
-			strconv.FormatFloat(float64(length)/1048576, 'f', 0, 64), maxMB))
-		return
+	name := anCut(pyLastQ(r, "name", "upload"), 300)
+	if length > limit || (addIsZip(name) && length > 0) {
+		// larger than an ordinary file: a zip, or the missing file of a document (addTooBig)
+		if why, err := s.addTooBig(r.Context(), name, length); err != nil {
+			anServerErr(w, err)
+			return
+		} else if why != "" {
+			nwBad(w, r, http.StatusRequestEntityTooLarge, why)
+			return
+		}
 	}
 	if length == 0 {
 		nwBad(w, r, http.StatusBadRequest, "empty file")
 		return
 	}
-	name := anCut(pyLastQ(r, "name", "upload"), 300)
 	var coll *string
 	if c := anCut(strings.Join(pyFields(pyLastQ(r, "collection", "")), " "), 120); c != "" {
 		coll = &c
@@ -280,11 +290,31 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	suffix, why := addSniff(head, name)
-	if suffix == "" {
-		// read the rest of the upload first: answering while the browser is still sending makes it report a
-		// dropped connection instead of this reason
+	// attachOnly: the file is taken only as the missing file of a document (a type this page doesn't import, such
+	// as a video, or larger than an ordinary file); a document lacking its file must record this size
+	attachOnly := suffix == "" || (length > limit && suffix != ".zip")
+	if attachOnly {
+		ok := false
+		if suffix == "" {
+			var err error
+			if ok, err = s.addMissingOfSize(r.Context(), length); err != nil {
+				anServerErr(w, err)
+				return
+			}
+		} else {
+			ok = true // addTooBig found one before
+		}
+		if !ok {
+			// read the rest of the upload first: answering while the browser is still sending makes it report a
+			// dropped connection instead of this reason
+			io.Copy(io.Discard, r.Body)
+			nwBad(w, r, http.StatusUnsupportedMediaType, name+": "+why)
+			return
+		}
+	}
+	if why := addNoRoom(folder, length); why != "" {
 		io.Copy(io.Discard, r.Body)
-		nwBad(w, r, http.StatusUnsupportedMediaType, name+": "+why)
+		nwBad(w, r, http.StatusInsufficientStorage, why)
 		return
 	}
 	tmp := filepath.Join(folder, fmt.Sprintf(".part-%d-%d", os.Getpid(), time.Now().UnixNano()))
@@ -308,16 +338,27 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	digest := hex.EncodeToString(sha.Sum(nil))
-	var dupID int64
-	var dupTitle string
-	var dupColl *int64
-	err = s.Pool.QueryRow(ctx, "SELECT id, title, collection_id FROM documents WHERE meta->>'sha256'=$1 LIMIT 1", digest).
-		Scan(&dupID, &dupTitle, &dupColl)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	match, err := docfile.Lookup(ctx, s.Pool, digest, s.readerRoots())
+	if err != nil {
 		anServerErr(w, err)
 		return
 	}
-	if err == nil { // already in the library
+	if match != nil && match.Missing { // a document without its file (the starter pack's): this is it
+		s.addAttach(w, r, tmp, name, match, coll, tags, got)
+		return
+	}
+	if attachOnly && match == nil {
+		if why == "" {
+			why = fmt.Sprintf("too big: %s MB; the limit is %d MB per file. A larger file is taken only when it is the "+
+				"missing file of a document in the library, and this one is not", strconv.FormatFloat(float64(length)/1048576, 'f', 0, 64), addMaxMB())
+			nwBad(w, r, http.StatusRequestEntityTooLarge, name+": "+why)
+			return
+		}
+		nwBad(w, r, http.StatusUnsupportedMediaType, name+": "+why)
+		return
+	}
+	if match != nil { // already in the library
+		dupID, dupTitle, dupColl := match.ID, match.Title, match.CollectionID
 		msg := "already in the library"
 		if coll != nil && dupColl == nil {
 			cid, cname, err := s.ensureCollection(ctx, *coll)
@@ -347,6 +388,17 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 			{"title", dupTitle}})
 		return
 	}
+	isZip := suffix == ".zip"
+	if isZip {
+		_, unpacked, bad := addZipCheck(tmp)
+		if bad == "" {
+			bad = addNoRoom(folder, unpacked)
+		}
+		if bad != "" {
+			nwBad(w, r, http.StatusUnprocessableEntity, name+": "+bad)
+			return
+		}
+	}
 	final := uniquePath(folder, storedName(name, suffix))
 	if err := os.Rename(tmp, final); err != nil {
 		anServerErr(w, err)
@@ -354,6 +406,9 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	q := s.queue()
 	meta := addUploadMeta(name, coll, tags, process, got)
+	if isZip {
+		meta["zip"] = true
+	}
 	if process {
 		pid, err := s.addProcessJob(ctx, *coll)
 		if err != nil {
@@ -369,7 +424,11 @@ func (s *Server) addUpload(w http.ResponseWriter, r *http.Request) {
 	for _, t := range tags {
 		argv = append(argv, "--tag", t)
 	}
-	argv = append(argv, "--no-folder-tags", "--created-by", "web upload")
+	argv = append(argv, "--no-folder-tags")
+	if isZip { // the zip is the app's own copy: removed once unpacked, matching files moved to their documents
+		argv = append(argv, "--from-upload")
+	}
+	argv = append(argv, "--created-by", "web upload")
 	id, err := q.EnqueueOpts(ctx, "cli", map[string]any{"argv": argv, "upload": meta}, "web upload", jobs.Opts{MaxAttempts: 1})
 	if err != nil {
 		anServerErr(w, err)
@@ -424,9 +483,16 @@ func addJob(j addJobRow) grObj {
 			status, doc, message, title = "duplicate", res.Get("doc_id"), nwStrOf(res.Get("message")), res.Get("title")
 			break
 		}
+		if j.kind == "upload.attached" {
+			status, doc, message, title = "attached", res.Get("doc_id"), nwStrOf(res.Get("message")), res.Get("title")
+			break
+		}
 		urlCounts := ""
 		if up.Has("url") { // an import from a link (pages_add_url.go): several files
 			status, doc, message = addURLResult(res)
+			urlCounts = message + "; "
+		} else if anJtruthy(up.Get("zip")) { // a zip: its files attached, imported or skipped
+			status, message = addZipResult(anJlist(res.Get("result")))
 			urlCounts = message + "; "
 		} else {
 			files := anJlist(res.Get("result"))
@@ -501,7 +567,7 @@ func (s *Server) addStatus(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.Pool.Query(ctx, `SELECT * FROM (SELECT j.id, j.kind, j.status, j.args, j.result, j.progress, j.error,
 		j.created_at, p.status, p.result, p.progress, p.error FROM jobs j
 		LEFT JOIN jobs p ON p.id = (j.args->'upload'->>'process_job')::bigint
-		WHERE j.kind IN ('cli', 'upload.duplicate') AND j.args ? 'upload' AND `+where+`
+		WHERE j.kind IN ('cli', 'upload.duplicate', 'upload.attached') AND j.args ? 'upload' AND `+where+`
 		ORDER BY j.id DESC LIMIT 300) x ORDER BY 1`, args...)
 	if err != nil {
 		anServerErr(w, err)

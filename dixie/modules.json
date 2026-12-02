@@ -138,6 +138,7 @@
     "/_go/health": "core",
     "/_go/nav": "core",
     "/add": "core",
+    "/add/check": "core",
     "/add/source": "core",
     "/add/status": "core",
     "/add/upload": "core",

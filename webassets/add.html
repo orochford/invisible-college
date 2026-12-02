@@ -48,11 +48,12 @@ form.urlrow { display: flex; gap: 8px; flex-wrap: wrap } form.urlrow input { fle
 __TOPBAR__
 <main>
   <div class="phead"><div><h1>Add documents</h1><p>PDF (scans are OCR'd), EPUB, images, Word/Excel/PowerPoint, text, Markdown, CSV, JSON
-    and HTML, up to __MAX__ MB each.</p></div>
+    and HTML, up to __MAX__ MB each, and zips of them up to __ZIPMAX__.</p></div>
     <a class="btn ghost" href="/library?t=__T__&amp;sort=added" title="Open the library with the most recently added documents first">Library, newest first</a></div>
   <div class="statgrid" aria-live="polite">
     <div class="stat g3"><span class="lab">In progress</span><span class="val" id="n-open">0</span><span class="sub">uploading, importing or processing</span></div>
     <div class="stat g2"><span class="lab">Imported</span><span class="val" id="n-done">0</span><span class="sub">in the library now</span></div>
+    <div class="stat g4"><span class="lab">Attached</span><span class="val" id="n-att">0</span><span class="sub">files given to documents that lacked them</span></div>
     <div class="stat"><span class="lab">Already there</span><span class="val" id="n-dup">0</span><span class="sub">same content, not imported twice</span></div>
     <div class="stat g1"><span class="lab">Failed</span><span class="val" id="n-fail">0</span><span class="sub">see the reason in the list</span></div>
   </div>
@@ -69,9 +70,10 @@ __TOPBAR__
   </div>
   <div id="drop" role="button" tabindex="0" title="Choose files to upload, or drop them here" aria-describedby="drophelp">
     <span class="ico" aria-hidden="true">⇪</span>
-    <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine.
-    Files already in the library are recognised by their content and not imported twice. Imports run one at a time on the
-    server; you can leave this page and they carry on.</div></div>
+    <b>Drop files here</b><span>or press Enter / click to choose</span><div id="drophelp" class="k">several files at once are fine, and so is a zip:
+    each file in it is added. Files already in the library are recognised by their content and not imported twice; a file
+    that a document in the library lacks, such as a starter collection PDF or video, is attached to that document.
+    Imports run one at a time on the server; you can leave this page and they carry on.</div></div>
   <input id="pick" type="file" multiple hidden>
   <div class="card urlcard">
     <h2>Import from a link</h2>
@@ -99,8 +101,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&
 const rows = new Map();          // local key -> {tr, job}
 let n = 0, polling = null;
 const LABEL = {queued: "queued", importing: "importing…", "waiting to process": "imported, waiting to process",
-               processing: "processing…", done: "done", duplicate: "already there", failed: "failed"};
-const PILL = {done: "ok", duplicate: "muted", failed: "bad", queued: "info", uploading: "info"};
+               processing: "processing…", done: "done", duplicate: "already there", attached: "attached", failed: "failed"};
+const PILL = {done: "ok", attached: "ok", duplicate: "muted", failed: "bad", queued: "info", uploading: "info"};
+const FINISHED = ["done", "duplicate", "attached", "failed"];
 function draw(key, name, status, detail, pct) {
   let r = rows.get(key);
   if (!r) { const tr = document.createElement("tr"); $("rows").prepend(tr); r = {tr}; rows.set(key, r); }
@@ -112,15 +115,27 @@ function draw(key, name, status, detail, pct) {
   tally();
 }
 function tally() {
-  const c = {open: 0, done: 0, duplicate: 0, failed: 0};
+  const c = {open: 0, done: 0, duplicate: 0, attached: 0, failed: 0};
   for (const r of rows.values()) { if (r.status in c) c[r.status]++; else c.open++; }
-  $("n-open").textContent = c.open; $("n-done").textContent = c.done; $("n-dup").textContent = c.duplicate; $("n-fail").textContent = c.failed;
+  $("n-open").textContent = c.open; $("n-done").textContent = c.done; $("n-dup").textContent = c.duplicate;
+  $("n-att").textContent = c.attached; $("n-fail").textContent = c.failed;
 }
 function docLink(j) { return j.doc_id ? `<a href="/doc/${j.doc_id}?t=${encodeURIComponent(T)}">open document ${j.doc_id}</a>` : ""; }
 function detail(j) { return [docLink(j), esc(j.message)].filter(Boolean).join(" · "); }
-function send(file) {
+async function send(file) {
   const key = "f" + (++n);
-  if (file.size > CFG.max) { draw(key, file.name, "failed", `too big: the limit is ${Math.round(CFG.max / 1048576)} MB`); return; }
+  const isZip = /\.zip$/i.test(file.name);
+  if (isZip && file.size > CFG.zipmax) {
+    draw(key, file.name, "failed", `too big: a zip may be up to ${Math.round(CFG.zipmax / 1048576)} MB. Unpack it on your computer and drop the files in instead`);
+    return;
+  }
+  if (!isZip && file.size > CFG.max) {
+    // larger than an ordinary file: taken only as the missing file of a document in the library; ask first
+    draw(key, file.name, "uploading", "checking the size…");
+    const r = await fetch(`/add/check?${new URLSearchParams({t: T, name: file.name, size: file.size})}`).catch(() => null);
+    const j = r && r.ok ? await r.json().catch(() => ({})) : {};
+    if (!j.ok) { draw(key, file.name, "failed", esc(j.error || `too big: the limit is ${Math.round(CFG.max / 1048576)} MB`)); return; }
+  }
   draw(key, file.name, "uploading", "", 0);
   const qs = new URLSearchParams({t: T, name: file.name, collection: $("coll").value.trim(), tags: $("tags").value.trim(),
                                   process: $("proc").checked ? "1" : "0"});
@@ -153,7 +168,7 @@ async function poll() {
     for (const [key, row] of rows) {
       const j = by.get(row.job); if (!j) continue;
       draw(key, j.name, j.status, detail(j));
-      if (!["done", "duplicate", "failed"].includes(j.status)) open++;
+      if (!FINISHED.includes(j.status)) open++;
     }
     $("summary").textContent = open ? `${open} file(s) still in progress on the server` : "all finished";
     if (!open) { clearInterval(polling); polling = null; }
@@ -246,7 +261,7 @@ $("urlres").addEventListener("click", async e => {
 // imports started earlier (this page reloaded, or left and come back): show them and keep following
 fetch(`/add/status?${new URLSearchParams({t: T})}`).then(r => r.ok ? r.json() : {jobs: []}).then(d => {
   for (const j of d.jobs) { const key = "j" + j.id; draw(key, j.name, j.status, detail(j)); rows.get(key).job = j.id; }
-  if (d.jobs.some(j => !["done", "duplicate", "failed"].includes(j.status))) poll();
+  if (d.jobs.some(j => !FINISHED.includes(j.status))) poll();
 }).catch(() => {});
 })();
 </script>

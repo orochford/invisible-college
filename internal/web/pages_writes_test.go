@@ -297,7 +297,7 @@ func TestAddSniffAndNames(t *testing.T) {
 	for _, c := range []struct{ head, name, ext, why string }{
 		{wrPDF, "report.pdf", ".pdf", ""}, {wrPDF, "no-extension", ".pdf", ""},
 		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "mimetypeapplication/epub+zip", "b.epub", ".epub", ""},
-		{"PK\x03\x04rest", "x.zip", "", "a zip archive"},
+		{"PK\x03\x04rest", "x.zip", ".zip", ""}, {"PK\x03\x04rest", "release", ".zip", ""},
 		// EPUBs zipped without "mimetype" first (common in the wild): by name, or by their container file
 		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "OEBPS/content.opf", "The three magical books.epub", ".epub", ""},
 		{"PK\x03\x04" + strings.Repeat("\x00", 26) + "META-INF/container.xml", "book", ".epub", ""}, {"PK\x03\x04rest", "memo.docx", ".docx", ""},
@@ -343,7 +343,7 @@ func TestAddUploadAndStatus(t *testing.T) {
 		t.Errorf("process without collection: %d %s", r.Code, r.Body)
 	}
 	t.Setenv("DIXIE_WEB_UPLOAD_MB", "0")
-	if r := do("POST", "/add/upload?t=tok&name=a.pdf", O, wrPDF); r.Code != 413 || r.Body != `{"error":"too big: 0 MB; the limit is 0 MB per file"}` {
+	if r := do("POST", "/add/upload?t=tok&name=a.pdf", O, wrPDF); r.Code != 413 || r.Body != `{"error":"too big: 0 MB; the limit is 0 MB per file. A larger file is taken only when it is the missing file of a document in the library, and this one is not"}` {
 		t.Errorf("limit: %d %s", r.Code, r.Body)
 	}
 	os.Unsetenv("DIXIE_WEB_UPLOAD_MB")

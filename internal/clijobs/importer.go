@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"dixie/internal/docfile"
 	"dixie/internal/extract"
 )
 
@@ -66,12 +67,16 @@ type importOpts struct {
 	Media          mediaOpts
 	CreatedBy      string
 	Reverse        bool
+	// FromUpload: the path is the app's own copy of an upload (Add documents): a zip is removed once unpacked,
+	// and a file attached to a document that lacked it is moved there instead of copied.
+	FromUpload bool
+	zipSkipped []*fileResult // the archive's entries left out when it was unpacked
 }
 
 // fileResult is importer.FileResult (stored in the log and the job result in this field order).
 type fileResult struct {
 	Path    string
-	Status  string // imported | duplicate | failed | unsupported
+	Status  string // imported | attached | duplicate | failed | unsupported
 	DocID   *int64
 	Title   string
 	Kind    string
@@ -293,7 +298,7 @@ func boolPtr(b bool) *bool { return &b }
 func importOptsFrom(a Args, sourceURL string) importOpts {
 	o := importOpts{Tags: a.Strs("tag"), Collection: a.Str("collection"), CollectionKind: a.Str("kind"),
 		SourceURL: sourceURL, FolderTags: !a.Bool("no_folder_tags"), GraphPages: a.Int("graph_pages"),
-		GraphModel: "role:extraction", Reverse: a.Bool("reverse"), CreatedBy: a.Str("created_by"),
+		GraphModel: "role:extraction", Reverse: a.Bool("reverse"), CreatedBy: a.Str("created_by"), FromUpload: a.Bool("from_upload"),
 		Media: mediaOpts{OCR: a.Str("ocr"), Vision: !a.Bool("no_vision"), Transcribe: !a.Bool("no_transcribe"),
 			MaxFrames: a.Int("max_frames")}}
 	if a.Bool("graph") {
@@ -326,14 +331,51 @@ func (e *Env) jobImport(ctx context.Context, a Args, path, sourceURL string) ([]
 		}
 		base := filepath.Base(src)
 		dest := filepath.Join(e.Workspace, "collections", slug, strings.TrimSuffix(base, extOf(base)))
-		files, err := safeUnzip(src, dest)
+		opts := importOptsFrom(a, sourceURL)
+		files, skipped, err := safeUnzipReport(src, dest, unzipLimits{MaxFiles: importZipMaxFiles, FreeFor: filepath.Dir(dest)})
 		if err != nil {
 			return nil, err
 		}
 		e.Sayf("unpacked %d file(s) from %s into %s", len(files), base, dest)
-		path = dest
+		if len(skipped) > 0 {
+			e.Sayf("%d file(s) in %s left out: a type the importer can't read", len(skipped), base)
+		}
+		if opts.FromUpload { // the app's own copy of the upload: the unpacked files are what is kept
+			os.Remove(src)
+		}
+		for _, sk := range skipped {
+			opts.zipSkipped = append(opts.zipSkipped, &fileResult{Path: base + "/" + sk.Name, Status: "unsupported", Message: sk.Why})
+		}
+		rs, err := e.importDrop(ctx, dest, opts)
+		if opts.FromUpload {
+			removeEmptyDirs(dest) // attached files were moved to their documents' places
+		}
+		return rs, err
 	}
 	return e.importDrop(ctx, path, importOptsFrom(a, sourceURL))
+}
+
+// importZipMaxFiles is the most files an archive may unpack for one import.
+const importZipMaxFiles = 20000
+
+// removeEmptyDirs removes the empty folders under root, and root itself when it ends up empty.
+func removeEmptyDirs(root string) {
+	var walk func(dir string) bool
+	walk = func(dir string) bool {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return false
+		}
+		empty := true
+		for _, en := range ents {
+			if en.IsDir() && walk(filepath.Join(dir, en.Name())) {
+				continue
+			}
+			empty = false
+		}
+		return empty && os.Remove(dir) == nil
+	}
+	walk(root)
 }
 
 // resolvePath is Path(p).expanduser().resolve(): absolute, symlinks followed where they exist.
@@ -450,6 +492,7 @@ func (e *Env) importDrop(ctx context.Context, rootArg string, opts importOpts) (
 		}
 		results = append(results, &fileResult{Path: f, Status: "unsupported", Message: suf + " not supported"})
 	}
+	results = append(results, opts.zipSkipped...)
 	e.Sayf("import %s: %s; log %s", root, planSummary(files, unsupported), logPath)
 	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -487,6 +530,8 @@ func (e *Env) importDrop(ctx context.Context, rootArg string, opts importOpts) (
 		line := fmt.Sprintf("[%d/%d] %s: %s", n, len(files), name, res.Status)
 		if res.Status == "imported" {
 			line += fmt.Sprintf(" as doc %d", *res.DocID)
+		} else if res.Status == "attached" {
+			line += fmt.Sprintf(" to doc %d", *res.DocID)
 		}
 		if res.Message != "" {
 			line += "; " + res.Message
@@ -520,15 +565,22 @@ func (e *Env) importOne(ctx context.Context, root string, rootIsDir bool, f stri
 		fail(err)
 		return false, ""
 	}
+	match, err := docfile.Lookup(ctx, e.Pool, sha, docfile.Roots(e.Workspace))
+	if err != nil {
+		fail(err)
+		return false, sha
+	}
+	if match != nil && match.Missing {
+		// a document without its file (the starter pack's, or a file moved away): this is it
+		e.attach(ctx, f, match, opts.FromUpload, opts.Media.MaxFrames, res)
+		return false, sha
+	}
+	dup := match != nil
 	var dupID int64
 	var dupTitle string
 	var dupColl *int64
-	err = e.Pool.QueryRow(ctx, "SELECT id, title, collection_id FROM documents WHERE meta->>'sha256'=$1 LIMIT 1", sha).
-		Scan(&dupID, &dupTitle, &dupColl)
-	dup := err == nil
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		fail(err)
-		return false, sha
+	if dup {
+		dupID, dupTitle, dupColl = match.ID, match.Title, match.CollectionID
 	}
 	if !dup {
 		ok, err := e.claim(ctx, sha)
@@ -738,8 +790,12 @@ func importSummary(results []*fileResult) string {
 			fails = append(fails, r)
 		}
 	}
-	out := fmt.Sprintf("done: %d imported, %d already there, %d failed, %d unsupported, %.1f min",
-		c["imported"], c["duplicate"], c["failed"], c["unsupported"], secs/60)
+	attached := ""
+	if c["attached"] > 0 {
+		attached = fmt.Sprintf("%d attached to documents that lacked their file, ", c["attached"])
+	}
+	out := fmt.Sprintf("done: %d imported, %s%d already there, %d failed, %d unsupported, %.1f min",
+		c["imported"], attached, c["duplicate"], c["failed"], c["unsupported"], secs/60)
 	if warned > 0 {
 		out += fmt.Sprintf("\n%d imported with warnings (see each file's line)", warned)
 	}

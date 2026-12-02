@@ -312,6 +312,8 @@ function missingFile(L) {
   if (DOC.save_to) h += `<p><label>Link the file: <input type="file" id="relink"${ext ? ` accept="${esc(ext)}"` : ""}></label></p>` +
     `<p class="k">It is copied to <code>${esc(DOC.save_to)}</code>` +
     (DOC.checked ? " after a check that it is the same file as at import." : ".") + `</p><p id="relink-msg" aria-live="polite"></p>`;
+  if (DOC.checked) h += `<p class="k">Many files at once: download the release files or zips in your browser, then add them under ` +
+    `<a style="color:#bfe0ff" href="${esc(q("/add"))}">Add documents</a>. Each file that matches a document is attached to it.</p>`;
   L.innerHTML = h + `</div>`;
   const inp = $("#relink"); if (!inp) return;
   inp.onchange = async () => {
