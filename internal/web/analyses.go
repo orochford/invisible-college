@@ -162,7 +162,7 @@ var anPages = map[string][2]string{
 	"graph-communities": {"Not built yet.", "Who clusters with whom in the graph, and who brokers between clusters."},
 	"claims":            {"Not built yet.", "A claim thread groups the claims that say the same thing in different words. For each thread, this page shows who asserts the claim and who disputes it."},
 	"disputes":          {"Not built yet.", "Run it to find two kinds of dispute: claims that the sources disagree about, and incidents that different collections classify differently."},
-	"embed-map":         {"Not built yet.", "The map then shows every passage of the library as a point, placed by meaning: nearby points are similar text."},
+	"embed-map":         {"The map has not been built yet.", "When it is built, it shows every passage in the library as a point, placed by meaning. Points close together are similar text."},
 	"events":            {"Not built yet.", "An incident groups the reports of one event from different documents. Trends counts the incidents and the Atlas maps them."},
 }
 

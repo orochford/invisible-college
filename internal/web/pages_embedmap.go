@@ -22,6 +22,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"math"
 	"net/http"
@@ -101,25 +102,27 @@ func (s *Server) emMeta(ctx context.Context, run *emRun) (map[string]any, error)
 		return v, nil
 	}
 	// each document's commonest report family in the latest families run
+	// (with each family's id and the description a model wrote, for the map's family labels)
 	fam := map[int64]int{}
-	var famNames []string
+	var famNames, famDescs []string
+	var famIDs []int64
 	famIdx := map[int64]int{}
-	frows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (s.document_id) s.document_id, f.id, coalesce(nullif(f.name, ''), 'family '||f.idx)
+	frows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (s.document_id) s.document_id, f.id, coalesce(nullif(f.name, ''), 'family '||f.idx), f.description
 		FROM sightings s JOIN sighting_family sf ON sf.sighting_id=s.id JOIN report_families f ON f.id=sf.family_id
 		WHERE f.run_id=(SELECT max(id) FROM report_family_runs) AND s.document_id IN (SELECT DISTINCT document_id FROM embed_map_points WHERE run_id=$1)
-		GROUP BY s.document_id, f.id, f.name, f.idx ORDER BY s.document_id, count(*) DESC, f.id`, run.ID)
+		GROUP BY s.document_id, f.id, f.name, f.idx, f.description ORDER BY s.document_id, count(*) DESC, f.id`, run.ID)
 	if err == nil {
 		for frows.Next() {
 			var doc, fid int64
-			var name string
-			if frows.Scan(&doc, &fid, &name) != nil {
+			var name, desc string
+			if frows.Scan(&doc, &fid, &name, &desc) != nil {
 				continue
 			}
 			i, ok := famIdx[fid]
 			if !ok {
 				i = len(famNames)
 				famIdx[fid] = i
-				famNames = append(famNames, name)
+				famNames, famIDs, famDescs = append(famNames, name), append(famIDs, fid), append(famDescs, desc)
 			}
 			fam[doc] = i
 		}
@@ -166,7 +169,8 @@ func (s *Server) emMeta(ctx context.Context, run *emRun) (map[string]any, error)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	v := map[string]any{"docs": grxOr(docs), "kinds": kinds, "collections": colls, "families": grxOr(famNames)}
+	v := map[string]any{"docs": grxOr(docs), "kinds": kinds, "collections": colls, "families": grxOr(famNames),
+		"family_ids": grxOr(famIDs), "family_desc": grxOr(famDescs)}
 	emMetaCache.val[s.Pool], emMetaCache.key[s.Pool], emMetaCache.at[s.Pool] = v, run.ID, time.Now()
 	return v, nil
 }
@@ -236,7 +240,7 @@ func (s *Server) embedMapAPI(w http.ResponseWriter, r *http.Request) {
 			grxErr(w, 500, err.Error())
 			return
 		}
-		out := map[string]any{"run": run.ID, "clusters": cl, "from": from}
+		out := map[string]any{"run": run.ID, "clusters": s.emMarkDebris(ctx, run, cl), "from": from}
 		if d := emDescribed(run); d != nil {
 			out["described"] = d
 		}
@@ -267,7 +271,8 @@ func emDescribed(run *emRun) *emDescribedInfo {
 }
 
 // emDescBar is the line above the map about the region names: who wrote them, or that a model can, with the
-// number of calls it takes; the button queues the embed-map-describe analysis.
+// number of calls it takes; the button queues the embed-map-describe analysis. It is a div, not a p: the button's
+// form cannot sit inside a paragraph (the browser would close it early and leave an empty paragraph below).
 func (s *Server) emDescBar(ctx context.Context, t string, run *emRun) string {
 	a := analyses.Get("embed-map-describe")
 	if a == nil || !a.On(s.Profile.Features) {
@@ -293,42 +298,177 @@ func (s *Server) emDescBar(ctx context.Context, t string, run *emRun) string {
 		if i := strings.LastIndex(model, "/"); i >= 0 {
 			model = model[i+1:]
 		}
-		lead = fmt.Sprintf("A language model (%s) named the regions from sample passages on %s; hover a name to read its description.", model, when)
-		if left := d.Regions - d.Named; left == 1 {
-			lead += " One region keeps its word label."
-		} else if left > 1 {
-			lead += fmt.Sprintf(" %d regions keep their word labels.", left)
+		lead = fmt.Sprintf("A language model (%s) wrote the region names and descriptions from sample passages on %s. "+
+			"Point at a name to read its description.", model, when)
+		unnamed, debris := 0, 0
+		if cl, _, err := s.emClusters(ctx, run); err == nil {
+			for _, c := range s.emMarkDebris(ctx, run, cl) {
+				if c.Name == "" {
+					unnamed++
+					if c.Kind == embedmap.KindOCRNoise {
+						debris++
+					}
+				}
+			}
+		}
+		switch {
+		case unnamed == 0:
+		case unnamed == debris && unnamed == 1:
+			lead += " One region has no name because its text is mostly scanning debris."
+		case unnamed == debris:
+			lead += fmt.Sprintf(" %d regions have no name because their text is mostly scanning debris.", unnamed)
+		case unnamed == 1:
+			lead += " One region has no name. Its label shows its most distinctive words."
+		default:
+			lead += fmt.Sprintf(" %d regions have no name. Their labels show their most distinctive words.", unnamed)
 		}
 	default:
-		lead = "The regions are labelled with their distinctive words."
+		lead = "Each region is labelled with its most distinctive words."
 	}
 	if p := a.ModelState(ctx, s.Pool); p != "" {
 		if d != nil {
-			return `<p class="k em-descbar">` + H(lead) + `</p>`
+			return `<div class="k em-descbar">` + H(lead) + `</div>`
 		}
-		return `<p class="k em-descbar">` + H(lead) + ` Names and descriptions need a language model: choose one for Quick jobs in ` +
-			`<a href="` + H(Q(t, "/system/models")) + `">System → Models</a>.</p>`
+		return `<div class="k em-descbar">` + H(lead) + ` A language model can name and describe each region. To use one, choose a model for Quick jobs in ` +
+			`<a href="` + H(Q(t, "/system/models")) + `">System → Models</a>.</div>`
 	}
-	calls := fmt.Sprintf("%d model calls, one per region", k)
+	calls := fmt.Sprintf("%d model calls (one per region)", k)
 	var btn string
 	if r := a.Last(ctx, s.Pool); r.Active() {
 		btn = `<button class="btn ghost" title="A job is naming the regions now" disabled>Naming the regions…</button> ` + anJobLink(t, r.ID)
 	} else {
-		label, ask := "Name the regions", "A language model will read sample passages from each region and give it a name. This takes about "+calls+
-			" (a few cents). Continue?"
+		label, ask := "Name the regions", "A language model will read sample passages from each region and write a name and a description for it. "+
+			"This takes about "+calls+" and costs a few cents. Continue?"
 		if d != nil {
-			label, ask = "Name them again", "This replaces the current names and takes about "+calls+" (a few cents). Continue?"
+			label, ask = "Name the regions again", "This replaces the current names and descriptions. It takes about "+calls+" and costs a few cents. Continue?"
 		}
 		btn = `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `" onsubmit="return confirm(` + H(strconv.Quote(ask)) + `)">` +
 			`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="run">` +
 			`<input type="hidden" name="id" value="` + H(a.ID) + `"><input type="hidden" name="back" value="/map">` +
-			`<button class="btn ghost" type="submit" title="Have a language model read sample passages and name each region (costs a few cents)">` + H(label) + `</button></form>`
+			`<button class="btn ghost" type="submit" title="A language model reads sample passages and writes a name and a description for each region. This costs a few cents.">` +
+			H(label) + `</button></form>`
 	}
 	more := ""
 	if d == nil {
-		more = " A language model can name each region and describe it from sample passages: about " + calls + "."
+		more = " A language model can name each region and describe it from sample passages. This takes about " + calls + "."
 	}
-	return `<p class="k em-descbar">` + H(lead+more) + ` ` + btn + `</p>`
+	return `<div class="k em-descbar"><span>` + H(lead+more) + `</span> ` + btn + `</div>`
+}
+
+// emRunLine is the line about the map's last build: when, by whom, how many passages, which model, how long; what
+// is new since; and Rebuild. A build that is queued, running or failed gets the analyses' usual line.
+func (s *Server) emRunLine(ctx context.Context, t string, run *emRun) string {
+	a := analyses.Get("embed-map")
+	if a == nil || !a.On(s.Profile.Features) {
+		return ""
+	}
+	r := a.Last(ctx, s.Pool)
+	if r != nil && r.Status != "done" {
+		return s.anRebuildBar(ctx, t, a.ID, "/map")
+	}
+	line := "The map was built " + emAgo(run.Created)
+	if r != nil {
+		line += " by " + H(r.By) + " (" + anJobLink(t, r.ID) + ")"
+	}
+	line += " from " + N(run.NPoints) + " passages"
+	if run.NPoints < run.NTotal {
+		line += " (an even sample of " + N(run.NTotal) + ")"
+	}
+	line += ", with the embedding model " + H(run.Model) + "."
+	if run.Seconds != nil {
+		sec := int(math.Round(*run.Seconds))
+		took := fmt.Sprintf("%d s", sec)
+		if sec >= 60 {
+			took = fmt.Sprintf("%d min %d s", sec/60, sec%60)
+		}
+		line += " The build took " + took + "."
+	}
+	if _, n := a.Stale(ctx, s.Pool); n == 1 {
+		line += ` <span class="pill dot muted">1 passage added since then</span>`
+	} else if n > 1 {
+		line += ` <span class="pill dot muted">` + N(n) + ` passages added since then</span>`
+	}
+	return `<div class="k em-runbar" data-analysis="` + H(a.ID) + `"><span>` + line + `</span> ` + s.anButton(ctx, t, a, "/map", "") + `</div>`
+}
+
+// emAgo is how long ago t was, in words: "5 minutes ago", "20 hours ago", "3 days ago", or the date.
+func emAgo(t time.Time) string {
+	d := time.Since(t)
+	unit := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one + " ago"
+		}
+		return strconv.Itoa(n) + " " + one + "s ago"
+	}
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return unit(int(d.Minutes()), "minute")
+	case d < 48*time.Hour:
+		return unit(int(d.Hours()), "hour")
+	case d < 30*24*time.Hour:
+		return unit(int(d.Hours()/24), "day")
+	}
+	return "on " + t.Local().Format("2 January 2006")
+}
+
+// the regions whose passages are mostly scanning debris, worked out once per run (and its stored regions)
+var emDebrisCache struct {
+	sync.Mutex
+	key map[any]string
+	val map[any]map[int]bool
+}
+
+// emMarkDebris gives each unnamed region whose passages are mostly scanning debris the kind ocr_noise, so that the
+// page labels it "Mostly scanning debris" instead of with its word fragments. It reads the 30 passages nearest the
+// region's centre and uses the describe step's check (embedmap.Garbled). It returns a copy.
+func (s *Server) emMarkDebris(ctx context.Context, run *emRun, cl []embedmap.Cluster) []embedmap.Cluster {
+	emDebrisCache.Lock()
+	defer emDebrisCache.Unlock()
+	if emDebrisCache.key == nil {
+		emDebrisCache.key, emDebrisCache.val = map[any]string{}, map[any]map[int]bool{}
+	}
+	h := fnv.New64a()
+	h.Write(run.methodRaw)
+	key := fmt.Sprintf("%d/%x", run.ID, h.Sum64())
+	debris, ok := emDebrisCache.val[s.Pool]
+	if !ok || emDebrisCache.key[s.Pool] != key {
+		debris = map[int]bool{}
+		for _, c := range cl {
+			if c.Name != "" || c.Kind != "" {
+				continue
+			}
+			rows, err := s.Pool.Query(ctx, `SELECT left(c.content, 1500) FROM embed_map_points p JOIN chunks c ON c.id=p.chunk_id
+				WHERE p.run_id=$1 ORDER BY (p.x-$2)*(p.x-$2) + (p.y-$3)*(p.y-$3) + (p.z-$4)*(p.z-$4) LIMIT 30`,
+				run.ID, float64(c.X), float64(c.Y), float64(c.Z))
+			if err != nil {
+				return cl
+			}
+			texts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return cl
+			}
+			bad := 0
+			for _, x := range texts {
+				if embedmap.Garbled(x) {
+					bad++
+				}
+			}
+			if len(texts) > 0 && 2*bad >= len(texts) {
+				debris[c.ID] = true
+			}
+		}
+		emDebrisCache.val[s.Pool], emDebrisCache.key[s.Pool] = debris, key
+	}
+	out := make([]embedmap.Cluster, len(cl))
+	copy(out, cl)
+	for i := range out {
+		if out[i].Name == "" && out[i].Kind == "" && debris[out[i].ID] {
+			out[i].Kind = embedmap.KindOCRNoise
+		}
+	}
+	return out
 }
 
 // the regions of a run made before the job labelled them, worked out once per run
@@ -577,8 +717,8 @@ func (s *Server) emQuery(w http.ResponseWriter, r *http.Request) {
 	model := s.emModel(ctx)
 	cfg := rag.Config(ctx, s.Pool)
 	if model != run.Model {
-		grxJSON(w, map[string]any{"error": "The map was made with " + run.Model + ", but the library now uses " + model +
-			". Rebuild the map before placing queries on it."})
+		grxJSON(w, map[string]any{"error": "The map was built with " + run.Model + ", but the library now uses " + model +
+			". Rebuild the map before you search on it."})
 		return
 	}
 	use := model
@@ -593,13 +733,13 @@ func (s *Server) emQuery(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			msg = err.Error()
 		}
-		grxJSON(w, map[string]any{"error": "The embedding model (" + use + ") is not available, so the query cannot be placed: " +
+		grxJSON(w, map[string]any{"error": "The embedding model (" + use + ") is not available, so the text cannot be shown on the map: " +
 			grCut(msg, 300)})
 		return
 	}
 	if run.Dims != 0 && len(vecs[0]) != run.Dims {
-		grxJSON(w, map[string]any{"error": "The query vector has " + strconv.Itoa(len(vecs[0])) + " dimensions, the map's " +
-			strconv.Itoa(run.Dims) + ": not the same model."})
+		grxJSON(w, map[string]any{"error": "The query has " + strconv.Itoa(len(vecs[0])) + " dimensions but the map has " +
+			strconv.Itoa(run.Dims) + ", so they come from different models. Rebuild the map."})
 		return
 	}
 	k := int(min(max(grxInt(qp.Get("k"), 25), 1), 100))
@@ -660,7 +800,7 @@ func (s *Server) embedMapPage(w http.ResponseWriter, r *http.Request) {
 			start["q"] = grCut(q, 300)
 		}
 		body = strings.NewReplacer("__T__", H(token), "__TJS__", jsStr(token), "__START__", grJS(start),
-			"__RUNBAR__", anBar("embed-map"), "__DESCBAR__", s.emDescBar(ctx, token, run)).Replace(webassets.Get("embed_map.html")) + webassets.Get("dossierpick.html")
+			"__RUNBAR__", s.emRunLine(ctx, token, run), "__DESCBAR__", s.emDescBar(ctx, token, run)).Replace(webassets.Get("embed_map.html")) + webassets.Get("dossierpick.html")
 	}
 	body = s.anMarkers(ctx, token, "/map", body)
 	s.grShell(w, "Embedding map", body, token, "Map")

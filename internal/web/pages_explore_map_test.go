@@ -279,7 +279,7 @@ func TestEmbedMapPage(t *testing.T) {
 	if code, _ := e.get("/map"); code != 403 {
 		t.Errorf("/map without token: %d", code)
 	}
-	if code, page := e.get("/map?t=tok"); code != 200 || !bytes.Contains(page, []byte("Not built yet")) {
+	if code, page := e.get("/map?t=tok"); code != 200 || !bytes.Contains(page, []byte("The map has not been built yet")) {
 		t.Fatalf("empty map: %d", code)
 	}
 	if v := e.getJSON("/map/meta.json?t=tok"); v["run"] != nil {
@@ -316,12 +316,23 @@ func TestEmbedMapPage(t *testing.T) {
 		i := bytes.Index(page, []byte("START ="))
 		t.Fatalf("map page: %d %q", code, page[i:min(len(page), i+80)])
 	}
-	if !bytes.Contains(page, []byte("Names and descriptions need a language model")) { // no model here
+	if !bytes.Contains(page, []byte("A language model can name and describe each region. To use one, choose a model")) { // no model here
 		t.Error("map page: no word on naming the regions without a model")
 	}
+	// a report family: its name, id and description, for the family labels
+	frun := e.id("INSERT INTO report_family_runs(k, n_rows, n_clustered) VALUES(1, 1, 1) RETURNING id")
+	fam := e.id("INSERT INTO report_families(run_id, idx, name, description, size) VALUES($1, 0, 'orange lights', 'Reports of orange lights.', 1) RETURNING id", frun)
+	sid := e.id("INSERT INTO sightings(document_id) VALUES($1) RETURNING id", docA)
+	e.exec("INSERT INTO sighting_family(sighting_id, family_id, distance, typicality) VALUES($1, $2, 0, 1)", sid, fam)
+	emMetaCache.Lock()
+	emMetaCache.key, emMetaCache.val = nil, nil
+	emMetaCache.Unlock()
 	meta := e.getJSON("/map/meta.json?t=tok")
 	if meta["model_ok"] != true || len(meta["docs"].([]any)) != 2 {
 		t.Fatalf("meta: %v", meta)
+	}
+	if fmt.Sprint(meta["families"], meta["family_ids"], meta["family_desc"]) != fmt.Sprintf("[orange lights] [%d] [Reports of orange lights.]", fam) {
+		t.Errorf("families in meta: %v %v %v", meta["families"], meta["family_ids"], meta["family_desc"])
 	}
 	a := meta["docs"].([]any)[0].([]any)
 	if a[1] != "Memo A" || meta["kinds"].([]any)[int(a[2].(float64))] != "pdf" || meta["collections"].([]any)[int(a[3].(float64))] != "Records" ||
@@ -387,7 +398,7 @@ func TestEmbedMapPage(t *testing.T) {
 		cl["described"].(map[string]any)["model"] != "hf/GLM-Flash" {
 		t.Errorf("named clusters: %v", cl)
 	}
-	if _, pg := e.get("/map?t=tok"); !bytes.Contains(pg, []byte("A language model (GLM-Flash) named the regions from sample passages on 1 December 2026")) {
+	if _, pg := e.get("/map?t=tok"); !bytes.Contains(pg, []byte("A language model (GLM-Flash) wrote the region names and descriptions from sample passages on 1 December 2026")) {
 		t.Error("map page: no word on who named the regions")
 	}
 	// distinctive words of a selection: only from this page
@@ -421,6 +432,25 @@ func TestEmbedMapPage(t *testing.T) {
 	}
 	if code, _ := post(`{"a": []}`, true); code != 400 {
 		t.Errorf("terms of nothing: %d", code)
+	}
+	// an unnamed region whose passages are mostly scanning debris is marked so (and said so above the map)
+	for _, c := range chunks[:3] {
+		e.exec("UPDATE chunks SET content=$2 WHERE id=$1", c, "l,U.L JiR.-& 1l ,._/U ,&o-ic ,;I w~ :er .v.> lr.u:.u ~ (J lv~ ((XrlL")
+	}
+	e.exec(`UPDATE embed_map_runs SET method = '{"name": "test", "described": {"model": "hf/GLM-Flash", "at": "2026-12-01T12:00:00Z", "regions": 2, "named": 1},
+		"clusters": [{"id": 0, "x": 50, "y": 50, "z": 50, "n": 1, "label": "lights · lake", "terms": ["lights"], "r": 0.5, "name": "Lights", "kind": "topic"},
+		{"id": 1, "x": 1, "y": -1, "z": 0.5, "n": 3, "label": "obj · ill", "terms": ["obj", "ill"], "r": 0.5}]}'`)
+	cl = e.getJSON("/map/clusters.json?t=tok")
+	if c1 := cl["clusters"].([]any)[1].(map[string]any); c1["kind"] != "ocr_noise" || cl["clusters"].([]any)[0].(map[string]any)["kind"] != "topic" {
+		t.Errorf("debris region: %v", cl["clusters"])
+	}
+	if _, pg := e.get("/map?t=tok"); !bytes.Contains(pg, []byte("One region has no name because its text is mostly scanning debris.")) {
+		t.Error("map page: no word on the debris region")
+	}
+	e.exec("UPDATE chunks SET content='a triangular craft crossed the radar screen' WHERE id = ANY($1)", chunks[:3])
+	e.exec(`UPDATE embed_map_runs SET method = jsonb_set(method, '{clusters,1,label}', '"craft · radar"')`) // other regions: a new key
+	if c1 := e.getJSON("/map/clusters.json?t=tok")["clusters"].([]any)[1].(map[string]any); c1["kind"] != nil {
+		t.Errorf("readable unnamed region marked: %v", c1)
 	}
 	if !bytes.Contains(page, []byte(`id="dxdp"`)) {
 		t.Error("map page: no dossier picker")

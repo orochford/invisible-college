@@ -10,19 +10,31 @@
 .em-time { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink-2) }
 .em-time input[type=range] { flex: 1 1 140px; height: 24px; padding: 0; border: 0; background: none; accent-color: var(--accent) }
 .em-time output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 92px }
-.em-time button, .em-legend button, .em-side button, .em-tools button { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+.em-time button, .em-key button, .em-side button, .em-tools button { font: inherit; font-size: 12.5px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
   border-radius: 7px; padding: 0 9px; height: 28px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
-.em-legend { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: flex; flex-direction: column; gap: 1px; max-height: 48%; overflow: auto; max-width: 260px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--rule); border-radius: 9px; padding: 5px 6px }
-.em-legend button { border: 0; background: none; height: 22px; font-size: 12px; justify-content: flex-start; padding: 0 4px; border-radius: 5px }
-.em-legend button:hover { background: var(--accent-soft) } .em-legend button span.k { margin-left: auto; padding-left: 8px }
-.em-legend .h { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-3) } .em-legend .h button { height: 18px; font-size: 11px; color: var(--ink-3) }
-.em-legend button.off { opacity: .4; text-decoration: line-through }
-.em-legend .lnk { color: var(--accent) !important }
-.em-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none }
-.em-legend .ramp { width: 120px; height: 10px; border-radius: 5px; display: inline-block }
+.em-key { padding: 8px 10px; display: flex; flex-direction: column; min-height: 0; flex: 0 1 auto; max-height: 62% }
+.em-key > .h, .em-key > .note, .em-key > input { flex: none }
+.em-key .h { display: flex; align-items: center; gap: 6px }
+.em-key .h button.fold { border: 0; background: none; padding: 0 4px 0 0; height: 26px; font-weight: 600; font-size: 13.5px; flex: 1 1 auto; justify-content: flex-start; min-width: 0 }
+.em-key .h button.fold:hover { color: var(--accent) }
+.em-key .h button.lnk { border: 0; background: none; color: var(--accent); height: 24px; padding: 0 4px; font-size: 12px }
+.em-key .note { font-size: 12px; color: var(--ink-3); margin: 2px 0 4px }
+.em-key input[type=search] { height: 28px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; font-size: 12.5px; margin: 4px 0; width: 100%; box-sizing: border-box }
+.em-key ul { list-style: none; margin: 2px 0 0; padding: 0; overflow: auto; min-height: 0; flex: 1 1 auto }
+.em-key li button { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: start; width: 100%; height: auto; min-height: 24px;
+  border: 0; background: none; padding: 3px 4px; border-radius: 5px; text-align: left; white-space: normal; font-size: 12.5px; line-height: 1.3; color: var(--ink) }
+.em-key li button:hover { background: var(--accent-soft) }
+.em-key li button i { width: 10px; height: 10px; border-radius: 50%; margin-top: 3px; display: block }
+.em-key li button .n { font-variant-numeric: tabular-nums; color: var(--ink-3); text-align: right; min-width: 4.5em }
+.em-key li button.off { opacity: .45 } .em-key li button.off .t { text-decoration: line-through }
+.em-key li.empty { font-size: 12.5px; color: var(--ink-3); padding: 3px 4px }
+.em-key button[hidden], .em-time button[hidden] { display: none }
+.em-side > :first-child { margin-top: 0 }
+.em-key.folded ul, .em-key.folded input, .em-key.folded .note { display: none }
+.em-col { display: flex; flex-direction: column; gap: 14px; height: var(--em-h); min-height: 460px }
 .em-main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start }
-.em-stage { position: relative; height: min(76vh, 820px); min-height: 400px; padding: 0; overflow: hidden; background: var(--paper) }
+.em-main { --em-h: max(460px, calc(100vh - 84px)) }
+.em-stage { position: relative; height: var(--em-h); min-height: 460px; padding: 0; overflow: hidden; background: var(--paper) }
 .em-stage canvas.main { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none }
 .em-stage.box canvas.main { cursor: crosshair }
 .em-rect { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; display: none; z-index: 3 }
@@ -41,17 +53,20 @@
 .em-labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden }
 .em-labels button { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; border: 0; cursor: pointer; font: inherit; font-weight: 600;
   color: var(--ink); background: color-mix(in srgb, var(--surface) 78%, transparent); border-radius: 6px; padding: 1px 6px; white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(0,0,0,.12); line-height: 1.35 }
+  box-shadow: 0 1px 4px rgba(0,0,0,.12); line-height: 1.35; max-width: 260px; overflow: hidden; text-overflow: ellipsis }
 .em-labels button:hover { background: var(--surface); color: var(--accent); z-index: 2 }
 .em-labels button small { display: block; font-weight: 400; color: var(--ink-3); font-size: 10.5px }
 .em-labels button.noise { font-weight: 500; font-style: italic; color: var(--ink-3) }
-.em-descbar { margin: -4px 0 10px; font-size: 13px } .em-descbar form { display: inline } .em-descbar .btn { height: 28px; padding: 0 10px; font-size: 12.5px }
+.em-labels button.fam i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0 }
+.em-runbar, .em-descbar { margin: 0 0 6px; font-size: 13px; line-height: 1.7 } .em-descbar { margin-bottom: 12px }
+.em-runbar .pill { vertical-align: 1px }
+.em-runbar form, .em-descbar form { display: inline-flex; margin: 0 0 0 4px; vertical-align: middle } .em-runbar .btn, .em-descbar .btn { height: 26px; padding: 0 10px; font-size: 12.5px }
 .em-tip .d { color: var(--ink); margin: 2px 0 3px } .em-tip .w { color: var(--ink-3); font-size: 11.5px }
-.em-rdesc { margin: 4px 0 8px } .em-rdesc + .em-terms { margin-bottom: 6px }
+.em-rdesc { margin: 4px 0 8px } .em-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; vertical-align: 0 } .em-rdesc + .em-terms { margin-bottom: 6px }
 .em-mini { position: absolute; right: 8px; bottom: 8px; width: 150px; height: 110px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface);
   z-index: 4; cursor: pointer; display: none }
 .em-axes { position: absolute; right: 10px; bottom: 10px; width: 64px; height: 64px; z-index: 4; pointer-events: none }
-.em-side { max-height: min(76vh, 820px); min-height: 400px; overflow: auto; font-size: 13.5px }
+.em-side { flex: 1 1 0; min-height: 200px; overflow: auto; font-size: 13.5px }
 .em-side h3 { margin: 0 0 6px; font-size: 15px; overflow-wrap: anywhere } .em-side h4 { margin: 12px 0 4px; font-size: 13.5px }
 .em-side ol, .em-side ul { padding-left: 20px; margin: 6px 0 } .em-side li { margin: 6px 0 }
 .em-side .snip { color: var(--ink-2); font-size: 12.5px } .em-side .meta { color: var(--ink-3); font-size: 12px }
@@ -64,45 +79,47 @@
 .em-pill { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 5px; color: #fff; vertical-align: 1px }
 .em-note { font-size: 13px; color: var(--ink-2); margin: 0 } .em-note.warn { color: var(--warn) }
 .em-help { font-size: 12.5px; color: var(--ink-2) } .em-help kbd { font: 11.5px ui-monospace, monospace; border: 1px solid var(--rule); border-radius: 4px; padding: 0 4px }
-@media (max-width: 1000px) { .em-main { grid-template-columns: 1fr } .em-side { max-height: none; min-height: 0 } .em-stage { height: 70vh; min-height: 360px } }
+@media (max-width: 1000px) { .em-main { grid-template-columns: 1fr; --em-h: max(360px, 70vh) } .em-col { height: auto; min-height: 0 } .em-key { max-height: 60vh } .em-side { flex: none; min-height: 0 } }
 @media (max-width: 640px) { .em-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none } .em-tools button { flex: none }
-  .em-mini { width: 110px; height: 80px } .em-status { right: 120px } .em-labels button { font-size: 11px !important } }
+  .em-mini { width: 110px; height: 80px } .em-status { right: 120px } .em-labels button { font-size: 11px !important; max-width: 180px } }
 </style>
-<div class="phead"><div><h1>Embedding map</h1><p>Every passage of the library as a point, placed by meaning: nearby points are similar text.</p></div>
+<div class="phead"><div><h1>Embedding map</h1><p>Every passage in the library as a point, placed by meaning: points close together are similar text.</p></div>
 <nav class="seg" aria-label="Views"><a href="/graph?t=__T__">Most connected</a><a href="/graph?t=__T__&amp;view=outliers">Outliers</a><a href="/graph/communities?t=__T__">Communities</a><a href="/graph/explore?t=__T__">Explorer</a><a class="on" href="/map?t=__T__">Map</a></nav></div>
 __RUNBAR__
 __DESCBAR__
 <form class="panel em-bar" id="em-form" autocomplete="off">
-  <details class="em-explain" id="em-explain"><summary><b>How to read this map:</b> each dot is a passage; dots close together say similar things. The directions and axes mean nothing, only closeness does.</summary>
-    <ul><li>A search model turns every passage into a long list of numbers, called an embedding, so that passages about the same thing get similar numbers. The map reduces those lists to three dimensions while keeping neighbouring passages together.</li>
-    <li>Dense patches are topics the library holds a lot about. A language model named each patch after reading some of its passages; point at a name to read its description. Without a model, or after you press <b>Words</b>, each patch is labelled instead with the words that set it apart from the rest of the library. Islands are passages unlike everything else, often from a single source or in another language.</li>
-    <li>Large distances are only approximate: two patches far apart are different, but twice the distance does not mean twice as different.</li>
-    <li>Type a question to see where it would land and which passages are nearest to it. Select a patch with <b>Box select</b> to read its passages, see its distinctive words, compare it with another patch, chat about it or add it to a dossier.</li></ul>
-    <p class="em-note" id="em-about"></p></details>
-  <input type="search" id="em-q" placeholder="Where would this land? Type a question or a phrase" aria-label="Place a query on the map">
-  <button class="btn" type="submit" title="Show where your text would sit and the passages nearest to it">Place</button>
-  <label>Colour <select id="em-colour" title="Choose what the dot colours stand for"><option value="collection">by collection</option><option value="kind">by document kind</option>
+  <details class="em-explain" id="em-explain"><summary><b>How to read this map:</b> each dot is a passage. Dots close together have similar text. Only closeness matters: the directions and the axes have no meaning.</summary>
+    <ul><li>A search model converts each passage into a long list of numbers, called an embedding. Passages about the same subject get similar numbers. The map reduces these lists to three dimensions and keeps neighbouring passages together.</li>
+    <li>Dense regions are subjects that the library holds a lot of text about. A language model named each region after it read some of the region’s passages. Point at a name to read its description. If no model is set up, or after you press <b>Words</b>, each region is labelled with the words that distinguish it from the rest of the library. Isolated groups of dots are passages unlike the rest, often from a single source or in another language.</li>
+    <li>When you colour the map by report family, the labels show the largest report families instead of the regions.</li>
+    <li>Distances are approximate. Two regions far apart are different, but twice the distance does not mean twice as different.</li>
+    <li>Type a question or phrase to see where it fits and which passages are closest to it. Use <b>Box select</b> to select a group of dots. You can then read the passages, see their distinctive words, compare them with another selection, chat about them or add them to a dossier.</li></ul>
+    <p class="em-note" id="em-about"></p><p class="em-note" id="em-tech"></p></details>
+  <input type="search" id="em-q" placeholder="Type a question or phrase to show where it fits on the map" aria-label="Question or phrase to show on the map">
+  <button class="btn" type="submit" title="Mark where your text fits on the map and list the passages closest to it">Show on map</button>
+  <label>Colour <select id="em-colour" title="Choose what the dot colours show"><option value="collection">by collection</option><option value="kind">by document kind</option>
     <option value="family">by report family</option><option value="year">by year</option><option value="region">by region</option></select></label>
-  <div class="em-time" id="em-time"><button type="button" id="em-play" title="Play the years: passages appear year by year (dated documents only)">▶ Play years</button>
-    <input type="range" id="em-y0" aria-label="From year"><input type="range" id="em-y1" aria-label="To year"><output id="em-yout">all years</output>
-    <label title="Also show passages from undated documents when a year range is set"><input type="checkbox" id="em-undated" checked> undated</label><button type="button" id="em-yclear" title="Remove the year range" hidden>All years</button></div>
+  <div class="em-time" id="em-time"><button type="button" id="em-play" title="Show the passages year by year (dated documents only)">▶ Play years</button>
+    <input type="range" id="em-y0" aria-label="From year"><input type="range" id="em-y1" aria-label="To year"><output id="em-yout">All years</output>
+    <label title="Also show passages from undated documents when a year range is set"><input type="checkbox" id="em-undated" checked> Include undated</label><button type="button" id="em-yclear" title="Remove the year range" hidden>Show all years</button></div>
 </form>
 <div class="em-main">
   <div class="panel em-stage" id="em-stage">
-    <canvas class="main" id="em-gl" aria-label="3-D map of the passages" tabindex="0"></canvas><canvas class="main" id="em-2d" aria-label="Flat map of the passages" tabindex="0" hidden></canvas>
-    <div class="em-labels" id="em-labels"></div><div class="em-legend" id="em-legend"></div>
-    <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true" title="Show the map in three dimensions; drag to turn it (3)">3-D</button><button type="button" id="em-v2" aria-pressed="false" title="Show the map flat (2)">2-D</button></div>
-      <button type="button" id="em-lab" aria-pressed="true" title="Region labels (L)">Labels</button>
+    <canvas class="main" id="em-gl" aria-label="Map of the passages in three dimensions" tabindex="0"></canvas><canvas class="main" id="em-2d" aria-label="Map of the passages in two dimensions" tabindex="0" hidden></canvas>
+    <div class="em-labels" id="em-labels"></div>
+    <div class="em-tools" role="toolbar" aria-label="Map tools"><div class="em-seg" role="group" aria-label="View"><button type="button" id="em-v3" aria-pressed="true" title="Show the map in three dimensions (3)">3-D</button><button type="button" id="em-v2" aria-pressed="false" title="Show the map in two dimensions (2)">2-D</button></div>
+      <button type="button" id="em-lab" aria-pressed="true" title="Show or hide the labels (L)">Labels</button>
       <button type="button" id="em-words" aria-pressed="false" title="Label the regions with their distinctive words instead of their names (W)" hidden>Words</button>
-      <button type="button" id="em-dens" aria-pressed="false" title="Show how crowded each part is (2-D, D)">Density</button>
-      <button type="button" id="em-box" aria-pressed="false" title="Drag a box to select the passages inside (B)">Box select</button>
-      <button type="button" id="em-focus" disabled title="Fly to the selection (F)">Focus</button>
-      <button type="button" id="em-reset" title="Show everything (R)">Reset</button></div>
+      <button type="button" id="em-dens" aria-pressed="false" title="Shade the map by how many passages each part holds (2-D only, D)">Density</button>
+      <button type="button" id="em-box" aria-pressed="false" title="Drag a box to select the passages inside it (B)">Box select</button>
+      <button type="button" id="em-focus" disabled title="Zoom to the selection (F)">Focus</button>
+      <button type="button" id="em-reset" title="Show the whole map (R)">Reset</button></div>
     <div class="em-rect" id="em-rect"></div><div class="em-tip" id="em-tip"></div><div class="em-qlabel" id="em-qlabel"></div>
-    <canvas class="em-mini" id="em-mini" aria-label="Overview: click to move there"></canvas><svg class="em-axes" id="em-axes" viewBox="-32 -32 64 64" aria-hidden="true"></svg>
+    <canvas class="em-mini" id="em-mini" aria-label="Overview of the whole map: click to move there"></canvas><svg class="em-axes" id="em-axes" viewBox="-32 -32 64 64" aria-hidden="true"></svg>
     <div class="em-status" id="em-status"><span>Loading the map…</span></div>
   </div>
-  <aside class="panel em-side" id="em-side" aria-live="polite"></aside>
+  <div class="em-col"><section class="panel em-key" id="em-key" aria-label="Key"></section>
+  <aside class="panel em-side" id="em-side" aria-live="polite"></aside></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -111,9 +128,12 @@ const T = __TJS__, START = __START__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const side = $("em-side"), stage = $("em-stage");
-const HELP = '<p class="k">Hover a point for its passage; click it to read it here with its nearest neighbours on the map. Hover a region label for its description; click it to select the region and see the passages its name was written from.</p>' +
-  '<p class="em-help">3-D: drag to turn, right-drag (or Shift-drag) to move, scroll or pinch to zoom. 2-D: drag to move. <b>Box select</b>, then drag over a patch to list its passages and the words that set it apart; keep it as A and select another to compare. Click a colour chip above to hide that group, double-click it to show only that group.</p>' +
-  '<p class="em-help">Keys: <kbd>2</kbd>/<kbd>3</kbd> view · arrows turn or move · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>F</kbd> focus · <kbd>R</kbd> reset · <kbd>L</kbd> labels · <kbd>W</kbd> words or names · <kbd>B</kbd> box · <kbd>D</kbd> density · <kbd>Esc</kbd> clear</p>';
+const HELP = '<p>Point at a dot to see its passage. Click a dot to read the passage here, with its nearest neighbours on the map.</p>' +
+  '<p>Point at a label to read its description. Click a label to select its passages.</p>' +
+  '<p class="em-help">In 3-D, drag to rotate the map, right-drag or Shift-drag to move it, and scroll or pinch to zoom. In 2-D, drag to move the map.</p>' +
+  '<p class="em-help">To select a group of dots, press <b>Box select</b> and drag over them. This panel then lists the passages and their distinctive words. Press <b>Keep as A</b> and select another group to compare the two.</p>' +
+  '<p class="em-help">In the key, click a group to hide it. Double-click a group to show only that group.</p>' +
+  '<p class="em-help">Keyboard: <kbd>2</kbd> or <kbd>3</kbd> switch view, arrow keys rotate or move, <kbd>+</kbd> or <kbd>−</kbd> zoom, <kbd>F</kbd> zoom to the selection, <kbd>R</kbd> reset, <kbd>L</kbd> labels, <kbd>W</kbd> words or names, <kbd>B</kbd> box select, <kbd>D</kbd> density, <kbd>Esc</kbd> clear.</p>';
 side.innerHTML = HELP;
 let C = {};
 function theme() { const css = getComputedStyle(document.documentElement), cv = (v, d) => css.getPropertyValue(v).trim() || d;
@@ -132,13 +152,18 @@ async function getJSON(u, opt) { try { const r = await fetch(u, opt); const j = 
   if (!r.ok && !j.error) j.error = "error " + r.status; return j; } catch (e) { return {error: "The server did not answer: " + e.message}; } }
 
 let META, N = 0, CHUNK, DOC, POS, YEAR, docRow = new Map(), chunkIdx = new Map();
-let cat = null, cats = [], catColour = [], catN = [], hidden = new Set(), VIS = null, visible = null;
+let cat = null, cats = [], catColour = [], catN = [], catVal = [], colourHow = "", hidden = new Set(), VIS = null, visible = null;
+let FAMS = []; // in "by report family": the coloured families' labels, {j (category), x, y, z, n}
 let hl = new Map(); // index -> colour (query hits, selections, a document)
 let qpos = null, qhits = [], mode3d = true, boxMode = false, gl = null, labelsOn = true, density = false, wordsOn = false;
 try { wordsOn = localStorage.getItem("dixie-map-words") === "1"; } catch (e) {}
 // a region's label: the name a model wrote, or (no name, or Words pressed) its distinctive words
-const rname = c => !c ? "" : (!wordsOn && c.name) ? c.name : (c.label || "region " + c.id);
-const KIND_NOTE = {ocr_noise: "Mostly garbled scanning output.", boilerplate: "Mostly page furniture: copyright pages, contents, indexes and the like."};
+// (an unnamed region of scanning debris is called that rather than by its word fragments)
+const rname = c => !c ? "" : (!wordsOn && c.name) ? c.name : (!wordsOn && c.kind === "ocr_noise") ? "Mostly scanning debris" : (c.label || "Region " + c.id);
+// shown in the muted style: debris, page furniture, and (while other regions have names) a region with only its words
+const rmuted = c => c.kind === "ocr_noise" || c.kind === "boilerplate" || (!wordsOn && !c.name && CLUSTERS.some(x => x.name));
+const KIND_NOTE = {ocr_noise: "Mostly garbled text from scanning.", boilerplate: "Mostly page furniture, such as copyright pages, contents and indexes."};
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 let CLUSTERS = [], REGION = null, yearLo = 0, yearHi = 0, tFilter = null;
 let selA = null, selB = null, selCur = null; // selections: {title, idx}
 const item = new Map();
@@ -147,15 +172,16 @@ function status(m) { if (m != null) statusMsg = m; $("em-status").innerHTML = st
 
 async function load() {
   META = await getJSON("/map/meta.json?t=" + encodeURIComponent(T));
-  if (META.error || !META.run) { status(esc(META.error || "The map is not built yet.")); return false; }
+  if (META.error || !META.run) { status(esc(META.error || "The map has not been built yet.")); return false; }
   const r = META.run, m = r.method || {};
-  let about = "This map was made " + new Date(r.created).toLocaleString() + " from " + r.n_points.toLocaleString() + " passages" +
-    (r.n_points < r.n_total ? " (an even sample of " + r.n_total.toLocaleString() + ")" : "") + ", embedded with " + r.model + ". Method: " + (m.name || "?") + ".";
-  if (!META.model_ok) { about = "The library now uses another embedding model (" + (META.model || "none recorded") + "); this map was made with " +
-    r.model + ". Rebuild it on System → Analyses before placing queries. " + about; $("em-explain").open = true; $("em-about").classList.add("warn"); }
+  let about = "This map was built on " + new Date(r.created).toLocaleString() + " from " + r.n_points.toLocaleString() + " passages" +
+    (r.n_points < r.n_total ? " (an even sample of " + r.n_total.toLocaleString() + ")" : "") + ", with the embedding model " + r.model + ".";
+  if (!META.model_ok) { about = "The library now uses a different embedding model (" + (META.model || "none recorded") + "). This map was built with " +
+    r.model + ". Rebuild the map on System → Analyses before you search on it. " + about; $("em-explain").open = true; $("em-about").classList.add("warn"); }
   $("em-about").textContent = about;
+  if (m.name) $("em-tech").textContent = "Technical details: " + String(m.name).split(" + ").join(", ") + ".";
   META.docs.forEach((d, i) => docRow.set(d[0], i));
-  status("Loading " + r.n_points.toLocaleString() + " points…");
+  status("Loading " + r.n_points.toLocaleString() + " passages…");
   const res = await fetch("/map/points.bin?" + qs({t: T, run: r.id}));
   const buf = await res.arrayBuffer(); N = buf.byteLength / 20 | 0;
   CHUNK = new Int32Array(N); DOC = new Int32Array(N); POS = new Float32Array(N * 3); YEAR = new Int16Array(N);
@@ -173,15 +199,15 @@ const docOf = i => META.docs[docRow.get(DOC[i])];
 
 // ── colours and filters ──
 function colourBy(how) {
-  cat = new Int32Array(N); hidden = new Set();
+  cat = new Int32Array(N); hidden = new Set(); catVal = []; colourHow = how; keyFilter = "";
   if (how === "year") {
     const lo = yearLo || 1900, hi = yearHi || 2026, step = Math.max(1, Math.ceil((hi - lo + 1) / 10));
     cats = []; for (let y = lo; y <= hi; y += step) cats.push(step > 1 ? y + "–" + Math.min(hi, y + step - 1) : String(y));
-    cats.push("no year");
+    cats.push("No year");
     catColour = cats.map((_, i) => i === cats.length - 1 ? GREY : "hsl(" + (250 - 215 * i / Math.max(1, cats.length - 2)) + ",70%,50%)");
     for (let i = 0; i < N; i++) { const y = YEAR[i]; cat[i] = !y ? cats.length - 1 : Math.max(0, Math.min(cats.length - 2, Math.floor((y - lo) / step))); }
   } else if (how === "region") {
-    if (!REGION) { cats = ["regions are loading"]; catColour = [GREY]; }
+    if (!REGION) { cats = ["Loading the regions…"]; catColour = [GREY]; }
     else { cats = CLUSTERS.map(rname); catColour = cats.map((_, i) => PAL[i % PAL.length]); for (let i = 0; i < N; i++) cat[i] = REGION[i]; }
   } else {
     const col = {collection: 3, kind: 2, family: 4}[how], names = {collection: META.collections, kind: META.kinds, family: META.families}[how];
@@ -189,25 +215,41 @@ function colourBy(how) {
     for (let i = 0; i < N; i++) { const d = docOf(i); const v = d ? d[col] : -1; count.set(v, (count.get(v) || 0) + 1); }
     const order = [...count.entries()].filter(([v]) => v >= 0).sort((a, b) => b[1] - a[1]).map(([v]) => v);
     const top = order.slice(0, 19), idx = new Map(top.map((v, i) => [v, i]));
-    cats = top.map(v => names[v] || "?"); const other = cats.length; cats.push(how === "family" ? "no family" : "other");
+    cats = top.map(v => how === "family" ? cap(names[v] || "?") : names[v] || "?"); catVal = top.slice(); const other = cats.length; cats.push(how === "family" ? "No report family" : "Other");
     for (let i = 0; i < N; i++) { const d = docOf(i); const v = d ? d[col] : -1; cat[i] = idx.has(v) ? idx.get(v) : other; }
     catColour = cats.map((_, i) => i === other ? GREY : PAL[i % PAL.length]);
   }
   catN = new Array(cats.length).fill(0); for (let i = 0; i < N; i++) catN[cat[i]]++;
   legend(); refilter(true);
 }
-let legendFolded = matchMedia("(max-width: 640px)").matches;
+// the key, in the column beside the map: one row per group, with its colour and number of passages
+let keyFolded = false, keyFilter = "";
+const KEY_NAME = {collection: "Collections", kind: "Document kinds", family: "Report families", year: "Years", region: "Regions"};
+const KEY_NOTE = {family: "Each passage takes the colour of the report family that most of its document’s reports belong to. The labels on the map show the largest families.",
+  region: "Each passage takes the colour of the region it falls in."};
 function legend() {
-  const el = $("em-legend");
-  const chips = cats.map((c, i) => catN[i] ? '<button type="button" data-c="' + i + '" class="' + (hidden.has(i) ? "off" : "") + '" title="Hide or show this category; double-click to show only this one"><i style="background:' + catColour[i] + '"></i>' + esc(c) +
-    ' <span class=k>' + catN[i].toLocaleString() + "</span></button>" : "").join("");
-  const name = {collection: "Collections", kind: "Kinds", family: "Report families", year: "Years", region: "Regions"}[$("em-colour").value] || "Colours";
-  el.innerHTML = '<div class="h"><button type="button" id="em-fold" title="Fold or unfold the key">' + (legendFolded ? "▸ " : "▾ ") + name + '</button><button type="button" class="lnk" id="em-all" title="Show the groups you have hidden again">show all</button></div>' + (legendFolded ? "" : chips);
-  $("em-fold").onclick = () => { legendFolded = !legendFolded; legend(); };
-  el.querySelectorAll("button[data-c]").forEach(b => {
-    b.onclick = () => { const c = +b.dataset.c; hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle("off", hidden.has(c)); refilter(); };
-    b.ondblclick = () => { hidden = new Set(cats.map((_, i) => i).filter(i => i !== +b.dataset.c)); legend(); refilter(); }; });
+  const el = $("em-key"), how = $("em-colour").value, rows = cats.map((c, i) => i).filter(i => catN[i]);
+  el.classList.toggle("folded", keyFolded);
+  el.innerHTML = '<div class="h"><button type="button" class="fold" id="em-fold" aria-expanded="' + !keyFolded + '" title="Show or hide the key">' + (keyFolded ? "▸ " : "▾ ") +
+    esc(KEY_NAME[how] || "Key") + '</button>' + '<button type="button" class="lnk" id="em-all" title="Show the hidden groups again"' + (hidden.size ? "" : " hidden") + '>Show all</button>' + "</div>" +
+    (KEY_NOTE[how] ? '<p class="note">' + esc(KEY_NOTE[how]) + "</p>" : "") +
+    (rows.length > 15 ? '<input type="search" id="em-kq" placeholder="Filter the key" aria-label="Filter the key" value="' + esc(keyFilter) + '">' : "") +
+    '<ul id="em-krows"></ul>';
+  $("em-fold").onclick = () => { keyFolded = !keyFolded; legend(); };
   $("em-all").onclick = () => { hidden.clear(); legend(); refilter(); };
+  if ($("em-kq")) $("em-kq").oninput = e => { keyFilter = e.target.value; keyRows(); };
+  keyRows();
+}
+function keyRows() {
+  const ul = $("em-krows"); if (!ul) return; const f = keyFilter.trim().toLowerCase();
+  const rows = cats.map((c, i) => i).filter(i => catN[i] && (!f || cats[i].toLowerCase().includes(f)));
+  ul.innerHTML = rows.map(i => '<li><button type="button" data-c="' + i + '" class="' + (hidden.has(i) ? "off" : "") + '" aria-pressed="' + !hidden.has(i) +
+    '" title="Click to hide or show this group. Double-click to show only this group."><i style="background:' + catColour[i] + '"></i><span class="t">' + esc(cats[i]) +
+    '</span><span class="n">' + catN[i].toLocaleString() + "</span></button></li>").join("") || '<li class="empty">No group matches.</li>';
+  ul.querySelectorAll("button[data-c]").forEach(b => {
+    b.onclick = () => { const c = +b.dataset.c; hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle("off", hidden.has(c));
+      b.setAttribute("aria-pressed", String(!hidden.has(c))); $("em-all").hidden = !hidden.size; refilter(); };
+    b.ondblclick = () => { hidden = new Set(cats.map((_, i) => i).filter(i => i !== +b.dataset.c)); legend(); refilter(); }; });
 }
 function refilter(recolour) {
   const keepUndated = $("em-undated").checked; let n = 0;
@@ -216,9 +258,9 @@ function refilter(recolour) {
     if (v && tFilter) v = YEAR[i] ? YEAR[i] >= tFilter[0] && YEAR[i] <= tFilter[1] : keepUndated;
     VIS[i] = v ? 1 : 0; n += VIS[i];
   }
-  const v = new Int32Array(n); let k = 0; for (let i = 0; i < N; i++) if (VIS[i]) v[k++] = i; visible = v; screenDirty = true; updateRegionVis();
+  const v = new Int32Array(n); let k = 0; for (let i = 0; i < N; i++) if (VIS[i]) v[k++] = i; visible = v; screenDirty = true; updateRegionVis(); familyLabels();
   if (gl) gl.update(recolour); miniDirty = true; redraw();
-  status(visible.length.toLocaleString() + " of " + N.toLocaleString() + " passages shown" + (tFilter ? " · " + tFilter[0] + "–" + tFilter[1] : ""));
+  status("Showing " + visible.length.toLocaleString() + " of " + N.toLocaleString() + " passages" + (tFilter ? ", " + tFilter[0] + "–" + tFilter[1] : ""));
 }
 
 // ── 3-D (three.js): round, softly shaded points that grow as you come closer and fade into the distance ──
@@ -371,40 +413,77 @@ function overlay() {
   else lab.style.display = "none";
   placeLabels(); drawMini(); drawAxes();
 }
+// the labels on the map: the regions, or (colouring by report family) the largest coloured families at the centre of
+// their visible passages. The biggest claim their space first; a label that would overlap one already placed is hidden.
+function labelSet() {
+  if (colourHow === "family") return FAMS.map(f => ({x: f.x, y: f.y, z: f.z, n: f.n, text: cats[f.j], dot: catColour[f.j], fam: f.j}));
+  return CLUSTERS.map((c, j) => ({x: c.x, y: c.y, z: c.z, n: c.n, text: rname(c), muted: rmuted(c), reg: j, off: REGION_VIS && !REGION_VIS[j]}))
+    .sort((a, b) => b.n - a.n);
+}
+function familyLabels() {
+  FAMS = []; if (colourHow !== "family" || !visible) return;
+  const acc = catVal.map(() => [0, 0, 0, 0]);
+  for (const i of visible) { const c = cat[i]; if (c >= catVal.length) continue; const a = acc[c]; a[0] += POS[i * 3]; a[1] += POS[i * 3 + 1]; a[2] += POS[i * 3 + 2]; a[3]++; }
+  acc.forEach((a, j) => { if (a[3] >= 20) FAMS.push({j, x: a[0] / a[3], y: a[1] / a[3], z: a[2] / a[3], n: a[3]}); });
+  FAMS.sort((a, b) => b.n - a.n); $("em-labels").dataset.n = "";
+}
+let LABELS = [];
 function placeLabels() {
   const box = $("em-labels");
-  if (!labelsOn || !CLUSTERS.length) { box.innerHTML = ""; box.dataset.n = ""; return; }
-  const key = CLUSTERS.length + (wordsOn ? "w" : "n");
-  if (box.dataset.n !== key) { box.dataset.n = key;
-    box.innerHTML = CLUSTERS.map((c, j) => '<button type="button" data-j="' + j + '" aria-label="' + esc(rname(c)) + ": " + c.n.toLocaleString() + ' passages; select the region" data-notip' +
-      (c.kind === "ocr_noise" || c.kind === "boilerplate" ? ' class="noise"' : "") + ">" + esc(rname(c)) + "</button>").join("");
-    box.querySelectorAll("button").forEach(b => { const j = +b.dataset.j;
-      b.onclick = () => { $("em-tip").style.display = "none"; selectRegion(j); };
-      b.onmouseenter = b.onfocus = () => regionTip(j, b); b.onmouseleave = b.onblur = () => { $("em-tip").style.display = "none"; }; }); }
+  if (!labelsOn) { box.innerHTML = ""; box.dataset.n = ""; return; }
+  const key = colourHow + ":" + CLUSTERS.length + (wordsOn ? "w" : "n") + ":" + FAMS.map(f => f.j).join(",");
+  if (box.dataset.n !== key) { box.dataset.n = key; LABELS = labelSet();
+    box.innerHTML = LABELS.map((l, k) => '<button type="button" data-k="' + k + '" data-notip aria-label="' + esc(l.text) + ": " + l.n.toLocaleString() +
+      (l.fam != null ? ' passages; show this report family"' : ' passages; select the region"') +
+      (l.fam != null ? ' class="fam"' : l.muted ? ' class="noise"' : "") + ">" + (l.dot ? '<i style="background:' + l.dot + '"></i>' : "") + esc(l.text) + "</button>").join("");
+    box.querySelectorAll("button").forEach(b => { const l = LABELS[+b.dataset.k];
+      b.onclick = () => { $("em-tip").style.display = "none"; l.fam != null ? showFamily(l.fam) : selectRegion(l.reg); };
+      b.onmouseenter = b.onfocus = () => l.fam != null ? familyTip(l.fam, b) : regionTip(l.reg, b);
+      b.onmouseleave = b.onblur = () => { $("em-tip").style.display = "none"; }; }); }
   const e = mode3d && gl ? gl.matrix() : null, w = stage.clientWidth, h = stage.clientHeight, taken = [];
-  const maxN = CLUSTERS[0]?.n || 1, small = w < 640;
-  // the biggest regions claim their space first; a label that would overlap one already placed is hidden
-  CLUSTERS.forEach((c, j) => { const el = box.children[j]; if (!el) return;
-    const p = project(c.x, c.y, c.z, e), hiddenRegion = REGION_VIS && !REGION_VIS[j];
-    if (!p || hiddenRegion || p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h) { el.style.display = "none"; return; }
-    const fsz = (small ? 10.5 : 11) + (small ? 2 : 4) * Math.sqrt(c.n / maxN);
+  const maxN = LABELS.reduce((m, l) => Math.max(m, l.n), 1), small = w < 640;
+  LABELS.forEach((l, k) => { const el = box.children[k]; if (!el) return;
+    if (l.reg != null) l.off = REGION_VIS && !REGION_VIS[l.reg];
+    const p = project(l.x, l.y, l.z, e);
+    if (!p || l.off || p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h) { el.style.display = "none"; return; }
+    const fsz = (small ? 10.5 : 11) + (small ? 2 : 4) * Math.sqrt(l.n / maxN);
     el.style.fontSize = fsz + "px";
-    const bw = Math.min(260, el.textContent.length * fsz * 0.56 + 14), bh = fsz + 8, b = [p[0] - bw / 2, p[1] - bh / 2, p[0] + bw / 2, p[1] + bh / 2];
+    const bw = Math.min(small ? 180 : 260, l.text.length * fsz * 0.56 + 14 + (l.dot ? 14 : 0)), bh = fsz + 8;
+    p[0] = Math.max(bw / 2 + 2, Math.min(w - bw / 2 - 2, p[0])); // keep the whole label inside the map
+    const b = [p[0] - bw / 2, p[1] - bh / 2, p[0] + bw / 2, p[1] + bh / 2];
     if (taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) || (small && taken.length >= 10)) { el.style.display = "none"; return; }
     taken.push(b); el.style.display = "block"; el.style.left = p[0] + "px"; el.style.top = p[1] + "px";
     el.style.opacity = e ? Math.max(0.45, Math.min(1, 1.6 - (p[2] - gl.orb.r) / Math.max(0.5, extent))) : 1; });
+}
+function tipAt(tip, el) { tip.style.display = "block"; const x = parseFloat(el.style.left) || 0, y = parseFloat(el.style.top) || 0;
+  tip.style.left = Math.max(4, Math.min(x - 40, stage.clientWidth - 350)) + "px"; tip.style.top = Math.min(y + el.offsetHeight / 2 + 6, stage.clientHeight - 160) + "px"; }
+const famInfo = j => { const v = catVal[j]; return {id: META.family_ids?.[v], desc: META.family_desc?.[v] || ""}; };
+function familyTip(j, el) { // a family label's name and description
+  const f = famInfo(j), tip = $("em-tip"); hoverI = -1;
+  tip.innerHTML = '<b>' + esc(cats[j]) + '</b><div class="m">Report family · ' + catN[j].toLocaleString() + " passages</div>" +
+    (f.desc ? '<div class="d">' + esc(f.desc) + "</div>" : "") + '<div class="w">Click to open the family or select its passages.</div>';
+  tipAt(tip, el);
+}
+function familyIdx(j) { const idx = []; for (let i = 0; i < N; i++) if (cat[i] === j && VIS[i]) idx.push(i); return idx; }
+function showFamily(j) { // the family's card in the side panel
+  const f = famInfo(j), idx = familyIdx(j);
+  side.innerHTML = '<h3><i class="em-dot" style="background:' + catColour[j] + '"></i>' + esc(cats[j]) + "</h3>" + '<p class="meta">Report family · ' + idx.length.toLocaleString() + " passages on the map</p>" +
+    (f.desc ? "<p>" + esc(f.desc) + "</p>" : "") +
+    '<div class="acts">' + (f.id ? '<a class="btn" href="/families/' + f.id + "?t=" + encodeURIComponent(T) + '">Open this family</a>' : "") +
+    '<button type="button" id="em-fsel" title="Highlight the family’s passages on the map and list them here">Select its passages</button></div>' +
+    '<p class="k">A passage counts towards this family when most of its document’s reports belong to the family.</p>';
+  $("em-fsel").onclick = () => { selectByIdx("Report family “" + cats[j] + "”", idx, "",
+    (f.desc ? '<p class="em-rdesc">' + esc(f.desc) + "</p>" : "") + (f.id ? '<div class="acts"><a class="btn ghost" href="/families/' + f.id + "?t=" + encodeURIComponent(T) + '">Open this family</a></div>' : "")); fit(idx); };
 }
 let REGION_VIS = null; // regions with any visible passage
 function regionTip(j, el) { // a region label's description, shown while the pointer is on it
   const c = CLUSTERS[j], tip = $("em-tip"); if (!c) return; hoverI = -1;
   const named = c.name && !wordsOn;
   tip.innerHTML = "<b>" + esc(rname(c)) + '</b><div class="m">' + c.n.toLocaleString() + " passages" + (KIND_NOTE[c.kind] ? " · " + KIND_NOTE[c.kind] : "") + "</div>" +
-    (c.desc ? '<div class="d">' + esc(c.desc) + "</div>" : "") +
-    '<div class="w">' + (named ? "Distinctive words: " : "Its words: ") + esc(c.terms.join(", ")) + (c.name && wordsOn ? " · Name: " + esc(c.name) : "") + "</div>" +
-    '<div class="w">Click to select the region' + (c.samples && c.samples.length ? " and read the passages the name was written from" : "") + ".</div>";
-  tip.style.display = "block";
-  const x = parseFloat(el.style.left) || 0, y = parseFloat(el.style.top) || 0;
-  tip.style.left = Math.max(4, Math.min(x - 40, stage.clientWidth - 350)) + "px"; tip.style.top = Math.min(y + el.offsetHeight / 2 + 6, stage.clientHeight - 160) + "px";
+    (c.desc && !wordsOn ? '<div class="d">' + esc(c.desc) + "</div>" : "") +
+    '<div class="w">' + (named ? "Distinctive words: " : "Words: ") + esc(c.terms.join(", ")) + (c.name && wordsOn ? ". Name: " + esc(c.name) : "") + "</div>" +
+    '<div class="w">Click to select the region' + (c.samples && c.samples.length ? " and see the sample passages used to name it" : "") + ".</div>";
+  tipAt(tip, el);
 }
 function drawAxes() { // which way is which, in 3-D: x, y, z of the layout (they carry no meaning, but help you keep your bearings)
   const svg = $("em-axes"); if (!(mode3d && gl)) { svg.style.display = "none"; return; } svg.style.display = "block";
@@ -516,14 +595,14 @@ async function showPassage(i) {
   side.innerHTML = '<h3>Loading…</h3>';
   await fetchItems([i, ...nb].map(j => CHUNK[j]));
   const it = item.get(CHUNK[i]), d = docOf(i);
-  if (!it) { side.innerHTML = '<p class="k">This passage is gone from the library.</p>'; return; }
-  selCur = {title: "Around one passage", idx: [i, ...nb]}; focusBtn();
+  if (!it) { side.innerHTML = '<p class="k">This passage is no longer in the library.</p>'; return; }
+  selCur = {title: "One passage and its neighbours", idx: [i, ...nb]}; focusBtn();
   side.innerHTML = "<h3>" + esc(it.title) + (it.page != null ? ", page " + (it.page + 1) : "") + '</h3><p class="meta">' + metaLine(i) + "</p><p>" + esc(it.snippet) + "</p>" +
-    '<div class="acts"><a class="btn" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open in the reader</a><a class="btn ghost" href="/map?' + qs({t: T, doc: d ? d[0] : ""}) + '">All of this document</a>' +
-    '<a class="btn ghost" href="/graph/explore?' + qs({t: T, doc: d ? d[0] : ""}) + '">Its graph</a></div>' +
+    '<div class="acts"><a class="btn" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open in the reader</a><a class="btn ghost" href="/map?' + qs({t: T, doc: d ? d[0] : ""}) + '">Show the whole document on the map</a>' +
+    '<a class="btn ghost" href="/graph/explore?' + qs({t: T, doc: d ? d[0] : ""}) + '">Open the document’s graph</a></div>' +
     '<h4>Nearest on the map <span class="k">(green)</span></h4><ol>' + nb.map(j => { const x = item.get(CHUNK[j]); return x ? '<li><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) +
       (x.page != null ? ", p. " + (x.page + 1) : "") + '</a><div class="snip">' + esc(x.snippet.slice(0, 180)) + "…</div></li>" : ""; }).join("") + "</ol>" +
-    '<p class="k">Neighbours here are by position on the map; “Place” a phrase above for neighbours by the full embedding.</p>';
+    '<p class="k">These neighbours are the closest dots on the map. To find the closest passages by the full embedding, type a phrase above and press Show on map.</p>';
 }
 
 // ── selections: list, distinctive words, compare, act ──
@@ -535,18 +614,18 @@ async function listPassages(title, idx, note, extra) {
   const top = [...docsN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
   const pill = (c, t) => '<span class="em-pill" style="background:' + c + '">' + t + "</span> ";
   let h = "<h3>" + esc(title) + "</h3>" + (extra || "") + (note ? '<p class="k">' + note + "</p>" : "") +
-    '<div class="acts"><button type="button" id="em-terms" title="List the words these passages use more often than the map as a whole">What sets it apart</button>' +
-    (selA ? '<button type="button" id="em-cmp" title="List the words that set selection A and this one apart">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection, then select another to compare">Keep as A</button>') +
-    '<button type="button" id="em-chat" title="Open a new chat in another tab, asking about a sample of these passages">Chat about these</button><button type="button" id="em-dos" title="Add a note listing the first 25 passages to a dossier">Add to a dossier</button><button type="button" id="em-csv" title="Download the selected passages as a spreadsheet file">CSV</button><button type="button" id="em-clear" title="Clear the selection and the placed question (Esc)">Clear</button></div>' +
-    (selA && selA !== selCur ? '<p class="k">A: ' + esc(selA.title) + " (" + selA.idx.length.toLocaleString() + ' passages) <button type="button" id="em-dropa" title="Drop selection A so you can keep another">forget A</button></p>' : "") +
-    '<div id="em-tout"></div><h4>By document</h4><ul>' + top.map(([d, n]) => { const r = META.docs[docRow.get(d)];
-      return '<li><a href="/doc/' + d + "?t=" + encodeURIComponent(T) + '">' + esc(r ? r[1] : "document " + d) + '</a> <span class="k">' + n + " passage" + (n > 1 ? "s" : "") +
-        ' · <a href="/map?' + qs({t: T, doc: d}) + '">only this</a> · <a href="/graph/explore?' + qs({t: T, doc: d}) + '">its graph</a></span></li>'; }).join("") +
+    '<div class="acts"><button type="button" id="em-terms" title="List the words these passages use more often than the rest of the map">Distinctive words</button>' +
+    (selA ? '<button type="button" id="em-cmp" title="List the words that distinguish selection A from this selection">' + pill(SELB, "B") + "Compare with " + pill(SEL, "A") + "</button>" : '<button type="button" id="em-keep" title="Keep this selection as A, then select another to compare">Keep as A</button>') +
+    '<button type="button" id="em-chat" title="Open a new chat in another tab about a sample of these passages">Chat about these</button><button type="button" id="em-dos" title="Add a note that lists the first 25 passages to a dossier">Add to a dossier</button><button type="button" id="em-csv" title="Download the selected passages as a CSV file">Download CSV</button><button type="button" id="em-clear" title="Clear the selection and the query (Esc)">Clear</button></div>' +
+    (selA && selA !== selCur ? '<p class="k">A: ' + esc(selA.title) + " (" + selA.idx.length.toLocaleString() + ' passages) <button type="button" id="em-dropa" title="Remove selection A so that you can keep another">Forget A</button></p>' : "") +
+    '<div id="em-tout"></div><h4>Documents</h4><ul>' + top.map(([d, n]) => { const r = META.docs[docRow.get(d)];
+      return '<li><a href="/doc/' + d + "?t=" + encodeURIComponent(T) + '">' + esc(r ? r[1] : "Document " + d) + '</a> <span class="k">' + n + " passage" + (n > 1 ? "s" : "") +
+        ' · <a href="/map?' + qs({t: T, doc: d}) + '">show only this document</a> · <a href="/graph/explore?' + qs({t: T, doc: d}) + '">graph</a></span></li>'; }).join("") +
     (docsN.size > 15 ? '<li class="k">and ' + (docsN.size - 15) + " more documents</li>" : "") + "</ul><h4>Passages</h4><ol id=em-plist><li class=k>Loading…</li></ol>";
   side.innerHTML = h;
   $("em-clear").onclick = clearAll; $("em-terms").onclick = () => terms(selCur, null);
   if ($("em-keep")) $("em-keep").onclick = () => { selA = selCur; hl = new Map(selA.idx.slice(0, 5000).map(i => [i, SEL])); refreshHL();
-    side.insertAdjacentHTML("afterbegin", '<p class="em-note">Kept as <b>A</b>. Now select another patch (box select or a region label) to compare.</p>'); $("em-keep").disabled = true; };
+    side.insertAdjacentHTML("afterbegin", '<p class="em-note">Kept as <b>A</b>. Now select another group (with Box select or a label) to compare.</p>'); $("em-keep").disabled = true; };
   if ($("em-cmp")) $("em-cmp").onclick = () => terms(selA, selCur);
   if ($("em-dropa")) $("em-dropa").onclick = () => { selA = null; listPassages(title, idx, note, extra); };
   $("em-chat").onclick = () => chatAbout(selCur); $("em-dos").onclick = () => toDossier(selCur); $("em-csv").onclick = () => csvOf(selCur);
@@ -558,22 +637,22 @@ async function listPassages(title, idx, note, extra) {
     (idx.length > 50 ? '<li class="k">and ' + (idx.length - 50).toLocaleString() + " more passages</li>" : "");
 }
 async function terms(a, b) {
-  const out = $("em-tout"); if (!out) return; out.innerHTML = '<p class="k">Reading the passages…</p>';
+  const out = $("em-tout"); if (!out) return; out.innerHTML = '<p class="k">Finding the distinctive words…</p>';
   const j = await getJSON("/map/terms?t=" + encodeURIComponent(T), {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({a: a.idx.map(i => CHUNK[i]), b: b ? b.idx.map(i => CHUNK[i]) : []})});
   if (j.error) { out.innerHTML = '<p class="k">' + esc(j.error) + "</p>"; return; }
-  const words = l => l.length ? l.map(w => "<span>" + esc(w) + "</span>").join("") : '<span class="k">nothing stands out</span>';
-  out.innerHTML = '<div class="em-terms' + (b ? "" : " one") + '"><div><b>' + (b ? "A: " + esc(a.title) : "Words that set it apart from " + esc(j.against)) + "</b>" + words(j.a) + "</div>" +
+  const words = l => l.length ? l.map(w => "<span>" + esc(w) + "</span>").join("") : '<span class="k">No word stands out.</span>';
+  out.innerHTML = '<div class="em-terms' + (b ? "" : " one") + '"><div><b>' + (b ? "A: " + esc(a.title) : "Distinctive words, compared with " + esc(j.against)) + "</b>" + words(j.a) + "</div>" +
     (b ? '<div class="b"><b>B: ' + esc(b.title) + "</b>" + words(j.b) + "</div>" : "") + "</div>" +
-    '<p class="k">Words used in more of these passages than in ' + esc(j.against) + (j.sampled ? " (from an even sample of 3,000 passages)" : "") + "; no model is involved.</p>";
+    '<p class="k">These words occur in a larger share of these passages than of ' + esc(j.against) + "." + (j.sampled ? " The count uses an even sample of 3,000 passages." : "") + " No language model is used.</p>";
   if (b) { hl = new Map([...a.idx.slice(0, 4000).map(i => [i, SEL]), ...b.idx.slice(0, 4000).map(i => [i, SELB])]); refreshHL(); }
 }
 async function chatAbout(sel) {
   const first = sel.idx.slice(0, 12).map(i => CHUNK[i]); await fetchItems(first);
-  let ask = "About these " + sel.idx.length.toLocaleString() + " passages from the embedding map (" + sel.title + "), for example:\n";
+  let ask = "These are " + sel.idx.length.toLocaleString() + " passages from the embedding map (" + sel.title + "). Examples:\n";
   for (const c of first) { const it = item.get(c); if (!it) continue; const line = "- " + it.title + (it.page != null ? ", p. " + (it.page + 1) : "") + ": “" + it.snippet.slice(0, 140) + "…”\n";
     if (ask.length + line.length > 1700) break; ask += line; }
-  ask += "\nWhat do they have in common, and what do they say?";
+  ask += "\nWhat do these passages have in common, and what do they say?";
   window.open("/chat?" + qs({t: T, c: "new", ask}), "_blank", "noopener");
 }
 async function toDossier(sel) {
@@ -581,8 +660,8 @@ async function toDossier(sel) {
   const first = sel.idx.slice(0, 25).map(i => CHUNK[i]); await fetchItems(first);
   let text = sel.title + " (" + sel.idx.length.toLocaleString() + " passages, from the embedding map)\n\n";
   for (const c of first) { const it = item.get(c); if (it) text += "- " + it.title + (it.page != null ? ", p. " + (it.page + 1) : "") + ": “" + it.snippet.slice(0, 200) + "…” " + location.origin + it.url.replace(/([?&])t=[^&]*&?/, "$1") + "\n"; }
-  if (sel.idx.length > 25) text += "\n…and " + (sel.idx.length - 25).toLocaleString() + " more.";
-  window.dossierPick({heading: "Add this selection to a dossier", sub: "A note listing the first passages, each linked to its page.",
+  if (sel.idx.length > 25) text += "\nThere are " + (sel.idx.length - 25).toLocaleString() + " more passages in the selection.";
+  window.dossierPick({heading: "Add this selection to a dossier", sub: "A note that lists the first 25 passages, each with a link to its page.",
     what: {title: sel.title, meta: sel.idx.length.toLocaleString() + " passages"}, body: {kind: "note", text: text.slice(0, 3900)}, done: () => "Selection added"});
 }
 async function csvOf(sel) {
@@ -598,7 +677,7 @@ function selectByIdx(title, idx, note, extra) {
   const col = selA && selA !== selCur ? SELB : SEL;
   hl = new Map(idx.slice(0, 5000).map(i => [i, col])); if (selA && col === SELB) for (const i of selA.idx.slice(0, 3000)) if (!hl.has(i)) hl.set(i, SEL);
   qpos = null; qhits = []; refreshHL();
-  listPassages(title, idx, (note || "") + (idx.length > 5000 ? " The first 5,000 are highlighted." : ""), extra);
+  listPassages(title, idx, (note || "") + (idx.length > 5000 ? " Only the first 5,000 passages are highlighted." : ""), extra);
 }
 function boxSelect(x0, y0, x1, y1) {
   screen(); const got = [];
@@ -607,7 +686,7 @@ function boxSelect(x0, y0, x1, y1) {
   // name the box after its commonest region
   let name = "";
   if (REGION) { const cnt = new Map(); for (const i of got) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
-    const [r] = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]; name = " around “" + rname(CLUSTERS[r]) + "”"; }
+    const [r] = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]; name = ", mostly in the region “" + rname(CLUSTERS[r]) + "”"; }
   selectByIdx(got.length.toLocaleString() + " passages" + name, got);
 }
 function selectRegion(j) {
@@ -617,29 +696,32 @@ function selectRegion(j) {
   if (c.name) {
     extra = (c.desc ? '<p class="em-rdesc">' + esc(c.desc) + "</p>" : "") + (KIND_NOTE[c.kind] ? '<p class="em-note warn">' + esc(KIND_NOTE[c.kind]) + "</p>" : "") +
       '<div class="em-terms one"><div><b>Distinctive words</b>' + c.terms.map(w => "<span>" + esc(w) + "</span>").join("") + "</div></div>";
-    if (c.samples && c.samples.length) extra += '<details class="em-rsamp"><summary>The ' + c.samples.length + ' sample passages the name was written from</summary><ol id="em-rsamp"><li class=k>Loading…</li></ol></details>';
+    if (c.samples && c.samples.length) extra += '<details class="em-rsamp"><summary>The ' + c.samples.length + ' sample passages used to write the name</summary><ol id="em-rsamp"><li class=k>Loading…</li></ol></details>';
   }
-  selectByIdx("Region “" + rname(c) + "”", idx, c.name ? "Named by a language model from sample passages." : "Its words: " + esc(c.terms.join(", ")) + ".", extra);
+  selectByIdx("Region “" + rname(c) + "”", idx, c.name ? "A language model wrote this name and description from sample passages." :
+    (KIND_NOTE[c.kind] ? esc(KIND_NOTE[c.kind]) + " " : "") + "Distinctive words: " + esc(c.terms.join(", ")) + ".", extra);
   fit(idx);
   if (c.name && c.samples && c.samples.length) fetchItems(c.samples).then(() => { const ol = $("em-rsamp"); if (!ol) return;
     ol.innerHTML = c.samples.map(ch => { const it = item.get(ch); return it ? '<li><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) +
-      (it.page != null ? ", page " + (it.page + 1) : "") + '</a><div class="snip">' + esc(it.snippet) + "</div></li>" : ""; }).join("") || '<li class="k">These passages are gone from the library.</li>'; });
+      (it.page != null ? ", page " + (it.page + 1) : "") + '</a><div class="snip">' + esc(it.snippet) + "</div></li>" : ""; }).join("") || '<li class="k">These passages are no longer in the library.</li>'; });
 }
 async function place(q) {
-  status("Placing “" + esc(q) + "”…"); setUrl({q});
+  status("Finding where “" + esc(q) + "” fits…"); setUrl({q});
   const j = await getJSON("/map/query.json?" + qs({t: T, q, k: 25}));
-  if (j.error) { status(""); side.innerHTML = "<h3>Could not place the query</h3><p>" + esc(j.error) + "</p>"; return; }
+  if (j.error) { status(""); side.innerHTML = "<h3>The text could not be shown on the map</h3><p>" + esc(j.error) + "</p>"; return; }
   const idx = [], w = []; j.items.forEach(it => { item.set(it.chunk, it); const i = chunkIdx.get(it.chunk); if (i != null) { idx.push(i); w.push(Math.max(0.01, it.score) ** 4); } });
-  if (!idx.length) { side.innerHTML = "<h3>The nearest passages are not on the map</h3><p>They were added after the map was made; rebuild the map.</p>"; return; }
+  if (!idx.length) { side.innerHTML = "<h3>The closest passages are not on the map</h3><p>They were added after the map was built. Rebuild the map to include them.</p>"; return; }
   const sw = w.reduce((a, b) => a + b, 0); qpos = [0, 0, 0];
   idx.forEach((i, k) => { for (let c = 0; c < 3; c++) qpos[c] += POS[i * 3 + c] * w[k] / sw; });
   qhits = idx; $("em-qlabel").textContent = q.length > 40 ? q.slice(0, 38) + "…" : q;
   hl = new Map(idx.map(i => [i, HIT])); refreshHL(); fit(idx);
-  status("The query (star) lands among its " + idx.length + " most similar passages (lines).");
+  status("The star marks where your text fits. Lines join it to its " + idx.length + " closest passages.");
   let where = "";
   if (REGION) { const cnt = new Map(); for (const i of idx) cnt.set(REGION[i], (cnt.get(REGION[i]) || 0) + 1);
-    where = " Mostly in: " + [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r, n]) => "“" + esc(rname(CLUSTERS[r])) + "” (" + n + ")").join(", ") + "."; }
-  listPassages("Nearest passages to “" + q + "”", idx, "Embedded with " + esc(j.model) + "; the star sits at the centre of the closest passages, weighted by similarity." + where);
+    const top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    where = top.length === 1 ? " They are all in the region “" + esc(rname(CLUSTERS[top[0][0]])) + "”." :
+      " The regions with most of them: " + top.map(([r, n]) => "“" + esc(rname(CLUSTERS[r])) + "” (" + n + ")").join(", ") + "."; }
+  listPassages("Closest passages to “" + q + "”", idx, "Embedded with " + esc(j.model) + ". The star is at the average position of the closest passages, weighted by similarity." + where);
 }
 
 // ── regions from the job (or worked out by the server for an older map) ──
@@ -660,7 +742,7 @@ function updateRegionVis() { if (!REGION) { REGION_VIS = null; return; } REGION_
 // ── the time slider ──
 let playT = 0;
 function setTime(a, b, fromSlider) {
-  if (a == null) { tFilter = null; $("em-yout").textContent = "all years"; $("em-yclear").hidden = true; $("em-y0").value = yearLo; $("em-y1").value = yearHi; }
+  if (a == null) { tFilter = null; $("em-yout").textContent = "All years"; $("em-yclear").hidden = true; $("em-y0").value = yearLo; $("em-y1").value = yearHi; }
   else { tFilter = [Math.min(a, b), Math.max(a, b)]; $("em-yout").textContent = tFilter[0] + " – " + tFilter[1]; $("em-yclear").hidden = false;
     if (!fromSlider) { $("em-y0").value = tFilter[0]; $("em-y1").value = tFilter[1]; } }
   refilter(); }
@@ -714,6 +796,17 @@ document.addEventListener("keydown", e => {
   else if ((k === "w" || k === "W") && !$("em-words").hidden) $("em-words").click();
   else if ((k === "d" || k === "D") && !mode3d) $("em-dens").click(); else if (k === "Escape") clearAll();
   else return; e.preventDefault(); });
+// the map's height: down to the bottom of the window when that leaves a good-sized map, else the window's height less the top bar
+const wide = matchMedia("(min-width: 1001px)");
+function fitHeight() {
+  const main = document.querySelector(".em-main");
+  if (!wide.matches) { main.style.removeProperty("--em-h"); return; }
+  const top = stage.getBoundingClientRect().top + window.scrollY, vh = window.innerHeight;
+  let h = vh - top - 16; if (h < 0.6 * vh) h = vh - 84;
+  main.style.setProperty("--em-h", Math.max(460, Math.round(h)) + "px");
+}
+fitHeight(); addEventListener("resize", fitHeight); wide.addEventListener?.("change", fitHeight);
+$("em-explain").addEventListener("toggle", () => { fitHeight(); });
 new ResizeObserver(() => { if (gl) gl.size(); size2d(); miniDirty = true; redraw(); }).observe(stage);
 new MutationObserver(() => { theme(); if (gl) { gl.theme(); gl.update(); } miniDirty = true; redraw(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme", "class"]});
 
@@ -729,16 +822,17 @@ new MutationObserver(() => { theme(); if (gl) { gl.theme(); gl.update(); } miniD
   if (START.colour) col = START.colour;
   if (!META.families.length && col === "family") col = "collection";
   $("em-colour").value = col;
-  if (!gl) { $("em-v3").disabled = true; $("em-about").insertAdjacentText("beforeend", " This browser cannot draw 3-D (WebGL), so the map is shown flat."); }
+  if (!gl) { $("em-v3").disabled = true; $("em-about").insertAdjacentText("beforeend", " This browser cannot draw in 3-D (WebGL is not available), so the map is shown in 2-D."); }
+  try { if (!localStorage.getItem("dixie-map-seen")) { $("em-explain").open = true; localStorage.setItem("dixie-map-seen", "1"); } } catch (e) {}
+  fitHeight();
   size2d(); if (gl) { gl.size(); gl.place(); }
   mode3d = !!gl && pref !== "2d"; colourBy(col === "region" ? "collection" : col); setMode(mode3d); fit(visible, true);
-  try { if (!localStorage.getItem("dixie-map-seen")) { $("em-explain").open = true; localStorage.setItem("dixie-map-seen", "1"); } } catch (e) {}
   initTime(); updateRegionVis();
   loadRegions().then(() => { if (col === "region") { $("em-colour").value = "region"; colourBy("region"); } updateRegionVis(); overlay(); });
   if (START.doc) { const idx = []; for (let i = 0; i < N; i++) if (DOC[i] === START.doc) idx.push(i);
     const r = META.docs[docRow.get(START.doc)];
-    if (idx.length) { selectByIdx((r ? r[1] : "Document " + START.doc) + ": " + idx.length + " passages", idx, "Highlighted on the map; the closer two points, the more alike the text."); fit(idx); }
-    else side.innerHTML = "<h3>This document is not on the map</h3><p>It has no embedded passages, or it was added after the map was made.</p>"; }
+    if (idx.length) { selectByIdx((r ? r[1] : "Document " + START.doc) + ": " + idx.length + " passages", idx, "The passages are highlighted on the map. The closer two dots are, the more similar their text."); fit(idx); }
+    else side.innerHTML = "<h3>This document is not on the map</h3><p>It has no embedded passages, or it was added after the map was built.</p>"; }
   if (START.chunk && chunkIdx.has(START.chunk)) { const i = chunkIdx.get(START.chunk); showPassage(i); fit([i, ...neighbours(i, 8)]); }
   if (START.q) { $("em-q").value = START.q; place(START.q); }
 })();
