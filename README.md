@@ -5,7 +5,7 @@
 
 # Invisible College
 
-A research workbench for UAP research. Build your own library of documents,
+A workbench for UAP research. Build your own library of documents,
 reports and news; read and annotate them; explore and analyse visually and ask questions via AI.
 
 Runs locally and you can choose which AI models to use: online
@@ -136,12 +136,17 @@ updates come through the menu from then on.
 <img width="1621" height="750" alt="image" src="https://github.com/user-attachments/assets/8d456245-fecb-4024-a705-a26fdbf49d37" />
 
 <img width="893" height="688" alt="image" src="https://github.com/user-attachments/assets/73f9dc10-7151-4fcc-8496-257de2bdb992" />
+<img width="1486" height="710" alt="documents" src="https://github.com/user-attachments/assets/31cbca27-c0da-48aa-ace0-2f10e271f52f" />
+<img width="1344" height="831" alt="curator" src="https://github.com/user-attachments/assets/12a4cd98-f080-4c26-b106-fa09c3872fc1" />
+<img width="1198" height="765" alt="map" src="https://github.com/user-attachments/assets/9a0f026a-a92f-429f-be3a-92e573a41327" />
+
+
 
 ## Help
 
-- [What changed in each release](CHANGELOG.md)
+- [What changed](CHANGELOG.md)
 - [User guide](docs/guide/README.md)
-- [Every page and what it does](docs/guide/pages.md)
+- [Page Guide](docs/guide/pages.md)
 - [Getting data into the app](docs/guide/getting-data-in.md)
 - [Troubleshooting](docs/guide/troubleshooting.md)
 - Something wrong? Open an issue on this repository, with what you did and what you saw.
