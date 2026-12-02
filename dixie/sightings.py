@@ -55,7 +55,8 @@ For each sighting return these keys (null when the text does not say; never gues
   drone, debris, lantern, reflection, sensor artifact, other (say what)
 - summary: one sentence
 - page: the [page N] label it is on
-- quote: 10-40 words copied EXACTLY from the text that describe it
+- quote: 10-40 words copied EXACTLY from the text that describe it. For a table, form or index card, copy the
+  cells of its row in reading order, separated by " … ", and never add words of your own
 
 Return ONLY JSON: {{"sightings": [ ... ]}}  (an empty list when there are none)
 

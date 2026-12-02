@@ -112,6 +112,11 @@ func (s *Server) anModelNote(ctx context.Context, a *analyses.Analysis) string {
 // anButton is the Run / Rebuild button (a confirm when it replaces results that are there), or why it cannot
 // run, or the running job.
 func (s *Server) anButton(ctx context.Context, t string, a *analyses.Analysis, back, label string) string {
+	return s.anButtonTip(ctx, t, a, back, label, "Run this analysis now in the background")
+}
+
+// anButtonTip is anButton with its own tooltip.
+func (s *Server) anButtonTip(ctx context.Context, t string, a *analyses.Analysis, back, label, tip string) string {
 	if r := a.Last(ctx, s.Pool); r.Active() {
 		return `<button class="btn" disabled title="This analysis is running in the background; see System → Jobs">Running…</button>`
 	}
@@ -131,7 +136,7 @@ func (s *Server) anButton(ctx context.Context, t string, a *analyses.Analysis, b
 	return `<form class="inline" method="post" action="` + H(Q(t, "/system/analyses")) + `"` + confirm + `>` +
 		`<input type="hidden" name="t" value="` + H(t) + `"><input type="hidden" name="do" value="run">` +
 		`<input type="hidden" name="id" value="` + H(a.ID) + `"><input type="hidden" name="back" value="` + H(back) + `">` +
-		`<button class="btn" type="submit" title="Run this analysis now in the background">` + H(label) + `</button></form>`
+		`<button class="btn" type="submit" title="` + H(tip) + `">` + H(label) + `</button></form>`
 }
 
 // anCovers is what a first run would work on ("12,345 reports").

@@ -1,6 +1,7 @@
 package clijobs
 
-// The other modes of `sightings` (cli job_sightings, dixie/sightings.py): --export FILE.csv (export_csv,
+// The other modes of `sightings` (cli job_sightings, dixie/sightings.py): --recheck-quotes (quotecheck.go),
+// --export FILE.csv (export_csv,
 // query_sightings, csv.writer's bytes), --stats GROUP (sighting_stats) and --reprocess SPEC (cli._reprocess,
 // reprocess_pages, reprocess_document, keep_unmatched): pages extracted again (optionally re-read first with the
 // vision model, --reread, through internal/web's page fix), their rows replaced, earlier rows the new pass
@@ -55,6 +56,7 @@ type sgStored struct {
 	Sensors                                                     []string
 	Behavior, Outcome, Explanation, Summary, Quote              *string
 	QuoteLocated                                                bool
+	QuoteCheck                                                  *string // jsonb as text
 	Model, Review                                               *string
 	ReviewedAt                                                  *time.Time
 	ReviewPrev                                                  *string // jsonb as text
@@ -62,7 +64,7 @@ type sgStored struct {
 
 const sgStoredCols = "id, page_idx, case_ref, date, year, time_of_day, location, region, country, duration, object_count, " +
 	"shape, color, witnesses, witness_kind, sensors, behavior, outcome, explanation, summary, quote, quote_located, model, " +
-	"review, reviewed_at, review_prev::text"
+	"review, reviewed_at, review_prev::text, quote_check::text"
 
 type pgQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -78,7 +80,7 @@ func sgFetch(ctx context.Context, q pgQuerier, sql string, args ...any) ([]*sgSt
 		var year, page *int32
 		err := r.Scan(&s.ID, &page, &s.CaseRef, &s.Date, &year, &s.TimeOfDay, &s.Location, &s.Region, &s.Country,
 			&s.Duration, &s.ObjectCount, &s.Shape, &s.Color, &s.Witnesses, &s.WitnessKind, &s.Sensors, &s.Behavior,
-			&s.Outcome, &s.Explanation, &s.Summary, &s.Quote, &s.QuoteLocated, &s.Model, &s.Review, &s.ReviewedAt, &s.ReviewPrev)
+			&s.Outcome, &s.Explanation, &s.Summary, &s.Quote, &s.QuoteLocated, &s.Model, &s.Review, &s.ReviewedAt, &s.ReviewPrev, &s.QuoteCheck)
 		if year != nil {
 			y := int(*year)
 			s.Year = &y
@@ -106,11 +108,11 @@ func sgInsertID(ctx context.Context, tx pgx.Tx, docID int64, r sgStored) (int64,
 	var id int64
 	err := tx.QueryRow(ctx, "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,time_of_day,location,region,country,"+
 		"duration,object_count,shape,color,witnesses,witness_kind,sensors,behavior,outcome,explanation,"+
-		"summary,quote,quote_located,model,review,reviewed_at,review_prev) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,"+
-		"$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb) RETURNING id",
+		"summary,quote,quote_located,model,review,reviewed_at,review_prev,quote_check) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,"+
+		"$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb,$27::jsonb) RETURNING id",
 		docID, r.PageIdx, r.CaseRef, r.Date, r.Year, r.TimeOfDay, r.Location, r.Region, r.Country, r.Duration, r.ObjectCount,
 		r.Shape, r.Color, r.Witnesses, r.WitnessKind, sensors, r.Behavior, r.Outcome, r.Explanation, strp(r.Summary),
-		strp(r.Quote), r.QuoteLocated, r.Model, r.Review, r.ReviewedAt, r.ReviewPrev).Scan(&id)
+		strp(r.Quote), r.QuoteLocated, r.Model, r.Review, r.ReviewedAt, r.ReviewPrev, r.QuoteCheck).Scan(&id)
 	return id, err
 }
 
@@ -677,6 +679,9 @@ func sightingsOtherModes(ctx context.Context, env *Env, a Args) (any, bool, erro
 			env.Sayf("  %s %s", Ljust(kn[0].(string), 40), Rjust(fmt.Sprint(kn[1]), 5))
 		}
 		return total, true, nil
+	case a.Bool("recheck_quotes"):
+		res, err := runRecheckQuotes(ctx, env, a)
+		return res, true, err
 	case a.Str("reprocess") != "":
 		res, err := env.reprocessSightings(ctx, a, coll)
 		return res, true, err

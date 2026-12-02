@@ -47,6 +47,11 @@ mark { background: var(--mark); color: inherit }
   border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--ink-2) }
 .emptyq { padding: 40px 20px; text-align: center; color: var(--band-ink); display: grid; gap: 8px; justify-items: center }
 .emptyq b { font-size: 18px; color: var(--ok) }
+#recheck { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--ink-2) }
+#recheck form { display: inline } #recheck .btn { height: 32px }
+.flash { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--ok); color: var(--ok); font-size: 14px }
+.flash.err { border-color: var(--bad); color: var(--bad) }
+#qnote:empty { display: none } #qnote { color: var(--bad) }
 #helper { display: grid; gap: 10px }
 .hhead { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap } .hhead h3 { margin: 0 auto 0 0 }
 .hhead button { height: 32px; border-radius: 8px; padding: 0 12px } .hhead button b { font-family: ui-monospace, monospace; opacity: .7; font-weight: 400; margin-left: 3px }
@@ -79,6 +84,7 @@ __TOPBAR__
 <div class="wrap">
   <div class="phead"><div><h1>Review</h1><p>Doubtful sightings one at a time beside their page: keep, fix or drop</p></div>
     <a class="btn ghost" id="b-open" title="Open this sighting's document at its page, in a new tab" target="_blank" rel="noreferrer">Open the page view</a></div>
+  __RECHECK__
   <div class="statgrid">
     <div class="stat g1"><span class="lab">Open</span><span class="val" id="n-open">–</span><span class="sub" id="n-total">in this queue</span></div>
     <div class="stat g2"><span class="lab">Kept</span><span class="val" id="n-ok">–</span><span class="sub">quote or place confirmed</span></div>
@@ -103,6 +109,7 @@ __TOPBAR__
       <div class="card" style="display:grid;gap:10px">
         <div id="head"><span class="eyebrow" id="eyebrow"></span><span id="coll"></span><span id="state"></span></div>
         <div id="doc"></div>
+        <div id="qnote" class="eyebrow"></div>
         <form id="f" autocomplete="off">
           <label for="f-date">date</label><input id="f-date" name="date">
           <label for="f-time">time</label><input id="f-time" name="time_of_day">
@@ -256,8 +263,9 @@ async function show(i, keepMsg = false) {
   $("#state").innerHTML = cur.review ? `<span class="pill ${{ok: "ok", fixed: "info", dropped: "bad"}[cur.review] || "muted"}">${esc(cur.review)}</span>` : "";
   const page = cur.pages.find(p => p.idx === cur.page_idx);
   $("#doc").innerHTML = `<b>${esc(cur.document)}</b> <span class="mono">doc ${cur.document_id}` + (page ? ` · p. ${esc(page.label)}` : " · no page") +
-    `</span> ` + (cur.quote_located ? `<span class="pill dot ok">quote found</span>` : `<span class="pill dot bad">quote not found on the page</span>`) +
+    `</span> ` + (cur.quote_located ? `<span class="pill dot ok" title="${esc(foundHow(cur.quote_check))}">quote found</span>` : `<span class="pill dot bad">quote not found on the page</span>`) +
     (cur.lat != null ? `<span class="pill dot ok">placed: ${esc(cur.geo_precision || "yes")}</span>` : `<span class="pill dot bad">not placed</span>`);
+  $("#qnote").textContent = notFoundNote(cur);
   for (const k of FIELDS) { const el = $(`#f [name=${k}]`); el.value = cur[k] ?? ""; el.dataset.orig = el.value; el.classList.remove("changed"); }
   const pg = $("#f-page"); pg.value = page ? page.label : ""; pg.dataset.orig = pg.value; pg.classList.remove("changed");
   $("#b-undo").disabled = !(cur.review_prev && cur.review_prev.length);
@@ -266,6 +274,35 @@ async function show(i, keepMsg = false) {
   helperShow(cur.id);
   prepareAhead();
 }
+// quote_check: how the quote was found on its page, or that a re-check did not find it (quotecheck.go)
+const STAGES = {exact: "exactly as quoted", normalised: "ignoring case, punctuation and hyphenation",
+  tokens: "with a few words different", squashed: "ignoring word spaces", pagebreak: "running over a page break",
+  fragments: "as the cells of a table row, in order",
+  ocr: "by reading the page image again"};
+function foundHow(qc) {
+  if (!qc || !qc.stage || qc.stage === "none") return "The quote was found on the page.";
+  return `The quote was found ${STAGES[qc.stage] || qc.stage}` + (qc.by === "re-check" ? " when the quotes were re-checked." : ".");
+}
+function notFoundNote(s) {
+  const qc = s.quote_check;
+  if (s.quote_located || !qc || qc.by !== "re-check") return "";
+  if (qc.ocr && qc.ocr.read > 0) return "The quote was not found in the stored text or by reading the page again.";
+  if (qc.ocr && qc.ocr.why === "no page images") return "The quote was not found in the stored text, and this document has no page images to read again.";
+  return "The quote was not found in the stored text when the quotes were re-checked.";
+}
+async function recheckPoll() {
+  // while a re-check runs, refresh its line; when it is done, reload the queue (found sightings leave it)
+  const box = $("#recheck"); if (!box || !box.querySelector("button[disabled]")) return;
+  setTimeout(async () => {
+    try {
+      const html = await (await fetch(q("/review"))).text();
+      const fresh = new DOMParser().parseFromString(html, "text/html").querySelector("#recheck");
+      if (fresh) { box.innerHTML = fresh.innerHTML; if (!box.querySelector("button[disabled]")) return load(); }
+    } catch (e) {}
+    recheckPoll();
+  }, 8000);
+}
+recheckPoll();
 $("#f").addEventListener("input", e => { e.target.classList.toggle("changed", e.target.value !== e.target.dataset.orig);
   if (e.target.name === "page") { const idx = pageIdxFromLabel(e.target.value); if (idx !== undefined) showPage(idx); }
   if (e.target.name === "quote") showPage(pageIdxFromLabel($("#f-page").value) ?? cur.page_idx); });

@@ -89,6 +89,7 @@ func main() {
 		// embeddings and reranking in llama-server, not the Python worker (DIXIE_MODELS_BACKEND=worker for that)
 		rag.Local = localmodels.Default
 		clijobs.LocalOCR = localocr.OCR // Tesseract, not RapidOCR in the worker
+		clijobs.LocalOCRCheck = localocr.Check
 	}
 	// "local/<id>" chat models: the library's GGUFs, each in its own llama-server (either backend)
 	llm.LocalChat = localmodels.ChatBase

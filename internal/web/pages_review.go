@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"dixie/internal/analyses"
 	"dixie/internal/paths"
 	"dixie/webassets"
 )
@@ -44,10 +45,31 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	html := webassets.Get("review.html")
 	for _, kv := range [][2]string{{"__STYLE__", webassets.Get("style.css")}, {"__TITLE__", H(s.Title)},
 		{"__TOPBAR__", webassets.Get("topbar.html") + s.Nav(t, "Review", "review", "")}, {"__T__", H(t)},
-		{"__TOKEN__", pyDumpsC(t, true)}, {"__SCOPE__", pyDumpsC(scope, true)}, {"__START__", strconv.FormatInt(start, 10)}} {
+		{"__TOKEN__", pyDumpsC(t, true)}, {"__SCOPE__", pyDumpsC(scope, true)}, {"__START__", strconv.FormatInt(start, 10)},
+		{"__RECHECK__", flashHTML(r) + s.reviewRecheckBar(r.Context(), t)}} {
 		html = strings.ReplaceAll(html, kv[0], kv[1])
 	}
 	nwHTML(w, pyCSP, html+webassets.Get("dossierpick.html"))
+}
+
+// reviewRecheckTip is the "Re-check quotes" button's tooltip.
+const reviewRecheckTip = "Look for each waiting sighting's quote again: first in the stored page text, ignoring case, " +
+	"punctuation, hyphenation and lost word spaces; then by reading the page image again with OCR. Sightings whose " +
+	"quote is found leave this queue. No sighting's details are changed, and sightings you have reviewed are skipped."
+
+// reviewRecheckBar is the line above the queue with "Re-check quotes" (the sightings-recheck analysis) and its
+// last run's result. "" in an area without it.
+func (s *Server) reviewRecheckBar(ctx context.Context, t string) string {
+	a := analyses.Get("sightings-recheck")
+	if a == nil || !a.On(s.Profile.Features) {
+		return ""
+	}
+	status := ""
+	if a.Last(ctx, s.Pool) != nil {
+		status = s.anRunStatus(ctx, t, a)
+	}
+	return `<div class="anbar k" id="recheck" data-analysis="` + H(a.ID) + `">` +
+		s.anButtonTip(ctx, t, a, "/review", "Re-check quotes", reviewRecheckTip) + ` ` + status + `</div>`
 }
 
 // reviewQueue is GET /review/queue: sightings.review_queue ids and review_counts. With order=helper the
@@ -232,7 +254,7 @@ func (s *Server) reviewOne(w http.ResponseWriter, r *http.Request) {
 		switch kv.K {
 		case "embedding":
 			continue
-		case "review_prev":
+		case "review_prev", "quote_check":
 			if txt, ok := kv.V.(string); ok {
 				kv.V = grDecode([]byte(txt))
 			}

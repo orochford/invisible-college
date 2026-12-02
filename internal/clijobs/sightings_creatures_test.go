@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -49,8 +50,16 @@ func crReply() string {
 
 func TestSightingsUAPPromptUnchanged(t *testing.T) {
 	sum := sha256.Sum256([]byte(sightingsPrompt))
-	if got := hex.EncodeToString(sum[:]); got != "17a51bf0dfdd1e984f1dccf75c835477b6f616e79ea55783eff302893418b71c" {
+	// changed once since the port, in both: tables, forms and index cards are quoted cell by cell, joined by " … "
+	if got := hex.EncodeToString(sum[:]); got != "092b76ac373d24947c1182857c6492e54a55a76b0eb4f18557cdfef2b1b7ba8a" {
 		t.Fatalf("the UAP sightings prompt changed (sha256 %s): it must stay Python's, word for word", got)
+	}
+	if py, err := os.ReadFile("../../dixie/sightings.py"); err == nil {
+		i := strings.Index(sightingsPrompt, "- quote:")
+		line := sightingsPrompt[i : i+strings.Index(sightingsPrompt[i:], "\n\n")]
+		if !strings.Contains(string(py), line) {
+			t.Fatalf("dixie/sightings.py's prompt lacks the quote instruction %q", line)
+		}
 	}
 	x := &sgExtractor{}
 	want := strings.NewReplacer("{kinds}", strings.Join(sgWitnessKinds, ", "), "{sensors}", strings.Join(sgSensors, ", "),

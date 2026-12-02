@@ -315,7 +315,7 @@ func (s *Server) reviewAct(ctx context.Context, sid int64, action string, fields
 				if p, ok := page.(int64); ok {
 					hint = &p
 				}
-				_, _, _, located = fxLocate(pages, q, hint)
+				located = fxSightingQuote(pages, q, hint)
 			}
 			fix = fxSet(fix, "quote_located", located)
 		}

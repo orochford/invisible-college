@@ -2,7 +2,8 @@ package clijobs
 
 // Sighting extraction (dixie/sightings.py extract_sightings / extract_document, cli job_sightings; --export,
 // --stats and --reprocess are in sightingsmore.go): a collection's documents page by page, two pages per
-// model call, one row per reported sighting with its quote located on the page (exact, then fuzzy). Documents
+// model call, one row per reported sighting with its quote located on the page (internal/quoteloc: exact, then
+// normalised, word by word, letters only; how it was found is kept in quote_check). Documents
 // are marked done in meta.sightings, so a re-run continues where it stopped; documents with failed calls are
 // redone. The prompt is copied verbatim.
 
@@ -19,6 +20,7 @@ import (
 
 	"dixie/internal/dossierchat"
 	"dixie/internal/llm"
+	"dixie/internal/quoteloc"
 )
 
 func init() {
@@ -27,7 +29,8 @@ func init() {
 		Opts: []Opt{Str("--collection", nil).S("-c"), Int("--concurrency", 6), Bool("--redo"), Str("--model", nil),
 			Str("--fallback", nil), Str("--export", nil), Str("--reprocess", nil), Bool("--reread"),
 			Str("--stats", nil).OneOf("year", "decade", "country", "region", "shape", "color", "witness_kind", "sensor",
-				"outcome", "explanation", "collection", "document")},
+				"outcome", "explanation", "collection", "document"),
+			Bool("--recheck-quotes"), Bool("--ocr"), Int("--limit", 0), Int("--ocr-pages", 300)},
 		Run: runSightings,
 	})
 }
@@ -74,7 +77,8 @@ For each sighting return these keys (null when the text does not say; never gues
   drone, debris, lantern, reflection, sensor artifact, other (say what)
 - summary: one sentence
 - page: the [page N] label it is on
-- quote: 10-40 words copied EXACTLY from the text that describe it
+- quote: 10-40 words copied EXACTLY from the text that describe it. For a table, form or index card, copy the
+  cells of its row in reading order, separated by " … ", and never add words of your own
 
 Return ONLY JSON: {"sightings": [ ... ]}  (an empty list when there are none)
 
@@ -186,6 +190,7 @@ type sgRow struct {
 	Year         *int
 	PageIdx      *int
 	QuoteLocated bool
+	QuoteCheck   *string // sightings.quote_check (jsonb as text): how the quote was located
 }
 
 type sgPage struct {
@@ -278,33 +283,6 @@ func salvageRows(raw string) []jdict {
 		}
 	}
 	return out
-}
-
-// fuzzyLocate is sightings.fuzzy_locate: the page window that best matches the quote (longest common run,
-// then the window around it), if at least 60% alike.
-func fuzzyLocate(pages []docPage, quote string) (int, int, int, bool) {
-	q := []rune(PyLower(strings.Join(PyFields(quote), " ")))
-	if len(q) < 20 {
-		return 0, 0, 0, false
-	}
-	found := false
-	var bRatio float64
-	var bIdx, bStart, bEnd int
-	for _, p := range pages {
-		low := []rune(PyLower(p.Text))
-		m := newSeqMatcher(low, q, false).findLongestMatch(0, len(low), 0, len(q))
-		if m.size < 12 {
-			continue
-		}
-		start := max(0, m.a-m.b)
-		end := min(runeLen(p.Text), start+int(float64(len(q))*1.15))
-		window := []rune(strings.Join(PyFields(string(low[min(start, len(low)):min(end, len(low))])), " "))
-		ratio := newSeqMatcher(window, q, false).ratio()
-		if ratio >= 0.6 && (!found || ratio > bRatio) {
-			found, bRatio, bIdx, bStart, bEnd = true, ratio, p.Idx, start, end
-		}
-	}
-	return bIdx, bStart, bEnd, found
 }
 
 func strPtrEq(a, b *string) bool {
@@ -607,22 +585,24 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 				quote := strp(r.vals["quote"])
 				located := false
 				if quote != "" {
-					idx, a, b, ok := locateQuote(sub, quote, pageIdx)
-					if !ok {
-						idx, a, b, ok = fuzzyLocate(sub, quote)
-					}
+					m, ok := quoteloc.Locate(qlPages(sub), quote, pageIdx)
 					if ok {
 						located = true
-						i := idx
+						i := m.Page
 						pageIdx = &i
-						for _, p := range sub {
-							if p.Idx == idx {
-								q := runeSlice(p.Text, a, b)
-								r.vals["quote"] = &q
-								break
+						// an exact or normalised match on one page: the page's own words; a looser one keeps the
+						// quote as the model wrote it (the page text there may be garbled)
+						if !m.Fuzzy() && m.EndPage == m.Page {
+							for _, p := range sub {
+								if p.Idx == m.Page {
+									q := runeSlice(p.Text, m.Start, m.End)
+									r.vals["quote"] = &q
+									break
+								}
 							}
 						}
 					}
+					r.QuoteCheck = quoteCheck(m, ok, "extraction", nil)
 				}
 				if pageIdx == nil && onlyPages != nil {
 					i := group[0].idx // so a later reprocess of these pages replaces it
@@ -679,7 +659,7 @@ func (e *Env) extractDocument(ctx context.Context, docID int64, model, fallback 
 			Duration: v["duration"], ObjectCount: v["object_count"], Shape: v["shape"], Color: v["color"],
 			Witnesses: v["witnesses"], WitnessKind: v["witness_kind"], Sensors: r.Sensors, Behavior: v["behavior"],
 			Outcome: v["outcome"], Explanation: v["explanation"], Summary: v["summary"], Quote: v["quote"],
-			QuoteLocated: r.QuoteLocated, Model: nullStrPtr(r.Model)}
+			QuoteLocated: r.QuoteLocated, QuoteCheck: r.QuoteCheck, Model: nullStrPtr(r.Model)}
 		if x.cr != nil {
 			err = x.cr.insert(ctx, tx, docID, r, st)
 		} else {

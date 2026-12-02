@@ -155,6 +155,11 @@ var All = []Analysis{
 		NoModel: "Without a model, the job writes only the counts, report spikes and flaps.", NoModelArgs: []string{"--no-model"},
 		Takes: "about 10 seconds per period with a model", Page: "/chronicle",
 		Results: "SELECT count(*) FROM chronicle_runs WHERE run_type LIKE 'backfill_%'", Since: newReports, SinceUnit: "new reports"},
+	{ID: "sightings-recheck", Title: "Re-check sighting quotes", Argv: []string{"sightings", "--recheck-quotes", "--ocr"}, Modules: []string{profile.Sightings},
+		What:  "Looks again for the quote of each sighting in the review queue. It first searches the stored page text, ignoring case, punctuation, hyphenation and lost word spaces, allowing for a few misread words, and finding table rows quoted cell by cell. If the quote is still not found, it reads the page image again with local OCR. A sighting whose quote is found leaves the review queue. The job changes no sighting's details, and it skips the sightings that someone has reviewed.",
+		Takes: "a minute without OCR; a few seconds per page read again, at most 300 pages per run", Page: "/review",
+		Pending:   "SELECT count(*) FROM sightings WHERE NOT quote_located AND review IS NULL AND quote <> '' AND coalesce(quote_check->>'by', '') <> 're-check'",
+		SinceUnit: "quotes not re-checked yet"},
 	{ID: "sightings-export", Title: "Sightings as CSV", Argv: []string{"sightings", "--export"}, Modules: []string{profile.Sightings},
 		What: "Writes every report as one CSV row, to open in a spreadsheet. When the job is done, the app offers the file as a download.", Takes: "seconds",
 		Download: "csv"},
@@ -340,6 +345,7 @@ func plural(n int64, unit string) string {
 	if n == 1 {
 		unit = strings.Replace(strings.Replace(unit, "reports", "report", 1), "entities", "entity", 1)
 		unit = strings.Replace(unit, "documents", "document", 1)
+		unit = strings.Replace(unit, "quotes", "quote", 1)
 	}
 	return fmt.Sprintf("%d %s", n, unit)
 }

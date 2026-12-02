@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"dixie/internal/pdf"
+	"dixie/internal/quoteloc"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -191,6 +192,23 @@ type fxPage struct {
 // fxNorm is tools._norm: re.sub(r"\s+", " ", text).strip().lower().
 func fxNorm(s string) string {
 	return strings.ToLower(strings.Join(strings.FieldsFunc(s, rdPyIsSpace), " "))
+}
+
+// fxSightingQuote is whether a sighting's quote is on the pages, as the extraction and the quote re-check find
+// it (internal/quoteloc: also ignoring punctuation, hyphenation and lost spaces, allowing a few misread words).
+// Annotations keep fxLocate: they need the exact place.
+func fxSightingQuote(pages []fxPage, quote string, hint *int64) bool {
+	ps := make([]quoteloc.Page, len(pages))
+	for i, p := range pages {
+		ps[i] = quoteloc.Page{Idx: int(p.Idx), Text: p.Text}
+	}
+	var h *int
+	if hint != nil {
+		x := int(*hint)
+		h = &x
+	}
+	_, ok := quoteloc.Locate(ps, quote, h)
+	return ok
 }
 
 // fxLocate is tools.locate_quote: the quote in the pages (the hinted page first, then in page order), exact
@@ -460,7 +478,7 @@ func (s *Server) fxWritePage(ctx context.Context, docID, idx int64, text string,
 		return nil, err
 	}
 	for _, x := range sights {
-		_, _, _, ok := fxLocate(page, rdDeref(x.quote), &idx)
+		ok := fxSightingQuote(page, rdDeref(x.quote), &idx)
 		if _, err := tx.Exec(ctx, "UPDATE sightings SET quote_located=$2 WHERE id=$1", x.id, ok); err != nil {
 			return nil, err
 		}

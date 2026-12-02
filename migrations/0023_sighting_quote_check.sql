@@ -1,0 +1,12 @@
+-- 0023 how a sighting's quote was found on its page (internal/quoteloc): the extraction records it, and the
+-- quote re-check (`sightings --recheck-quotes`, Review → "Re-check quotes") updates it for the sightings nobody
+-- has reviewed yet. NULL: recorded before this column existed.
+--
+--   stage    exact, normalised, tokens, squashed, pagebreak (the match runs over a page break; via names the
+--            stage that matched), ocr (found only in a fresh OCR reading of the page image), or none
+--   via      for pagebreak and ocr: the stage that matched
+--   score    1 for exact and normalised matches, else the share of the quote matched (0.8 and up)
+--   page     the page index the match starts on
+--   at       when it was checked; by: extraction or re-check
+--   ocr      re-check only: pages read again by OCR, and whether any could be (no page images, no OCR)
+ALTER TABLE sightings ADD COLUMN IF NOT EXISTS quote_check JSONB;

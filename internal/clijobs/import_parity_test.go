@@ -380,10 +380,28 @@ func compareLibrary(t *testing.T, py, gd *tdb) {
 	})
 	q = `SELECT d.source, s.page_idx, s.case_ref, s.date, s.year, s.time_of_day, s.location, s.region, s.country, s.duration,
 		s.object_count, s.shape, s.color, s.witnesses, s.witness_kind, s.sensors, s.behavior, s.outcome, s.explanation,
-		s.summary, s.quote, s.quote_located, s.model, s.geo_precision FROM sightings s JOIN documents d ON d.id=s.document_id`
-	sameRows(t, "sightings", rows(t, py, q), rows(t, gd, q), func(r map[string]any) string {
-		return fmt.Sprint(r["source"], r["page_idx"], r["summary"])
-	})
+		s.summary, s.quote, s.quote_located, s.model, s.geo_precision, coalesce(s.quote_check->>'stage', '') AS qstage
+		FROM sightings s JOIN documents d ON d.id=s.document_id`
+	key := func(r map[string]any) string { return fmt.Sprint(r["source"], r["page_idx"], r["summary"]) }
+	pyRows, goRows := rows(t, py, q), rows(t, gd, q)
+	// A deliberate difference: Python replaced a loosely matched quote with the page's words; Go keeps the quote as
+	// the model wrote it (internal/quoteloc) and records the match in quote_check, which Python leaves empty.
+	looseQ := map[string]bool{}
+	for _, r := range goRows {
+		if st := r["qstage"]; st != "" && st != "exact" && st != "normalised" && st != "none" {
+			looseQ[key(r)] = true
+		}
+		delete(r, "qstage")
+	}
+	for _, rs := range [][]map[string]any{pyRows, goRows} {
+		for _, r := range rs {
+			delete(r, "qstage")
+			if looseQ[key(r)] {
+				r["quote"] = "(loosely matched)"
+			}
+		}
+	}
+	sameRows(t, "sightings", pyRows, goRows, key)
 }
 
 // sameUsage compares llm_usage; the embedding calls' estimated tokens are left out where the PDF text layers'

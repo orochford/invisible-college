@@ -52,7 +52,8 @@ For each encounter return these keys (null when the text does not say; never gue
   misidentified object, other (say what)
 - summary: one sentence
 - page: the [page N] label it is on
-- quote: 10-40 words copied EXACTLY from the text that describe it
+- quote: 10-40 words copied EXACTLY from the text that describe it. For a table, form or index card, copy the
+  cells of its row in reading order, separated by " … ", and never add words of your own
 
 Return ONLY JSON: {"sightings": [ ... ]}  (an empty list when there are none)
 
@@ -170,11 +171,11 @@ func (v *crVariant) insert(ctx context.Context, tx pgx.Tx, docID int64, r *sgRow
 	var id int64
 	if err := tx.QueryRow(ctx, "INSERT INTO sightings(document_id,page_idx,case_ref,date,year,time_of_day,location,region,country,"+
 		"duration,object_count,shape,color,witnesses,witness_kind,sensors,behavior,outcome,explanation,"+
-		"summary,quote,quote_located,model) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,"+
-		"$20,$21,$22,$23) RETURNING id",
+		"summary,quote,quote_located,model,quote_check) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,"+
+		"$20,$21,$22,$23,$24::jsonb) RETURNING id",
 		docID, st.PageIdx, st.CaseRef, st.Date, st.Year, st.TimeOfDay, st.Location, st.Region, st.Country, st.Duration,
 		st.ObjectCount, st.Shape, st.Color, st.Witnesses, st.WitnessKind, sensors, st.Behavior, st.Outcome, st.Explanation,
-		strp(st.Summary), strp(st.Quote), st.QuoteLocated, st.Model).Scan(&id); err != nil {
+		strp(st.Summary), strp(st.Quote), st.QuoteLocated, st.Model, st.QuoteCheck).Scan(&id); err != nil {
 		return err
 	}
 	f := creatures.ReportFields{Creature: r.vals["cr_creature"], Size: r.vals["cr_size"], Gait: r.vals["cr_gait"],
