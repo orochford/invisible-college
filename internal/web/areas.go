@@ -98,6 +98,9 @@ func (st *Site) Pick(r *http.Request) *Area {
 }
 
 func (st *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if ServeBrand(w, r) { // the favicons: public, and there even when no area can be opened
+		return
+	}
 	q := r.URL.Query()
 	if name, ok := q["profile"]; ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		// a switch link: remember the area, then show the page without the parameter
@@ -244,7 +247,7 @@ func (s *Server) switcher(token string) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<details class="dx-brand dx-switch"><summary title="Switch to another research area (now %s)"><span class="dx-logo" aria-hidden="true"%s>◉</span>`+
+	fmt.Fprintf(&b, `<details class="dx-brand dx-switch"><summary title="Switch to another research area (now %s)"><span class="dx-logo" aria-hidden="true"%s>`+brandMark+`<i class="dx-pa"></i></span>`+
 		`<span class="dx-lbl dx-cur"><span class="dx-cur-t">%s</span><small>Research area</small></span><svg class="dx-lbl dx-chev" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></summary>`+
 		`<div class="dx-menu" role="menu"><div class="dx-menu-h">Invisible College research areas</div>`,
 		H(cur.Title), accentStyle(cur.Accent), H(cur.Title))

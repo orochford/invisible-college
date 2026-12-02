@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 60 60">
+  <style>
+    .l { stroke: #3a3589 } .r { stroke: #8a5d0c } .s { fill: #8a5d0c } .p { fill: #1f1b33 }
+    @media (prefers-color-scheme: dark) { .l { stroke: #4fd1e0 } .r { stroke: #ffb547 } .s { fill: #ffb547 } .p { fill: #e2ebf4 } }
+  </style>
+  <path class="l" d="M4 32 Q32 6 60 32 Q32 58 4 32 Z" fill="none" stroke-width="4.6" stroke-linejoin="round"/>
+  <circle class="r" cx="32" cy="32" r="11" fill="none" stroke-width="3.4"/>
+  <circle class="p" cx="32" cy="32" r="5.2"/>
+  <circle class="s" cx="40.5" cy="24.5" r="2.2"/>
+</svg>

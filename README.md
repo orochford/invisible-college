@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+  <img src="docs/brand/logo-light.svg" alt="Invisible College logo: the vesica eye" height="72">
+</picture>
+
 # Invisible College
 
 A research workbench for UAP research. Build your own library of documents,

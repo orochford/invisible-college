@@ -10,8 +10,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -102,7 +100,12 @@ func main() {
 }
 
 func (t *tray) ready() {
-	systray.SetIcon(trayIcon())
+	if runtime.GOOS == "darwin" {
+		// a template image (black and alpha): the menu bar tints it for light, dark and highlighted
+		systray.SetTemplateIcon(icon.PNG(icon.TemplateGlyph(32)), icon.PNG(icon.Glyph(32)))
+	} else {
+		systray.SetIcon(trayIcon())
+	}
 	systray.SetTooltip(appName)
 	if runtime.GOOS != "darwin" {
 		systray.SetTitle(appName)
@@ -276,19 +279,10 @@ func openURL(u string) {
 	}
 }
 
-// trayIcon is the icon as PNG, wrapped in an ICO on Windows.
+// trayIcon is the tray glyph: a multi-size ICO on Windows, a PNG elsewhere.
 func trayIcon() []byte {
-	const n = 64
-	p := icon.PNG(n)
-	if runtime.GOOS != "windows" {
-		return p
+	if runtime.GOOS == "windows" {
+		return icon.TrayICO()
 	}
-	// ICO with one PNG entry (Vista and later read PNG-compressed icons)
-	var ico bytes.Buffer
-	binary.Write(&ico, binary.LittleEndian, []uint16{0, 1, 1})
-	ico.Write([]byte{n, n, 0, 0})
-	binary.Write(&ico, binary.LittleEndian, []uint16{1, 32})
-	binary.Write(&ico, binary.LittleEndian, []uint32{uint32(len(p)), 22})
-	ico.Write(p)
-	return ico.Bytes()
+	return icon.PNG(icon.Glyph(64))
 }

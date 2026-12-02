@@ -396,7 +396,8 @@ Jobs:
   - Uninstalling keeps `%LOCALAPPDATA%\Invisible College` unless the user answers Yes, with No as the default.
   - Artifact: `InvisibleCollection-windows-amd64` (`InvisibleCollection-Setup-<ver>-windows-amd64.exe`).
 - `macos` (arm64 on macos-15, amd64 on macos-15-intel): builds `Invisible College.app` with `LSUIElement`
-  (menu bar only), every Mach-O ad-hoc signed, and an icon made from the tray's drawing. It is packed into a
+  (menu bar only), every Mach-O ad-hoc signed, and an icon made from the vesica eye drawn by `tray/icon` (the tile on
+  Apple's icon grid; the Windows installer and shortcuts get the same tile as `InvisibleCollege.ico`). It is packed into a
   UDZO dmg with an Applications link and the tester notes. Artifacts: `InvisibleCollection-macos-arm64` and
   `InvisibleCollection-macos-amd64`.
 

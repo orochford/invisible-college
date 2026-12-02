@@ -108,6 +108,8 @@ jobs:
         run: |
           mkdir -p ../out
           go build -trimpath -ldflags "${{ matrix.ldflags }}" -o ../out/dixie-tray${{ matrix.ext }} .
+          # Windows: the app icon (the tile at 16-256 px) for the installer and the shortcuts
+          if [ "${{ matrix.target }}" = windows-amd64 ]; then go run ./cmd/icon -ico ../out/InvisibleCollege.ico; fi
           ls -la ../out
       - uses: actions/upload-artifact@v6
         with: { name: "tray-${{ matrix.target }}", path: out/, retention-days: 14 }
@@ -135,6 +137,7 @@ jobs:
           set -euo pipefail
           B=dist/bundle-windows-amd64; mkdir -p "$B/licenses"
           cp dl/dixie/dixie.exe dl/tray/dixie-tray.exe "$B/"
+          cp dl/tray/InvisibleCollege.ico "$B/" || echo "::warning::no app icon (InvisibleCollege.ico)"
           tar -xzf dl/pg/pgsql-*.tar.gz -C "$B"
           packaging/windows/trim-pgsql.sh "$B/pgsql"
           cp -r profiles "$B/"
@@ -250,7 +253,7 @@ jobs:
           cp packaging/NOTICE.txt "$C/Resources/licenses/NOTICE.txt"
           touch "$C/Resources/.dixie-bundle"
           packaging/starter.sh "$C/Resources/starter"
-          # the icon: the tray's drawing, as an .icns
+          # the icon: the vesica eye's tile on Apple's grid (tray/icon), as an .icns
           ICON="$RUNNER_TEMP/AppIcon.iconset"; mkdir -p "$ICON"
           (cd tray && go run ./cmd/icon "$ICON") && iconutil -c icns "$ICON" -o "$C/Resources/AppIcon.icns" || echo "::warning::no icon"
           # ad-hoc signatures: every Mach-O (the pgsql tree is signed already), then the bundle's seal

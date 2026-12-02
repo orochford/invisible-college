@@ -3,6 +3,7 @@ package setup
 const pageHTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Invisible College · Setup</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 :root{--bg:#f6f4ef;--fg:#1d1b18;--muted:#6b665d;--card:#fff;--line:#ddd7cc;--accent:#8a5a14;--ok:#2f6f3e;--bad:#a33}
 @media (prefers-color-scheme:dark){:root{--bg:#16150f;--fg:#ece7dc;--muted:#a49d8f;--card:#211f19;--line:#3a362d;--accent:#e0a84a;--ok:#7cc48c;--bad:#f08080}}
@@ -25,8 +26,11 @@ pre{white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:160px;over
 .role{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.role:first-child{border-top:0}
 .role .what{flex:1 1 260px;min-width:0}.role .what span{display:block;color:var(--muted);font-size:14px}.pin{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:0 6px;margin-left:6px}
 .offer{border:1px solid var(--accent);border-radius:8px;padding:12px;margin:0 0 12px}.offer h3{margin:0 0 6px;font-size:16px}
+h1 .mark{width:44px;height:44px;vertical-align:-9px;margin-right:8px}
+.mark .l{stroke:#3a3589}.mark .r{stroke:#8a5d0c}.mark .s{fill:#8a5d0c}.mark .p{fill:#1f1b33}
+@media (prefers-color-scheme:dark){.mark .l{stroke:#4fd1e0}.mark .r{stroke:#ffb547}.mark .s{fill:#ffb547}.mark .p{fill:#e2ebf4}}
 </style></head><body><main>
-<h1>Invisible College</h1>
+<h1><svg class="mark" viewBox="2 2 60 60" aria-hidden="true"><path class="l" d="M4 32 Q32 6 60 32 Q32 58 4 32 Z" fill="none" stroke-width="3.4" stroke-linejoin="round"/><circle class="r" cx="32" cy="32" r="11" fill="none" stroke-width="2.4"/><circle class="p" cx="32" cy="32" r="4.5"/><circle class="s" cx="40.5" cy="24.5" r="2.2"/></svg>Invisible College</h1>
 <p class="lead">A few choices before you start. You can change all of them later.</p>
 
 <section id="s-new" hidden><h2 id="new-title">New setup steps</h2>

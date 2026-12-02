@@ -117,6 +117,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serveFont(w, r)
 		return
 	}
+	if ServeBrand(w, r) { // the favicons (brand.go): public, no token
+		return
+	}
 	if h := s.installPage(r.URL.Path); h != nil { // the install's own pages (backups.go): no module, token only
 		if !s.Authorized(r) {
 			http.Error(w, "forbidden: this page needs the link's token (?t=...)", http.StatusForbidden)

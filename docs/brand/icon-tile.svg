@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+  <title>Invisible College</title>
+  <rect x="0.1" y="0.1" width="63.8" height="63.8" rx="14.4" fill="#0e1522" stroke="#22304a" stroke-width="0.25"/>
+  <g transform="translate(32 32) scale(0.7467) translate(-32 -32)">
+    <path d="M4 32 Q32 6 60 32 Q32 58 4 32 Z" fill="none" stroke="#4fd1e0" stroke-width="3.4" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="11" fill="none" stroke="#ffb547" stroke-width="2.4"/>
+    <circle cx="32" cy="32" r="4.5" fill="#e2ebf4"/>
+    <circle cx="40.5" cy="24.5" r="2.2" fill="#ffb547"/>
+  </g>
+</svg>

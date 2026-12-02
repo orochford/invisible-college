@@ -143,7 +143,7 @@ func TestSiteServesEveryArea(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`class="dx-brand dx-switch"`, `data-profile="eso"`, "Invisible College", "Scriptorium", "Bestiary",
-		"not set up", `profile=uap`, `--pa: #ff9e64`, `aria-current="true"`} {
+		"not set up", `profile=uap`, `--pa: #ff9e64`, `aria-current="true"`, `<svg class="dx-mark"`, `<i class="dx-pa"></i>`} {
 		if !strings.Contains(eb, want) {
 			t.Errorf("eso shell lacks %q", want)
 		}

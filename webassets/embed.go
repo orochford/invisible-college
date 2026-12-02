@@ -37,3 +37,10 @@ func Theme() string {
 	}
 	panic("webassets: style.css has no theme end marker")
 }
+
+// Brand holds the favicons (the vesica eye: an SVG that follows the browser's light or dark scheme, a 32 px PNG
+// and the 180 px apple-touch-icon), served at the site's root without the token. The PNGs are drawn by
+// tray/icon: regenerate them with `cd tray && go run ./cmd/icon -web ../webassets/brand`.
+//
+//go:embed brand/favicon.svg brand/favicon-32.png brand/apple-touch-icon.png
+var Brand embed.FS

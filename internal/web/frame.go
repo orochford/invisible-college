@@ -51,6 +51,12 @@ func Q(token, path string, kv ...string) string {
 	return b.String()
 }
 
+// brandMark is the vesica eye, drawn in the theme's tokens (topbar.html's .dx-mark), so it follows the theme.
+const brandMark = `<svg class="dx-mark" viewBox="2 2 60 60" aria-hidden="true">` +
+	`<path class="l" d="M4 32 Q32 6 60 32 Q32 58 4 32 Z" stroke-width="3.4" stroke-linejoin="round"/>` +
+	`<circle class="r" cx="32" cy="32" r="11" stroke-width="2.4"/><circle class="p" cx="32" cy="32" r="4.5"/>` +
+	`<circle class="s" cx="40.5" cy="24.5" r="2.2"/></svg>`
+
 // navHTML fills the shared app shell (webassets/nav.html), as dixie/web_nav.topbar does.
 func navHTML(token, here, active, extra, site, brand, prof string) string {
 	if site == "" {
@@ -58,7 +64,7 @@ func navHTML(token, here, active, extra, site, brand, prof string) string {
 	}
 	initial := strings.ToUpper(site[:1])
 	if brand == "" {
-		brand = `<a class="dx-brand" href="/?t=` + H(token) + `"><span class="dx-logo" aria-hidden="true">◉</span><span class="dx-lbl">` + H(site) + `</span></a>`
+		brand = `<a class="dx-brand" href="/?t=` + H(token) + `"><span class="dx-logo" aria-hidden="true">` + brandMark + `</span><span class="dx-lbl">` + H(site) + `</span></a>`
 	}
 	return strings.NewReplacer("__BRAND__", brand, "__PROFILE__", H(prof), "__T__", H(token), "__ACTIVE__", H(active),
 		"__SITE__", H(site), "__INITIAL__", H(initial), "__HERE__", H(here), "__EXTRA__", extra).Replace(webassets.Get("nav.html"))

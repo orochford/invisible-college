@@ -6,6 +6,13 @@
 #ifndef BundleDir
   #define BundleDir "..\..\dist\bundle-windows-amd64"
 #endif
+; the app icon, the vesica eye (tray/icon: go run ./cmd/icon -ico ...), when the bundle has it
+#if FileExists(BundleDir + "\InvisibleCollege.ico")
+  #define HaveIcon
+  #define IconParam '; IconFilename: "{app}\InvisibleCollege.ico"'
+#else
+  #define IconParam ''
+#endif
 #ifndef OutDir
   #define OutDir "..\..\dist"
 #endif
@@ -28,7 +35,12 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Invisible College
+#ifdef HaveIcon
+SetupIconFile={#BundleDir}\InvisibleCollege.ico
+UninstallDisplayIcon={app}\InvisibleCollege.ico
+#else
 UninstallDisplayIcon={app}\dixie-tray.exe
+#endif
 CloseApplications=yes
 RestartApplications=no
 LicenseFile={#BundleDir}\licenses\NOTICE.txt
@@ -42,9 +54,9 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{group}\Invisible College"; Filename: "{app}\dixie-tray.exe"; Comment: "Open Invisible College"
+Name: "{group}\Invisible College"; Filename: "{app}\dixie-tray.exe"{#IconParam}; Comment: "Open Invisible College"
 Name: "{group}\Uninstall Invisible College"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Invisible College"; Filename: "{app}\dixie-tray.exe"; Tasks: desktopicon
+Name: "{userdesktop}\Invisible College"; Filename: "{app}\dixie-tray.exe"{#IconParam}; Tasks: desktopicon
 Name: "{userstartup}\Invisible College"; Filename: "{app}\dixie-tray.exe"; Tasks: autostart
 
 [Run]
