@@ -22,3 +22,26 @@ func TestEventCentre(t *testing.T) {
 		t.Errorf("one report: %v %v", la, lo)
 	}
 }
+
+func TestInState(t *testing.T) {
+	s := func(v string) *string { return &v }
+	us := s("United States")
+	for _, c := range []struct {
+		label, loc, region string
+		country            *string
+		ok                 bool
+	}{
+		{"2020, Boyd Street, Dallas, Dallas County, Texas, 75224, United States", "Indianapolis, Indiana (South-Central part), 2020 Boyd St", "Indiana", us, false},
+		{"Indianapolis, Marion County, Indiana, United States", "Indianapolis, Indiana", "Indiana", us, true},
+		{"Baseball Stadium, Tampa, Hillsborough County, Florida, 33620, United States", "Great Falls, Montana, baseball stadium", "", us, false},
+		{"Washington, United States", "Maury Island", "State of Washington", us, true},
+		{"Kingston, South Kingstown, Rhode Island, 02881, United States", "Kingston", "Washington", us, false},
+		{"Califórnia, Paraná, Brazil", "Duas Pontes", "California", s("Brazil"), true},
+		{"Some Town, Ohio, United States", "Some Town", "", us, true}, // names no state
+		{"West Virginia, United States", "x", "Virginia", us, false},
+	} {
+		if got := inState(c.label, s(c.loc), s(c.region), c.country); got != c.ok {
+			t.Errorf("%q for %q/%q: %v, want %v", c.label, c.loc, c.region, got, c.ok)
+		}
+	}
+}

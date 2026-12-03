@@ -87,7 +87,8 @@ func seedGeocode(t *testing.T, d *tdb) {
 		('uniontown, pennsylvania, united states', 39.9, -79.72, 'Uniontown, Fayette County, Pennsylvania, United States', 'place', 'nominatim', 'place'),
 		('3g kensington circle, uniontown, pennsylvania, united states', NULL, NULL, NULL, NULL, 'nominatim', NULL),
 		('texas, united states', 31.0, -100.0, 'Texas, United States', 'region', 'nominatim', 'boundary'),
-		('old place, x', 10, 10, 'Oak Lodge, Somewhere', 'place', 'nominatim', NULL)`)
+		('old place, x', 10, 10, 'Oak Lodge, Somewhere', 'place', 'nominatim', NULL),
+		('main street, united states', 39.8, -89.6, 'Joe''s Diner, Main Street, Springfield, United States', 'place', 'nominatim', NULL)`)
 }
 
 // pyGeocode runs the Python command with its Nominatim URL pointed at the fake server.
@@ -152,7 +153,11 @@ func TestGeocodeParity(t *testing.T) {
 		pyAsks, pyUA := fake.asks, fake.ua
 		fake.asks = nil
 		start := time.Now()
-		goOut, res := runGo(t, dg, argv...)
+		goArgv := argv
+		if len(argv) > 1 && argv[1] == "--recheck" {
+			goArgv = append(append([]string{}, argv...), "--refresh-kinds", "0") // Python has no such step
+		}
+		goOut, res := runGo(t, dg, goArgv...)
 		goAsks := fake.asks
 		ps, pc := geoRows(t, dp)
 		gs, gc := geoRows(t, dg)
@@ -205,5 +210,42 @@ func TestGeoQueries(t *testing.T) {
 	}
 	if q := geoQueries(s("東京都庁"), nil, s("Japan")); len(q) != 2 || q[0].q != "東京都庁, Japan" {
 		t.Errorf("non-ASCII place: %v", q)
+	}
+}
+
+func TestGeocodeRecheckKindsAndStates(t *testing.T) {
+	fake := &fakeNominatim{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	old := nominatimURL
+	nominatimURL = srv.URL + "/search"
+	defer func() { nominatimURL = old }()
+	oldSleep := sleep
+	sleep = func(time.Duration) {}
+	defer func() { sleep = oldSleep }()
+	nominatimAnswers["sixty-five miles from rome, italy"] = `[{"lat": "41.88", "lon": "12.52", "display_name": "Sixty Café, Via delle Cave, Rome, Italy", "place_rank": 30, "category": "amenity"}]`
+	nominatimAnswers["italy"] = `[{"lat": "42.6", "lon": "12.6", "display_name": "Italy", "place_rank": 4, "category": "boundary"}]`
+	nominatimAnswers["montana, united states"] = `[{"lat": "47.0", "lon": "-109.6", "display_name": "Montana, United States", "place_rank": 8, "category": "boundary"}]`
+	defer func() {
+		for _, k := range []string{"sixty-five miles from rome, italy", "italy", "montana, united states"} {
+			delete(nominatimAnswers, k)
+		}
+	}()
+	d := newDB(t)
+	seedLibrary(t, d)
+	d.exec(t, `INSERT INTO sightings(id, document_id, location, region, country, quote, geo_precision, geo_source, geo_label, lat, lon) VALUES
+		(1, 1, 'sixty-five miles from Rome', NULL, 'Italy', '', 'place', 'nominatim', 'Sixty Café, Via delle Cave, Rome, Italy', 41.88, 12.52),
+		(2, 1, 'Great Falls, Montana, baseball stadium', 'Montana', 'United States', '', 'place', 'nominatim',
+		 'Baseball Stadium, Tampa, Hillsborough County, Florida, 33620, United States', 28.06, -82.41)`)
+	d.exec(t, `INSERT INTO geocache(query, lat, lon, label, precision, source, category) VALUES
+		('sixty-five miles from rome, italy', 41.88, 12.52, 'Sixty Café, Via delle Cave, Rome, Italy', 'place', 'nominatim', NULL),
+		('baseball stadium, montana, united states', 28.06, -82.41, 'Baseball Stadium, Tampa, Hillsborough County, Florida, 33620, United States', 'place', 'nominatim', 'leisure')`)
+	out, _ := runGo(t, d, "geocode", "--recheck")
+	if !strings.Contains(out, "looked up 1 older matches again") || !strings.Contains(out, "2 sightings to redo") {
+		t.Errorf("recheck:\n%s", out)
+	}
+	got := rows(t, d, "SELECT id, geo_label, geo_precision FROM sightings ORDER BY id")
+	if fmt.Sprint(got[0]["geo_label"]) != "Italy" || fmt.Sprint(got[1]["geo_label"]) != "Montana, United States" {
+		t.Errorf("after recheck: %v", got)
 	}
 }

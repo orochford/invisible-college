@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ var nominatimURL = "https://nominatim.openstreetmap.org/search"
 func init() {
 	register(&Command{
 		Name: "geocode",
-		Opts: []Opt{Str("--collection", nil).S("-c"), Bool("--redo"), Bool("--recheck")},
+		Opts: []Opt{Str("--collection", nil).S("-c"), Bool("--redo"), Bool("--recheck"), Int("--refresh-kinds", 300)},
 		Run:  runGeocode,
 	})
 }
@@ -84,9 +85,9 @@ func sameCountry(label string, country *string) bool {
 }
 
 type geoHit struct {
-	lat, lon                    float64
-	label, precision, source    string
-	category                    *string
+	lat, lon                 float64
+	label, precision, source string
+	category                 *string
 }
 
 func acceptable(h *geoHit, q string, country *string) bool {
@@ -363,6 +364,15 @@ func derefF(p *float64) float64 {
 
 func runGeocode(ctx context.Context, env *Env, a Args) (any, error) {
 	if a.Bool("recheck") {
+		if n := a.Int("refresh_kinds"); n > 0 {
+			done, err := refreshKinds(ctx, env, n)
+			if err != nil {
+				return nil, err
+			}
+			if done > 0 {
+				env.Sayf("recheck: looked up %d older matches again to learn what kind of place each is", done)
+			}
+		}
 		dropped, reset, err := recheckCache(ctx, env)
 		if err != nil {
 			return nil, err
@@ -390,7 +400,7 @@ func geocodeSightings(ctx context.Context, env *Env, collection string, redo boo
 		return nil, err
 	}
 	type row struct {
-		id                         int
+		id                        int
 		location, region, country *string
 	}
 	var rows []row
@@ -423,6 +433,9 @@ func geocodeSightings(ctx context.Context, env *Env, collection string, redo boo
 				hit, err := lookup(ctx, env, g.q, g.precision, r.country)
 				if err != nil {
 					return nil, err
+				}
+				if hit != nil && !inState(hit.label, r.location, r.region, r.country) {
+					hit = nil // in another state: try the next, less specific query
 				}
 				if hit != nil {
 					got = hit
@@ -486,6 +499,35 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 			return 0, 0, err
 		}
 	}
+	cached := map[string]bool{}
+	cr, err := env.Pool.Query(ctx, "SELECT DISTINCT label FROM geocache WHERE lat IS NOT NULL AND label IS NOT NULL")
+	if err != nil {
+		return 0, 0, err
+	}
+	for cr.Next() {
+		var l string
+		if err := cr.Scan(&l); err != nil {
+			cr.Close()
+			return 0, 0, err
+		}
+		cached[l] = true
+	}
+	cr.Close()
+	addrLabels := map[string]bool{} // labels of matches that are a business, building or road
+	ar, err := env.Pool.Query(ctx, "SELECT DISTINCT label FROM geocache WHERE lat IS NOT NULL AND label IS NOT NULL AND category = ANY($1::text[])",
+		setKeys(addressOnly))
+	if err != nil {
+		return 0, 0, err
+	}
+	for ar.Next() {
+		var l string
+		if err := ar.Scan(&l); err != nil {
+			ar.Close()
+			return 0, 0, err
+		}
+		addrLabels[l] = true
+	}
+	ar.Close()
 	rs, err = env.Pool.Query(ctx, `SELECT id, location, region, country, geo_label, coalesce(geo_precision, '') FROM sightings
 		WHERE geo_source='nominatim' AND geo_label IS NOT NULL`)
 	if err != nil {
@@ -508,6 +550,12 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 			reset = append(reset, id)
 		case rePOILabel.MatchString(label) && !reAddressy.MatchString(l):
 			reset = append(reset, id)
+		case !cached[label]: // its match was dropped from the cache: look it up again
+			reset = append(reset, id)
+		case addrLabels[label] && !reAddressy.MatchString(strings.SplitN(l, ",", 2)[0]): // a business or road for a place name
+			reset = append(reset, id)
+		case !inState(label, loc, region, country): // placed in a state other than the one the report names
+			reset = append(reset, id)
 		case usStates[first] && prec == "place", // a bare state name taken for a town
 			first == "washington" && strings.Contains(PyLower(label), "district of columbia") && !reDCish.MatchString(l):
 			reset = append(reset, id)
@@ -529,7 +577,6 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 	return len(stale), len(reset), nil
 }
 
-
 // usState is region as a US state name ("Washington", "State of Washington", "Washington State"), or "".
 func usState(region string) string {
 	r := PyLower(PyStrip(region))
@@ -550,4 +597,107 @@ func countryAliasOf(c string) string {
 		return a
 	}
 	return k
+}
+
+// inState: a US report that names its state (as its region, or as a part of its place: "Boise, Idaho") is placed
+// only in that state. Without it any US match passed, so a fragment of the place ("2020 Boyd St", "house
+// driveway", "baseball stadium") could land in another state. Reports outside the US, or naming no state, pass.
+func inState(label string, location, region, country *string) bool {
+	if c := countryAliasOf(strp(country)); c != "" && c != "united states" {
+		return true
+	}
+	l := PyLower(label)
+	if !strings.Contains(l, "united states") {
+		return true // sameCountry has the final word on the country
+	}
+	var want []string
+	if st := usState(strp(region)); st != "" {
+		want = append(want, PyLower(st))
+	} else {
+		for _, seg := range strings.Split(strp(location), ",") {
+			seg, _, _ = strings.Cut(seg, "(")
+			if st := usState(seg); st != "" {
+				want = append(want, PyLower(st))
+			}
+		}
+	}
+	if len(want) == 0 {
+		return true
+	}
+	parts := strings.Split(l, ",")
+	for _, w := range want {
+		for _, p := range parts {
+			if strings.TrimSpace(p) == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func setKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// refreshKinds looks up again, at most limit at a time, the cached matches saved before the kind of place was
+// recorded (category NULL), so acceptable() can turn down a business or a road found for a place name. A query
+// that no longer finds anything keeps its old match, marked with an empty kind so it isn't asked again.
+func refreshKinds(ctx context.Context, env *Env, limit int) (int, error) {
+	rs, err := env.Pool.Query(ctx, `SELECT query FROM geocache WHERE lat IS NOT NULL AND category IS NULL
+		AND source = 'nominatim' ORDER BY query LIMIT $1`, limit)
+	if err != nil {
+		return 0, err
+	}
+	var qs []string
+	for rs.Next() {
+		var q string
+		if err := rs.Scan(&q); err != nil {
+			rs.Close()
+			return 0, err
+		}
+		qs = append(qs, q)
+	}
+	rs.Close()
+	done := 0
+	for i, q := range qs {
+		if env.Stopped() {
+			break
+		}
+		res, empty, err := nominatim(env, q)
+		if err != nil {
+			return done, err
+		}
+		if res == nil {
+			continue // network or server trouble: next run
+		}
+		cat := ""
+		if !empty {
+			if res.Category != nil && *res.Category != "" {
+				cat = *res.Category
+			} else if res.Class != nil {
+				cat = *res.Class
+			}
+		}
+		if empty {
+			_, err = env.Pool.Exec(ctx, "UPDATE geocache SET category='' WHERE query=$1", q)
+		} else {
+			// A different match than before: the old one is stale. Delete it; the sightings placed with it are
+			// redone below (their label is no longer in the cache) and look the query up afresh.
+			_, err = env.Pool.Exec(ctx, `WITH u AS (UPDATE geocache SET category=$2 WHERE query=$1 AND label=$3 RETURNING 1)
+				DELETE FROM geocache WHERE query=$1 AND NOT EXISTS (SELECT 1 FROM u)`, q, cat, Trunc(strp(res.DisplayName), 300))
+		}
+		if err != nil {
+			return done, err
+		}
+		done++
+		if i%100 == 99 {
+			env.Sayf("recheck: %d/%d older matches looked up again", i+1, len(qs))
+		}
+	}
+	return done, nil
 }

@@ -29,7 +29,7 @@ func init() {
 				continue
 			}
 			h := &geoHit{lat: *lat, lon: *lon, label: strp(label), precision: strp(prec), source: strp(source), category: cat}
-			if !acceptable(h, g.q, cp) {
+			if !acceptable(h, g.q, cp) || !inState(h.label, &place, nil, cp) {
 				continue
 			}
 			if h.precision == "" {

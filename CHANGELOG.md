@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Fewer places found in the wrong spot.** A US report that names its state is now placed only in that state.
+  Before, a fragment of the place text could match anywhere in the country: "Great Falls, Montana, baseball
+  stadium" was placed at a stadium in Tampa, and "Indianapolis, Indiana, 2020 Boyd St" at a street in Dallas.
+- **Businesses and roads are no longer taken for places** in libraries geocoded by older versions. Older lookups
+  didn't record what kind of place they found, so "sixty-five miles from Rome" could become a café in Rome. The
+  Places analysis now looks those lookups up again, a few hundred per run, and redoes the reports placed on a
+  business, building or road when their place text isn't an address.
+
 ## 0.3.11 (3 December 2026)
 
 - **Incident pages.** Each incident now has its own page: every account of it, earliest document first, with its
