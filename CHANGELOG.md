@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.12 (3 December 2026)
 
 - **Fewer places found in the wrong spot.** A US report that names its state is now placed only in that state.
   Before, a fragment of the place text could match anywhere in the country: "Great Falls, Montana, baseball
