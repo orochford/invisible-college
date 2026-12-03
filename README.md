@@ -19,15 +19,23 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
   curator, an archivist, a statistician and a skeptic.
 - **Pull the sightings out of any document:** date, place, description, witnesses and official explanation, with a review queue
   for incomplete or inconclusive incidents.
+- **Check sightings with an AI helper.** In the review queue, a helper suggests keeping, fixing or dropping each
+  sighting and quotes the page for every change; nothing changes without you. Quotes from tables, forms and scanned
+  columns are confirmed automatically.
 - **Maps and analyses.** World atlas with a timeline, sky checks (Sun, Moon and planets), trends, flaps,
   and report families.
 - **Build case dossiers:** Compile and annotate reports and evidence into research dossiers.
+- **Write notes by hand or by voice.** A Markdown editor, and voice notes transcribed on your computer. Send
+  highlights from your reading straight to a dossier.
 - **Trace claims to their source:** Who said it first, who has disputed it, and in how many accounts are the same stories
   retold.
 - **Read UAP news** Comes with 11 UAP news feeds (The Black Vault, Liberation Times, The
   Debrief and others). Easily add further RSS feeds, scores each item for relevance and flags reported sightings.
 - **Catch new government releases.** Watches the Department of War's PURSUE page and AARO's imagery page
   daily, imports new files as they appear, and writes a short report on each new release.
+- **Add files from sites that block downloads.** PURSUE and AARO currently refuse automated downloads. Download the
+  files or release zips in your browser and drop them on Add documents: files that belong to documents you already
+  have, such as the starter collection's PDFs and videos, are attached to them automatically.
 - **Keeps a dated chronicle.** Records what is happening: new government releases, surges in reports
   and news, and any main developments. Build the past years from your
   library.
