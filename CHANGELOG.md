@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.11 (3 December 2026)
+
+- **Incident pages.** Each incident now has its own page: every account of it, earliest document first, with its
+  quote and a link to the page it came from, and a table of the details the accounts give (shape, colour, time,
+  witnesses) side by side, so you can see where they agree and where they differ. It also lists the flaps and
+  report families the incident belongs to and links to its Retellings. What's new, the Dashboard, the Chronicle,
+  Retellings and the Atlas cards link to it.
+- **Incidents in the right place.** An incident's position was the average of all its accounts, so one badly placed
+  account could move it hundreds of kilometres: Kenneth Arnold's 1947 sighting near Mount Rainier showed up in
+  South Dakota. The position now comes from where most accounts agree.
+- **"Washington" is no longer Washington DC.** When a place wasn't found, the app fell back to its state, and
+  "Washington, United States" was found as the capital. US states are now looked up as states, and the capital is
+  accepted only when the text says DC. The **Places** analysis (System → Analyses, also nightly) now corrects
+  sightings placed wrongly before; run it and then **Incidents** to fix an existing library.
+
 ## 0.3.10 (3 December 2026)
 
 - **Quotes from tables and columns.** On scanned tables, forms and two-column pages, the stored text or OCR reads

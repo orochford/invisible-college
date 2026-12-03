@@ -178,6 +178,8 @@
     "/graph/entity/": "core",
     "/graph/explore": "core",
     "/graph/explore/": "core",
+    "/incident": "sightings",
+    "/incident/": "sightings",
     "/library": "core",
     "/map": "core",
     "/map/": "core",

@@ -84,8 +84,9 @@ func TestUAPAreaKeepsEverything(t *testing.T) {
 // core routes and command added since: /news/sources, /news/source, /news/source/, /news/pack, /add/url/list,
 // /add/url/import and urlimport (was 9adba337…4c5e), then /news/img/ and /news/images (the cached card pictures;
 // was 3691d89e…cb33), then /news/tile/, /news/icon/ and /news/feedicon/ (source tiles and logos; was 81d15a28…ebd8),
-// then /atlas/api/ and /geo/base/ (the Atlas map's data in pieces, the maps' base layers; was effe853c…9f27)
-const uapVisibleSHA = "a4b5148bbb1efdeb6b6526b8ab938497d4e600a88574a8280823fc3c5351af24"
+// then /atlas/api/ and /geo/base/ (the Atlas map's data in pieces, the maps' base layers; was effe853c…9f27),
+// then /incident and /incident/ (one incident's page; was a4b5148b…af24)
+const uapVisibleSHA = "b36f4321c98f1c15d21f16a3ea97117d730b001a91f769685e23eed2130dd367"
 
 // The Bestiary has none of the UAP-tuned statistics: no families, resemblance or flaps pages, menu entries or
 // commands.

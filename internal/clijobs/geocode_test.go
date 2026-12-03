@@ -36,6 +36,9 @@ var nominatimAnswers = map[string]string{
 
 func (f *fakeNominatim) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
+	if st := r.URL.Query().Get("state"); st != "" { // Go's structured lookup of a US state, as Python's free text
+		q = st + ", " + r.URL.Query().Get("country")
+	}
 	f.mu.Lock()
 	f.asks = append(f.asks, q)
 	f.ua = r.Header.Get("User-Agent")
@@ -134,7 +137,15 @@ func TestGeocodeParity(t *testing.T) {
 	seedGeocode(t, dp)
 	seedGeocode(t, dg)
 	byID := func(r map[string]any) string { return fmt.Sprint(r["id"]) }
-	byQuery := func(r map[string]any) string { return fmt.Sprint(r["query"]) }
+	// Go looks a US state up by name (state:idaho), Python as free text (idaho, united states): same answer.
+	byQuery := func(r map[string]any) string {
+		q := fmt.Sprint(r["query"])
+		if st, ok := strings.CutPrefix(q, "state:"); ok {
+			q = st + ", united states"
+			r["query"] = q
+		}
+		return q
+	}
 	for _, argv := range [][]string{{"geocode"}, {"geocode", "--recheck"}, {"geocode", "-c", "blue book", "--redo"}} {
 		fake.asks = nil
 		pyOut, pyRes := pyGeocode(t, dp, srv.URL+"/search", argv...)
@@ -146,7 +157,19 @@ func TestGeocodeParity(t *testing.T) {
 		ps, pc := geoRows(t, dp)
 		gs, gc := geoRows(t, dg)
 		sameRows(t, fmt.Sprint(argv, " sightings"), ps, gs, byID)
+		for _, r := range gc {
+			byQuery(r)
+		}
 		sameRows(t, fmt.Sprint(argv, " geocache"), pc, gc, byQuery, "at")
+		recheck := len(argv) > 1 && argv[1] == "--recheck"
+		if recheck {
+			// Go no longer resets a sighting placed at its state (Python redid it and found the same state), so the
+			// counts differ; the rows above must still match.
+			if !strings.Contains(goOut, "2 sightings to redo") {
+				t.Errorf("recheck: %s", goOut)
+			}
+			continue
+		}
 		sameLines(t, fmt.Sprint(argv), pyOut, goOut)
 		if fmt.Sprint(pyAsks) != fmt.Sprint(goAsks) {
 			t.Errorf("%v: lookups differ:\n py %v\n go %v", argv, pyAsks, goAsks)
@@ -168,9 +191,17 @@ func TestGeoQueries(t *testing.T) {
 	s := func(v string) *string { return &v }
 	got := geoQueries(s("3g Kensington Circle, Uniontown"), s("Pennsylvania"), s("United States"))
 	want := []geoQuery{{"3g Kensington Circle, Uniontown, Pennsylvania, United States", "place"},
-		{"Uniontown, Pennsylvania, United States", "place"}, {"Pennsylvania, United States", "region"}, {"United States", "country"}}
+		{"Uniontown, Pennsylvania, United States", "place"}, {"state:Pennsylvania", "region"}, {"United States", "country"}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("queries:\n got  %v\n want %v", got, want)
+	}
+	if q := geoQueries(s("Mt Rainer"), s("State of Washington"), s("USA")); fmt.Sprint(q) != fmt.Sprint([]geoQuery{
+		{"Mt Rainer, State of Washington, USA", "place"}, {"state:Washington", "region"}, {"USA", "country"}}) {
+		t.Errorf("state region: %v", q)
+	}
+	dc := &geoHit{label: "Washington, District of Columbia, United States"}
+	if acceptable(dc, "washington, united states", s("United States")) || !acceptable(dc, "washington, d.c., united states", s("United States")) {
+		t.Error("Washington DC should be accepted only when the query names DC")
 	}
 	if q := geoQueries(s("東京都庁"), nil, s("Japan")); len(q) != 2 || q[0].q != "東京都庁, Japan" {
 		t.Errorf("non-ASCII place: %v", q)

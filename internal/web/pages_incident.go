@@ -33,26 +33,26 @@ func incidentHref(token string, sighting int64) string {
 const incMaxReports = 300
 
 type incEvent struct {
-	ID                        int64
-	Date, Place, Country      *string
-	Outcome                   *string
-	Lat, Lon                  *float64
-	NReports, NDocs, NColls   int64
-	HasRecord                 bool
-	Summary, MatchBasis       string
+	ID                      int64
+	Date, Place, Country    *string
+	Outcome                 *string
+	Lat, Lon                *float64
+	NReports, NDocs, NColls int64
+	HasRecord               bool
+	Summary, MatchBasis     string
 }
 
 type incReport struct {
-	ID, Doc                                          int64
-	Title, Coll, Published                           *string
-	Page                                             *int64
-	CaseRef, Date, Time, Location, Region, Country   *string
-	Duration, Count, Shape, Color, Witnesses, WKind  *string
-	Sensors                                          []string
-	Behavior, Outcome, Explanation                   *string
-	Summary, Quote                                   string
-	Located                                          bool
-	Review, Origin, SourceClass, Sky                 *string
+	ID, Doc                                         int64
+	Title, Coll, Published                          *string
+	Page                                            *int64
+	CaseRef, Date, Time, Location, Region, Country  *string
+	Duration, Count, Shape, Color, Witnesses, WKind *string
+	Sensors                                         []string
+	Behavior, Outcome, Explanation                  *string
+	Summary, Quote                                  string
+	Located                                         bool
+	Review, Origin, SourceClass, Sky                *string
 }
 
 type incLink struct {
@@ -393,7 +393,7 @@ func incHTML(tok string, d *incData) (string, string) {
 		}
 		b.WriteString(`<section class="card"><h2>` + h + `</h2>`)
 		if len(d.Reports) > 1 {
-			b.WriteString(helpHowto(`<p>Each row lists the values the accounts give, the most common first. ×3 means three accounts give `+
+			b.WriteString(helpHowto(`<p>Each row lists the values the accounts give, the most common first. ×3 means three accounts give ` +
 				`that value. Where accounts disagree, open them below to see which document says what.</p>`))
 		}
 		b.WriteString(`<dl class="facts">`)

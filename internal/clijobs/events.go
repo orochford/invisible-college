@@ -433,15 +433,7 @@ func summarise(members []*sighting) eventRow {
 	}
 	e.place = orStr(lead.location, lead.region, lead.country)
 	e.country = lead.country
-	if len(latPool) > 0 {
-		var sl, so float64
-		for _, m := range latPool {
-			sl += *m.lat
-		}
-		for _, m := range latPool {
-			so += *m.lon
-		}
-		la, lo := sl/float64(len(latPool)), so/float64(len(latPool))
+	if la, lo, ok := eventCentre(latPool); ok {
 		e.lat, e.lon = &la, &lo
 	}
 	docs, colls := map[int]bool{}, map[string]bool{}
@@ -621,4 +613,36 @@ func showEvents(ctx context.Context, env *Env, limit int, crossColl bool) (any, 
 			Rjust(fmt.Sprint(e.id), 5), Ljust(date, 10), Ljust(Trunc(strp(e.place), 40), 40), e.nr, e.nd, e.nc, e.basis))
 	}
 	return len(evs), nil
+}
+
+// eventCentre is where most of the placed reports agree: the report with the most others within 75 km (the first
+// such report on a tie), and the mean of it and those neighbours. A plain mean let one bad geocode (a "Washington"
+// that became Washington DC) pull the incident hundreds of kilometres away, sometimes into another state.
+func eventCentre(pool []*sighting) (float64, float64, bool) {
+	if len(pool) == 0 {
+		return 0, 0, false
+	}
+	best, bestN := 0, -1
+	for i, a := range pool {
+		n := 0
+		for _, b := range pool {
+			if kmBetween(*a.lat, *a.lon, *b.lat, *b.lon) <= 75 {
+				n++
+			}
+		}
+		if n > bestN {
+			best, bestN = i, n
+		}
+	}
+	c := pool[best]
+	var sl, so float64
+	k := 0
+	for _, m := range pool {
+		if kmBetween(*c.lat, *c.lon, *m.lat, *m.lon) <= 75 {
+			sl += *m.lat
+			so += *m.lon
+			k++
+		}
+	}
+	return sl / float64(k), so / float64(k), true
 }

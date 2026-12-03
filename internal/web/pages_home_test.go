@@ -115,7 +115,7 @@ func TestDashboardAndSearch(t *testing.T) {
 	_, body = get("/search?t=tok&q=officer")
 	wantAll(t, "alias", body, "· alias Officer Zamora")
 	_, body = get("/search?t=tok&q=socorro")
-	wantAll(t, "incident", body, `<a href="/atlas?t=tok&s=1">Socorro, US</a><span>1964-04-24 · 2 documents · egg-shaped craft</span>`,
+	wantAll(t, "incident", body, `<a href="/incident?t=tok&amp;s=1">Socorro, US</a><span>1964-04-24 · 2 documents · egg-shaped craft</span>`,
 		`<a href="/graph/entity/2?t=tok">Socorro</a>`)
 	_, body = get("/search?t=tok&q=file")
 	wantAll(t, "docs", body, `<a href="/doc/1?t=tok">Old file</a><span>Hynek · UFO books</span>`, `<a href="/doc/2?t=tok">New file</a><span>GEIPAN</span>`)

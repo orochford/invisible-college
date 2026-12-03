@@ -133,7 +133,7 @@ func TestAnalysesRun(t *testing.T) {
 	if len(anJobs(t, pool)) != 0 {
 		t.Fatal("a job without the guard")
 	}
-	for id, want := range map[string]string{"events": "events", "families": "families --rebuild", "geocode": "geocode",
+	for id, want := range map[string]string{"events": "events", "families": "families --rebuild", "geocode": "geocode --recheck",
 		"graph-communities": "graph-communities --rebuild --no-names", "disputes": "disputes --rebuild --no-summaries",
 		"flaps": "flaps --rebuild --no-names", "resemblance": "resemblance --train", "skycheck": "skycheck", "export": "export"} {
 		code, loc := anPost(t, ts, "/system/analyses", url.Values{"do": {"run"}, "id": {id}, "back": {"/families"}}, true)

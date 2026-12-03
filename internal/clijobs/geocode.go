@@ -93,6 +93,9 @@ func acceptable(h *geoHit, q string, country *string) bool {
 	if !sameCountry(h.label, country) {
 		return false
 	}
+	if strings.HasPrefix(PyLower(h.label), "washington, district of columbia") && !reDCish.MatchString(PyLower(q)) {
+		return false // "Washington" meant the state; Nominatim answers with the capital
+	}
 	cat := PyLower(strp(h.category))
 	first, _, _ := strings.Cut(q, ",")
 	return !(addressOnly[cat] && !reAddressy.MatchString(first))
@@ -198,7 +201,10 @@ func geoQueries(location, regionP, countryP *string) []geoQuery {
 			}
 		}
 	}
-	if region != "" && !reNowhere.MatchString(region) {
+	if st := usState(region); st != "" && (country == "" || PyLower(countryAliasOf(country)) == "united states") {
+		// A structured lookup: "Washington, United States" as free text finds Washington DC, and "New York" the city.
+		out = append(out, geoQuery{"state:" + st, "region"})
+	} else if region != "" && !reNowhere.MatchString(region) {
 		q := region
 		if country != "" && !strings.Contains(PyLower(region), PyLower(country)) {
 			q += ", " + country
@@ -243,6 +249,9 @@ func nominatim(env *Env, q string) (*nominatimHit, bool, error) {
 		sleep(wait)
 	}
 	vals := url.Values{"q": {q}, "format": {"jsonv2"}, "limit": {"1"}, "accept-language": {"en"}}
+	if st, ok := strings.CutPrefix(q, "state:"); ok {
+		vals = url.Values{"state": {st}, "country": {"United States"}, "format": {"jsonv2"}, "limit": {"1"}, "accept-language": {"en"}}
+	}
 	for attempt := 0; attempt < 3; attempt++ {
 		nomLastCall = time.Now()
 		req, _ := http.NewRequest("GET", nominatimURL+"?"+vals.Encode(), nil)
@@ -477,7 +486,7 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 			return 0, 0, err
 		}
 	}
-	rs, err = env.Pool.Query(ctx, `SELECT id, location, region, country, geo_label FROM sightings
+	rs, err = env.Pool.Query(ctx, `SELECT id, location, region, country, geo_label, coalesce(geo_precision, '') FROM sightings
 		WHERE geo_source='nominatim' AND geo_label IS NOT NULL`)
 	if err != nil {
 		return 0, 0, err
@@ -486,8 +495,8 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 	for rs.Next() {
 		var id int
 		var loc, region, country *string
-		var label string
-		if err := rs.Scan(&id, &loc, &region, &country, &label); err != nil {
+		var label, prec string
+		if err := rs.Scan(&id, &loc, &region, &country, &label, &prec); err != nil {
 			rs.Close()
 			return 0, 0, err
 		}
@@ -499,8 +508,8 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 			reset = append(reset, id)
 		case rePOILabel.MatchString(label) && !reAddressy.MatchString(l):
 			reset = append(reset, id)
-		case usStates[first] || (first == "washington" && strings.Contains(PyLower(label), "district of columbia") &&
-			!reDCish.MatchString(l)):
+		case usStates[first] && prec == "place", // a bare state name taken for a town
+			first == "washington" && strings.Contains(PyLower(label), "district of columbia") && !reDCish.MatchString(l):
 			reset = append(reset, id)
 		}
 	}
@@ -520,3 +529,25 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 	return len(stale), len(reset), nil
 }
 
+
+// usState is region as a US state name ("Washington", "State of Washington", "Washington State"), or "".
+func usState(region string) string {
+	r := PyLower(PyStrip(region))
+	r = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(r, "state of "), " state"))
+	if !usStates[r] {
+		return ""
+	}
+	words := strings.Fields(r)
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+func countryAliasOf(c string) string {
+	k := strings.TrimRight(PyLower(PyStrip(c)), ".")
+	if a, ok := countryAliases[k]; ok {
+		return a
+	}
+	return k
+}
