@@ -99,7 +99,7 @@ func acceptable(h *geoHit, q string, country *string) bool {
 	}
 	cat := PyLower(strp(h.category))
 	first, _, _ := strings.Cut(q, ",")
-	return !(addressOnly[cat] && !reAddressy.MatchString(first))
+	return !(addressOnly[cat] && !reAddressy.MatchString(first) && !namedIn(h.label, first))
 }
 
 func geocodeUserAgent() string {
@@ -552,7 +552,7 @@ func recheckCache(ctx context.Context, env *Env) (int, int, error) {
 			reset = append(reset, id)
 		case !cached[label]: // its match was dropped from the cache: look it up again
 			reset = append(reset, id)
-		case addrLabels[label] && !reAddressy.MatchString(strings.SplitN(l, ",", 2)[0]): // a business or road for a place name
+		case addrLabels[label] && !reAddressy.MatchString(strings.SplitN(l, ",", 2)[0]) && !namedIn(label, l): // a business or road for a place name
 			reset = append(reset, id)
 		case !inState(label, loc, region, country): // placed in a state other than the one the report names
 			reset = append(reset, id)
@@ -607,7 +607,7 @@ func inState(label string, location, region, country *string) bool {
 		return true
 	}
 	l := PyLower(label)
-	if !strings.Contains(l, "united states") {
+	if !strings.Contains(l, "united states") || l == "united states" {
 		return true // sameCountry has the final word on the country
 	}
 	var want []string
@@ -700,4 +700,28 @@ func refreshKinds(ctx context.Context, env *Env, limit int) (int, error) {
 		}
 	}
 	return done, nil
+}
+
+var reGeoNameWord = regexp.MustCompile(`\pL{3,}`)
+
+// namedIn: the match's own name (its label's first part) is spelled out in the report's place text, word for
+// word, and is more than one word: "Rendlesham Forest" or "Adler Planetarium" are the places meant, though
+// OpenStreetMap files them as a park and an amenity; "Sixty Café" for "sixty-five miles from Rome" is not.
+func namedIn(label, place string) bool {
+	name, _, _ := strings.Cut(PyLower(label), ",")
+	have := map[string]bool{}
+	for _, w := range reGeoNameWord.FindAllString(PyLower(place), -1) {
+		have[w] = true
+	}
+	n := 0
+	for _, w := range reGeoNameWord.FindAllString(name, -1) {
+		if w == "the" || w == "and" {
+			continue
+		}
+		if !have[w] {
+			return false
+		}
+		n++
+	}
+	return n >= 2
 }

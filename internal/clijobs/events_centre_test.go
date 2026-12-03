@@ -39,9 +39,27 @@ func TestInState(t *testing.T) {
 		{"Califórnia, Paraná, Brazil", "Duas Pontes", "California", s("Brazil"), true},
 		{"Some Town, Ohio, United States", "Some Town", "", us, true}, // names no state
 		{"West Virginia, United States", "x", "Virginia", us, false},
+		{"United States", "Washington", "", us, true}, // the country itself
 	} {
 		if got := inState(c.label, s(c.loc), s(c.region), c.country); got != c.ok {
 			t.Errorf("%q for %q/%q: %v, want %v", c.label, c.loc, c.region, got, c.ok)
+		}
+	}
+}
+
+func TestNamedIn(t *testing.T) {
+	for _, c := range []struct {
+		label, place string
+		ok           bool
+	}{
+		{"Rendlesham Forest, East Suffolk, Suffolk, England, United Kingdom", "Rendlesham Forest", true},
+		{"Adler Planetarium, 1300, South Lake Shore Drive, Chicago", "Adler Planetarium, Chicago, Illinois", true},
+		{"Sixty Café, Via delle Cave, Rome, Italy", "sixty-five miles from Rome", false},
+		{"His Atrium, 214, West Main Street", "his home (bathroom window, facing west)", false},
+		{"Flight, Columbus People Trail, Columbus", "in flight", false}, // one word: too weak
+	} {
+		if got := namedIn(c.label, c.place); got != c.ok {
+			t.Errorf("namedIn(%q, %q) = %v", c.label, c.place, got)
 		}
 	}
 }
