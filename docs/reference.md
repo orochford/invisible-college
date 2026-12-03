@@ -688,6 +688,33 @@ region, then the country. Nominatim allows one lookup a second, and every query 
 records where it was placed (`geo_label`) and how precisely (`grid`, `coordinates`, `place`, `region`,
 `country`, or `none` for "in orbit" and places that can't be found).
 
+A match is accepted only if it passes these checks; otherwise the next, less specific query is tried:
+- **Country.** The match is in the report's country, when the report gives one.
+- **State.** A US report that names its state, as its region or as part of its place ("Boise, Idaho"), is
+  placed only in that state. The place text is tried in shorter and shorter pieces, and without this check a
+  leftover piece could match anywhere in the country: "Great Falls, Montana, baseball stadium" was placed at
+  a stadium in Tampa.
+- **States are looked up as states.** A US state is looked up with Nominatim's structured search
+  (`state=` and `country=`), cached under `state:<name>`. As free text, "Washington, United States" finds the
+  capital and "New York" the city.
+- **Washington DC** is accepted only when the report's text says DC ("D.C.", "District").
+- **Businesses and roads.** A match that OpenStreetMap files as a business, building, office, road or similar
+  (`addressOnly` in `internal/clijobs/geocode.go`) is turned down for a place name, unless the place text is an
+  address or spells out the match's name in full, in two or more words. "Rendlesham Forest" and "Adler
+  Planetarium" are kept although they are filed as a park and an amenity; "Sixty Café" for "sixty-five
+  miles from Rome" and "His Atrium" for "his home" are not.
+
+`dixie job geocode --recheck` corrects rows placed before these checks existed. It:
+1. looks up again, a few hundred at a time (`--refresh-kinds N`, 300 by default), the cached matches saved
+   before the kind of place was recorded, and records it; a query that now finds a different match has its
+   old match dropped from the cache;
+2. resets the rows placed in another country, in another state than the one they name, on a business or road
+   that fails the check above, on Washington DC without saying so, or on a match no longer in the cache;
+3. places the reset rows again. Their sky checks are deleted and redone by the next `skycheck`.
+
+The **Places** analysis (System → Analyses, and nightly) runs `geocode --recheck`, so an older library is
+corrected over a few nights. Run **Incidents** afterwards so the incidents follow.
+
 **Sky check.** For each sighting with a full date and coordinates, computed offline with skyfield and the
 JPL DE421 ephemeris (1900–2052):
 - the Sun's altitude (day, twilight or night);
@@ -734,6 +761,16 @@ or a local wave on one day, such as Portland on 4 July 1947. The rules are conse
 with different dates stays split rather than two incidents being merged. Each event records its rule
 (`match_basis`), how many reports, documents and collections it has, and whether one of them is a
 primary record rather than a book.
+
+**An incident's position** is where most of its reports agree: the report with the most others within 75 km,
+and the average of it and those others. Reports placed only at their state or country count only when no
+report has a precise place. (It used to be the average of all of them, so one badly placed report could move
+an incident hundreds of kilometres: Kenneth Arnold's 1947 sighting near Mount Rainier was shown in South
+Dakota.)
+
+**Incident numbers change** every time `events` runs, because the table is rebuilt. Links that must keep
+working point at one of the incident's sightings instead: `/incident?s=<sighting id>` opens the incident that
+sighting belongs to now. `/incident/<id>` also works, until the next rebuild.
 
 `dixie job events --review` catches what the rules miss. It finds same-day pairs that are close
 (within 150 km) or share a distinctive place word ("Rainier"), and GLM decides whether each pair is one

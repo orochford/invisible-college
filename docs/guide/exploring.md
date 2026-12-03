@@ -6,7 +6,14 @@ These pages are built from what the app finds in your library, so they fill up a
 
 - **Dashboard**: the state of your research, and the **Get started** list.
 - **What's new**: what arrived in the last day, week, month or year. That includes new incidents, new accounts
-  of incidents you already had, documents and relevant news.
+  of incidents you already had, documents and relevant news. Click an incident to open its page.
+- **Incident**: one incident and everything the library says about it. Each account is listed, earliest
+  document first, with its quote and a link to the page it was read from; an account whose quote wasn't found on
+  its page is marked. A table sets the details the accounts give side by side (date, time, place, shape, colour,
+  number of objects, duration, witnesses, explanation), with how many accounts give each value, so you can see
+  where they agree and where they differ. The page also lists the flaps and report families the incident is part
+  of, and links to its Retellings, the Atlas, a dossier and a chat about it. The Dashboard, the Chronicle,
+  Retellings and the Atlas cards link to it too.
 
 ## Atlas
 

@@ -30,6 +30,13 @@ Use **Build graph** in the reader once a model is set up.
 **A news card shows a logo instead of a photo.** Either the article has no picture, or the site refuses
 automated visitors. The app doesn't try to get around that.
 
+**A report or an incident is in the wrong place on the Atlas.** Places are looked up on OpenStreetMap, and a
+vague description ("near his home", "in flight") can match something unrelated. Run **Places** and then
+**Incidents** in **System → Analyses**; both also run nightly. Places redoes reports placed in a different US
+state than the one they name, on a shop, office or road found for a place name, or on Washington DC when the
+report meant Washington State. A report that can't be placed is left off the map rather than put somewhere
+wrong.
+
 **Something is slow.** **System → Jobs** shows what's running in the background. Big imports and analyses
 can take a while; local models are much faster with a graphics card.
 
