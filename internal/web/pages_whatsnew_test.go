@@ -15,7 +15,7 @@ func TestWhatsnew(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	wantAll(t, "7 days", body, "<title>What's new · Test College</title>", `class=on>7 days`, "Arrived in the last 7 days",
-		`id="new"`, "1980-12-26 · Rendlesham", `<a href="/atlas?t=tok&s=3">`, // Rendlesham: every report is new
+		`id="new"`, "1980-12-26 · Rendlesham", `<a href="/incident?t=tok&amp;s=3">`, // Rendlesham: every report is new
 		`id="joined"`, "<b>new:</b> New file", "<b>already in:</b> Old file", // Socorro: an older incident, a new account
 		`<span class="pill dot h`, `title="Clip &amp; &lt;video&gt;"`, "(no collection)",
 		`<td class="k">haiku</td>`, `<td class="k">?</td>`,

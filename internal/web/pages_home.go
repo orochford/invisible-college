@@ -28,6 +28,7 @@ func (s *Server) registerHome() {
 	s.Handle("/search", http.HandlerFunc(s.searchPage))
 	s.Handle("/getstarted", http.HandlerFunc(s.getStarted))
 	s.registerWhatsnew()
+	s.registerIncident()
 	s.registerLibrary()
 }
 
@@ -413,7 +414,7 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 			sum = " · " + H(homeClip(i.Summary, 120))
 		}
 		il = append(il, fmt.Sprintf(`<li><a href="%s">%s%s</a><span>%s · %d document%s%s</span></li>`,
-			Q(t, "/atlas", "s", sid), H(place), country, H(date), i.NDocs, plural, sum))
+			H(Q(t, "/incident", "s", sid)), H(place), country, H(date), i.NDocs, plural, sum))
 	}
 	body := ""
 	if q != "" {

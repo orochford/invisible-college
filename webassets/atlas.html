@@ -332,7 +332,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
         ${d.ev_docs >= 2 ? kv("incident", `<b>${d.ev_docs} documents</b> in ${d.ev_colls} collection(s) · <span class="mono">event=${d.event}</span>`) : ""}
       </dl>
       ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>looking up the sky check…</div>` : ""}
-      ${TOKEN ? `<div class="dacts"><a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
+      ${TOKEN ? `<div class="dacts">${d.event ? `<a href="/incident/${d.event}?${new URLSearchParams({t: TOKEN})}" title="Every account of this incident, with its quote and page">Incident page</a>` : ""}<a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
         <button type="button" class="adddos" data-dossier title="Add this sighting to one of your dossiers">Add to dossier…</button>
         ${d.lat != null ? `<button type="button" class="adddos" data-near title="Select the reports within the map's radius of this one and zoom in">Reports near here</button>` : ""}</div>` : ""}`;
     el.style.setProperty("--card-hue", `var(--g-${d.group})`);

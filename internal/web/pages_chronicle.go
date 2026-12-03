@@ -256,7 +256,7 @@ func chHref(e chronicle.Evidence) string {
 		return fmt.Sprintf("/atlas?s=%d", e.ID)
 	case "incident":
 		if e.Doc > 0 { // the incident's first report
-			return fmt.Sprintf("/atlas?s=%d", e.Doc)
+			return fmt.Sprintf("/incident?s=%d", e.Doc)
 		}
 		return "/trends"
 	case "flap":

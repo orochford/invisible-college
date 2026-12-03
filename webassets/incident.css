@@ -1,0 +1,32 @@
+/* One incident (/incident): internal/web/pages_incident.go */
+main { max-width: 1180px; margin: 0 auto; padding: 24px 24px 60px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) }
+main > * { min-width: 0 }
+@media (max-width: 640px) { main { padding: 16px 16px 48px } }
+.kicker { margin: 0 0 2px !important; font-size: 12px !important; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3, var(--ink-2)) !important }
+.phead h1 { overflow-wrap: anywhere }
+.acts { display: flex; flex-wrap: wrap; gap: 8px }
+.card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 } .card h2 .k { font-weight: 400 }
+.k { font-size: 12.5px; color: var(--ink-2) }
+.grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr) } }
+.sum { margin: 0 0 8px; line-height: 1.55; overflow-wrap: anywhere }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 }
+ul.links { margin: 0; padding-left: 18px; font-size: 14px } ul.links li { margin: 4px 0 }
+dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: 14px }
+dl.facts dt { font-weight: 600; color: var(--ink-2) } dl.facts dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 6px }
+dl.facts .v { padding: 1px 8px; border: 1px solid var(--rule); border-radius: 999px; overflow-wrap: anywhere }
+dl.facts .n { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums } dl.facts .more { color: var(--ink-2); font-size: 12.5px }
+@media (max-width: 520px) { dl.facts { grid-template-columns: minmax(0, 1fr) } dl.facts dt { margin-top: 6px } }
+.acc { border-top: 1px solid var(--rule); padding: 14px 0 } .acc:first-of-type { border-top: 0; padding-top: 4px }
+.acc header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px }
+.acc .doc { font-weight: 600; overflow-wrap: anywhere } .acc .meta { font-size: 12.5px; color: var(--ink-2) }
+.acc .sum { margin: 8px 0 0 }
+.acc blockquote { margin: 8px 0 0; padding: 6px 12px; border-left: 3px solid var(--accent-2, var(--rule)); font-family: Georgia, serif;
+  font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line }
+.acc .warn { margin: 6px 0 0; font-size: 12.5px; color: var(--warn) }
+dl.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 10px 0 0; font-size: 13.5px }
+dl.kv dt { color: var(--ink-2) } dl.kv dd { margin: 0; overflow-wrap: anywhere }
+.acc .row { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 13px }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer }
+.linkbtn:hover { text-decoration: underline }
+.empty h1 { font-size: 20px; margin: 0 0 8px }

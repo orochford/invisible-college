@@ -329,6 +329,7 @@ func rtIncidentHTML(t string, data *rtIncident) (string, string) {
 	id := strconv.FormatInt(ev.I("id"), 10)
 	body := []string{`<div class="phead"><div><h1>` + clH(title) + `</h1><p>Incident ` + id + ` · how many of its documents ` +
 		`retell one another</p></div><span class="filters">` +
+		`<a class="btn ghost" href="/incident/` + id + `?` + dpQ(t) + `" title="Every account of this incident, with its quote and page">Incident page</a>` +
 		`<a class="btn ghost" href="/atlas?` + dpQ(t, "e", id) + `">Reports on the atlas</a>` +
 		`<a class="btn ghost" href="/dossier?` + dpQ(t, "q", "e:"+id) + `">Dossier</a>` +
 		`<a class="btn ghost" href="/retellings?` + dpQ(t) + `">All incidents</a></span></div>`,

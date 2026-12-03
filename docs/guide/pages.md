@@ -9,6 +9,10 @@ Creatures and Evidence are in the Cryptozoology area. Point at a menu item to se
   started** box lists any setup steps you skipped.
 - **What's new**: what arrived in the last day, week, month or year: new documents, new incidents, and new
   accounts of incidents you already had.
+- **Incident**: one incident and every account of it, earliest document first, each with its quote and a link to
+  its page. A table sets the details side by side (shape, colour, time, witnesses) so you can see where the
+  accounts agree and where they differ. Open it from What's new, the Dashboard, the Chronicle, Retellings or an
+  Atlas card.
 - **Chat**: ask questions of your library. Answers cite the document and page they come from. You can choose
   which agent answers, and approve or refuse the tools it wants to use.
 - **Library**: every document, grouped by collection, with search and filters. Click a document to open it in

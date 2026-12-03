@@ -295,7 +295,7 @@ func (s *Server) whatsnewHTML(token string, d *wnDigest) string {
 		}
 		link := "#"
 		if r.Sighting != nil && *r.Sighting != 0 {
-			link = fmt.Sprintf("/atlas?%s&s=%d", tq, *r.Sighting)
+			link = H(incidentHref(token, *r.Sighting))
 		}
 		date := wnStr(r.Date)
 		if date == "" {
