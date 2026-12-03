@@ -34,16 +34,13 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
 - **Catch new government releases.** Watches official release pages for new files, imports them as they appear,
   and writes a short report on each new release. A site that refuses automated access is marked as blocked and
   checked once a week.
-- **Add files from sites that block downloads.** PURSUE and AARO currently refuse automated downloads. Download the
-  files or release zips in your browser and drop them on Add documents: files that belong to documents you already
-  have, such as the starter collection's PDFs and videos, are attached to them automatically.
 - **Keeps a dated chronicle.** Records what is happening: new government releases, surges in reports
   and news, and any main developments. Build the past years from your
   library.
 - **Explore connections and relationships.** Interactive graph of people, organisations, places and cases in
   your sources; 3-D map of the library based on similarity grouping.
 - **Download public data sets:** Project Blue Book index, GEIPAN, NUFORC and the US National Archives' UAP
-  records.
+  records. Manual download from PURSUE, AARO and GEIPAN.
 - **Choose your own AI:** Hugging Face, OpenAI, Anthropic, or local models (including LM
   Studio and Ollama), with graphics-card acceleration.
 - **Preserve your privacy.** Everything stays on your computer, with daily backups and no telemetry.
