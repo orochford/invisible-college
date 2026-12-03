@@ -71,6 +71,7 @@ var abbrevs = setOf("mr mrs ms dr st jr sr no lt col gen capt sgt maj cpl pvt pr
 type wordTok struct {
 	t        string
 	required bool // a number or a capitalised word: must be on the page
+	label    bool // a form label ("Occupation", "Observed"): printed once per column, so it may be missing
 }
 
 // wordsOf is the quote's distinctive words, each once, with whether it must be on the page.
@@ -83,7 +84,7 @@ func wordsOf(quote string) []wordTok {
 			return
 		}
 		at[t] = len(out)
-		out = append(out, wordTok{t, req})
+		out = append(out, wordTok{t: t, required: req, label: !req && commonCaps[t]})
 	}
 	raw := strings.Fields(quote)
 	for i, w := range raw {
@@ -152,6 +153,13 @@ func (d *Doc) Words(quote string, hint *int) (Match, bool) {
 	tp := d.tokPage
 	present := map[int32]int{}
 	reqPresent := map[int32]int{}
+	labelPresent := map[int32]int{}
+	labels := 0
+	for _, w := range ws {
+		if w.label {
+			labels++
+		}
+	}
 	for _, w := range ws {
 		last := int32(-1)
 		for _, i := range d.tokPos[w.t] {
@@ -164,6 +172,9 @@ func (d *Doc) Words(quote string, hint *int) (Match, bool) {
 			if w.required {
 				reqPresent[p]++
 			}
+			if w.label {
+				labelPresent[p]++
+			}
 		}
 	}
 	idx := map[string]int{}
@@ -172,7 +183,8 @@ func (d *Doc) Words(quote string, hint *int) (Match, bool) {
 	}
 	best, bestN := -1, 0
 	for p, n := range present {
-		if reqPresent[p] < need || len(ws)-n > allowed {
+		// missing form labels don't count: a table prints each label once, at the head of its column
+		if reqPresent[p] < need || len(ws)-n-(labels-labelPresent[p]) > allowed {
 			continue
 		}
 		pi := int(p)

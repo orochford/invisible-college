@@ -150,3 +150,17 @@ func TestWordsCataloguePage(t *testing.T) {
 		t.Errorf("span %d, chance %g", span, d.wordsChance(0, idx, span))
 	}
 }
+
+// The real page lost a column label to the scan ("Observed from" is missing): a label is printed once per column,
+// so a missing label doesn't count against the quote; a missing name still does.
+func TestWordsMissingLabel(t *testing.T) {
+	page := strings.Replace(tablePage, "Observed from\n", "", 1)
+	pages := []Page{{75, page}}
+	if m, ok := Locate(pages, houserQuote, nil); !ok || m.Stage != "words" || m.Page != 75 {
+		t.Fatalf("missing label: %+v %v", m, ok)
+	}
+	noName := strings.Replace(page, "D. A. Houser\n", "", 1)
+	if m, ok := Locate([]Page{{75, noName}}, houserQuote, nil); ok {
+		t.Fatalf("matched without the name: %+v", m)
+	}
+}
