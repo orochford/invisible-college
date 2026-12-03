@@ -39,8 +39,8 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
   library.
 - **Explore connections and relationships.** Interactive graph of people, organisations, places and cases in
   your sources; 3-D map of the library based on similarity grouping.
-- **Download public data sets:** Project Blue Book index, GEIPAN, NUFORC and the US National Archives' UAP
-  records. Manual download from PURSUE, AARO and GEIPAN.
+- **Download public data sets:** Project Blue Book index, NUFORC and the US National Archives' UAP records.
+  Manual download from PURSUE, AARO and GEIPAN.
 - **Choose your own AI:** Hugging Face, OpenAI, Anthropic, or local models (including LM
   Studio and Ollama), with graphics-card acceleration.
 - **Preserve your privacy.** Everything stays on your computer, with daily backups and no telemetry.
