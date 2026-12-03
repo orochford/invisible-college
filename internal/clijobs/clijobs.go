@@ -51,6 +51,8 @@ type Env struct {
 	// sightings --recheck-quotes --ocr-all: read every page of a document, not only the likely ones
 	recheckAllPages bool
 	recheckDocs     []int64 // sightings --recheck-quotes --docs: only these documents
+	// sightings --recheck-quotes --ocr-cached-only: use the cached OCR readings, read no page again
+	recheckCachedOnly bool
 }
 
 // Say adds one line to the job's output (Python's `await progress(msg)`).

@@ -1,6 +1,7 @@
 package clijobs
 
-// Re-checking sighting quotes (`sightings --recheck-quotes [--ocr] [--limit N] [--ocr-pages N]`, the "Re-check
+// Re-checking sighting quotes (`sightings --recheck-quotes [--ocr] [--ocr-all] [--ocr-cached-only] [--docs ids]
+// [--limit N] [--ocr-pages N]`, the "Re-check
 // sighting quotes" analysis, Review → "Re-check quotes"). A sighting whose quote was not found on its page waits
 // in the review queue; most of them are not the model's fault but the locator's or the stored text's: curly
 // quotes, hyphenated line breaks, a book whose text lost its word spaces, a passage over a page break, or a scan
@@ -11,7 +12,9 @@ package clijobs
 // text and its embeddings too. Sightings a person has reviewed are never touched.
 //
 // The OCR readings are cached in <workspace>/cache/page-ocr, so a run that stops at its page cap (--ocr-pages)
-// continues where it stopped the next time without reading any page twice.
+// continues where it stopped the next time without reading any page twice (--ocr-pages 0: no cap). Every cached
+// reading of a sighting's document is consulted too once its likely pages have not held the quote: it costs
+// nothing. --ocr-cached-only uses the cached readings alone and reads no page again.
 
 import (
 	"context"
@@ -204,7 +207,7 @@ func (e *Env) RecheckQuotes(ctx context.Context, ocr bool, limit, ocrPages int) 
 		}
 		byDoc[s.doc] = append(byDoc[s.doc], s)
 	}
-	if ocr && LocalOCR != nil && LocalOCRCheck != nil { // without LocalOCR, OCR runs in the worker (ocrImage)
+	if ocr && !e.recheckCachedOnly && LocalOCR != nil && LocalOCRCheck != nil { // without LocalOCR, OCR runs in the worker (ocrImage)
 		if err := LocalOCRCheck(); err != nil {
 			res.OCRNote = "The pages were not read again because local OCR (Tesseract) is not installed. System → Models shows what is missing."
 		}
@@ -461,8 +464,13 @@ func (r *rcReader) find(ctx context.Context, s rcSighting, capPages int, res *Re
 			failed = append(failed, idx)
 			continue
 		}
-		if capPages > 0 && res.OCRPages >= capPages && !r.have(idx) {
-			return quoteloc.Match{}, false, nil, true
+		if !r.have(idx) {
+			if r.e.recheckCachedOnly {
+				continue
+			}
+			if capPages > 0 && res.OCRPages >= capPages {
+				return quoteloc.Match{}, false, nil, true
+			}
 		}
 		text, err := r.read(ctx, idx, res)
 		if err != nil {
@@ -470,6 +478,18 @@ func (r *rcReader) find(ctx context.Context, s rcSighting, capPages int, res *Re
 			continue
 		}
 		read = append(read, quoteloc.Page{Idx: idx, Text: text})
+		sort.Slice(read, func(i, j int) bool { return read[i].Idx < read[j].Idx })
+		if m, ok := quoteloc.Locate(read, s.quote, s.page); ok {
+			return m, true, nil, false
+		}
+	}
+	// the document's other cached readings (free): a quote whose page was misjudged, or a table read across
+	if more := r.cachedPages(read, failed); len(more) > 0 {
+		for _, idx := range more {
+			if text, err := r.read(ctx, idx, res); err == nil {
+				read = append(read, quoteloc.Page{Idx: idx, Text: text})
+			}
+		}
 		sort.Slice(read, func(i, j int) bool { return read[i].Idx < read[j].Idx })
 		if m, ok := quoteloc.Locate(read, s.quote, s.page); ok {
 			return m, true, nil, false
@@ -484,6 +504,46 @@ func (r *rcReader) find(ctx context.Context, s rcSighting, capPages int, res *Re
 		st["failed"] = failed
 	}
 	return quoteloc.Match{}, false, st, false
+}
+
+// cachedPages is the pages of the document with a cached reading (or read in this run) that are not in read nor
+// in failed, in page order.
+func (r *rcReader) cachedPages(read []quoteloc.Page, failed []int) []int {
+	skip := map[int]bool{}
+	for _, p := range read {
+		skip[p.Idx] = true
+	}
+	for _, i := range failed {
+		skip[i] = true
+	}
+	for _, i := range r.failed {
+		skip[i] = true
+	}
+	have := map[int]bool{}
+	for _, p := range r.pages {
+		have[p.Idx] = true
+	}
+	var out []int
+	add := func(i int) {
+		if have[i] && !skip[i] {
+			skip[i] = true
+			out = append(out, i)
+		}
+	}
+	for i := range r.ocrText {
+		add(i)
+	}
+	if r.cacheDir != "" {
+		if ents, err := os.ReadDir(r.cacheDir); err == nil {
+			for _, en := range ents {
+				if i, err := strconv.Atoi(strings.TrimSuffix(en.Name(), ".txt")); err == nil && strings.HasSuffix(en.Name(), ".txt") {
+					add(i)
+				}
+			}
+		}
+	}
+	sort.Ints(out)
+	return out
 }
 
 // have: page idx has been read already (this run or an earlier one), so reading it costs nothing.
@@ -501,10 +561,11 @@ func fileExists(p string) bool {
 
 // runRecheckQuotes is `sightings --recheck-quotes`.
 func runRecheckQuotes(ctx context.Context, env *Env, a Args) (any, error) {
-	ocr := a.Bool("ocr") || a.Bool("ocr_all")
+	ocr := a.Bool("ocr") || a.Bool("ocr_all") || a.Bool("ocr_cached_only")
 	// --ocr-all reads every page of a sighting's document when its likely pages don't hold the quote (long scanned
 	// files whose page is unknown); without it, only documents of up to recheckSmallDoc pages are read in full
 	env.recheckAllPages = a.Bool("ocr_all")
+	env.recheckCachedOnly = a.Bool("ocr_cached_only")
 	env.recheckDocs = nil
 	for _, f := range strings.Split(a.Str("docs"), ",") {
 		if f = strings.TrimSpace(f); f == "" {

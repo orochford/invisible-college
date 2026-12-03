@@ -30,7 +30,7 @@ func init() {
 			Str("--fallback", nil), Str("--export", nil), Str("--reprocess", nil), Bool("--reread"),
 			Str("--stats", nil).OneOf("year", "decade", "country", "region", "shape", "color", "witness_kind", "sensor",
 				"outcome", "explanation", "collection", "document"),
-			Bool("--recheck-quotes"), Bool("--ocr"), Bool("--ocr-all"), Str("--docs", ""), Int("--limit", 0), Int("--ocr-pages", 300)},
+			Bool("--recheck-quotes"), Bool("--ocr"), Bool("--ocr-all"), Bool("--ocr-cached-only"), Str("--docs", ""), Int("--limit", 0), Int("--ocr-pages", 300)},
 		Run: runSightings,
 	})
 }

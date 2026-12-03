@@ -378,3 +378,42 @@ func TestRecheckQuotesOCRAll(t *testing.T) {
 		t.Errorf("with --ocr-all: %v pages read, want 2", n)
 	}
 }
+
+func TestRecheckQuotesCachedOnly(t *testing.T) {
+	ctx := context.Background()
+	d := newDB(t)
+	rcSeed(t, d)
+	// a table row the model read across, on the scan's second page; the cached reading has it column by column
+	d.exec(t, `INSERT INTO sightings(id, document_id, page_idx, summary, quote, quote_located, review, sensors)
+		VALUES (10, 2, NULL, 'a sighting', 'Observer''s Name D. A. Houser Occupation Railroad Employee Observed from Ground', false, NULL, '{}')`)
+	dir := filepath.Join(d.WS, "cache", "page-ocr", "abc123")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	table := "Observer's Name\nF. Jo Smith\nL. D. Jamison\nD. A. Houser\nR. K. Moore\nJ. P. Wells\nC. E. Dunn\nOccupation\n" +
+		"Farmer\nHousewife\nPolice Officer\nRailroad Employee\nPilot\nStudent\nObserved from\nAir\nGround\nGround\nAutomobile\n"
+	if err := os.WriteFile(filepath.Join(dir, "1.txt"), []byte(table), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &rcFakeOCR{}
+	f.install(t)
+	env := &Env{Pool: d.Pool, Workspace: d.WS, recheckCachedOnly: true}
+	res, err := env.RecheckQuotes(ctx, true, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.reads) != 0 || res.OCRPages != 0 {
+		t.Fatalf("pages were read by OCR with cached readings only: %v", f.reads)
+	}
+	rows := rcRows(t, d)
+	if r := rows[10]; !r.Located || *r.Page != 1 || r.Check["stage"] != "ocr" || r.Check["via"] != "words" {
+		t.Errorf("sighting 10: %+v", r)
+	}
+	// sighting 4's page 0 has no cached reading: not found, not read
+	if r := rows[4]; r.Located {
+		t.Errorf("sighting 4: %+v", r)
+	}
+	if res.OCR != 1 || res.Waiting != 0 {
+		t.Errorf("result %+v", res)
+	}
+}

@@ -13,6 +13,8 @@
 //	squashed    letters and digits only (no spaces or punctuation): exact, then at least 85% alike
 //	fragments   a table row quoted as its cells joined by "…": every cell on one page, in order, close together
 //	            (fragments.go)
+//	words       every distinctive word of the quote on one page, in any order: a table or a page in columns that
+//	            the text layer reads column by column while the model read across (words.go)
 //
 // The normalised, token and squashed stages search the whole document as one text, so a match that starts on one
 // page and ends on the next is found too; it is reported with stage "pagebreak" (Via says which stage matched)
@@ -41,7 +43,7 @@ type Page struct {
 // running over a page break ends on EndPage (End is then an offset into that page's text).
 type Match struct {
 	Page, Start, End, EndPage int
-	Stage                     string  // exact, normalised, tokens, squashed, fragments or pagebreak
+	Stage                     string  // exact, normalised, tokens, squashed, fragments, words or pagebreak
 	Via                       string  // for pagebreak: the stage that matched across the break
 	Score                     float64 // 1 for exact and normalised matches, else the share of the quote matched
 }
@@ -89,6 +91,7 @@ type Doc struct {
 	sqsrc      []int32
 	sqStr      string // sq as a string, for searching
 	sqByteRune []int32
+	tokPage    []int32 // per token: its page (position in pages), for the words stage
 }
 
 // NewDoc prepares pages for Locate. The pages are joined with a line break between them, so the normalised and
@@ -122,6 +125,11 @@ func NewDoc(pages []Page) *Doc {
 		if start < 0 {
 			start = i
 		}
+	}
+	d.tokPage = make([]int32, len(d.toks))
+	for i := range d.toks {
+		p, _ := d.pageAt(int(d.nsrc[d.tokStart[i]]))
+		d.tokPage[i] = int32(p)
 	}
 	d.hyphEnd = make([]bool, len(d.toks))
 	for i := range d.toks {
@@ -169,7 +177,11 @@ func (d *Doc) Locate(quote string, hint *int) (Match, bool) {
 	}
 	sqq := squash(nq)
 	if len([]rune(sqq)) < MinChars || len(strings.Fields(string(nq))) < MinTokens {
-		return d.fragments(quote, hint) // too little for the other loose stages; fragments has its own limits
+		// too little for the other loose stages; fragments and words have their own limits
+		if m, ok := d.fragments(quote, hint); ok {
+			return m, true
+		}
+		return d.Words(quote, hint)
 	}
 	if m, ok := d.tokens(quote, hint); ok {
 		return m, true
@@ -180,7 +192,10 @@ func (d *Doc) Locate(quote string, hint *int) (Match, bool) {
 	if m, ok := d.squashedFuzzy(sqq, hint); ok {
 		return m, true
 	}
-	return d.fragments(quote, hint)
+	if m, ok := d.fragments(quote, hint); ok {
+		return m, true
+	}
+	return d.Words(quote, hint)
 }
 
 // ── stages ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -279,9 +279,16 @@ const STAGES = {exact: "exactly as quoted", normalised: "ignoring case, punctuat
   tokens: "with a few words different", squashed: "ignoring word spaces", pagebreak: "running over a page break",
   fragments: "as the cells of a table row, in order",
   ocr: "by reading the page image again"};
+const WORDS_NOTE = "Found on the page, but the page's layout is scrambled (a table or columns), so the words are not in the same order.";
 function foundHow(qc) {
   if (!qc || !qc.stage || qc.stage === "none") return "The quote was found on the page.";
-  return `The quote was found ${STAGES[qc.stage] || qc.stage}` + (qc.by === "re-check" ? " when the quotes were re-checked." : ".");
+  const recheck = qc.by === "re-check" ? " when the quotes were re-checked" : "";
+  // "words": every telling word of the quote is on the page, in another order (words.go); after OCR, via is "words"
+  const missing = qc.score != null && qc.score < 1 ? " One of its words is not on the page (perhaps misread)." : "";
+  if (qc.stage === "words") return WORDS_NOTE + missing + (recheck ? " This was found when the quotes were re-checked." : "");
+  if (qc.stage === "ocr" && (qc.via || "").split("/").includes("words"))
+    return "The page image was read again. " + WORDS_NOTE + missing;
+  return `The quote was found ${STAGES[qc.stage] || qc.stage}` + recheck + ".";
 }
 function notFoundNote(s) {
   const qc = s.quote_check;
