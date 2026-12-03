@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Fix a report's place by hand.** **Fix the place…** on an Atlas card, or under an account on an incident page,
+  opens a dialog: search OpenStreetMap and choose the right match, type coordinates, or mark the report as one
+  that can't be placed. The place is kept as set by hand (the app's own lookups never change it), the incident
+  moves with the report straight away, and **Undo last fix** puts the old place back.
+
 ## 0.3.12 (3 December 2026)
 
 - **Fewer places found in the wrong spot.** A US report that names its state is now placed only in that state.

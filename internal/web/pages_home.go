@@ -29,6 +29,7 @@ func (s *Server) registerHome() {
 	s.Handle("/getstarted", http.HandlerFunc(s.getStarted))
 	s.registerWhatsnew()
 	s.registerIncident()
+	s.registerPlaceFix()
 	s.registerLibrary()
 }
 

@@ -37,6 +37,13 @@ state than the one they name, on a shop, office or road found for a place name, 
 report meant Washington State. A report that can't be placed is left off the map rather than put somewhere
 wrong.
 
+To correct one report yourself, click **Fix the place…** on its Atlas card or under the account on its incident
+page. Search for the place and choose the right match, or type its coordinates, then **Save**. **Can't be
+placed** takes the report off the map, and **Undo last fix** puts back where it was before. A place you set
+this way is marked "set by hand", and the app's own place lookups never change it. The incident moves with the
+report at once; whether the report still belongs with the incident's other reports is decided the next time
+**Incidents** runs.
+
 **Something is slow.** **System → Jobs** shows what's running in the background. Big imports and analyses
 can take a while; local models are much faster with a graphics card.
 

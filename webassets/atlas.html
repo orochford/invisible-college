@@ -324,7 +324,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
       <p style="margin:0">${esc(d.summary)}</p>
       <dl class="kv">
         ${kv("place", place)}
-        ${kv("placed to", d.prec ? esc(d.prec) + (d.lat != null ? ` · <span class="mono">${d.lat.toFixed(2)}, ${d.lon.toFixed(2)}</span>` : "") : "")}
+        ${kv("placed to", d.prec ? esc(d.prec) + (d.lat != null ? ` · <span class="mono">${d.lat.toFixed(2)}, ${d.lon.toFixed(2)}</span>` : "") + (d.by_hand ? ` · <b class="manual" title="This place was set by hand; place lookups don't change it">set by hand</b>` : "") : "")}
         ${kv("shape", esc(d.shape))}${kv("sensors", esc(d.sensors))}
         ${kv("source", esc(d.doc) + (d.page ? `, p.${d.page}` : "") + ` <span class="mono">doc ${d.doc_id}</span>` +
           (TOKEN && d.doc_id ? ` · <a href="/doc/${d.doc_id}?${new URLSearchParams({t: TOKEN, s: d.id, ...(d.page ? {p: d.page - 1} : {})})}">open the page</a>` : ""))}
@@ -334,6 +334,7 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
       ${d.sky ? `<div class="sky" id="skybox"><div class="eyebrow">sky</div>looking up the sky check…</div>` : ""}
       ${TOKEN ? `<div class="dacts">${d.event ? `<a href="/incident/${d.event}?${new URLSearchParams({t: TOKEN})}" title="Every account of this incident, with its quote and page">Incident page</a>` : ""}<a href="/dossier?${new URLSearchParams({t: TOKEN, q: d.event ? "e:" + d.event : "s:" + d.id})}">Dossier on this incident</a>
         <button type="button" class="adddos" data-dossier title="Add this sighting to one of your dossiers">Add to dossier…</button>
+        <button type="button" class="adddos" data-fixplace title="Correct where this report is on the map">Fix the place…</button>
         ${d.lat != null ? `<button type="button" class="adddos" data-near title="Select the reports within the map's radius of this one and zoom in">Reports near here</button>` : ""}</div>` : ""}`;
     el.style.setProperty("--card-hue", `var(--g-${d.group})`);
     const add = el.querySelector("[data-dossier]");
@@ -341,6 +342,10 @@ const TOKEN = location.protocol.startsWith("http") && new URLSearchParams(locati
       sub: "A reference to the sighting row, with a copy of its summary as it is now and a link back to its case card.",
       what: {title: `${d.date || "undated"} · ${d.place || ""}`, meta: (d.manual ? "entered by hand · " : "") + (d.summary || "").slice(0, 200)},
       body: {kind: "sighting", sighting_id: d.id}, done: () => "Sighting " + d.id + " added"});
+    const fixp = el.querySelector("[data-fixplace]");
+    if (fixp && window.placeFix) fixp.onclick = () => window.placeFix({id: d.id, title: `${d.date || "undated"} · ${d.place || ""}`,
+      current: {lat: d.lat, lon: d.lon, label: d.geo_label}, query: [d.place, d.region, d.country].filter(Boolean).join(", "),
+      done: () => setTimeout(() => openCase(d.id), 300)});
     const near = el.querySelector("[data-near]");
     if (near) near.onclick = () => { map.setArea({type: "radius", lat: d.lat, lon: d.lon, km: +(document.querySelector(".gm-km") || {}).value || 50}, true); map.zoomToLL(d.lat, d.lon, 6) };
     if (d.sky && TOKEN) {

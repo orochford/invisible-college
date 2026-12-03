@@ -1,0 +1,113 @@
+<style>
+/* "Fix the place…": the shared dialog of the incident page and the Atlas card (internal/web/pages_placefix.go) */
+dialog.dxpf { width: min(540px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box;
+  color: var(--ink, #1b1d24); background: var(--surface, #fff); border: 1px solid var(--rule, #e2ddd2); border-radius: 12px; padding: 18px 20px;
+  font: 14px/1.45 var(--sans, system-ui, sans-serif); box-shadow: 0 20px 60px rgba(0,0,0,.25) }
+dialog.dxpf::backdrop { background: rgba(0,0,0,.35) }
+dialog.dxpf h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700 }
+dialog.dxpf p { margin: 0 0 8px; color: var(--ink-2, #4a4f5c); font-size: 13.5px }
+dialog.dxpf .now { border-left: 3px solid var(--accent-2, #c8761b); padding: 4px 10px; margin: 6px 0 10px; font-size: 13px; overflow-wrap: anywhere }
+dialog.dxpf label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2, #4a4f5c); margin: 12px 0 4px }
+dialog.dxpf .row { display: flex; gap: 8px } dialog.dxpf .row input { flex: 1; min-width: 0 }
+dialog.dxpf input { box-sizing: border-box; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px;
+  border: 1px solid var(--rule, #e2ddd2); background: var(--surface, #fff); color: var(--ink, #1b1d24) }
+dialog.dxpf ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px }
+dialog.dxpf li button { width: 100%; text-align: left; background: none; border: 1px solid var(--rule, #e2ddd2); border-radius: 8px;
+  padding: 6px 10px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; overflow-wrap: anywhere }
+dialog.dxpf li button:hover, dialog.dxpf li button[aria-pressed="true"] { border-color: var(--accent, #2a78d6) }
+dialog.dxpf li small { display: block; color: var(--ink-3, #737887) }
+dialog.dxpf .st { min-height: 1.2em; margin-top: 8px; font-size: 13px; color: var(--ink-2, #4a4f5c) } dialog.dxpf .st.bad { color: var(--bad, #c0392b) }
+dialog.dxpf .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px }
+dialog.dxpf .acts .left { margin-right: auto; display: flex; gap: 8px; flex-wrap: wrap }
+dialog.dxpf button.b { height: 34px; padding: 0 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--rule, #e2ddd2); background: var(--surface, #fff); color: var(--ink, #1b1d24) }
+dialog.dxpf button.b.primary { background: var(--accent, #2a78d6); border-color: var(--accent, #2a78d6); color: #fff }
+dialog.dxpf button.b:disabled { opacity: .5; cursor: default }
+</style>
+<dialog class="dxpf" id="dxpf" aria-labelledby="dxpf-h">
+  <h3 id="dxpf-h">Fix the place</h3>
+  <p>Find the place on OpenStreetMap, or type its coordinates. A place you set here is kept: the app's own place
+    lookups never change it again. The report's sky check is redone the next time sky checks run.</p>
+  <div class="now" id="dxpf-now"></div>
+  <label for="dxpf-q">Search for a place</label>
+  <div class="row"><input id="dxpf-q" type="search" placeholder="Mount Rainier, Washington" autocomplete="off">
+    <button type="button" class="b" id="dxpf-find" title="Look the place up on OpenStreetMap">Search</button></div>
+  <ul id="dxpf-list"></ul>
+  <label for="dxpf-ll">Or coordinates <span style="font-weight:400">(decimal degrees: 46.853, -121.760)</span></label>
+  <input id="dxpf-ll" type="text" placeholder="latitude, longitude" autocomplete="off" style="width:100%">
+  <div class="st" id="dxpf-st" role="status"></div>
+  <div class="acts">
+    <span class="left">
+      <button type="button" class="b" id="dxpf-none" title="This report can't be placed: take it off the map">Can't be placed</button>
+      <button type="button" class="b" id="dxpf-undo" title="Put back the place this report had before the last fix by hand">Undo last fix</button>
+    </span>
+    <button type="button" class="b" id="dxpf-cancel" title="Close without changing anything">Cancel</button>
+    <button type="button" class="b primary" id="dxpf-save" disabled title="Put the report at the chosen place">Save</button>
+  </div>
+</dialog>
+<script>
+window.placeFix = (() => {
+  const $ = s => document.getElementById(s);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const tok = () => new URLSearchParams(location.search).get("t") || (window.DXDP_TOKEN || "");
+  const parse = s => {
+    const m = String(s).trim().toUpperCase().match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?[\s,;]+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/);
+    if (!m) return null;
+    const la = +m[1] * (m[2] === "S" ? -1 : 1), lo = +m[3] * (m[4] === "W" ? -1 : 1);
+    return Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? {lat: la, lon: lo} : null;
+  };
+  async function call(path, body) {
+    const r = await fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(tok()),
+      body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+    const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  }
+  return function open(o) {
+    const d = $("dxpf"), q = $("dxpf-q"), ll = $("dxpf-ll"), list = $("dxpf-list"), st = $("dxpf-st"), save = $("dxpf-save");
+    let pick = null;
+    const say = (m, bad) => { st.textContent = m || ""; st.className = "st" + (bad ? " bad" : ""); };
+    $("dxpf-now").innerHTML = "<b>" + esc(o.title || "This report") + "</b><br>Now: " +
+      (o.current && o.current.lat != null ? esc(o.current.label || "") + ` <span style="color:var(--ink-3,#737887)">(${(+o.current.lat).toFixed(3)}, ${(+o.current.lon).toFixed(3)})</span>` : "not on the map");
+    q.value = o.query || ""; ll.value = ""; list.innerHTML = ""; say(""); pick = null; save.disabled = true;
+    const sync = () => { save.disabled = !(pick || parse(ll.value)); };
+    ll.oninput = () => { if (ll.value.trim()) { pick = null; list.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", "false")); } sync(); };
+    async function find() {
+      if (!q.value.trim()) return;
+      say("Searching OpenStreetMap…"); list.innerHTML = "";
+      try {
+        const j = await call("/sighting/place/search?" + new URLSearchParams({q: q.value}));
+        if (!j.results.length) { say("Nothing found. Try fewer words, or type the coordinates."); return; }
+        say("Choose the right place:");
+        list.innerHTML = j.results.map((h, i) => `<li><button type="button" data-i="${i}" aria-pressed="false" title="Choose this place">${esc(h.label)}` +
+          `<small>${esc(h.kind)} · ${h.lat.toFixed(3)}, ${h.lon.toFixed(3)}</small></button></li>`).join("");
+        list.querySelectorAll("button").forEach(b => b.onclick = () => {
+          pick = j.results[+b.dataset.i]; ll.value = "";
+          list.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); sync();
+        });
+      } catch (e) { say(e.message, true); }
+    }
+    $("dxpf-find").onclick = find;
+    q.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); find(); } };
+    async function send(body, msg) {
+      save.disabled = true; say("Saving…");
+      try {
+        const j = await call(`/sighting/${o.id}/place`, body);
+        say(msg(j) + (j.incident_moved ? " The incident moved with it." : ""));
+        if (o.done) o.done(j);
+        setTimeout(() => d.open && d.close(), 1400);
+      } catch (e) { say(e.message, true); sync(); }
+    }
+    save.onclick = () => {
+      const c = parse(ll.value);
+      if (c) send(c, () => "Saved at those coordinates.");
+      else if (pick) send({lat: pick.lat, lon: pick.lon, label: pick.label}, () => "Saved.");
+    };
+    $("dxpf-none").onclick = () => send({none: true}, () => "Taken off the map.");
+    $("dxpf-undo").onclick = () => send({undo: true}, j => j.lat != null ? "Put back: " + (j.label || "") : "Put back.");
+    $("dxpf-cancel").onclick = () => d.close();
+    d.showModal(); (o.query ? ll : q).focus();
+    if (o.query) find();
+  };
+})();
+</script>

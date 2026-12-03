@@ -82,7 +82,7 @@ var Routes = map[string]string{
 	"/flaps": UAPStats, "/flaps/": UAPStats,
 	"/families": UAPStats, "/families/": UAPStats,
 	"/resemblance": UAPStats, "/resemblance/list/": UAPStats,
-	"/retellings": Sightings, "/retellings/": Sightings, "/incident": Sightings, "/incident/": Sightings,
+	"/retellings": Sightings, "/retellings/": Sightings, "/incident": Sightings, "/incident/": Sightings, "/sighting/": Sightings,
 	"/atlas/sky/": Sky, // a sighting's sky chart
 	"/creatures":  Creatures, "/creatures/": Creatures,
 	"/evidence": Creatures, "/evidence/": Creatures, // the physical evidence register

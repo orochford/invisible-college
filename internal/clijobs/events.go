@@ -2,6 +2,7 @@ package clijobs
 
 import (
 	"context"
+	"dixie/internal/placefind"
 	"fmt"
 	"math"
 	"sort"
@@ -16,9 +17,9 @@ import (
 
 func init() {
 	register(&Command{
-		Name:   "events",
-		Opts:   []Opt{Int("--show", nil), Bool("--cross"), Bool("--review"), Int("--max-pairs", 1500)},
-		Run:    runEvents,
+		Name: "events",
+		Opts: []Opt{Int("--show", nil), Bool("--cross"), Bool("--review"), Int("--max-pairs", 1500)},
+		Run:  runEvents,
 	})
 }
 
@@ -35,9 +36,9 @@ func runEvents(ctx context.Context, env *Env, a Args) (any, error) {
 var precise = map[string]bool{"place": true, "grid": true, "coordinates": true}
 
 type sighting struct {
-	id, documentID                       int
-	caseRef, date, location, region      *string
-	country, geoPrecision, outcome       *string
+	id, documentID                        int
+	caseRef, date, location, region       *string
+	country, geoPrecision, outcome        *string
 	collection, collectionKind, published *string
 	year                                  *int
 	lat, lon                              *float64
@@ -615,34 +616,11 @@ func showEvents(ctx context.Context, env *Env, limit int, crossColl bool) (any, 
 	return len(evs), nil
 }
 
-// eventCentre is where most of the placed reports agree: the report with the most others within 75 km (the first
-// such report on a tie), and the mean of it and those neighbours. A plain mean let one bad geocode (a "Washington"
-// that became Washington DC) pull the incident hundreds of kilometres away, sometimes into another state.
+// eventCentre is placefind.Centre over the reports' positions.
 func eventCentre(pool []*sighting) (float64, float64, bool) {
-	if len(pool) == 0 {
-		return 0, 0, false
+	lats, lons := make([]float64, len(pool)), make([]float64, len(pool))
+	for i, m := range pool {
+		lats[i], lons[i] = *m.lat, *m.lon
 	}
-	best, bestN := 0, -1
-	for i, a := range pool {
-		n := 0
-		for _, b := range pool {
-			if kmBetween(*a.lat, *a.lon, *b.lat, *b.lon) <= 75 {
-				n++
-			}
-		}
-		if n > bestN {
-			best, bestN = i, n
-		}
-	}
-	c := pool[best]
-	var sl, so float64
-	k := 0
-	for _, m := range pool {
-		if kmBetween(*c.lat, *c.lon, *m.lat, *m.lon) <= 75 {
-			sl += *m.lat
-			so += *m.lon
-			k++
-		}
-	}
-	return sl / float64(k), so / float64(k), true
+	return placefind.Centre(lats, lons)
 }

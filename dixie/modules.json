@@ -212,6 +212,7 @@
     "/review/queue": "sightings",
     "/review/s/": "sightings",
     "/search": "core",
+    "/sighting/": "sightings",
     "/system/agents": "core",
     "/system/agents/": "core",
     "/system/analyses": "core",

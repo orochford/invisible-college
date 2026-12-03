@@ -712,6 +712,13 @@ A match is accepted only if it passes these checks; otherwise the next, less spe
    that fails the check above, on Washington DC without saying so, or on a match no longer in the cache;
 3. places the reset rows again. Their sky checks are deleted and redone by the next `skycheck`.
 
+**By hand.** The **Fix the place…** dialog (Atlas card, incident page) sets a report's place from an
+OpenStreetMap search (`GET /sighting/place/search?q=`, up to six matches) or from typed coordinates
+(`POST /sighting/<id>/place {lat, lon, label}`; `{none: true}` takes it off the map; `{undo: true}` puts back the
+place before the last fix by hand). The row gets `geo_source = 'researcher'`, which neither `geocode` nor
+`--recheck` touches; the old values go into `review_prev`, so Review's undo works on it too. The report's sky
+check is deleted for the next `skycheck`, and its incident is moved to its new centre straight away.
+
 The **Places** analysis (System → Analyses, and nightly) runs `geocode --recheck`, so an older library is
 corrected over a few nights. Run **Incidents** afterwards so the incidents follow.
 

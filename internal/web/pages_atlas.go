@@ -64,7 +64,7 @@ func (s *Server) atlasHTML(ctx context.Context, title string, now time.Time) (st
 	page = strings.ReplaceAll(page, "__SITE__", strings.ReplaceAll(strings.ReplaceAll(site, "&", "&amp;"), "<", "&lt;"))
 	page = strings.ReplaceAll(page, "__DATA__", data)
 	page = strings.Replace(page, "__GEOMAP__", geoMapAssets(), 1)
-	return page + webassets.Get("dossierpick.html"), nil
+	return page + webassets.Get("dossierpick.html") + webassets.Get("placefix.html"), nil
 }
 
 // ---------------------------------------------------------------- the atlas's Trends selection (atlas_filter)

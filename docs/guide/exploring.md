@@ -12,7 +12,8 @@ These pages are built from what the app finds in your library, so they fill up a
   its page is marked. A table sets the details the accounts give side by side (date, time, place, shape, colour,
   number of objects, duration, witnesses, explanation), with how many accounts give each value, so you can see
   where they agree and where they differ. The page also lists the flaps and report families the incident is part
-  of, and links to its Retellings, the Atlas, a dossier and a chat about it. The Dashboard, the Chronicle,
+  of, and links to its Retellings, the Atlas, a dossier and a chat about it. **Fix the place…** under an account
+  corrects where that account is on the map (see [Troubleshooting](troubleshooting.md)). The Dashboard, the Chronicle,
   Retellings and the Atlas cards link to it too.
 
 ## Atlas

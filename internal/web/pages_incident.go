@@ -53,6 +53,8 @@ type incReport struct {
 	Summary, Quote                                  string
 	Located                                         bool
 	Review, Origin, SourceClass, Sky                *string
+	Lat, Lon                                        *float64
+	GeoLabel, GeoSource                             *string
 }
 
 type incLink struct {
@@ -122,7 +124,7 @@ func (s *Server) incidentPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) incShell(w http.ResponseWriter, r *http.Request, title, body string) {
-	s.anPyShell(w, r, title, "Incident", "whatsnew", webassets.Get("incident.css")+helpCSS(), body+helpJS()+webassets.Get("dossierpick.html"))
+	s.anPyShell(w, r, title, "Incident", "whatsnew", webassets.Get("incident.css")+helpCSS(), body+helpJS()+webassets.Get("dossierpick.html")+webassets.Get("placefix.html"))
 }
 
 func (s *Server) incLoad(ctx context.Context, eid int64) (*incData, error) {
@@ -144,7 +146,8 @@ func (s *Server) incLoad(ctx context.Context, eid int64) (*incData, error) {
 SELECT s.id, s.document_id, d.title, c.name, d.published, s.page_idx, s.case_ref, s.date, s.time_of_day, s.location,
        s.region, s.country, s.duration, s.object_count, s.shape, s.color, s.witnesses, s.witness_kind, s.sensors,
        s.behavior, s.outcome, s.explanation, s.summary, s.quote, s.quote_located, s.review, s.origin, s.source_class,
-       (SELECT k.summary FROM sky_checks k WHERE k.sighting_id = s.id ORDER BY k.at DESC LIMIT 1)
+       (SELECT k.summary FROM sky_checks k WHERE k.sighting_id = s.id ORDER BY k.at DESC LIMIT 1),
+       s.lat::float8, s.lon::float8, s.geo_label, s.geo_source
   FROM event_sightings es JOIN sightings s ON s.id = es.sighting_id JOIN documents d ON d.id = s.document_id
   LEFT JOIN collections c ON c.id = d.collection_id
  WHERE es.event_id = $1
@@ -158,7 +161,7 @@ SELECT s.id, s.document_id, d.title, c.name, d.published, s.page_idx, s.case_ref
 		if err := rows.Scan(&x.ID, &x.Doc, &x.Title, &x.Coll, &x.Published, &x.Page, &x.CaseRef, &x.Date, &x.Time, &x.Location,
 			&x.Region, &x.Country, &x.Duration, &x.Count, &x.Shape, &x.Color, &x.Witnesses, &x.WKind, &x.Sensors,
 			&x.Behavior, &x.Outcome, &x.Explanation, &x.Summary, &x.Quote, &x.Located, &x.Review, &x.Origin, &x.SourceClass,
-			&x.Sky); err != nil {
+			&x.Sky, &x.Lat, &x.Lon, &x.GeoLabel, &x.GeoSource); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -424,6 +427,10 @@ if (add && window.dossierPick) add.onclick = () => window.dossierPick({heading: 
   sub: "References to its accounts, with a copy of each summary as it is now and a link back.",
   what: {title: ` + jsStr(title) + `, meta: ids.length + (ids.length === 1 ? " account" : " accounts")},
   path: "/atlas/api/dossier-add", busy: "Adding the accounts…", body: {sighting_ids: ids.slice(0, 100)}, done: j => j.added + " account(s) added"});
+document.querySelectorAll("[data-fix-place]").forEach(el => el.onclick = () => window.placeFix && window.placeFix({
+  id: +el.dataset.fixPlace, title: el.dataset.title, query: el.dataset.query,
+  current: {lat: el.dataset.lat === undefined ? null : +el.dataset.lat, lon: +el.dataset.lon, label: el.dataset.label},
+  done: () => setTimeout(() => location.reload(), 1200)}));
 document.querySelectorAll("[data-add-one]").forEach(el => el.onclick = () => window.dossierPick && window.dossierPick({
   heading: "Add this account to a dossier", sub: "A reference to the sighting, with a copy of its summary and a link back.",
   what: {title: el.dataset.title}, body: {kind: "sighting", sighting_id: +el.dataset.addOne}, done: () => "Added"}));
@@ -463,6 +470,9 @@ func incReportHTML(tok string, x incReport) string {
 	}
 	if incStr(x.Origin) == "manual" {
 		b.WriteString(` <span class="pill h4" title="Entered by hand in a dossier">by hand</span>`)
+	}
+	if incStr(x.GeoSource) == "researcher" {
+		b.WriteString(` <span class="pill h3" title="Its place was set by hand; place lookups don't change it">place set by hand</span>`)
 	}
 	if incStr(x.Review) == "ok" {
 		b.WriteString(` <span class="pill ok" title="A person checked this account against its page">checked</span>`)
@@ -517,12 +527,37 @@ func incReportHTML(tok string, x incReport) string {
 	add("Explanation", x.Explanation)
 	add("Outcome", x.Outcome)
 	add("Sky check", x.Sky)
+	placed := "not on the map"
+	if x.Lat != nil && x.Lon != nil {
+		placed = fmt.Sprintf("%s (%.3f, %.3f)", cutRunes(incStr(x.GeoLabel), 120), *x.Lat, *x.Lon)
+	}
+	add("Placed at", &placed)
 	if len(dl) > 0 {
 		b.WriteString(`<dl class="kv">` + strings.Join(dl, "") + `</dl>`)
 	}
 	b.WriteString(`<p class="row"><a href="` + H(href) + `" title="Open the page this account was read from">Open the page</a>` +
 		`<a href="` + H(Q(tok, "/atlas", "s", strconv.FormatInt(x.ID, 10))) + `" title="Open this account's card on the Atlas">On the Atlas</a>` +
 		`<button type="button" class="linkbtn" data-add-one="` + strconv.FormatInt(x.ID, 10) + `" data-title="` +
-		H(cutRunes(docTitle, 120)) + `" title="Add this account to one of your dossiers">Add to dossier…</button></p></article>`)
+		H(cutRunes(docTitle, 120)) + `" title="Add this account to one of your dossiers">Add to dossier…</button>` +
+		`<button type="button" class="linkbtn" data-fix-place="` + strconv.FormatInt(x.ID, 10) + `" data-title="` +
+		H(cutRunes(docTitle, 120)) + `" data-query="` + H(incJoin(", ", incStr(x.Location), incStr(x.Region), incStr(x.Country))) + `"` +
+		incGeoAttrs(x) + ` title="Correct where this account is on the map">Fix the place…</button></p></article>`)
 	return b.String()
+}
+
+func incJoin(sep string, parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" && !strings.Contains(strings.ToLower(strings.Join(out, sep)), strings.ToLower(p)) {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, sep)
+}
+
+func incGeoAttrs(x incReport) string {
+	if x.Lat == nil || x.Lon == nil {
+		return ""
+	}
+	return fmt.Sprintf(` data-lat="%f" data-lon="%f" data-label="%s"`, *x.Lat, *x.Lon, H(incStr(x.GeoLabel)))
 }

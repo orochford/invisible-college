@@ -755,6 +755,7 @@ func (s *Server) atlasCase(w http.ResponseWriter, r *http.Request, rest string) 
 	}
 	var (
 		date, prec, loc, country, outcome, expl, summary, doc, coll, sky, light, cls, shape, tod, origin *string
+		geoLabel, geoSrc, region                                                                         *string
 		year, page, ev, nDocs, nColls                                                                    *int64
 		lat, lon                                                                                         *float64
 		docID                                                                                            int64
@@ -762,12 +763,12 @@ func (s *Server) atlasCase(w http.ResponseWriter, r *http.Request, rest string) 
 	)
 	err = s.Pool.QueryRow(r.Context(), "SELECT s.date, s.year, s.lat, s.lon, s.geo_precision, s.location, s.country, s.outcome, "+
 		"s.explanation, s.summary, d.title, s.document_id, s.page_idx, c.name, k.summary, k.data->>'light', es.event_id, "+
-		"e.n_documents, e.n_collections, s.source_class, s.shape, s.sensors, s.time_of_day, s.origin FROM sightings s "+
+		"e.n_documents, e.n_collections, s.source_class, s.shape, s.sensors, s.time_of_day, s.origin, s.geo_label, s.geo_source, s.region FROM sightings s "+
 		"JOIN documents d ON d.id=s.document_id LEFT JOIN collections c ON c.id=d.collection_id "+
 		"LEFT JOIN sky_checks k ON k.sighting_id=s.id LEFT JOIN event_sightings es ON es.sighting_id=s.id "+
 		"LEFT JOIN events e ON e.id=es.event_id WHERE s.id=$1 AND s.review IS DISTINCT FROM 'dropped' LIMIT 1", id).Scan(
 		&date, &year, &lat, &lon, &prec, &loc, &country, &outcome, &expl, &summary, &doc, &docID, &page, &coll, &sky, &light,
-		&ev, &nDocs, &nColls, &cls, &shape, &sensors, &tod, &origin)
+		&ev, &nDocs, &nColls, &cls, &shape, &sensors, &tod, &origin, &geoLabel, &geoSrc, &region)
 	if err != nil {
 		if strings.Contains(err.Error(), "no rows") {
 			anPlain(w, http.StatusNotFound, "no such sighting")
@@ -793,7 +794,8 @@ func (s *Server) atlasCase(w http.ResponseWriter, r *http.Request, rest string) 
 		"place": pyCut(sp(loc), 120), "country": country, "group": atlasGroup(outcome, cls), "outcome": outcome, "expl": expl,
 		"summary": pyCut(sp(summary), 420), "doc": pyCut(sp(doc), 110), "doc_id": docID, "page": pg, "coll": coll,
 		"sky": skyFlag, "light": light, "event": ev, "ev_docs": nDocs, "ev_colls": nColls, "cls": cls, "shape": shape,
-		"sensors": sens, "time": tod, "manual": sp(origin) == "manual"})
+		"sensors": sens, "time": tod, "manual": sp(origin) == "manual", "geo_label": geoLabel, "by_hand": sp(geoSrc) == "researcher",
+		"region": region})
 }
 
 // atlasExport writes every matching report (the filters, years and area of the page) as CSV.
