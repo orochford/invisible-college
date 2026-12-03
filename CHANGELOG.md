@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.13 (3 December 2026)
 
 - **Fix a report's place by hand.** **Fix the place…** on an Atlas card, or under an account on an incident page,
   opens a dialog: search OpenStreetMap and choose the right match, type coordinates, or mark the report as one
