@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.10 (3 December 2026)
+
+- **Quotes from tables and columns.** On scanned tables, forms and two-column pages, the stored text or OCR reads
+  column by column while the model quotes a row ("Observer's Name D. A. Houser Occupation Railroad Employee"). The
+  quote check now also accepts a quote when all of its distinctive words, including every name and number, are on
+  one page close together, in any order. Form labels printed once at the head of a column may be missing. The
+  Review page says when a quote was found this way.
+- **Re-check quotes, more options** (for the command-line job): `--ocr-all` reads every page of a long document,
+  `--docs` limits the run to chosen documents, and `--ocr-cached-only` uses earlier OCR readings without reading
+  any page again.
+
 ## 0.3.9 (2 December 2026)
 
 - **Sighting quotes are checked properly.** Every extracted sighting carries a quote from its page as proof. The app
