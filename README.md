@@ -31,8 +31,9 @@ services (Hugging Face, OpenAI, Anthropic) with your own key, or local models th
   retold.
 - **Read UAP news** Comes with 11 UAP news feeds (The Black Vault, Liberation Times, The
   Debrief and others). Easily add further RSS feeds, scores each item for relevance and flags reported sightings.
-- **Catch new government releases.** Watches the Department of War's PURSUE page and AARO's imagery page
-  daily, imports new files as they appear, and writes a short report on each new release.
+- **Catch new government releases.** Watches official release pages for new files, imports them as they appear,
+  and writes a short report on each new release. A site that refuses automated access is marked as blocked and
+  checked once a week.
 - **Add files from sites that block downloads.** PURSUE and AARO currently refuse automated downloads. Download the
   files or release zips in your browser and drop them on Add documents: files that belong to documents you already
   have, such as the starter collection's PDFs and videos, are attached to them automatically.
