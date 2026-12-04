@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Handler runs one job kind in Go; the returned value is stored as the job's result.
@@ -110,26 +114,61 @@ func safeRun(ctx context.Context, h Handler, args json.RawMessage) (res any, err
 	return h(ctx, args)
 }
 
+// One listener per pool, shared by all of its executors: LISTEN holds a connection for good, and a connection per
+// executor took 8 of an area's 10 pool connections, leaving 2 for every page, schedule and job. When a news fetch
+// and the job bookkeeping took those, everything waited on everything else and the pages hung for a day. The
+// listener now uses its own connection, outside the pool, and wakes every executor of the pool.
+var (
+	listenMu   sync.Mutex
+	listenSubs = map[*pgxpool.Pool]map[chan<- struct{}]bool{}
+)
+
 func (q Queue) listen(ctx context.Context, wake chan<- struct{}) {
+	listenMu.Lock()
+	subs, running := listenSubs[q.Pool]
+	if !running {
+		subs = map[chan<- struct{}]bool{}
+		listenSubs[q.Pool] = subs
+	}
+	subs[wake] = true
+	listenMu.Unlock()
+	if !running {
+		go q.listenLoop(ctx)
+	}
+	<-ctx.Done()
+	listenMu.Lock()
+	delete(subs, wake)
+	listenMu.Unlock()
+}
+
+func (q Queue) listenLoop(ctx context.Context) {
+	defer func() {
+		listenMu.Lock()
+		delete(listenSubs, q.Pool)
+		listenMu.Unlock()
+	}()
 	for ctx.Err() == nil {
-		conn, err := q.Pool.Acquire(ctx)
+		conn, err := pgx.ConnectConfig(ctx, q.Pool.Config().ConnConfig.Copy())
 		if err != nil {
 			time.Sleep(5 * time.Second)
 			continue
 		}
 		if _, err = conn.Exec(ctx, "LISTEN dixie_jobs"); err == nil {
 			for {
-				// wait for the next notification on this connection
-				if _, err = conn.Conn().WaitForNotification(ctx); err != nil {
+				if _, err = conn.WaitForNotification(ctx); err != nil {
 					break
 				}
-				select {
-				case wake <- struct{}{}:
-				default:
+				listenMu.Lock()
+				for ch := range listenSubs[q.Pool] {
+					select {
+					case ch <- struct{}{}:
+					default:
+					}
 				}
+				listenMu.Unlock()
 			}
 		}
-		conn.Release()
+		conn.Close(context.Background())
 		if ctx.Err() == nil {
 			time.Sleep(2 * time.Second)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -124,5 +125,37 @@ func TestCurrentJobInHandler(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("handler not run")
+	}
+}
+
+// Idle executors hold no pool connection: eight of them once took 8 of an area's 10 connections with LISTEN, and the
+// pages hung when the last two were taken. One listener, outside the pool, wakes them all.
+func TestIdleExecutorsLeaveThePoolFree(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	q := Queue{Pool: pool(t)}
+	ran := make(chan string, 8)
+	for i := 0; i < 8; i++ {
+		kind := fmt.Sprintf("t.idle%d", i)
+		go q.Execute(ctx, map[string]Handler{kind: func(context.Context, json.RawMessage) (any, error) {
+			ran <- kind
+			return nil, nil
+		}})
+	}
+	time.Sleep(1500 * time.Millisecond) // the executors have polled once and are waiting
+	if n := q.Pool.Stat().AcquiredConns(); n != 0 {
+		t.Fatalf("idle executors hold %d pool connections", n)
+	}
+	// a job queued now is picked up on its NOTIFY, long before the 30-second poll
+	if _, err := q.Enqueue(ctx, "t.idle5", nil, "test", false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case k := <-ran:
+		if k != "t.idle5" {
+			t.Fatalf("ran %s", k)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the job wasn't picked up: the shared listener didn't wake its executor")
 	}
 }

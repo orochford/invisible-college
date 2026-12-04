@@ -210,7 +210,9 @@ func openPool(ctx context.Context, cfg config.Config, p profile.Profile, readOnl
 	if err != nil {
 		return nil, err
 	}
-	pcfg.MaxConns = 10
+	// Eight job lanes, each holding a connection for its job and one for its heartbeat, the schedules and the pages
+	// share this pool; 10 left too little headroom. Three areas at 20 stay well under Postgres's 100.
+	pcfg.MaxConns = 20
 	// plan every query with its values: a cached generic plan turns the vector search into an exact scan
 	pcfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
 	if readOnly {

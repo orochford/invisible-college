@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The app could stop answering.** Each of an area's eight background job lanes kept one of its ten database
+  connections open to listen for new jobs, leaving two for everything else. When a news fetch and the job
+  bookkeeping took those two at the same time, they waited on each other and every page hung until the app was
+  restarted. One listener on its own connection now serves all the lanes, and each area may use up to 20
+  connections.
+
 ## 0.3.13 (3 December 2026)
 
 - **Fix a report's place by hand.** **Fix the place…** on an Atlas card, or under an account on an incident page,
