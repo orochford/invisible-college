@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.14 (4 December 2026)
 
 - **The app could stop answering.** Each of an area's eight background job lanes kept one of its ten database
   connections open to listen for new jobs, leaving two for everything else. When a news fetch and the job
